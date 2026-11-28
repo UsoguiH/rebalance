@@ -174,8 +174,21 @@ function emitMessage(threadId, msg, immediate = false) {
     pendingMsg.delete(key);
     broadcast('message', { threadId, message: msg });
   }, 80));
+  if (msg.status === 'working') emitRunning();
 }
 function emitStructure() { broadcast('state', publicState()); }
+function currentActivity(m) {
+  const b = (m.blocks || [])[m.blocks.length - 1];
+  if (b?.kind === 'tool' && b.status === 'running') return (b.label || b.name || 'Working').replace(/^Ran /, 'Running ');
+  if (b?.kind === 'text') return 'Writing a reply';
+  return m.activity || 'Thinking';
+}
+const runningList = () => [...running.values()].map(r => ({ threadId: r.threadId, channelId: r.channelId, agentId: r.agentId, startedAt: r.msg.startedAt, activity: currentActivity(r.msg) }));
+let runningTimer = null;
+function emitRunning() {
+  if (runningTimer) return;
+  runningTimer = setTimeout(() => { runningTimer = null; broadcast('running', { running: runningList() }); }, 250);
+}
 
 function publicState() {
   const { messages, sessions, seen, ...rest } = state;
@@ -193,7 +206,7 @@ function publicState() {
   return {
     ...rest,
     previews,
-    running: [...running.values()].map(r => ({ threadId: r.threadId, channelId: r.channelId, agentId: r.agentId })),
+    running: runningList(),
     meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform },
   };
 }
@@ -687,7 +700,8 @@ route('GET', '/api/inbox', (req, res, p, q) => {
   const out = [];
   for (const c of w.channels) for (const t of c.threads) for (const m of state.messages[t.id] || []) {
     if (m.role !== 'agent' || m.status === 'working' || m.status === 'queued') continue;
-    out.push({ channelId: c.id, threadId: t.id, threadTitle: t.title, agentId: m.agentId, ts: m.ts, status: m.status, costUsd: m.costUsd || 0, text: (finalText(m) || m.error || '').replace(/\s+/g, ' ').slice(0, 300) });
+    out.push({ channelId: c.id, threadId: t.id, threadTitle: t.title, agentId: m.agentId, ts: m.ts, status: m.status, costUsd: m.costUsd || 0, durationMs: m.durationMs || 0,
+      files: (m.blocks || []).filter(b => b.kind === 'tool' && (b.verb === 'edited' || b.verb === 'wrote') && b.file).map(b => ({ file: b.file, add: b.add || 0, del: b.del || 0 })), text: (finalText(m) || m.error || '').replace(/\s+/g, ' ').slice(0, 300) });
   }
   out.sort((a, b) => b.ts - a.ts);
   send(res, 200, out.slice(0, 80));

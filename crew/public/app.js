@@ -33,12 +33,7 @@ function ago(ts) {
   if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
   return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
-function toast(msg) {
-  const t = document.createElement('div');
-  t.className = 'toast'; t.textContent = msg;
-  document.body.appendChild(t);
-  setTimeout(() => t.remove(), 2600);
-}
+function toast(msg) { notify({ title: msg }); }
 const CAT = {
   blue: ['#94b3f3', '#1b2a4e'], purple: ['#bc8cf2', '#2c1748'], pink: ['#f092c7', '#4a1532'],
   green: ['#91c698', '#173a1d'], yellow: ['#f2c86a', '#4a3510'], orange: ['#f3b07a', '#4a2810'],
@@ -76,6 +71,9 @@ const S = {
   termMode: store.get('termMode', 'auto'),
   files: { path: '', file: null },
   inbox: [],
+  status: new Map(),                      // message id -> last seen status
+  closed: new Set(),                      // live step lists the user folded
+  newSince: null, fu: [], jumpCount: 0, activityMenu: null, shownCards: new Set(),
 };
 const D = () => S.data;
 const W = () => D().workspaces.find(w => w.id === D().activeWs) || D().workspaces[0];
@@ -217,21 +215,23 @@ function chanRow(c, opts = {}) {
   const p = D().previews[c.id];
   const unread = !active && unreadChannels().some(x => x.id === c.id);
   let prev = '';
+  let lead = icon(opts.dm ? 'bot' : 'tag', 18);
   if (working) {
     const r = D().running.find(r => r.channelId === c.id);
     const a = agentById(r?.agentId);
-    prev = `<span class="prev"><span class="shimmer">${esc(a?.name || 'Agent')}: working…</span></span>`;
+    lead = `<span class="row-spin" style="--c:${a?.color || '#888'}"></span>`;
+    prev = `<span class="prev"><span class="shimmer">${esc(a?.name || 'Agent')}: ${esc(r?.activity || 'working…')}</span></span>`;
   } else if (unread && p) {
     const a = agentById(p.agentId);
     prev = `<span class="prev">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
   }
-  const ic = opts.dm ? 'bot' : 'tag';
-  return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
-      ${icon(ic, 18)}<span class="name ${working ? 'shimmer' : ''}">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}
+  return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
+      ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}
     </div>`;
 }
 function renderSidebar() {
   const w = W();
+  const keep = $('#sidebar .tree')?.scrollTop || 0;
   const cats = w.categories.map(cat => {
     const [pill, ink] = catColor(cat.color);
     const chans = w.channels.filter(c => c.catId === cat.id && !c.dmAgentId);
@@ -272,6 +272,7 @@ function renderSidebar() {
         <span class="icon-btn">${icon(w.agentsCollapsed ? 'chevronRight' : 'chevronDown', 15)}</span></div>
       ${w.agentsCollapsed ? '' : `<div class="agents-body">${agentRows}</div>`}
     </div>`;
+  $('#sidebar .tree').scrollTop = keep;
 }
 function tilde(p) { const h = D().meta.home; return p && h && p.startsWith(h) ? '~' + p.slice(h.length) : p; }
 
@@ -312,7 +313,7 @@ function renderTabs() {
       ${icon(th.main ? (c.dmAgentId ? 'bot' : 'tag') : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
       ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
     </div>`;
-  }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button>`;
+  }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button><span class="tab-grow"></span><div id="activity">${activityHtml()}</div>`;
 }
 function renderHead() {
   const el = $('#chanhead'); if (!el) return;
@@ -325,7 +326,8 @@ function renderHead() {
   el.innerHTML = `
     <button class="icon-btn mobile-only" data-act="mobile-nav" title="Channels">${icon('menu', 20)}</button>
     <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
-    <span class="status-pill ${working ? 'working' : ''}">${working ? '<span class="shimmer">Working</span>' : 'Available'}</span>
+    ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
+      return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
     <span class="head-grow"></span>
     ${c.dmAgentId ? '' : `<button class="chip-btn" data-act="chan-agent" title="Default member for #${esc(c.name)}"><span class="av" style="background:${def?.color}">${esc(initials(def?.name))}</span>${esc(def?.name || '—')}${icon('chevronDown', 14)}</button>`}
     <button class="round-btn ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
@@ -345,15 +347,22 @@ function shade(hex) {
 let feedThread = null;
 async function loadThread(tid) {
   feedThread = tid;
-  const t = curThread();
+  const t = curThread(); const c = curChannel();
+  // Remember where you left off, so the feed can open at the first new reply.
+  S.newSince = { threadId: tid, ts: D().reads[c.id] || 0 };
   const need = [tid];
   if (t.forkFrom && !S.messages[t.forkFrom]) need.push(t.forkFrom);
   await Promise.all(need.map(async id => { if (!S.messages[id] || id === tid) S.messages[id] = await api('GET', `/api/threads/${id}/messages`); }));
   if (feedThread !== tid) return;
-  renderFeed(true);
+  for (const m of S.messages[tid]) S.status.set(m.id, m.status);
+  renderFeed('open');
   markRead();
 }
-function renderFeed(scrollBottom) {
+function firstNewIndex(list) {
+  if (!S.newSince || S.newSince.threadId !== curThread()?.id) return -1;
+  return list.findIndex(m => m.role === 'agent' && m.ts > S.newSince.ts && m.status !== 'working' && m.status !== 'queued');
+}
+function renderFeed(mode) {
   const feed = $('#feed'); if (!feed) return;
   const c = curChannel(); const t = curThread();
   const list = S.messages[t.id] || [];
@@ -364,26 +373,48 @@ function renderFeed(scrollBottom) {
     for (const m of src) { html += daySep(m.ts, lastTs) + `<div class="forked">${msgHtml(m, c, true)}</div>`; lastTs = m.ts; }
     html += `<div class="fork">${icon('branch', 14)}<span>From #${esc(c.name)}, ${fmtTime(t.createdAt)}</span></div>`;
   }
-  for (const m of list) { html += daySep(m.ts, lastTs) + msgHtml(m, c); lastTs = m.ts; }
+  const firstNew = firstNewIndex(list);
+  list.forEach((m, i) => {
+    html += daySep(m.ts, lastTs);
+    if (i === firstNew) html += `<div class="new-divider" id="newdiv"><span>New</span></div>`;
+    html += msgHtml(m, c); lastTs = m.ts;
+  });
   if (!list.length && !t.forkFrom) html = emptyState(c);
-  feed.innerHTML = html;
-  if (scrollBottom) scrollToBottom();
+  feed.innerHTML = html + followupsHtml();
+  if (mode === 'open') {
+    feed.classList.remove('fade'); void feed.offsetWidth; feed.classList.add('fade');
+    const nd = $('#newdiv');
+    const s = $('#scroll');
+    if (nd && s && nd.offsetTop > s.clientHeight * 0.6) s.scrollTop = nd.offsetTop - 80;
+    else scrollToBottom();
+  }
 }
 function daySep(ts, last) { return (!last || !sameDay(ts, last)) ? `<div class="day">${fmtDay(ts)}</div>` : ''; }
 function emptyState(c) {
   const a = agentById(c.agentId) || agents()[0];
   const hints = c.dmAgentId ? ['What are you working on?', 'Summarize the repo', 'What files changed today?']
     : ['Set up the project', 'What have we decided so far?', 'Write a plan for this week'];
-  return `<div class="empty">
+  return `<div class="empty enter">
     <div class="big" style="background:${a?.color || '#555'}">${esc(initials(a?.name))}</div>
     <h3>${c.dmAgentId ? esc(a?.name) : '#' + esc(c.name)}</h3>
     <p>${c.dmAgentId ? `Direct line to ${esc(a?.name)} — a Claude Code session in ${esc(tilde(W().dir))}.` : `${esc(a?.name)} answers here by default. Start a message with @Name to talk to a specific member.`}</p>
-    <div class="hints">${hints.map(h => `<button class="hint" data-hint="${esc(h)}">${esc(h)}</button>`).join('')}</div>
+    <div class="hints">${hints.map((h, i) => `<button class="hint fu" style="--i:${i}" data-hint="${esc(h)}">${esc(h)}</button>`).join('')}</div>
   </div>`;
 }
+function avHtml(a, size = 22, ring = false) {
+  return `<span class="avx ${ring ? 'ring' : ''}" style="--c:${a?.color || '#555'};--s:${size}px">${esc(initials(a?.name))}</span>`;
+}
+function currentActivity(m) {
+  const b = (m.blocks || [])[m.blocks.length - 1];
+  if (!b) return m.activity || 'Thinking';
+  if (b.kind === 'tool' && b.status === 'running') return (b.label || b.name || 'Working').replace(/^Ran /, 'Running ');
+  if (b.kind === 'text') return 'Writing a reply';
+  return m.activity || 'Thinking';
+}
+function isOpen(m) { return m.status === 'working' ? !S.closed.has(m.id) : S.open.has(m.id); }
 function msgHtml(m, c, forked = false) {
   if (m.role === 'user') {
-    return `<div class="m-user" data-mid="${m.id}"><div class="bubble md">${md(m.text)}</div></div>`;
+    return `<div class="m-user" data-mid="${m.id}"><div class="bubble md">${md(m.text)}</div><span class="when">${fmtTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
@@ -393,24 +424,23 @@ function msgHtml(m, c, forked = false) {
   const tail = blocks.slice(cut).map(b => b.text).join('\n\n');
   const working = m.status === 'working';
   const queued = m.status === 'queued';
-  const open = S.open.has(m.id);
-  const showWho = a && (a.id !== c.agentId || m.depth > 0 || c.dmAgentId == null && (S.messages[curThread()?.id] || []).some(x => x.role === 'agent' && x.agentId !== m.agentId));
-  const who = a ? `<span class="who" style="color:${a.color}">${esc(a.name)}</span>` : '';
-  let header = '';
   const sum = summarize(steps);
-  if (queued) header = `<div class="worked live">${who}<span>Queued</span></div>`;
-  else if (working) {
-    const secs = `<span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>`;
-    header = `<div class="worked live" data-toggle="${m.id}">${showWho ? who : ''}<span class="shimmer">Working for ${secs}</span>${sum.text ? `<span class="sum">· ${esc(sum.text)}</span>` : ''}${sum.diff}${steps.length ? icon('chevronRight', 14, 'chev') : ''}</div>`;
-  } else if (steps.length || m.durationMs > 900) {
-    header = `<div class="worked" data-toggle="${m.id}">${showWho ? who : ''}<span>Worked for ${fmtDur(m.durationMs || 0)}</span>${icon('chevronRight', 14, 'chev')}</div>`;
-  } else if (showWho) header = `<div class="worked">${who}</div>`;
+  const name = a ? `<span class="who" style="color:${a.color}">${esc(a.name)}</span>` : '';
+  const toggle = steps.length ? `data-toggle="${m.id}"` : '';
+  const chev = steps.length ? icon('chevronRight', 14, 'chev') : '';
+  let state = '';
+  if (queued) state = `<span class="dots">Waiting for a turn<i></i><i></i><i></i></span>`;
+  else if (working) state = `<span class="shimmer act" data-act-of="${m.id}">${esc(currentActivity(m))}</span><span class="sep">·</span><span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>`;
+  else if (m.status === 'error') state = `<span class="bad">Stopped with an error</span>`;
+  else if (m.status === 'stopped') state = `<span>Stopped</span>`;
+  else if (steps.length || m.durationMs > 900) state = `<span class="done-check">${icon('check', 13)}</span><span>Worked for ${fmtDur(m.durationMs || 0)}</span>${sum.text ? `<span class="sep">·</span><span class="sum">${esc(sum.text)}</span>` : ''}${sum.diff}`;
+  const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${avHtml(a, 22, working)}${name}${state}${chev}<span class="when">${fmtTime(m.ts)}</span></div>`;
+  const progress = working ? '<div class="progress"></div>' : '';
   const stepHtml = steps.map(stepHtml1).join('');
-  const body = tail ? `<div class="md">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
-  const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}</div>`
-    : m.status === 'stopped' ? `<div class="meta">Stopped</div>` : '';
+  const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
+  const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}</div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}$${m.costUsd.toFixed(m.costUsd < 0.1 ? 4 : 2)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${open || (working && S.open.has('live:' + m.id)) ? 'open' : ''}" data-mid="${m.id}">${header}<div class="steps">${stepHtml}</div>${body}${err}${open ? meta : ''}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''}" data-mid="${m.id}">${header}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${err}</div>`;
 }
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
 const STEP_ICON = { read: 'file', edited: 'edit', wrote: 'file', ran: 'terminal', searched: 'search', browsed: 'globe', delegated: 'bot', planned: 'check', used: 'sparkle' };
@@ -420,45 +450,123 @@ function stepHtml1(b) {
   const diff = (b.add || b.del) ? `<span class="diff"><span style="color:var(--green)">+${b.add || 0}</span> <span style="color:var(--red)">−${b.del || 0}</span></span>` : '';
   const label = b.file ? esc(b.label.slice(0, b.label.length - b.file.length)) + `<span class="flink" data-file="${esc(b.file)}">${esc(b.file)}</span>` : esc(b.label || b.name);
   const res = b.status === 'error' && b.result ? `<span class="res">${esc(b.result.slice(0, 600))}</span>` : '';
-  return `<div class="step ${cls}">${icon(b.status === 'error' ? 'alert' : STEP_ICON[b.verb] || 'sparkle', 15)}<div class="lbl">${b.status === 'running' ? `<span class="shimmer">${label}</span>` : label}${diff}${b.command && b.verb === 'ran' ? `<code class="cmd">$ ${esc(b.command)}</code>` : ''}${res}</div></div>`;
+  const ic = b.status === 'running' ? '<span class="spin"></span>' : icon(b.status === 'error' ? 'alert' : STEP_ICON[b.verb] || 'sparkle', 15);
+  return `<div class="step ${cls}">${ic}<div class="lbl">${b.status === 'running' ? `<span class="shimmer">${label}</span>` : label}${diff}${b.command && b.verb === 'ran' ? `<code class="cmd">$ ${esc(b.command)}</code>` : ''}${res}</div></div>`;
 }
 function summarize(steps) {
   const tools = steps.filter(b => b.kind === 'tool');
   if (!tools.length) return { text: '', diff: '' };
-  const edited = [...new Set(tools.filter(b => b.verb === 'edited' || b.verb === 'wrote').map(b => (b.file || '').split('/').pop()))].filter(Boolean);
+  const names = verb => [...new Set(tools.filter(b => b.verb === verb).map(b => (b.file || '').split('/').pop()))].filter(Boolean);
+  const created = names('wrote');
+  const edited = names('edited').filter(f => !created.includes(f));
   const ran = tools.filter(b => b.verb === 'ran').length;
   const read = tools.filter(b => b.verb === 'read').length;
   const searched = tools.filter(b => b.verb === 'searched' || b.verb === 'browsed').length;
   const failed = tools.filter(b => b.status === 'error').length;
   const parts = [];
-  if (edited.length) parts.push(`Edited ${edited.slice(0, 2).join(', ')}${edited.length > 2 ? ` +${edited.length - 2}` : ''}`);
+  const list = l => `${l.slice(0, 2).join(', ')}${l.length > 2 ? ` +${l.length - 2}` : ''}`;
+  if (created.length) parts.push(`created ${list(created)}`);
+  if (edited.length) parts.push(`edited ${list(edited)}`);
   if (ran) parts.push(`ran ${ran === 1 ? 'a command' : ran + ' commands'}`);
-  if (read) parts.push(`read ${read === 1 ? 'a file' : read + ' files'}`);
-  if (searched) parts.push(`searched ${searched === 1 ? 'once' : searched + ' times'}`);
+  if (!edited.length && !created.length && read) parts.push(`read ${read === 1 ? 'a file' : read + ' files'}`);
+  if (!edited.length && !created.length && !ran && searched) parts.push(`searched ${searched === 1 ? 'once' : searched + ' times'}`);
   if (failed) parts.push(`${failed} failed`);
   const add = tools.reduce((s, b) => s + (b.add || 0), 0);
   const del = tools.reduce((s, b) => s + (b.del || 0), 0);
-  const text = parts.join(', ').replace(/^./, c => c.toUpperCase());
+  const text = parts.join(', ');
   const diff = add || del ? `<span class="plus">+${add}</span>${del ? `<span class="minus">−${del}</span>` : ''}` : '';
   return { text, diff };
 }
-function nearBottom() { const s = $('#scroll'); return !s || s.scrollHeight - s.scrollTop - s.clientHeight < 140; }
-function scrollToBottom() { const s = $('#scroll'); if (s) s.scrollTop = s.scrollHeight; }
+
+// One-tap next steps under the latest reply.
+function followups() {
+  const t = curThread(); if (!t) return [];
+  const list = S.messages[t.id] || [];
+  const last = list[list.length - 1];
+  if (!last || last.role !== 'agent' || isThreadWorking(t.id)) return [];
+  const a = agentById(last.agentId);
+  const out = [];
+  if (last.status === 'error' || last.status === 'stopped') {
+    const u = [...list].reverse().find(m => m.role === 'user');
+    if (u) out.push({ icon: 'reset', label: 'Try again', send: u.text, to: last.agentId });
+    return out;
+  }
+  if (last.status !== 'done') return [];
+  const files = [...new Set((last.blocks || []).filter(b => b.kind === 'tool' && (b.verb === 'edited' || b.verb === 'wrote') && b.file).map(b => b.file))];
+  for (const f of files.slice(0, 2)) out.push({ icon: 'file', label: `Open ${f.split('/').pop()}`, file: f });
+  const reviewer = agents().find(x => x.id !== a?.id && x.name === 'Ops') || agents().find(x => x.id !== a?.id);
+  if (files.length && reviewer) out.push({ icon: 'users', label: `Ask ${reviewer.name} to review`, send: `@${reviewer.name} review what ${a?.name} just changed in ${files.join(', ')} and flag anything that looks off.` });
+  out.push({ icon: 'forward', label: 'Keep going', send: 'Keep going with the next step.', to: last.agentId });
+  out.push({ icon: 'check', label: "What's left?", send: "What's left to do here, and is there anything you need from me?", to: last.agentId });
+  return out.slice(0, 4);
+}
+function followupsHtml() {
+  const f = followups();
+  if (!f.length) return '';
+  S.fu = f;
+  return `<div class="followups" id="followups">${f.map((x, i) => `<button class="fu" style="--i:${i}" data-fu="${i}">${icon(x.icon, 14)}${esc(x.label)}</button>`).join('')}</div>`;
+}
+function refreshFollowups() {
+  const feed = $('#feed'); if (!feed) return;
+  $('#followups')?.remove();
+  feed.insertAdjacentHTML('beforeend', followupsHtml());
+}
+
+function nearBottom() { const s = $('#scroll'); return !s || s.scrollHeight - s.scrollTop - s.clientHeight < 160; }
+function scrollToBottom(smooth) { const s = $('#scroll'); if (s) s.scrollTo({ top: s.scrollHeight, behavior: smooth ? 'smooth' : 'auto' }); hideJump(); }
+function showJump() {
+  const v = $('.view'); if (!v) return;
+  S.jumpCount = (S.jumpCount || 0) + 1;
+  let j = $('#jump');
+  if (!j) { v.insertAdjacentHTML('beforeend', `<button class="jump" id="jump" data-act="jump">${icon('chevronDown', 15)}<span></span></button>`); j = $('#jump'); }
+  j.querySelector('span').textContent = S.jumpCount > 1 ? `${S.jumpCount} new updates` : 'New update';
+}
+function hideJump() { S.jumpCount = 0; $('#jump')?.remove(); }
+
 function upsertMessage(threadId, m) {
   const list = S.messages[threadId] || (S.messages[threadId] = []);
   const i = list.findIndex(x => x.id === m.id);
+  const prevStatus = S.status.get(m.id);
   if (i >= 0) list[i] = m; else list.push(m);
+  S.status.set(m.id, m.status);
+  const finished = m.role === 'agent' && (prevStatus === 'working' || prevStatus === 'queued') && ['done', 'error'].includes(m.status);
+  const here = S.view === 'chat' && curThread()?.id === threadId && document.visibilityState === 'visible';
+  if (finished && !here) notifyFinished(threadId, m);
+  if (finished) bump(threadId);
   if (S.view !== 'chat') return;
   const t = curThread();
-  if (!t || (t.id !== threadId)) { if (t?.forkFrom === threadId) { /* source thread updated */ } return; }
+  if (!t || t.id !== threadId) return;
+  const feed = $('#feed'); if (!feed) return;
   const stick = nearBottom();
-  const node = $(`#feed [data-mid="${m.id}"]`);
+  const node = feed.querySelector(`[data-mid="${m.id}"]`);
   if (node) {
+    const before = node.querySelectorAll('.step, .step-note').length;
+    const hadBody = !!node.querySelector('.body');
     const tmp = document.createElement('div');
+    const wasOpen = node.classList.contains('open');
     tmp.innerHTML = msgHtml(m, curChannel());
-    node.replaceWith(tmp.firstElementChild);
-  } else renderFeed(false);
-  if (stick) scrollToBottom();
+    const fresh = tmp.firstElementChild;
+    if (finished && wasOpen && !S.open.has(m.id)) {
+      // Let the finished steps sit for a moment, then fold them away.
+      fresh.classList.add('open');
+      setTimeout(() => fresh.classList.remove('open'), 1400);
+    }
+    if (finished) fresh.classList.add('just-done');
+    fresh.querySelectorAll('.step, .step-note').forEach((s, k) => { if (k >= before) s.classList.add('enter'); });
+    if (!hadBody) fresh.querySelector('.body')?.classList.add('enter');
+    node.replaceWith(fresh);
+  } else {
+    if (feed.querySelector('.empty')) { renderFeed(); }
+    else {
+      $('#followups')?.remove();
+      const prev = list[list.length - 2];
+      feed.insertAdjacentHTML('beforeend', daySep(m.ts, prev?.ts) + msgHtml(m, curChannel()));
+      feed.lastElementChild.classList.add('enter');
+    }
+  }
+  if (finished || i < 0) refreshFollowups();
+  if (stick || (m.role === 'user' && i < 0)) scrollToBottom(i < 0);
+  else if (i < 0 || finished) showJump();
   if (m.role === 'agent' && m.status === 'done') markRead();
 }
 let readTimer = null;
@@ -474,6 +582,86 @@ function markRead() {
 setInterval(() => {
   for (const el of $$('[data-start]')) el.textContent = fmtDur(Date.now() - Number(el.dataset.start));
 }, 1000);
+
+// ---------------------------------------------------------------- awareness: who is doing what
+function chanOfThread(tid) {
+  for (const c of W().channels) { const t = c.threads.find(t => t.id === tid); if (t) return { c, t }; }
+  return null;
+}
+function whereLabel(c, t) {
+  if (!c) return '';
+  const base = c.dmAgentId ? 'DM' : '#' + c.name;
+  return t && !t.main ? `${base} › ${t.title}` : base;
+}
+function notifyFinished(threadId, m) {
+  const a = agentById(m.agentId); const f = chanOfThread(threadId);
+  if (!a || !f) return;
+  const text = (m.blocks || []).filter(b => b.kind === 'text').map(b => b.text).join(' ').replace(/\s+/g, ' ').trim();
+  notify({
+    agent: a, kind: m.status === 'error' ? 'error' : 'done',
+    title: m.status === 'error' ? `${a.name} hit an error in ${whereLabel(f.c, f.t)}` : `${a.name} finished in ${whereLabel(f.c, f.t)}`,
+    body: m.status === 'error' ? (m.error || '') : text.slice(0, 140),
+    action: { label: 'View', run: () => { S.chan[W().id] = f.c.id; S.thread[f.c.id] = threadId; persist(); setView('chat'); } },
+  });
+}
+function bump(threadId) {
+  // A small celebratory pulse on the sidebar row when work lands.
+  const f = chanOfThread(threadId); if (!f) return;
+  setTimeout(() => { const row = $(`.chan[data-chan-id="${f.c.id}"]`); if (row) { row.classList.remove('bump'); void row.offsetWidth; row.classList.add('bump'); } }, 60);
+}
+function activityHtml() {
+  const run = D().running.filter(r => agents().some(a => a.id === r.agentId));
+  if (!run.length) {
+    const unread = unreadChannels().length;
+    return unread ? `<button class="activity calm" data-view="inbox">${icon('chat', 14)}<span>${unread} unread</span></button>`
+      : `<span class="activity idle">${icon('check', 14)}<span>All caught up</span></span>`;
+  }
+  const ids = [...new Set(run.map(r => r.agentId))];
+  return `<button class="activity" data-act="activity" title="See who's working on what">
+    <span class="stack">${ids.slice(0, 3).map(id => avHtml(agentById(id), 20, true)).join('')}</span>
+    <span>${ids.length} working</span></button>`;
+}
+function renderActivity() { const el = $('#activity'); if (el) el.innerHTML = activityHtml(); }
+function activityMenu(anchor) {
+  const draw = () => {
+    const run = D().running.filter(r => agents().some(a => a.id === r.agentId));
+    if (!run.length) return `<div class="label">Nobody is working right now</div>`;
+    return `<div class="label">Working now</div>` + run.map(r => {
+      const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
+      return `<button class="mi live-row" data-go-thread="${r.threadId}">${avHtml(a, 26, true)}
+        <span class="lr"><span class="lr1"><b style="color:${a?.color}">${esc(a?.name)}</b> <span class="muted">in ${esc(whereLabel(f?.c, f?.t))}</span></span>
+        <span class="lr2 shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></span>
+        <span class="sub" data-start="${r.startedAt || Date.now()}">${fmtDur(Date.now() - (r.startedAt || Date.now()))}</span></button>`;
+    }).join('');
+  };
+  closeMenus();
+  const m = document.createElement('div');
+  m.className = 'menu pop activity-menu';
+  m.innerHTML = draw();
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  m.style.top = r.bottom + 8 + 'px';
+  m.style.left = Math.max(8, Math.min(r.right - m.offsetWidth, innerWidth - m.offsetWidth - 8)) + 'px';
+  S.activityMenu = { el: m, draw };
+  m.addEventListener('click', e => {
+    const b = e.target.closest('[data-go-thread]'); if (!b) return;
+    const f = chanOfThread(b.dataset.goThread); m.remove();
+    if (f) { S.chan[W().id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); }
+  });
+  setTimeout(() => document.addEventListener('mousedown', function h(e) { if (!m.contains(e.target)) { m.remove(); S.activityMenu = null; document.removeEventListener('mousedown', h); } }), 0);
+}
+function applyRunning() {
+  // Patch live labels in place: no re-render, so nothing flickers or loses scroll.
+  for (const r of D().running) {
+    const a = agentById(r.agentId);
+    const row = $(`.chan[data-chan-id="${r.channelId}"] .prev .shimmer`);
+    if (row) row.textContent = `${a?.name || 'Agent'}: ${r.activity || 'working…'}`;
+    $$(`[data-live-act="${r.agentId}"]`).forEach(el => el.textContent = r.activity || 'Working');
+  }
+  const hs = $('#headstatus');
+  if (hs) { const r = D().running.find(r => r.threadId === curThread()?.id) || D().running.find(r => r.channelId === curChannel()?.id); if (r) hs.textContent = `${agentById(r.agentId)?.name}: ${r.activity || 'Working'}`; }
+  if (S.activityMenu?.el.isConnected) S.activityMenu.el.innerHTML = S.activityMenu.draw();
+}
 
 // ---------------------------------------------------------------- composer
 function renderComposer() {
@@ -493,20 +681,21 @@ function renderComposer() {
     <div class="cfoot">
       <button class="pill-btn" data-act="mode">${esc(modeLabel(S.mode))}${icon('chevronDown', 14)}</button>
       ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker"><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
-      <span class="grow"></span><span class="kbd">${D().meta.preview ? 'preview · simulated' : D().meta.demo ? 'demo mode' : ''}</span>
+      <span class="grow"></span><span class="kbd"><b>/</b> commands · <b>@</b> mention${D().meta.preview ? ' · preview' : D().meta.demo ? ' · demo' : ''}</span>
     </div>
     <input type="file" id="filepick" multiple hidden>`;
   const ta = $('#input');
   const draftKey = 'draft:' + t.id;
   ta.value = store.get(draftKey, '');
   autosize(ta);
-  ta.addEventListener('input', () => { autosize(ta); store.set(draftKey, ta.value); updateSend(); mentionPopup(ta); });
+  ta.addEventListener('input', () => { autosize(ta); store.set(draftKey, ta.value); updateSend(); mentionPopup(ta); slashPopup(ta); });
   ta.addEventListener('keydown', e => {
     if (mention.open && handleMentionKey(e, ta)) return;
+    if (slash.open && handleSlashKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     if (e.key === 'Escape' && isThreadWorking(curThread().id)) stop();
   });
-  ta.addEventListener('blur', () => setTimeout(closeMention, 150));
+  ta.addEventListener('blur', () => setTimeout(() => { closeMention(); closeSlash(); }, 150));
   $('#filepick').addEventListener('change', e => upload([...e.target.files]));
   el.addEventListener('dragover', e => e.preventDefault());
   el.addEventListener('drop', e => { e.preventDefault(); upload([...e.dataTransfer.files]); });
@@ -536,7 +725,7 @@ async function upload(files) {
   }
   renderChips(); updateSend();
 }
-async function send(textOverride) {
+async function send(textOverride, agentOverride) {
   const ta = $('#input');
   let text = (textOverride ?? ta?.value ?? '').trim();
   if (!text && !S.attachments.length) return;
@@ -546,7 +735,7 @@ async function send(textOverride) {
   if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); }
   renderChips(); updateSend();
   try {
-    await api('POST', `/api/threads/${t.id}/messages`, { text, agentId: S.asker[c.id] || c.agentId, mode: S.mode, attachments: atts });
+    await api('POST', `/api/threads/${t.id}/messages`, { text, agentId: agentOverride || S.asker[c.id] || c.agentId, mode: S.mode, attachments: atts });
   } catch (e) { toast(e.message); }
 }
 async function stop() { await api('POST', `/api/threads/${curThread().id}/stop`).catch(() => { }); }
@@ -607,10 +796,11 @@ function renderPanel() {
   app.classList.toggle('no-panel', !on.length);
   app.classList.toggle('panel-wide', !!S.maxCard);
   const el = $('#panel');
-  if (!on.length) { el.innerHTML = ''; return; }
+  if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); return; }
   const order = ['members', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
   const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
-  el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''}" id="card-${k}"></div>`).join('');
+  el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''} ${S.shownCards.has(k) ? '' : 'enter-side'}" id="card-${k}"></div>`).join('');
+  S.shownCards = new Set(show);
   for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers })[k]();
 }
 function cardTools(k, extra = '') {
@@ -812,26 +1002,134 @@ function actRow(it) {
     <div class="txt">${esc(it.text || (it.status === 'error' ? 'Error' : '…'))}</div></div>${unread ? '<span class="dotu"></span>' : ''}</div>`;
 }
 async function renderHome(main) {
+  const w = W();
+  const hour = new Date().getHours();
+  const hello = hour < 5 ? 'Working late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
+  const general = w.channels.find(c => c.name === 'general' && !c.dmAgentId) || w.channels.find(c => !c.dmAgentId);
+  const lead = agentById(general?.agentId) || agents()[0];
+  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner home">
+    ${D().meta.preview ? `<div class="banner-demo enter">This is a preview: members are simulated in your browser and the folder is a sample. Run Crew on your computer to give every member a real Claude Code session.</div>`
+      : D().meta.demo ? `<div class="banner-demo enter">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
+    <div class="hello enter">${esc(hello)}, ${esc(D().user.name)}</div>
+    <h1 class="headline enter" id="headline">&nbsp;</h1>
+    <form class="quick enter" id="quick">
+      ${avHtml(lead, 28)}
+      <input id="quickin" placeholder="Give ${esc(lead?.name || 'the team')} a task — it lands in #${esc(general?.name || 'general')}" autocomplete="off">
+      <button class="cbtn send" title="Send">${icon('arrowUp')}</button>
+    </form>
+    <div class="quick-hints enter">${['Plan this week', 'What did everyone ship today?', 'What needs my decision?'].map((h, i) => `<button class="hint fu" style="--i:${i}" data-quick="${esc(h)}">${esc(h)}</button>`).join('')}</div>
+    <div id="homebody"></div>
+  </div></div></div>`;
+  const go = async text => {
+    if (!text.trim() || !general) return;
+    S.chan[w.id] = general.id; S.thread[general.id] = general.threads.find(t => t.main).id; persist();
+    setView('chat');
+    await api('POST', `/api/threads/${S.thread[general.id]}/messages`, { text, agentId: general.agentId, mode: S.mode });
+  };
+  $('#quick').addEventListener('submit', e => { e.preventDefault(); go($('#quickin').value); });
+  $$('[data-quick]').forEach(b => b.onclick = () => go(b.dataset.quick));
+  await refreshHome();
+}
+async function refreshHome() {
+  if (S.view !== 'home' || !$('#homebody')) return;
   await loadInbox();
   const w = W(); const ags = agents();
-  const totalCost = S.inbox.reduce((s, x) => s + (x.costUsd || 0), 0);
-  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
-    <h1>${esc(w.name)}</h1>
-    <p class="lead">Every member is a Claude Code session working in <code style="font-family:var(--mono);font-size:12.5px">${esc(tilde(w.dir))}</code>.</p>
-    ${D().meta.preview ? `<div class="banner-demo">This is a preview: members are simulated in your browser and the folder is a sample. Run Crew on your computer to give every member a real Claude Code session.</div>`
-      : D().meta.demo ? `<div class="banner-demo">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
-    <div class="stats">
-      <div class="stat"><div class="n">${ags.length}</div><div class="l">Members</div></div>
-      <div class="stat"><div class="n">${D().running.filter(r => ags.some(a => a.id === r.agentId)).length}</div><div class="l">Working now</div></div>
-      <div class="stat"><div class="n">${w.channels.filter(c => !c.dmAgentId).length}</div><div class="l">Channels</div></div>
-      <div class="stat"><div class="n">$${totalCost.toFixed(2)}</div><div class="l">Spent (recent)</div></div>
-    </div>
-    <h2>Members</h2>
-    <div class="cards">${ags.map(agentCard).join('')}<button class="acard new" data-act="new-agent">${icon('plus', 22)}<span>New agent</span></button></div>
-    <h2>Recent activity</h2>
-    ${S.inbox.length ? S.inbox.slice(0, 12).map(actRow).join('') : '<div class="muted-note">Nothing yet — say hi in #general.</div>'}
-  </div></div></div>`;
+  const run = D().running.filter(r => ags.some(a => a.id === r.agentId));
+  const busy = new Set(run.map(r => r.agentId));
+  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
+  const today = S.inbox.filter(it => it.ts >= +dayStart);
+  const files = new Map();
+  for (const it of today) for (const f of it.files || []) {
+    const cur = files.get(f.file) || { file: f.file, add: 0, del: 0, by: new Set(), ts: 0 };
+    cur.add += f.add || 0; cur.del += f.del || 0; cur.by.add(it.agentId); cur.ts = Math.max(cur.ts, it.ts);
+    files.set(f.file, cur);
+  }
+  const fileList = [...files.values()].sort((a, b) => b.ts - a.ts);
+  const parts = [];
+  parts.push(run.length ? `${busy.size} ${busy.size === 1 ? 'member is' : 'members are'} working` : 'Everyone is free');
+  if (unread.length) parts.push(`${unread.length} ${unread.length === 1 ? 'reply is' : 'replies are'} waiting for you`);
+  if (fileList.length) parts.push(`${fileList.length} ${fileList.length === 1 ? 'file' : 'files'} changed today`);
+  const hl = $('#headline'); if (hl) hl.textContent = parts.join(' · ') + '.';
+  const minutes = Math.round(today.reduce((s, it) => s + (it.durationMs || 0), 0) / 60000);
+
+  $('#homebody').innerHTML = `
+    <section class="hs">
+      <div class="hs-head"><h2>Right now</h2>${minutes ? `<span class="muted">${minutes} min of work done today</span>` : ''}</div>
+      ${run.length ? `<div class="live-grid">${run.map((r, i) => {
+        const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
+        return `<button class="live-card fu" style="--i:${i}" data-go-thread="${r.threadId}">
+          <div class="lc-top">${avHtml(a, 34, true)}<div class="lc-meta"><b style="color:${a?.color}">${esc(a?.name)}</b><span class="muted">in ${esc(whereLabel(f?.c, f?.t))}</span></div><span class="muted tnum" data-start="${r.startedAt || Date.now()}">${fmtDur(Date.now() - (r.startedAt || Date.now()))}</span></div>
+          <div class="lc-act shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</div>
+          <div class="progress"></div></button>`;
+      }).join('')}</div>` : `<div class="idle-note">Nobody is working right now. Give someone a task above.</div>`}
+      <div class="free">${ags.filter(a => !busy.has(a.id)).map(a => `<button class="free-chip" data-member="${a.id}">${avHtml(a, 20)}${esc(a.name)}</button>`).join('')}</div>
+    </section>
+    <section class="hs">
+      <div class="hs-head"><h2>Waiting for you</h2>${unread.length ? `<button class="link" data-act="read-all">Mark all read</button>` : ''}</div>
+      ${unread.length ? unread.slice(0, 6).map(actRow).join('') : `<div class="idle-note">${icon('check', 15)} You're all caught up.</div>`}
+    </section>
+    ${fileList.length ? `<section class="hs"><div class="hs-head"><h2>Changed today</h2></div>
+      <div class="files-today">${fileList.slice(0, 8).map(f => `<button class="ft" data-file="${esc(f.file)}">${icon('file', 15)}<span class="ft-name">${esc(f.file)}</span>
+        <span class="ft-by">${[...f.by].map(id => avHtml(agentById(id), 18)).join('')}</span>
+        <span class="diff"><span style="color:var(--green)">+${f.add}</span> <span style="color:var(--red)">−${f.del}</span></span></button>`).join('')}</div></section>` : ''}
+    <section class="hs"><div class="hs-head"><h2>Recent activity</h2></div>
+      ${S.inbox.filter(it => !unread.includes(it)).slice(0, 8).map(actRow).join('') || '<div class="idle-note">Nothing yet.</div>'}
+    </section>`;
+  $$('#homebody [data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[w.id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); } });
 }
+
+// ---------------------------------------------------------------- notifications
+function notify({ agent: a, title, body = '', kind = 'info', action }) {
+  let box = $('#toasts');
+  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  const t = document.createElement('div');
+  t.className = `ntf ${kind}`;
+  t.innerHTML = `${a ? avHtml(a, 30) : `<span class="ntf-ic">${icon(kind === 'error' ? 'alert' : 'check', 16)}</span>`}
+    <div class="ntf-b"><div class="ntf-t">${esc(title)}</div>${body ? `<div class="ntf-s">${esc(body)}</div>` : ''}</div>
+    ${action ? `<button class="ntf-a">${esc(action.label)}</button>` : ''}<button class="ntf-x" title="Dismiss">${icon('close', 13)}</button><span class="ntf-timer"></span>`;
+  box.appendChild(t);
+  while (box.children.length > 3) box.firstElementChild.remove();
+  const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 220); };
+  t.querySelector('.ntf-x').onclick = close;
+  if (action) t.querySelector('.ntf-a').onclick = () => { action.run(); close(); };
+  let timer = setTimeout(close, 6000);
+  t.addEventListener('mouseenter', () => { clearTimeout(timer); t.classList.add('hold'); });
+  t.addEventListener('mouseleave', () => { t.classList.remove('hold'); timer = setTimeout(close, 2500); });
+}
+
+// ---------------------------------------------------------------- slash commands
+const COMMANDS = [
+  { cmd: 'catchup', icon: 'sparkle', label: 'Catch me up', sub: 'Summary of this channel', run: () => send('Catch me up: what was done here, what is still open, and what needs a decision from me. Keep it short.') },
+  { cmd: 'status', icon: 'users', label: "Who's doing what", sub: 'Live activity', run: () => { const el = $('#activity .activity'); if (el && el.dataset.act === 'activity') activityMenu(el); else notify({ title: 'Nobody is working right now', body: 'Every member is free for a new task.' }); } },
+  { cmd: 'plan', icon: 'check', label: 'Plan first', sub: 'Plan mode — nothing changes until you approve', run: () => { S.mode = 'plan'; store.set('mode', 'plan'); renderComposer(); const ta = $('#input'); ta.value = 'Make a plan for: '; ta.focus(); autosize(ta); updateSend(); notify({ title: 'Plan mode is on', body: 'Members will propose a plan and wait for you.' }); } },
+  { cmd: 'handoff', icon: 'bot', label: 'Ask another member', sub: 'Pick who should do it', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
+  { cmd: 'thread', icon: 'branch', label: 'New thread', sub: 'Branch off this conversation', run: () => newThread() },
+];
+const slash = { open: false, items: [], sel: 0 };
+function slashPopup(ta) {
+  const m = ta.value.match(/^\/(\w*)$/);
+  if (!m) return closeSlash();
+  slash.items = COMMANDS.filter(c => c.cmd.startsWith(m[1].toLowerCase()));
+  if (!slash.items.length) return closeSlash();
+  slash.sel = Math.min(slash.sel, slash.items.length - 1); slash.open = true;
+  let pop = $('#slashpop');
+  if (!pop) { pop = document.createElement('div'); pop.id = 'slashpop'; pop.className = 'menu mention-pop'; pop.style.position = 'absolute'; $('#composer').appendChild(pop); }
+  pop.innerHTML = `<div class="label">Commands</div>` + slash.items.map((c, i) => `<button class="mi ${i === slash.sel ? 'sel' : ''}" data-slash="${c.cmd}">${icon(c.icon, 16)}<span>/${c.cmd} <span class="muted">${esc(c.label)}</span></span><span class="sub">${esc(c.sub)}</span></button>`).join('');
+}
+function closeSlash() { slash.open = false; slash.sel = 0; $('#slashpop')?.remove(); }
+function runSlash(cmd) {
+  const c = COMMANDS.find(x => x.cmd === cmd); if (!c) return;
+  const ta = $('#input'); ta.value = ''; autosize(ta); store.set('draft:' + curThread().id, ''); closeSlash(); updateSend();
+  c.run();
+}
+function handleSlashKey(e) {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); slash.sel = (slash.sel + (e.key === 'ArrowDown' ? 1 : -1) + slash.items.length) % slash.items.length; slashPopup($('#input')); return true; }
+  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); runSlash(slash.items[slash.sel].cmd); return true; }
+  if (e.key === 'Escape') { closeSlash(); return true; }
+  return false;
+}
+
 function agentCard(a) {
   const r = D().running.find(r => r.agentId === a.id);
   return `<div class="acard" data-member="${a.id}">
@@ -1133,12 +1431,21 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
   if ((el = q('[data-toggle]'))) {
     const id = el.dataset.toggle;
-    const m = (S.messages[curThread().id] || []).find(x => x.id === id) || Object.values(S.messages).flat().find(x => x.id === id);
-    if (m?.status === 'working') { S.open.has('live:' + id) ? S.open.delete('live:' + id) : S.open.add('live:' + id); }
-    else S.open.has(id) ? S.open.delete(id) : S.open.add(id);
-    if (m) { const node = el.closest('[data-mid]'); const tmp = document.createElement('div'); tmp.innerHTML = msgHtml(m, curChannel(), !!el.closest('.forked')); node.replaceWith(tmp.firstElementChild); }
+    const node = el.closest('[data-mid]');
+    const m = Object.values(S.messages).flat().find(x => x.id === id);
+    const opening = !node.classList.contains('open');
+    if (m?.status === 'working') { opening ? S.closed.delete(id) : S.closed.add(id); }
+    else { opening ? S.open.add(id) : S.open.delete(id); }
+    node.classList.toggle('open', opening);
     return;
   }
+  if ((el = q('[data-fu]'))) {
+    const f = S.fu[+el.dataset.fu]; if (!f) return;
+    if (f.file) return openFile(f.file);
+    el.closest('.followups')?.classList.add('used');
+    return send(f.send, f.to);
+  }
+  if ((el = q('[data-slash]'))) return runSlash(el.dataset.slash);
   if ((el = q('[data-file]'))) return openFile(el.dataset.file);
   if ((el = q('[data-url]'))) { e.preventDefault(); S.panel.browser = true; persist(); renderPanel(); renderHead(); return navigate(el.dataset.url); }
   if ((el = q('.mention'))) { const a = agents().find(x => x.name.toLowerCase() === el.dataset.agent.toLowerCase()); if (a) return memberMenu(el, a); }
@@ -1206,6 +1513,8 @@ document.addEventListener('click', async e => {
     }
     case 'mode': return menu(btn, MODES.map(([v, l, d]) => ({ text: l, sub: d, checked: v === S.mode, run: () => { S.mode = v; store.set('mode', v); renderComposer(); } })), { above: true });
     case 'send': return send();
+    case 'jump': return scrollToBottom(true);
+    case 'activity': return activityMenu(btn);
     case 'stop': return stop();
     case 'mic': return toggleMic();
     case 'attach': return $('#filepick').click();
@@ -1296,16 +1605,21 @@ function connect() {
     if (S.view === 'chat') {
       const c = curChannel(); const t = curThread();
       if (!$('#feed') || feedThread !== t?.id) renderMain();
-      else { renderTabs(); renderHead(); updateSend(); }
-    } else if (S.view === 'agents' || S.view === 'home') {
-      if (!$('.modal-bg')) renderMain();
-    }
+      else { renderTabs(); renderHead(); updateSend(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
+    } else if (S.view === 'home') refreshHome();
+    else if (S.view === 'agents') { if (!$('.modal-bg')) renderMain(); }
+    renderActivity();
     if (S.panel.members) renderMembers();
+  });
+  es.addEventListener('running', e => {
+    D().running = JSON.parse(e.data).running;
+    applyRunning();
   });
   es.addEventListener('message', e => {
     const { threadId, message } = JSON.parse(e.data);
     upsertMessage(threadId, message);
     if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }
+    if (S.view === 'home' && message.role === 'agent' && ['done', 'error'].includes(message.status)) refreshHome();
   });
   es.addEventListener('term', e => {
     const { wsId, line } = JSON.parse(e.data);
