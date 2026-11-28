@@ -23,6 +23,10 @@ const C = {
   grid: { s: '<rect x="3.5" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="3.5" width="7.5" height="7.5" rx="2.2"/><rect x="3.5" y="13" width="7.5" height="7.5" rx="2.2"/><rect x="13" y="13" width="7.5" height="7.5" rx="2.2"/>' },
   folderPlus: { s: '<path d="M2.5 7.5A3 3 0 0 1 5.5 4.5h3.3c.7 0 1.3.3 1.8.8l1.2 1.2h6.7a3 3 0 0 1 3 3v8a3 3 0 0 1-3 3h-13a3 3 0 0 1-3-3z"/>', k: '<path d="M12 10.5v6M9 13.5h6"/>' },
   plus: { l: '<path d="M12 5v14M5 12h14"/>' },
+  // Thin variants for the Gemini-style message box.
+  plusThin: { t: '<path d="M12 4.5v15M4.5 12h15"/>' },
+  arrowUpThin: { t: '<path d="M12 19.5V5M5.5 11.5 12 5l6.5 6.5"/>' },
+  micThin: { t: '<rect x="9" y="3" width="6" height="11.5" rx="3"/><path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21"/>' },
   menu: { l: '<path d="M4 7h16M4 12h16M4 17h16"/>' },
   smilePlus: { s: '<circle cx="11" cy="12.5" r="8.5"/>', k: '<path d="M7.9 14.4c.8 1.1 1.9 1.7 3.1 1.7s2.3-.6 3.1-1.7M8.6 10.3v.6M13.4 10.3v.6"/>', l: '<path d="M19.8 2.6v4.8M17.4 5h4.8"/>' },
   reply: { l: '<path d="M9.5 6.5 4.5 11.5l5 5"/><path d="M5 11.5h9a5.5 5.5 0 0 1 5.5 5.5v1.5"/>' },
@@ -89,6 +93,7 @@ export function icon(name, size = 18, cls = '') {
   let inner = '';
   if (d.s && d.k) inner += maskFor(key, d);
   else if (d.s) inner += `<g>${d.s}</g>`;
+  if (d.t) inner += `<g fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">${d.t}</g>`;
   if (d.l) inner += `<g fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round">${d.l}</g>`;
   return open + inner + '</svg>';
 }

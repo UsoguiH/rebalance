@@ -326,7 +326,7 @@ function renderHead() {
   const crumbColor = cat ? shade(pill) : '#8ea6f3';
   el.innerHTML = `
     <button class="icon-btn mobile-only navbtn" data-act="m-back" title="Back" aria-label="Back to channels">${icon('back', 22)}${unreadChannels().filter(x => x.id !== c.id).length ? '<span class="nav-dot"></span>' : ''}</button>
-    <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
+    <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span>${(() => { const a = agentById(S.asker[c.id]) || agentById(c.agentId); return `<button class="m-sub" data-act="m-composer-settings">${c.dmAgentId ? '' : `To ${esc(a?.name || '')} · `}${esc(modeOf(S.mode)[1])}${icon('chevronDown', 13)}</button>`; })()}</div>
     ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
       return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
     <span class="head-grow"></span>
@@ -715,20 +715,19 @@ function renderComposer() {
   el.innerHTML = `
     <div class="typing" id="typing" aria-live="polite"></div>
     <div class="replybar" id="replybar" hidden></div>
-    <div class="cbox">
-      <button class="cbtn desk-only" data-act="attach" title="Attach files">${icon('paperclip')}</button>
-      <button class="cbtn m-plus phone-only" data-act="composer-plus" title="More" aria-label="Attach, commands and more">${icon('plus', 22)}</button>
-      <div style="flex:1;min-width:0;display:flex;flex-direction:column">
-        <div class="chips" id="chips"></div>
+    <div class="gbox">
+      <div class="chips" id="chips"></div>
+      <div class="grow-row">
+        <button class="gbtn" data-act="composer-plus" title="Upload &amp; tools" aria-label="Upload and tools">${icon('plusThin', 24)}</button>
         <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
+        <div class="gtools">
+          ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+          <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
+          <span id="sendslot" class="sendslot"></span>
+        </div>
       </div>
-      <span id="sendslot"></span>
     </div>
-    <div class="cfoot">
-      <button class="pill-btn mode-chip ${risk}" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
-      ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker" title="Who answers your next message"><span class="to">To</span><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
-      <span class="grow"></span><span class="kbd"><b>/</b> commands · <b>@</b> mention${D().meta.preview ? ' · preview' : D().meta.demo ? ' · demo' : ''}</span>
-    </div>
+    <div class="ghint"><b>/</b> commands · <b>@</b> mention · Members can make mistakes, so review changes before you ship.</div>
     <input type="file" id="filepick" multiple hidden>`;
   const ta = $('#input');
   const draftKey = 'draft:' + t.id;
@@ -758,9 +757,10 @@ function updateSend() {
   const slot = $('#sendslot'); if (!slot) return;
   const has = ($('#input')?.value.trim() || S.attachments.length);
   const working = isThreadWorking(curThread().id);
-  slot.innerHTML = has ? `<button class="cbtn send" data-act="send" title="Send (Enter)">${icon('send')}</button>`
-    : working ? `<button class="cbtn stop" data-act="stop" title="Stop (Esc)">${icon('stop')}</button>`
-      : `<button class="cbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate">${icon('mic')}</button>`;
+  const mic = `<button class="gbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate" aria-label="Dictate">${icon('micThin', 24)}</button>`;
+  slot.innerHTML = has ? mic + `<button class="gsend" data-act="send" title="Send message (Enter)" aria-label="Send message">${icon('arrowUpThin', 22)}</button>`
+    : working ? `<button class="gsend stop" data-act="stop" title="Stop (Esc)" aria-label="Stop">${icon('stop', 18)}</button>`
+      : mic;
 }
 function renderChips() {
   const el = $('#chips'); if (!el) return;
@@ -1478,6 +1478,7 @@ document.addEventListener('click', async e => {
   const q = s => t.closest(s);
   let el;
   if ((el = q('[data-mtab]'))) return phoneGo(el.dataset.mtab);
+  if ((el = q('[data-hero]'))) return heroAction(el);
   if ((el = q('[data-view]'))) return setView(el.dataset.view);
   if ((el = q('[data-ws]'))) return switchWs(el.dataset.ws);
   if ((el = q('[data-add-chan]'))) { e.stopPropagation(); return channelModal(el.dataset.addChan); }
@@ -1605,18 +1606,31 @@ document.addEventListener('click', async e => {
     case 'jump': return scrollToBottom(true);
     case 'activity': return isPhone() ? phoneGo('activity') : activityMenu(btn);
     case 'm-back': return phoneBack();
+    case 'm-all-waiting': S.m.allWaiting = !S.m.allWaiting; return renderPhoneTab();
+    case 'm-earlier': S.m.showEarlier = !S.m.showEarlier; return renderPhoneTab();
     case 'm-members': S.m.sub = 'members'; return renderPhoneTab();
     case 'm-subback': S.m.sub = null; return renderPhoneTab();
     case 'm-overview': return setView('home');
     case 'm-verbose': toggleVerbose(); return applyPhone();
     case 'm-welcome': store.set('welcomed', false); return welcome();
-    case 'composer-plus': return sheet([
+    case 'composer-plus': return menu(btn, [
       { text: 'Upload a file', icon: 'paperclip', run: () => $('#filepick').click() },
       { text: 'Commands', icon: 'sparkle', sub: '/catchup, /status, /plan…', run: () => { const ta = $('#input'); ta.value = '/'; ta.focus(); slashPopup(ta); } },
       { text: 'Hand to a member', icon: 'bot', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
       { text: 'Start a thread', icon: 'branch', run: () => newThread() },
       { text: 'Plan first', icon: 'shield', sub: 'Members propose a plan and change nothing', run: () => runSlash('plan') },
-    ], { title: 'Add to your message' });
+    ], { title: 'Add to your message', above: true });
+    case 'm-composer-settings': {
+      const c = curChannel(); const cur = S.asker[c.id] || c.agentId;
+      return sheet([
+        ...(c.dmAgentId ? [] : [{ label: 'Send to' }, ...agents().map(a => ({ text: a.name, av: a, checked: a.id === cur, sub: isAgentWorking(a.id) ? 'working' : '', run: () => { S.asker[c.id] = a.id; persist(); renderHead(); renderComposer(); } }))]),
+        { label: 'Safety mode' },
+        ...MODES.map(([v, l, d, risk]) => ({ text: l, sub: d, icon: risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', danger: risk === 'danger', checked: v === S.mode, run: async () => {
+          if (risk === 'danger' && !(await ask('Bypass permissions lets every member run any command and change any file with no checks. Use it only in a sandbox or a throwaway folder.', 'Turn on Bypass'))) return;
+          S.mode = v; store.set('mode', v); renderHead(); renderComposer();
+        } })),
+      ], { title: 'Message settings' });
+    }
     case 'stop': return stop();
     case 'mic': return toggleMic();
     case 'attach': return $('#filepick').click();
@@ -1625,7 +1639,7 @@ document.addEventListener('click', async e => {
     case 'b-reload': { const f = $('#bframe'); if (f) f.src = f.src; return; }
     case 'b-ext': return openExternal(bt().url);
     case 'files-refresh': return renderFiles();
-    case 'read-all': { for (const c of W().channels) D().reads[c.id] = Date.now(); await Promise.all(W().channels.map(c => api('POST', `/api/channels/${c.id}/read`))); renderRail(); renderSidebar(); return renderMain(); }
+    case 'read-all': { for (const c of W().channels) D().reads[c.id] = Date.now(); await Promise.all(W().channels.map(c => api('POST', `/api/channels/${c.id}/read`))); renderRail(); renderSidebar(); if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home') return renderPhoneTab(); } return renderMain(); }
     case 'mobile-nav': return $('#app').classList.toggle('mobile-nav');
   }
 });
@@ -1955,6 +1969,7 @@ function applyPhone() {
   for (const t of ['home', 'messages', 'activity', 'you']) app.classList.toggle('mt-' + t, on && S.m.tab === t);
   app.classList.toggle('m-chat', on && S.m.inChat);
   if (!on) return;
+  if (!S.inboxLoaded) { S.inboxLoaded = true; loadInbox().then(renderTabbar); }
   renderTabbar();
   if (S.m.tab !== 'home') renderPhoneTab();
 }
@@ -1988,7 +2003,7 @@ function renderTabbar() {
   bar.innerHTML =
     tab('home', icon('home', 24), W().name.length > 10 ? 'Home' : W().name, unread - dmUnread > 0 ? `<i class="mbadge">${unread - dmUnread}</i>` : '') +
     tab('messages', icon('chat', 24), 'Messages', dmUnread ? `<i class="mbadge">${dmUnread}</i>` : '') +
-    tab('activity', icon('bell', 24), 'Activity', working ? `<i class="mbadge live">${working}</i>` : '') +
+    tab('activity', icon('bell', 24), 'Activity', S.inbox.some(it => it.ts > (D().reads[it.channelId] || 0)) ? `<i class="mbadge">${S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0)).length}</i>` : working ? '<i class="mlive"></i>' : '') +
     tab('you', `<span class="mtb-av">${icon('user', 16)}<em class="st ${/disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : ''}"></em></span>`, 'You');
 }
 async function renderPhoneTab() {
@@ -2027,25 +2042,69 @@ function renderMessagesTab(el) {
 function avCircle(a, size, ring = false) {
   return `<span class="avc ${ring ? 'ring' : ''}" style="--c:${a?.color || '#555'};--s:${size}px">${esc(initials(a?.name))}<i class="avc-st ${ring ? 'working' : ''}"></i></span>`;
 }
+// Activity follows Hick's law: decision time grows with the number of choices, so the screen
+// leads with ONE next item and one primary action, keeps everything else to single lines,
+// and folds the rest away until asked.
+function nextUp(unread) {
+  const score = it => (it.status === 'error' ? 300 : 0) + ((it.files || []).length ? 200 : 0) + (it.ts / 1e13);
+  return [...unread].sort((a, b) => score(b) - score(a))[0] || null;
+}
+function primaryFor(it) {
+  if (it.status === 'error') return { label: 'Try again', act: 'retry' };
+  if ((it.files || []).length) return { label: 'Review changes', act: 'review' };
+  return { label: 'Open', act: 'open' };
+}
 async function renderActivityTab(el) {
   await loadInbox();
   const run = D().running.filter(r => agents().some(a => a.id === r.agentId));
   const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
-  const earlier = S.inbox.filter(it => !unread.includes(it)).slice(0, 20);
-  const row = it => {
+  const next = nextUp(unread);
+  const waiting = unread.filter(it => it !== next);
+  const earlier = S.inbox.filter(it => !unread.includes(it));
+  const showAllWaiting = S.m.allWaiting, showEarlier = S.m.showEarlier;
+  const verbOf = it => it.status === 'error' ? 'hit an error' : (it.files || []).length ? `changed ${it.files.length === 1 ? it.files[0].file.split('/').pop() : it.files.length + ' files'}` : 'replied';
+  const line = it => {
     const a = agentById(it.agentId); const f = chanOfThread(it.threadId);
-    const verb = it.status === 'error' ? 'hit an error in' : (it.files || []).length ? `changed ${it.files.length} ${it.files.length === 1 ? 'file' : 'files'} in` : 'replied in';
-    return `<button class="n-row ${unread.includes(it) ? 'unread' : ''}" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">${avCircle(a, 40)}
-      <span class="n-b"><span class="n-1"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b> ${verb} <b>${esc(whereLabel(f?.c, f?.t))}</b></span><span class="n-2">${esc(it.text || '')}</span><span class="n-t">${relTime(it.ts)}</span></span></button>`;
+    return `<button class="h-row" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">${avCircle(a, 30)}<span class="h-t"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b> ${esc(verbOf(it))} <span class="muted">· ${esc(whereLabel(f?.c, f?.t))}</span></span><span class="m-time">${relTime(it.ts)}</span></button>`;
   };
-  el.innerHTML = `<div class="m-head"><h1>Activity</h1>${unread.length ? '<button class="m-link" data-act="read-all">Mark all read</button>' : ''}</div>
-    ${run.length ? `<div class="m-sec">Working now</div><div class="m-live">${run.map(r => {
-      const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
-      return `<button class="m-live-card" data-go-thread="${r.threadId}">${avCircle(a, 36, true)}<span class="n-b"><span class="n-1"><b style="color:${a?.color}">${esc(a?.name)}</b> <span class="muted">in ${esc(whereLabel(f?.c, f?.t))}</span></span><span class="n-2 shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></span><span class="n-t tnum" data-start="${r.startedAt || Date.now()}">${fmtDur(Date.now() - (r.startedAt || Date.now()))}</span><div class="progress"></div></button>`;
-    }).join('')}</div>` : ''}
-    ${unread.length ? `<div class="m-sec">New</div>${unread.map(row).join('')}` : ''}
-    <div class="m-sec">${unread.length ? 'Earlier' : 'Recent'}</div>${earlier.map(row).join('') || '<div class="idle-note" style="margin:0 16px">Nothing yet. Replies and finished work show up here.</div>'}`;
-  el.querySelectorAll('[data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[W().id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); S.m.tab = 'home'; store.set('mtab', 'home'); setView('chat'); phoneOpenChat(); } });
+  let hero = '';
+  if (next) {
+    const a = agentById(next.agentId); const f = chanOfThread(next.threadId); const pa = primaryFor(next);
+    hero = `<div class="hero-card ${next.status === 'error' ? 'bad' : ''}">
+      <div class="hero-k">Next up</div>
+      <div class="hero-top">${avCircle(a, 40)}<div class="hero-who"><b style="color:${a?.color}">${esc(a?.name)}</b> ${esc(verbOf(next))}<span class="muted">${esc(whereLabel(f?.c, f?.t))} · ${relTime(next.ts)}</span></div></div>
+      <div class="hero-text">${esc((next.text || '').slice(0, 160))}</div>
+      <div class="hero-actions"><button class="hero-go" data-hero="${pa.act}" data-hero-thread="${next.threadId}" data-hero-chan="${next.channelId}">${esc(pa.label)}</button><button class="hero-skip" data-hero="skip" data-hero-chan="${next.channelId}">Mark read</button></div>
+    </div>`;
+  } else {
+    hero = `<div class="hero-card calm"><div class="hero-k">Next up</div><div class="hero-calm">${icon('check', 22)}<div><b>You're all caught up.</b><span class="muted">${run.length ? 'Nothing needs you while the team works.' : 'Give someone a task from Home or Messages.'}</span></div></div></div>`;
+  }
+  const workingLine = run.length ? (() => {
+    const ids = [...new Set(run.map(r => r.agentId))]; const first = run[0]; const a = agentById(first.agentId);
+    const names = ids.map(id => agentById(id)?.name).filter(Boolean);
+    return `<button class="h-working" data-go-thread="${first.threadId}"><span class="stack">${ids.slice(0, 3).map(id => avHtml(agentById(id), 22, true)).join('')}</span>
+      <span class="h-t"><b>${esc(names.length > 2 ? `${names[0]}, ${names[1]} and ${names.length - 2} more` : names.join(' and '))}</b> ${names.length > 1 ? 'are' : 'is'} working<span class="muted shimmer" data-live-act="${first.agentId}">${esc(first.activity || 'Working')}</span></span>${icon('chevronRight', 18, 'y-chev')}</button>`;
+  })() : '';
+  const waitList = showAllWaiting ? waiting : waiting.slice(0, 3);
+  el.innerHTML = `<div class="m-head"><h1>Activity</h1></div>
+    ${hero}
+    ${workingLine}
+    ${waiting.length ? `<div class="m-sec">Waiting for you · ${waiting.length}</div><div class="h-list">${waitList.map(line).join('')}
+      ${waiting.length > 3 ? `<button class="h-more" data-act="m-all-waiting">${showAllWaiting ? 'Show fewer' : `Show ${waiting.length - 3} more`}</button>` : ''}
+      <button class="h-more" data-act="read-all">Mark everything read</button></div>` : ''}
+    ${earlier.length ? `<button class="h-fold" data-act="m-earlier">${icon(showEarlier ? 'chevronDown' : 'chevronRight', 16)}Earlier · ${earlier.length}</button>${showEarlier ? `<div class="h-list">${earlier.slice(0, 30).map(line).join('')}</div>` : ''}` : ''}`;
+  el.querySelectorAll('[data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[W().id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); } });
+}
+async function heroAction(btn) {
+  const act = btn.dataset.hero; const cid = btn.dataset.heroChan; const tid = btn.dataset.heroThread;
+  if (act === 'skip') { D().reads[cid] = Date.now(); await api('POST', `/api/channels/${cid}/read`); renderTabbar(); return renderPhoneTab(); }
+  S.chan[W().id] = cid; S.thread[cid] = tid; persist(); setView('chat');
+  if (act === 'review' || act === 'retry') {
+    await new Promise(r => setTimeout(r, 450));
+    const last = [...(S.messages[tid] || [])].reverse().find(m => m.role === 'agent' && ['done', 'error'].includes(m.status));
+    if (last && act === 'review') openChanges(last.id);
+    if (last && act === 'retry') retry(last.id);
+  }
 }
 function renderYouTab(el) {
   const u = D().user; const w = W();
@@ -2153,6 +2212,7 @@ function connect() {
     upsertMessage(threadId, message);
     if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }
     if (S.view === 'home' && message.role === 'agent' && ['done', 'error'].includes(message.status)) refreshHome();
+    if (isPhone() && message.role === 'agent' && ['done', 'error'].includes(message.status)) loadInbox().then(() => { renderTabbar(); if (S.m.tab === 'activity' && !S.m.inChat) renderPhoneTab(); });
   });
   es.addEventListener('term', e => {
     const { wsId, line } = JSON.parse(e.data);
