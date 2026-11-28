@@ -52,6 +52,15 @@ These follow Discord and Claude Code patterns.
 - **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
 - `docs/UI-REFERENCE.md` maps every Discord and Claude Code button this app borrows from.
 
+## Touch feedback
+
+Taps and clicks use Gemini's ripple, measured on gemini.google.com with Playwright:
+- a circle starts where you touch;
+- it covers the control in 225ms (`cubic-bezier(0, 0, .2, 1)`), in the control's text colour at 10%;
+- it fades out over 150ms after you let go.
+
+There's no browser tap highlight and no press-shrink.
+
 ## Using it
 
 - Type in the composer to ask the member shown under it. Change who you're asking from **To ⌄**. Set a channel's default member in **⋯ → Edit channel**.

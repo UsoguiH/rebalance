@@ -1727,6 +1727,43 @@ function renderAll() {
 }
 
 // ---------------------------------------------------------------- events
+// ---------------------------------------------------------------- touch feedback
+// Gemini's ripple (measured on gemini.google.com): a circle from the touch point that covers the
+// control in 225ms, then fades in 150ms once the finger lifts and the grow is done.
+const RIPPLE_ON = 'button, a[href], [role="button"], [role="tab"], [data-act], [data-chan], [data-hint], [data-job], summary, .chan, .m-row, .n-row, .y-item, .h-row, .sheet-item, .mtb';
+const RIPPLE_GROW = 225, RIPPLE_FADE = 150;
+const ripples = new Map();
+function rippleStart(e) {
+  if (e.pointerType === 'mouse' && e.button !== 0) return;
+  const el = e.target.closest(RIPPLE_ON);
+  if (!el || el.disabled || el.closest('[data-no-ripple], .gbox textarea') || el.matches('input, textarea, select')) return;
+  const r = el.getBoundingClientRect(); if (!r.width || !r.height) return;
+  const cs = getComputedStyle(el);
+  if (cs.position === 'static') el.style.position = 'relative';
+  if (cs.isolation !== 'isolate') el.style.isolation = 'isolate';
+  let box = el.querySelector(':scope > .rpl-box');
+  if (!box) { box = document.createElement('span'); box.className = 'rpl-box'; box.setAttribute('aria-hidden', 'true'); el.prepend(box); }
+  const x = e.clientX - r.left, y = e.clientY - r.top;
+  const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
+  const dot = document.createElement('span');
+  dot.className = 'rpl';
+  dot.style.cssText = `width:${d}px;height:${d}px;left:${x - d / 2}px;top:${y - d / 2}px`;
+  box.appendChild(dot);
+  const ease = 'cubic-bezier(0, 0, .2, 1)';
+  if (dot.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) dot.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: RIPPLE_GROW, easing: ease, fill: 'forwards' });
+  else dot.style.transform = 'scale(1)';
+  ripples.set(e.pointerId, { dot, t: performance.now() });
+}
+function rippleEnd(e) {
+  const rp = ripples.get(e.pointerId); if (!rp) return;
+  ripples.delete(e.pointerId);
+  const wait = Math.max(0, RIPPLE_GROW - (performance.now() - rp.t));
+  setTimeout(() => { const a = rp.dot.animate?.([{ opacity: .1 }, { opacity: 0 }], { duration: RIPPLE_FADE, easing: 'ease', fill: 'forwards' }); if (a) a.onfinish = () => rp.dot.remove(); else rp.dot.remove(); }, wait);
+}
+document.addEventListener('pointerdown', rippleStart, { passive: true, capture: true });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, rippleEnd, { passive: true, capture: true });
+addEventListener('blur', () => { for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); });
+
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-job-form]'); if (!f) return;
   e.preventDefault(); const v = f.job.value.trim(); if (v) send(v);
