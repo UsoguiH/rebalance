@@ -323,7 +323,7 @@ function renderHead() {
   const working = isThreadWorking(t.id) || isChannelWorking(c.id);
   const crumbColor = cat ? shade(pill) : '#8ea6f3';
   el.innerHTML = `
-    <button class="icon-btn mobile-only" data-act="mobile-nav">${icon('sidebarRight', 18)}</button>
+    <button class="icon-btn mobile-only" data-act="mobile-nav" title="Channels">${icon('menu', 20)}</button>
     <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
     <span class="status-pill ${working ? 'working' : ''}">${working ? '<span class="shimmer">Working</span>' : 'Available'}</span>
     <span class="head-grow"></span>
@@ -493,7 +493,7 @@ function renderComposer() {
     <div class="cfoot">
       <button class="pill-btn" data-act="mode">${esc(modeLabel(S.mode))}${icon('chevronDown', 14)}</button>
       ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker"><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
-      <span class="grow"></span><span class="kbd">${D().meta.demo ? 'demo mode' : ''}</span>
+      <span class="grow"></span><span class="kbd">${D().meta.preview ? 'preview · simulated' : D().meta.demo ? 'demo mode' : ''}</span>
     </div>
     <input type="file" id="filepick" multiple hidden>`;
   const ta = $('#input');
@@ -632,7 +632,12 @@ function renderBrowser() {
     </div>
     <div class="bbody" id="bbody"></div>`;
   const body = $('#bbody');
-  if (tab.url) {
+  if (tab.url && D().meta.preview) {
+    body.innerHTML = `<div class="omni-wrap"><div class="empty" style="margin:0">
+      <div class="big" style="background:#2a2a2a">${icon('globe', 26)}</div>
+      <h3>${esc(tab.title)}</h3><p>Websites can't load inside this preview.</p>
+      <div class="hints"><a class="hint" href="${esc(tab.url)}" target="_blank" rel="noopener">Open ${esc(tab.url.replace(/^https?:\/\//, ''))} ↗</a><button class="hint" data-act="b-back">Back</button></div></div></div>`;
+  } else if (tab.url) {
     body.innerHTML = `<div class="urlbar">
         <button class="icon-btn" data-act="b-back">${icon('back')}</button>
         <button class="icon-btn" data-act="b-reload">${icon('reload')}</button>
@@ -673,7 +678,7 @@ function renderBrowser() {
       if (!s && !q) return;
       if (!s || s.kind === 'url') navigate(s ? s.url : q, s?.title);
       else if (s.kind === 'ask') { if (S.view !== 'chat') setView('chat'); send(q); inp.value = ''; draw(); }
-      else window.open(s.url, '_blank', 'noopener');
+      else openExternal(s.url);
     };
     inp.addEventListener('input', () => { sel = 0; draw(); });
     inp.addEventListener('keydown', e => {
@@ -712,7 +717,7 @@ function renderTerminal() {
   el.innerHTML = `
     <div class="t-head">${icon('terminal', 16)}<span class="ttl">Terminal</span><span class="sub">claude · ${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('terminal')}</div>
     <div class="t-body" id="tbody">
-      <div class="banner">${clawdHtml()}<div><div><b>Claude Code</b> <span class="d">${esc(D().meta.claudeVersion ? 'v' + D().meta.claudeVersion : 'not installed')}</span></div><div class="d">${esc(model)} · ${D().meta.demo ? 'Demo mode' : 'Headless session'}</div><div class="d">${esc(tilde(w.dir))}</div></div></div>
+      <div class="banner">${clawdHtml()}<div><div><b>Claude Code</b> <span class="d">${esc(D().meta.claudeVersion ? 'v' + D().meta.claudeVersion : 'not installed')}</span></div><div class="d">${esc(model)} · ${D().meta.preview ? 'Preview' : D().meta.demo ? 'Demo mode' : 'Headless session'}</div><div class="d">${esc(tilde(w.dir))}</div></div></div>
       <div class="tip">Talk to Claude here, or start a line with <b>!</b> to run it in your shell. <b>/clear</b> starts fresh.</div>
       <div id="tlines">${S.term.lines.map(termLine).join('')}</div>
     </div>
@@ -813,7 +818,8 @@ async function renderHome(main) {
   main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
     <h1>${esc(w.name)}</h1>
     <p class="lead">Every member is a Claude Code session working in <code style="font-family:var(--mono);font-size:12.5px">${esc(tilde(w.dir))}</code>.</p>
-    ${D().meta.demo ? `<div class="banner-demo">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
+    ${D().meta.preview ? `<div class="banner-demo">This is a preview: members are simulated in your browser and the folder is a sample. Run Crew on your computer to give every member a real Claude Code session.</div>`
+      : D().meta.demo ? `<div class="banner-demo">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
     <div class="stats">
       <div class="stat"><div class="n">${ags.length}</div><div class="l">Members</div></div>
       <div class="stat"><div class="n">${D().running.filter(r => ags.some(a => a.id === r.agentId)).length}</div><div class="l">Working now</div></div>
@@ -883,6 +889,25 @@ function modal(html, onMount) {
   setTimeout(() => bg.querySelector('input,textarea')?.focus(), 30);
   return close;
 }
+// In-page confirmation (native confirm() is unavailable in some embeds).
+function ask(text, okLabel = 'Delete') {
+  return new Promise(resolve => {
+    let done = false;
+    const close = modal(`<div class="modal" style="width:380px"><h2>Are you sure?</h2><div class="sub">${esc(text)}</div>
+      <div class="actions"><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn primary" data-yes>${esc(okLabel)}</button></div></div>`, (bg, close) => {
+      const finish = v => { if (done) return; done = true; close(); resolve(v); };
+      bg.querySelector('[data-no]').onclick = () => finish(false);
+      bg.querySelector('[data-yes]').onclick = () => finish(true);
+      bg.addEventListener('mousedown', e => { if (e.target === bg) finish(false); });
+      setTimeout(() => bg.querySelector('[data-yes]').focus(), 40);
+    });
+  });
+}
+function openExternal(url) {
+  const a = document.createElement('a');
+  a.href = url; a.target = '_blank'; a.rel = 'noopener';
+  document.body.appendChild(a); a.click(); a.remove();
+}
 function swatches(colors, sel, name) {
   return `<div class="swatches" data-swatches="${name}">${colors.map(c => `<button type="button" class="sw ${c === sel ? 'sel' : ''}" data-color="${c}" style="background:${catColor(c)[0]}"></button>`).join('')}</div>`;
 }
@@ -913,7 +938,7 @@ function agentModal(a) {
     bindSwatches(f);
     f.querySelector('[data-cancel]').onclick = close;
     f.querySelector('[data-del]')?.addEventListener('click', async () => {
-      if (!confirm(`Remove ${a.name}? Their sessions stay on disk but leave this workspace.`)) return;
+      if (!(await ask(`Remove ${a.name}? Their sessions stay on disk but they leave this workspace.`, 'Remove'))) return;
       try { await api('DELETE', `/api/agents/${a.id}`); close(); } catch (e) { $('#ferr').textContent = e.message; }
     });
     f.querySelector('[data-reset]')?.addEventListener('click', async () => { await api('POST', `/api/agents/${a.id}/reset`); toast(`${a.name} will start fresh sessions`); });
@@ -939,7 +964,7 @@ function channelModal(catId, ch) {
     <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete channel</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     f.querySelector('[data-cancel]').onclick = close;
-    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (confirm(`Delete #${ch.name} and its history?`)) { await api('DELETE', `/api/channels/${ch.id}`); close(); } });
+    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (await ask(`Delete #${ch.name} and its history?`)) { await api('DELETE', `/api/channels/${ch.id}`); close(); } });
     f.onsubmit = async e => {
       e.preventDefault();
       const body = Object.fromEntries(new FormData(f));
@@ -958,7 +983,7 @@ function categoryModal(cat) {
     <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form'); bindSwatches(f);
     f.querySelector('[data-cancel]').onclick = close;
-    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (confirm(`Delete ${cat.name}? Its channels move to another category.`)) { await api('DELETE', `/api/categories/${cat.id}`); close(); } });
+    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (await ask(`Delete ${cat.name}? Its channels move to another category.`)) { await api('DELETE', `/api/categories/${cat.id}`); close(); } });
     f.onsubmit = async e => {
       e.preventDefault();
       const body = { name: new FormData(f).get('name'), color: swVal(f, 'color') };
@@ -1102,7 +1127,7 @@ document.addEventListener('click', async e => {
     e.stopPropagation();
     const tid = el.dataset.closeThread;
     const msgs = S.messages[tid] || [];
-    if (msgs.length && !confirm('Close this thread? Its messages will be deleted.')) return;
+    if (msgs.length && !(await ask('Close this thread? Its messages will be deleted.', 'Close thread'))) return;
     await api('DELETE', `/api/threads/${tid}`); return;
   }
   if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
@@ -1122,10 +1147,16 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-mention]'))) return insertMention(el.dataset.mention);
   if ((el = q('[data-rm-att]'))) { S.attachments.splice(+el.dataset.rmAtt, 1); renderChips(); return updateSend(); }
   if ((el = q('[data-panel]'))) {
-    const k = el.dataset.panel; S.panel[k] = !S.panel[k];
+    const k = el.dataset.panel;
+    if (innerWidth <= 900) {
+      // Phones and small windows show one panel at a time, full screen.
+      const app = $('#app');
+      const turnOn = !app.classList.contains('mobile-panel') || !S.panel[k];
+      for (const o of Object.keys(S.panel)) S.panel[o] = turnOn && o === k;
+      app.classList.toggle('mobile-panel', turnOn);
+    } else S.panel[k] = !S.panel[k];
     if (S.maxCard && !S.panel[S.maxCard]) S.maxCard = null;
     if (k === 'files' && S.panel.files) S.files.file = null;
-    if (innerWidth <= 900) $('#app').classList.toggle('mobile-panel', Object.values(S.panel).some(Boolean));
     persist(); renderPanel(); renderHead(); return;
   }
   if ((el = q('[data-close-card]'))) { S.panel[el.dataset.closeCard] = false; if (S.maxCard === el.dataset.closeCard) S.maxCard = null; persist(); renderPanel(); renderHead(); if (!Object.values(S.panel).some(Boolean)) $('#app').classList.remove('mobile-panel'); return; }
@@ -1181,7 +1212,7 @@ document.addEventListener('click', async e => {
     case 'btab-new': { const id = Date.now(); S.browser.tabs.push({ id, url: '', title: 'New tab' }); S.browser.active = id; store.set('browser', S.browser); return renderBrowser(); }
     case 'b-back': { const tab = bt(); const prev = (tab.back || []).pop(); tab.url = prev || ''; tab.title = prev ? tab.title : 'New tab'; store.set('browser', S.browser); return renderBrowser(); }
     case 'b-reload': { const f = $('#bframe'); if (f) f.src = f.src; return; }
-    case 'b-ext': return window.open(bt().url, '_blank', 'noopener');
+    case 'b-ext': return openExternal(bt().url);
     case 'files-refresh': return renderFiles();
     case 'read-all': { for (const c of W().channels) D().reads[c.id] = Date.now(); await Promise.all(W().channels.map(c => api('POST', `/api/channels/${c.id}/read`))); renderRail(); renderSidebar(); return renderMain(); }
     case 'mobile-nav': return $('#app').classList.toggle('mobile-nav');
@@ -1204,12 +1235,12 @@ document.addEventListener('contextmenu', e => {
   if (ch) {
     e.preventDefault();
     const c = W().channels.find(x => x.id === ch.dataset.chanId);
-    if (c.dmAgentId) return menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: () => confirm('Delete this conversation?') && api('DELETE', `/api/channels/${c.id}`) }]);
+    if (c.dmAgentId) return menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: async () => (await ask('Delete this conversation?')) && api('DELETE', `/api/channels/${c.id}`) }]);
     return menu(pos, [
       { text: 'Edit channel', icon: 'edit', run: () => channelModal(c.catId, c) },
       { text: 'Mark as read', icon: 'check', run: () => { D().reads[c.id] = Date.now(); api('POST', `/api/channels/${c.id}/read`); renderRail(); renderSidebar(); } },
       '-',
-      { text: 'Delete channel', icon: 'trash', danger: true, run: () => confirm(`Delete #${c.name} and its history?`) && api('DELETE', `/api/channels/${c.id}`) },
+      { text: 'Delete channel', icon: 'trash', danger: true, run: async () => (await ask(`Delete #${c.name} and its history?`)) && api('DELETE', `/api/channels/${c.id}`) },
     ]);
   }
   if (cat) {
@@ -1219,7 +1250,7 @@ document.addEventListener('contextmenu', e => {
       { text: 'New channel', icon: 'plus', run: () => channelModal(k.id) },
       { text: 'Edit category', icon: 'edit', run: () => categoryModal(k) },
       '-',
-      { text: 'Delete category', icon: 'trash', danger: true, run: () => confirm(`Delete ${k.name}?`) && api('DELETE', `/api/categories/${k.id}`) },
+      { text: 'Delete category', icon: 'trash', danger: true, run: async () => (await ask(`Delete ${k.name}?`)) && api('DELETE', `/api/categories/${k.id}`) },
     ]);
   }
   if (tab) {

@@ -460,14 +460,22 @@ a { color: var(--link); }
   .app.mobile-nav .rail, .app.mobile-nav .sidebar, .app.mobile-nav .userbar { display: flex; }
   .app.mobile-nav .userbar { display: block; }
   .app.mobile-nav .main { display: none; }
+  .app.mobile-panel { grid-template-columns: 0 0 0 1fr; }
+  .app.mobile-panel .panel { display: flex; padding: 8px; }
+  .app.mobile-panel .main { display: none; }
   .feed { padding: 14px 16px 24px; }
   .composer { padding: 8px 10px 12px; }
   .mobile-only { display: grid !important; }
-  .main { padding: 6px; }
+  .main { padding: 0; }
+  .view { border: 0; border-radius: 0; }
+  .tabbar { padding: 6px 12px 6px 6px; height: 46px; }
   .chan-head { padding: 0 8px; gap: 6px; }
-  .chan-head .status-pill, .chan-head .chip-btn, .chan-head [data-panel] { display: none; }
-  .crumb { min-width: 0; flex: 1; }
+  .chan-head .status-pill, .chan-head .chip-btn { display: none; }
+  .composer { padding: 8px 16px 12px; }
+  .crumb { min-width: 0; flex: 1; overflow: hidden; }
+  .crumb .cat-name, .crumb .slash { display: none; }
   .stats { grid-template-columns: repeat(2, 1fr); }
   .page-inner { padding: 20px 16px 30px; }
   .m-user { max-width: 88%; }
 }
+a.hint { text-decoration: none; display: inline-block; }
