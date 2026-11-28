@@ -325,7 +325,7 @@ function renderHead() {
   const working = isThreadWorking(t.id) || isChannelWorking(c.id);
   const crumbColor = cat ? shade(pill) : '#8ea6f3';
   el.innerHTML = `
-    <button class="icon-btn mobile-only navbtn" data-act="mobile-nav" title="Channels">${icon('menu', 20)}${unreadChannels().length ? '<span class="nav-dot"></span>' : ''}</button>
+    <button class="icon-btn mobile-only navbtn" data-act="m-back" title="Back" aria-label="Back to channels">${icon('back', 22)}${unreadChannels().filter(x => x.id !== c.id).length ? '<span class="nav-dot"></span>' : ''}</button>
     <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
     ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
       return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
@@ -716,7 +716,8 @@ function renderComposer() {
     <div class="typing" id="typing" aria-live="polite"></div>
     <div class="replybar" id="replybar" hidden></div>
     <div class="cbox">
-      <button class="cbtn" data-act="attach" title="Attach files">${icon('paperclip')}</button>
+      <button class="cbtn desk-only" data-act="attach" title="Attach files">${icon('paperclip')}</button>
+      <button class="cbtn m-plus phone-only" data-act="composer-plus" title="More" aria-label="Attach, commands and more">${icon('plus', 22)}</button>
       <div style="flex:1;min-width:0;display:flex;flex-direction:column">
         <div class="chips" id="chips"></div>
         <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
@@ -1057,13 +1058,14 @@ function actRow(it) {
     <div class="body"><div class="line1"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b><span>in ${ch?.dmAgentId ? 'DM' : '#' + esc(ch?.name || '?')}${it.threadTitle && it.threadTitle !== 'Main chat' ? ' › ' + esc(it.threadTitle) : ''}</span><span>· ${ago(it.ts)}</span></div>
     <div class="txt">${esc(it.text || (it.status === 'error' ? 'Error' : '…'))}</div></div>${unread ? '<span class="dotu"></span>' : ''}</div>`;
 }
+const phoneBackBar = title => isPhone() ? `<div class="m-pagebar"><button class="icon-btn navbtn" data-act="m-back" aria-label="Back">${icon('back', 22)}</button><b>${esc(title)}</b></div>` : '';
 async function renderHome(main) {
   const w = W();
   const hour = new Date().getHours();
   const hello = hour < 5 ? 'Working late' : hour < 12 ? 'Good morning' : hour < 18 ? 'Good afternoon' : 'Good evening';
   const general = w.channels.find(c => c.name === 'general' && !c.dmAgentId) || w.channels.find(c => !c.dmAgentId);
   const lead = agentById(general?.agentId) || agents()[0];
-  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner home">
+  main.innerHTML = `<div class="view">${phoneBackBar('Overview')}<div class="page"><div class="page-inner home">
     ${D().meta.preview ? `<div class="banner-demo enter">This is a preview: members are simulated in your browser and the folder is a sample. Run Crew on your computer to give every member a real Claude Code session.</div>`
       : D().meta.demo ? `<div class="banner-demo enter">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
     <div class="hello enter">${esc(hello)}, ${esc(D().user.name)}</div>
@@ -1138,6 +1140,11 @@ async function refreshHome() {
 
 // ---------------------------------------------------------------- notifications
 function notify({ agent: a, title, body = '', kind = 'info', action }) {
+  if (isPhone()) {
+    // Phones show one slim banner at a time, and none while you're already looking at Activity.
+    if (S.m.tab === 'activity' && !S.m.inChat && a) { renderTabbar(); return; }
+    $('#toasts')?.replaceChildren();
+  }
   let box = $('#toasts');
   if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
   const t = document.createElement('div');
@@ -1150,7 +1157,7 @@ function notify({ agent: a, title, body = '', kind = 'info', action }) {
   const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 220); };
   t.querySelector('.ntf-x').onclick = close;
   if (action) t.querySelector('.ntf-a').onclick = () => { action.run(); close(); };
-  let timer = setTimeout(close, 6000);
+  let timer = setTimeout(close, isPhone() ? 3800 : 6000);
   t.addEventListener('mouseenter', () => { clearTimeout(timer); t.classList.add('hold'); });
   t.addEventListener('mouseleave', () => { t.classList.remove('hold'); timer = setTimeout(close, 2500); });
 }
@@ -1215,6 +1222,7 @@ function renderAgentsPage(main) {
 // ---------------------------------------------------------------- menus & modals
 function closeMenus() { $$('.menu.pop').forEach(m => m.remove()); }
 function menu(anchor, items, opts = {}) {
+  if (isPhone()) return sheet(items, opts);
   closeMenus();
   const m = document.createElement('div');
   m.className = 'menu pop';
@@ -1431,6 +1439,7 @@ function switcher() {
 // ---------------------------------------------------------------- navigation
 function setView(v) {
   S.view = v; persist();
+  if (isPhone()) { if (v === 'chat') S.m.tab = 'home'; S.m.inChat = true; S.m.sub = null; applyPhone(); }
   $('#app').classList.remove('mobile-nav');
   renderRail(); renderSidebar(); renderMain();
   if (S.panel.members) renderMembers();
@@ -1460,7 +1469,7 @@ async function newThread() {
 }
 async function refreshState() { S.data = await api('GET', '/api/state'); }
 function renderAll() {
-  renderRail(); renderSidebar(); renderUserbar(); renderMain(); renderPanel();
+  renderRail(); renderSidebar(); renderUserbar(); renderMain(); renderPanel(); applyPhone();
 }
 
 // ---------------------------------------------------------------- events
@@ -1468,6 +1477,7 @@ document.addEventListener('click', async e => {
   const t = e.target;
   const q = s => t.closest(s);
   let el;
+  if ((el = q('[data-mtab]'))) return phoneGo(el.dataset.mtab);
   if ((el = q('[data-view]'))) return setView(el.dataset.view);
   if ((el = q('[data-ws]'))) return switchWs(el.dataset.ws);
   if ((el = q('[data-add-chan]'))) { e.stopPropagation(); return channelModal(el.dataset.addChan); }
@@ -1582,17 +1592,31 @@ document.addEventListener('click', async e => {
       const c = curChannel(); const cur = S.asker[c.id] || c.agentId;
       return menu(btn, [{ label: 'Ask' }, ...agents().map(a => ({ text: a.name, av: a, sub: isAgentWorking(a.id) ? 'working' : (MODELS.find(m => m[0] === a.model) || [0, a.model])[1], checked: a.id === cur, run: () => { S.asker[c.id] = a.id; persist(); renderComposer(); if (S.panel.browser) renderBrowser(); } })), '-', { text: 'New agent…', icon: 'plus', run: () => agentModal() }], { above: true });
     }
+    case 'mode-sheet':
     case 'mode': return menu(btn, [{ label: 'How careful should members be?' }, ...MODES.map(([v, l, d, risk]) => ({ text: l, sub: d, icon: risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', danger: risk === 'danger', checked: v === S.mode, run: async () => {
       if (risk === 'danger' && !(await ask('Bypass permissions lets every member run any command and change any file with no checks. Use it only in a sandbox or a throwaway folder.', 'Turn on Bypass'))) return;
-      S.mode = v; store.set('mode', v); renderComposer();
-    } }))], { above: true });
+      S.mode = v; store.set('mode', v); renderComposer(); if (isPhone()) applyPhone();
+    } }))], { above: true, title: 'Safety mode' });
     case 'send': return send();
     case 'cancel-reply': S.replyTo = null; return renderReplyBar();
     case 'pins': return pinsMenu(btn);
     case 'more': return moreMenu(btn);
     case 'toggle-fork': { const t = curThread(); S.showFork.has(t.id) ? S.showFork.delete(t.id) : S.showFork.add(t.id); return renderFeed(); }
     case 'jump': return scrollToBottom(true);
-    case 'activity': return activityMenu(btn);
+    case 'activity': return isPhone() ? phoneGo('activity') : activityMenu(btn);
+    case 'm-back': return phoneBack();
+    case 'm-members': S.m.sub = 'members'; return renderPhoneTab();
+    case 'm-subback': S.m.sub = null; return renderPhoneTab();
+    case 'm-overview': return setView('home');
+    case 'm-verbose': toggleVerbose(); return applyPhone();
+    case 'm-welcome': store.set('welcomed', false); return welcome();
+    case 'composer-plus': return sheet([
+      { text: 'Upload a file', icon: 'paperclip', run: () => $('#filepick').click() },
+      { text: 'Commands', icon: 'sparkle', sub: '/catchup, /status, /plan…', run: () => { const ta = $('#input'); ta.value = '/'; ta.focus(); slashPopup(ta); } },
+      { text: 'Hand to a member', icon: 'bot', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
+      { text: 'Start a thread', icon: 'branch', run: () => newThread() },
+      { text: 'Plan first', icon: 'shield', sub: 'Members propose a plan and change nothing', run: () => runSlash('plan') },
+    ], { title: 'Add to your message' });
     case 'stop': return stop();
     case 'mic': return toggleMic();
     case 'attach': return $('#filepick').click();
@@ -1688,6 +1712,7 @@ window.addEventListener('focus', () => { if (S.view === 'chat') markRead(); });
 const EMOJI = ['👍', '✅', '👀', '🎉', '🔥', '❤️', '😂', '🙏', '👏', '💯', '🚀', '🤔', '😅', '😮', '😢', '👎', '⚠️', '🐛', '✨', '📌', '🧠', '⏱️', '💡', '🛑'];
 function react(mid, emoji) { return api('POST', `/api/messages/${mid}/react`, { emoji }).catch(e => toast(e.message)); }
 function emojiPicker(anchor, mid) {
+  if (isPhone()) return sheet([], { title: 'Add reaction', reactFor: mid, allEmoji: true });
   closeMenus();
   const m = document.createElement('div');
   m.className = 'menu pop emoji-pop';
@@ -1745,7 +1770,7 @@ async function messageMenu(anchor, mid) {
     { text: 'Mark unread from here', icon: 'bell', run: () => { D().reads[c.id] = m.ts - 1; api('POST', `/api/channels/${c.id}/read`, { ts: m.ts - 1 }); renderRail(); renderSidebar(); toast('Marked unread'); } },
     '-',
     { text: 'Delete message', icon: 'trash', danger: true, run: async () => { if (await ask('Delete this message? This cannot be undone.')) api('DELETE', `/api/messages/${mid}`).catch(e => toast(e.message)); } },
-  ], { alignRight: true });
+  ], { alignRight: true, reactFor: mid });
 }
 async function copyText(t) {
   try { await navigator.clipboard.writeText(t); toast('Copied'); }
@@ -1919,6 +1944,182 @@ function togglePanel(k) {
   document.body.appendChild(fake); fake.click(); fake.remove();
 }
 
+// ---------------------------------------------------------------- phone shell (Discord-style tabs, push navigation, bottom sheets)
+const phoneMQ = window.matchMedia('(max-width: 640px)');
+const isPhone = () => phoneMQ.matches;
+S.m = { tab: store.get('mtab', 'home'), inChat: false, sub: null, q: '' };
+function applyPhone() {
+  const app = $('#app');
+  const on = isPhone();
+  app.classList.toggle('is-phone', on);
+  for (const t of ['home', 'messages', 'activity', 'you']) app.classList.toggle('mt-' + t, on && S.m.tab === t);
+  app.classList.toggle('m-chat', on && S.m.inChat);
+  if (!on) return;
+  renderTabbar();
+  if (S.m.tab !== 'home') renderPhoneTab();
+}
+function phoneGo(tab) {
+  if (S.m.tab === tab && !S.m.inChat && !S.m.sub) { $('#mtab')?.scrollTo({ top: 0, behavior: 'smooth' }); return; }
+  S.m.tab = tab; S.m.inChat = false; S.m.sub = null; store.set('mtab', tab);
+  closeSheets(); applyPhone();
+}
+function phoneOpenChat() {
+  if (!isPhone()) return;
+  S.m.inChat = true;
+  applyPhone();
+}
+function phoneBack() {
+  if (S.panel && Object.values(S.panel).some(Boolean) && $('#app').classList.contains('mobile-panel')) {
+    for (const k of Object.keys(S.panel)) S.panel[k] = false;
+    $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); return;
+  }
+  S.m.inChat = false;
+  applyPhone();
+  renderSidebar();
+}
+function renderTabbar() {
+  let bar = $('#mtabbar');
+  if (!bar) { bar = document.createElement('nav'); bar.id = 'mtabbar'; bar.className = 'mtabbar'; $('#app').appendChild(bar); }
+  const unread = unreadChannels().length;
+  const working = D().running.filter(r => agents().some(a => a.id === r.agentId)).length;
+  const dmUnread = unreadChannels().filter(c => c.dmAgentId).length;
+  const u = D().user;
+  const tab = (id, ic, label, badge = '') => `<button class="mtb ${S.m.tab === id ? 'on' : ''}" data-mtab="${id}" aria-label="${label}">${ic}${badge}<span>${label}</span></button>`;
+  bar.innerHTML =
+    tab('home', icon('home', 24), W().name.length > 10 ? 'Home' : W().name, unread - dmUnread > 0 ? `<i class="mbadge">${unread - dmUnread}</i>` : '') +
+    tab('messages', icon('chat', 24), 'Messages', dmUnread ? `<i class="mbadge">${dmUnread}</i>` : '') +
+    tab('activity', icon('bell', 24), 'Activity', working ? `<i class="mbadge live">${working}</i>` : '') +
+    tab('you', `<span class="mtb-av">${icon('user', 16)}<em class="st ${/disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : ''}"></em></span>`, 'You');
+}
+async function renderPhoneTab() {
+  let el = $('#mtab');
+  if (!el) { el = document.createElement('section'); el.id = 'mtab'; el.className = 'mtab'; $('#app').appendChild(el); }
+  if (S.m.sub === 'members') { renderAgentsPage(el); el.querySelector('.page-inner')?.insertAdjacentHTML('afterbegin', `<button class="m-subback" data-act="m-subback">${icon('back', 20)}You</button>`); return; }
+  if (S.m.tab === 'messages') return renderMessagesTab(el);
+  if (S.m.tab === 'activity') return renderActivityTab(el);
+  if (S.m.tab === 'you') return renderYouTab(el);
+}
+function dmPreview(a) {
+  const c = W().channels.find(c => c.dmAgentId === a.id);
+  const p = c && D().previews[c.id];
+  return { c, p };
+}
+function renderMessagesTab(el) {
+  const ags = agents();
+  const q = S.m.q.toLowerCase();
+  const rows = ags.filter(a => !q || a.name.toLowerCase().includes(q) || a.role.toLowerCase().includes(q))
+    .map(a => ({ a, ...dmPreview(a) }))
+    .sort((x, y) => (y.p?.ts || 0) - (x.p?.ts || 0));
+  const run = new Map(D().running.map(r => [r.agentId, r]));
+  el.innerHTML = `<div class="m-head"><h1>Messages</h1><button class="m-icon" data-act="new-agent" title="New agent">${icon('plus', 22)}</button></div>
+    <div class="m-search">${icon('search', 18)}<input id="msearch" placeholder="Search members" value="${esc(S.m.q)}" autocomplete="off"></div>
+    <div class="m-active">${ags.map(a => `<button class="m-act-av" data-agent-dm="${a.id}">${avCircle(a, 52, run.has(a.id))}<span>${esc(a.name)}</span></button>`).join('')}</div>
+    <div class="m-list">${rows.map(({ a, c, p }) => {
+      const r = run.get(a.id);
+      const unread = c && unreadChannels().some(x => x.id === c.id);
+      const line = r ? `<span class="shimmer">${esc(r.activity || 'Working')}</span>` : p ? esc((p.role === 'user' ? 'You: ' : '') + p.text) : `<span class="muted">${esc(a.role.split('.')[0])}</span>`;
+      return `<button class="m-row ${unread ? 'unread' : ''}" data-agent-dm="${a.id}">${avCircle(a, 46, !!r)}
+        <span class="m-row-b"><span class="m-row-1"><b>${esc(a.name)}</b><span class="m-time">${p ? relTime(p.ts) : ''}</span></span><span class="m-row-2">${line}</span></span>${unread ? '<i class="m-dot"></i>' : ''}</button>`;
+    }).join('')}</div>`;
+  const inp = $('#msearch');
+  inp.addEventListener('input', () => { S.m.q = inp.value; const pos = inp.selectionStart; renderMessagesTab(el); const n = $('#msearch'); n.focus(); n.setSelectionRange(pos, pos); });
+}
+function avCircle(a, size, ring = false) {
+  return `<span class="avc ${ring ? 'ring' : ''}" style="--c:${a?.color || '#555'};--s:${size}px">${esc(initials(a?.name))}<i class="avc-st ${ring ? 'working' : ''}"></i></span>`;
+}
+async function renderActivityTab(el) {
+  await loadInbox();
+  const run = D().running.filter(r => agents().some(a => a.id === r.agentId));
+  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const earlier = S.inbox.filter(it => !unread.includes(it)).slice(0, 20);
+  const row = it => {
+    const a = agentById(it.agentId); const f = chanOfThread(it.threadId);
+    const verb = it.status === 'error' ? 'hit an error in' : (it.files || []).length ? `changed ${it.files.length} ${it.files.length === 1 ? 'file' : 'files'} in` : 'replied in';
+    return `<button class="n-row ${unread.includes(it) ? 'unread' : ''}" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">${avCircle(a, 40)}
+      <span class="n-b"><span class="n-1"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b> ${verb} <b>${esc(whereLabel(f?.c, f?.t))}</b></span><span class="n-2">${esc(it.text || '')}</span><span class="n-t">${relTime(it.ts)}</span></span></button>`;
+  };
+  el.innerHTML = `<div class="m-head"><h1>Activity</h1>${unread.length ? '<button class="m-link" data-act="read-all">Mark all read</button>' : ''}</div>
+    ${run.length ? `<div class="m-sec">Working now</div><div class="m-live">${run.map(r => {
+      const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
+      return `<button class="m-live-card" data-go-thread="${r.threadId}">${avCircle(a, 36, true)}<span class="n-b"><span class="n-1"><b style="color:${a?.color}">${esc(a?.name)}</b> <span class="muted">in ${esc(whereLabel(f?.c, f?.t))}</span></span><span class="n-2 shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></span><span class="n-t tnum" data-start="${r.startedAt || Date.now()}">${fmtDur(Date.now() - (r.startedAt || Date.now()))}</span><div class="progress"></div></button>`;
+    }).join('')}</div>` : ''}
+    ${unread.length ? `<div class="m-sec">New</div>${unread.map(row).join('')}` : ''}
+    <div class="m-sec">${unread.length ? 'Earlier' : 'Recent'}</div>${earlier.map(row).join('') || '<div class="idle-note" style="margin:0 16px">Nothing yet. Replies and finished work show up here.</div>'}`;
+  el.querySelectorAll('[data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[W().id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); S.m.tab = 'home'; store.set('mtab', 'home'); setView('chat'); phoneOpenChat(); } });
+}
+function renderYouTab(el) {
+  const u = D().user; const w = W();
+  const st = /disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : '';
+  const item = (ic, label, act, sub = '') => `<button class="y-item" data-act="${act}">${icon(ic, 20)}<span>${label}</span>${sub ? `<span class="muted">${esc(sub)}</span>` : ''}${icon('chevronRight', 18, 'y-chev')}</button>`;
+  el.innerHTML = `<div class="y-banner" style="--c:${w.color}"></div>
+    <div class="y-card">
+      <div class="y-av">${icon('user', 40)}<em class="st ${st}"></em></div>
+      <div class="y-name">${esc(u.name)}</div>
+      <button class="y-status" data-act="user-status">${esc(u.status)} ${icon('chevronDown', 14)}</button>
+      <button class="y-edit" data-act="user-settings">${icon('edit', 16)}Edit profile</button>
+    </div>
+    <div class="y-group"><div class="m-sec">Workspace</div>
+      ${item('folder', esc(w.name), 'ws-settings', tilde(w.dir))}
+      ${item('users', 'Members', 'm-members', `${agents().length} Claude sessions`)}
+      ${item('code', 'New agent', 'new-agent')}
+    </div>
+    <div class="y-group"><div class="m-sec">App</div>
+      ${item('home', 'Overview', 'm-overview')}
+      ${item('shield', 'Safety mode', 'mode-sheet', modeOf(S.mode)[1])}
+      ${item('list', S.verbose ? 'Steps: Verbose' : 'Steps: Normal', 'm-verbose')}
+      ${item('sparkle', 'Show welcome again', 'm-welcome')}
+    </div>
+    <div class="y-foot">${D().meta.preview ? 'Preview · members are simulated in your browser' : `Claude Code ${esc(D().meta.claudeVersion || '')}`}</div>`;
+}
+
+// Bottom sheets replace menus and popovers on phones.
+function closeSheets() { $$('.sheet-bg').forEach(s => { s.classList.add('out'); setTimeout(() => s.remove(), 200); }); }
+function sheet(items, opts = {}) {
+  closeSheets(); closeMenus();
+  const bg = document.createElement('div');
+  bg.className = 'sheet-bg';
+  bg.innerHTML = `<div class="sheet" role="dialog"><i class="grip"></i>${opts.title ? `<div class="sheet-title">${esc(opts.title)}</div>` : ''}
+    ${opts.reactFor ? `<div class="sheet-react ${opts.allEmoji ? 'all' : ''}">${EMOJI.slice(0, opts.allEmoji ? 24 : 8).map(e => `<button data-sr="${e}">${e}</button>`).join('')}</div>` : ''}
+    <div class="sheet-list">${items.map((it, i) => it === '-' ? '<div class="sheet-sep"></div>' : it.label && !it.run ? `<div class="sheet-label">${esc(it.label)}</div>`
+      : `<button class="sheet-item ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? `<span class="av" style="background:${it.av.color}">${esc(initials(it.av.name))}</span>` : it.icon ? icon(it.icon, 20) : '<span class="sheet-noic"></span>'}<span class="si-t">${esc(it.text)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.checked ? icon('check', 18, 'si-check') : ''}</button>`).join('')}</div></div>`;
+  document.body.appendChild(bg);
+  const close = () => { bg.classList.add('out'); setTimeout(() => bg.remove(), 200); };
+  bg.addEventListener('click', e => {
+    if (e.target === bg) return close();
+    const r = e.target.closest('[data-sr]'); if (r) { close(); react(opts.reactFor, r.dataset.sr); return; }
+    const b = e.target.closest('[data-i]'); if (b) { close(); setTimeout(() => items[+b.dataset.i].run(), 60); }
+  });
+  // Drag the sheet down to dismiss it.
+  const sh = bg.querySelector('.sheet'); let y0 = null, dy = 0;
+  sh.addEventListener('touchstart', e => { if (sh.scrollTop <= 0) { y0 = e.touches[0].clientY; dy = 0; } }, { passive: true });
+  sh.addEventListener('touchmove', e => { if (y0 == null) return; dy = Math.max(0, e.touches[0].clientY - y0); sh.style.transform = `translateY(${dy}px)`; }, { passive: true });
+  sh.addEventListener('touchend', () => { if (y0 == null) return; if (dy > 90) close(); else sh.style.transform = ''; y0 = null; });
+}
+
+// Swipe from the left edge of a chat to go back, like a native push screen.
+(() => {
+  let sx = null, sy = 0, dx = 0, main = null;
+  document.addEventListener('touchstart', e => {
+    if (!isPhone() || !S.m.inChat) return;
+    const t = e.touches[0];
+    if (t.clientX > 28) return;
+    sx = t.clientX; sy = t.clientY; dx = 0; main = $('#main'); main.style.transition = 'none';
+  }, { passive: true });
+  document.addEventListener('touchmove', e => {
+    if (sx == null) return;
+    const t = e.touches[0]; dx = Math.max(0, t.clientX - sx);
+    if (Math.abs(t.clientY - sy) > 60 && dx < 20) { sx = null; main.style.transform = ''; main.style.transition = ''; return; }
+    main.style.transform = `translateX(${dx}px)`;
+  }, { passive: true });
+  document.addEventListener('touchend', () => {
+    if (sx == null) return;
+    main.style.transition = ''; main.style.transform = '';
+    if (dx > 90) phoneBack();
+    sx = null;
+  });
+})();
+phoneMQ.addEventListener('change', () => { applyPhone(); renderMain(); renderPanel(); });
+
 // ---------------------------------------------------------------- live updates
 function connect() {
   const es = new EventSource('/api/events');
@@ -1934,6 +2135,7 @@ function connect() {
     } else if (S.view === 'home') refreshHome();
     else if (S.view === 'agents') { if (!$('.modal-bg')) renderMain(); }
     renderActivity();
+    if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && document.activeElement?.id !== 'msearch') renderPhoneTab(); }
     if (S.panel.members) renderMembers();
   });
   es.addEventListener('messageDeleted', e => {
@@ -1944,7 +2146,7 @@ function connect() {
   });
   es.addEventListener('running', e => {
     D().running = JSON.parse(e.data).running;
-    applyRunning(); renderTyping();
+    applyRunning(); renderTyping(); if (isPhone()) renderTabbar();
   });
   es.addEventListener('message', e => {
     const { threadId, message } = JSON.parse(e.data);
