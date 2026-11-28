@@ -1471,8 +1471,12 @@ function modal(html, onMount) {
 function ask(text, okLabel = 'Delete') {
   return new Promise(resolve => {
     let done = false;
-    const close = modal(`<div class="modal" style="width:380px"><h2>Are you sure?</h2><div class="sub">${esc(text)}</div>
-      <div class="actions"><button type="button" class="btn" data-no>Cancel</button><button type="button" class="btn primary" data-yes>${esc(okLabel)}</button></div></div>`, (bg, close) => {
+    // Revolut alert sheet: icon, centred title and line, white pill, dark pill.
+    const close = modal(`<div class="modal rv-sheet rv-alert" role="alertdialog" aria-labelledby="rv-at" aria-describedby="rv-ad">
+      <span class="rv-glyph" aria-hidden="true">${icon(/delete|remove|archive/i.test(okLabel) ? 'trash' : 'alert', 22)}</span>
+      <h2 class="rv-title" id="rv-at">${esc(/delete/i.test(okLabel) ? 'Delete this?' : 'Are you sure?')}</h2>
+      <p class="rv-sub" id="rv-ad">${esc(text)}</p>
+      <div class="rv-actions"><button type="button" class="rv-btn primary" data-yes>${esc(okLabel)}</button><button type="button" class="rv-btn soft" data-no>Cancel</button></div></div>`, (bg, close) => {
       const finish = v => { if (done) return; done = true; close(); resolve(v); };
       bg.querySelector('[data-no]').onclick = () => finish(false);
       bg.querySelector('[data-yes]').onclick = () => finish(true);
