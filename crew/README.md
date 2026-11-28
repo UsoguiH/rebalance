@@ -44,7 +44,7 @@ These follow Discord and Claude Code patterns.
   - **⋯**: start a thread from here, review changes, copy, pin, mark unread, delete
 - **Pinned messages**: the pin button in the header. ⌘/Ctrl Shift P.
 - **Changes pane**: click `+12 −1` on a reply, or press ⌘/Ctrl Shift D, to see a diff of every file that reply changed.
-- **"Ops is working · Reading x"** shows above the message box while a member works in the thread.
+- **While a member works**, its avatar moves next to a shimmering phrase that cycles: "Working on it", "Making progress", "Getting it done", "Handling it". Tap it, or hover on desktop, to see the current step and the ones before it.
 - **Permission mode chip** under the box: green Auto, amber Accept edits, blue Plan. Bypass permissions asks you to confirm first.
 - **Cost** shows on each reply's header, and Home shows what was spent today.
 - **Ctrl O** switches between Normal (steps folded) and Verbose (every step) views. **?** or ⌘/Ctrl / opens the shortcuts list.
@@ -81,6 +81,7 @@ These follow Discord and Claude Code patterns.
   | done | wink |
 
   Each member has its own shape and expression.
+- **New members** start with a greeting and "What do you mainly want me for?": four lettered choices (A–D on the keyboard) or "Type your own answer". The answer becomes the member's job. In a direct chat, your bubbles take the member's colour.
 - **Approval cards**:
   - When a member's permission mode refuses a tool, Claude Code reports it in `permission_denials`. Crew shows it as a card with **Allow once**, **Always allow** and **Deny**.
   - **Allow once** re-runs the member with just that command allowed (`--allowedTools`).

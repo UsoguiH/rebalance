@@ -369,10 +369,20 @@ function firstNewIndex(list) {
   if (!S.newSince || S.newSince.threadId !== curThread()?.id) return -1;
   return list.findIndex(m => m.role === 'agent' && m.ts > S.newSince.ts && m.status !== 'working' && m.status !== 'queued');
 }
+function readableOn(hex) {
+  const n = parseInt(String(hex || '#888').replace('#', '').padEnd(6, '0').slice(0, 6), 16);
+  const [r, g, b] = [n >> 16 & 255, n >> 8 & 255, n & 255].map(v => { v /= 255; return v <= .03928 ? v / 12.92 : ((v + .055) / 1.055) ** 2.4; });
+  return .2126 * r + .7152 * g + .0722 * b > .42 ? '#15171a' : '#fff';
+}
 function renderFeed(mode) {
   const feed = $('#feed'); if (!feed) return;
   const c = curChannel(); const t = curThread();
   const list = S.messages[t.id] || [];
+  // In a direct chat your bubbles take the member's colour, as in Grok Bot.
+  const dmA = c.dmAgentId && agentById(c.dmAgentId);
+  feed.classList.toggle('dm-tint', !!dmA);
+  if (dmA) { feed.style.setProperty('--bubble', dmA.color); feed.style.setProperty('--bubble-text', readableOn(dmA.color)); }
+  else { feed.style.removeProperty('--bubble'); feed.style.removeProperty('--bubble-text'); }
   let html = '';
   let lastTs = null;
   if (t.forkFrom) {
@@ -410,10 +420,30 @@ const SUGGEST = {
   Critic: [['puzzle-piece', 'Find the top 20 UX problems'], ['bug', 'What will confuse a new user?'], ['lightbulb', 'What should we cut?']],
 };
 const SUGGEST_DEFAULT = [['rocket', 'Set up the project'], ['lightbulb', 'What have we decided so far?'], ['calendar', 'Write a plan for this week']];
+// Grok Bot onboarding (from the Grok Bot desktop recording): a new Bot greets you and asks
+// "What do you mainly want me for?" with lettered choices and a "Type your own answer" row.
+const JOB_CHOICES = [
+  ['Code and GitHub', 'PR reviews, issues, and repository work'],
+  ['Bugs and support', 'Triage, reproduce, and fix what users report'],
+  ['Research and monitoring', 'Digests, alerts, and lookups on the web'],
+  ['Docs and admin', 'Release notes, READMEs, plans, and paperwork'],
+];
+function jobIntro(c, a, name) {
+  return `<div class="g-intro">
+    <div class="m-agent gi-msg enter"><div class="gi-bubble">Hi${name ? ' ' + esc(name) : ''}, I'm ${esc(a?.name || 'your new member')}. I'm ready to take something off your plate, so let's figure out where I'll be most useful.</div></div>
+    <div class="gi-card enter" style="--i:1" role="group" aria-labelledby="gi-q">
+      <div class="gi-head"><div><b id="gi-q">What do you mainly want me for?</b><p>Pick one or type your own. You can always change my job later.</p></div></div>
+      <div class="gi-opts">${JOB_CHOICES.map(([t, d], i) => `<button class="gi-opt" data-job="${esc(t + ': ' + d)}"><kbd>${'ABCD'[i]}</kbd><span><b>${esc(t)}</b><small>${esc(d)}</small></span></button>`).join('')}
+        <form class="gi-own" data-job-form><kbd>${icon('edit', 13)}</kbd><input name="job" placeholder="Type your own answer" autocomplete="off" aria-label="Type your own answer"><button class="gi-go" aria-label="Send">${icon('arrowUpThin', 18)}</button></form>
+      </div>
+    </div>
+  </div>`;
+}
 function emptyState(c) {
   const a = agentById(c.dmAgentId || S.asker[c.id] || c.agentId) || agents()[0];
   const first = (D().user.name || '').split(' ')[0];
   const name = /^(you|root|user|admin)?$/i.test(first) ? '' : first;
+  if (c.dmAgentId && !a?.role) return jobIntro(c, a, name);
   const hints = SUGGEST[a?.name] || SUGGEST_DEFAULT;
   const plan = S.mode === 'plan';
   return `<div class="g-empty">
@@ -546,18 +576,26 @@ function tickerLines(m) {
   if (last?.kind === 'text' && last.text.trim()) lines.push({ label: 'Writing a reply', detail: '', running: true });
   return lines.slice(-4);
 }
+// Grok Bot working row (frames from the Grok Bot desktop recording): the Bot's moving
+// avatar, then a grey phrase with a light sweep that cycles "Making progress" ->
+// "Getting it done" -> "Handling it" -> "Working on it". Tap or hover shows the current action.
+const GW_PHRASES = ['Working on it', 'Making progress', 'Getting it done', 'Handling it'];
+const GW_STEP = 3200;
 function workingHtml(m) {
   const a = agentById(m.agentId);
-  const lines = m.status === 'queued' ? [{ label: 'Waiting for a turn', detail: '' }] : tickerLines(m);
+  const queued = m.status === 'queued';
+  const lines = queued ? [] : tickerLines(m);
   const open = S.gwOpen?.has(m.id);
+  const since = Math.max(0, Date.now() - (m.startedAt || m.ts || Date.now()));
+  const phrases = queued ? ['Waiting for a turn'] : GW_PHRASES;
+  const words = phrases.map((w, i) => `<span class="gw-w" style="--i:${i};--n:${phrases.length}">${esc(w)}</span>`).join('');
   const tick = lines.map((l, i) => `<div class="tl ${i === lines.length - 1 ? 'now' : ''} ${l.error ? 'bad' : ''}" style="--d:${lines.length - 1 - i}">${i === lines.length - 1 && /search|browse/.test(l.verb || '') ? icon('search', 15) : ''}<b>${esc(l.label)}</b>${l.detail ? `<span>${esc(l.detail)}</span>` : ''}</div>`).join('');
-  return `<div class="m-agent g-working ${open ? 'open' : ''}" data-mid="${m.id}">
-    <div class="gw-row">${bloub(a, 30, { state: msgState(m), key: 'm:' + m.id })}
-      <button class="gw-pill" data-gw="${m.id}" aria-expanded="${!!open}" aria-label="${esc(a?.name || 'Member')} is working. Show current action">
-        <span class="gw-dots"><i></i><i></i><i></i></span>
-        <span class="gw-tick" data-sig="${lines.length}:${esc(lines.at(-1)?.label || '')}">${tick || '<div class="tl now"><b>Thinking</b></div>'}</span>
-      </button>
-    </div>
+  return `<div class="m-agent g-working ${open ? 'open' : ''} ${queued ? 'queued' : ''}" data-mid="${m.id}" style="--t:-${since}ms;--step:${GW_STEP}ms">
+    <button class="gw-row" data-gw="${m.id}" aria-expanded="${!!open}" aria-label="${esc(a?.name || 'Member')} is working. Show current action">
+      ${bloub(a, 32, { state: msgState(m), key: 'm:' + m.id })}
+      <span class="gw-say ${phrases.length > 1 ? 'cycle' : ''}" aria-hidden="${!!open}">${words}</span>
+      <span class="gw-tick" data-sig="${lines.length}:${esc(lines.at(-1)?.label || '')}">${tick || `<div class="tl now"><b>${queued ? 'Waiting for a turn' : 'Thinking'}</b></div>`}</span>
+    </button>
   </div>`;
 }
 function msgHtml(m, c, forked = false) {
@@ -701,7 +739,21 @@ function upsertMessage(threadId, m) {
   const feed = $('#feed'); if (!feed) return;
   const stick = nearBottom();
   const node = feed.querySelector(`[data-mid="${m.id}"]`);
-  if (node) {
+  if (node && node.classList.contains('g-working') && (m.status === 'working' || m.status === 'queued')) {
+    // Patch the working row in place so the avatar keeps moving, the phrase keeps cycling
+    // and a tap on it never lands on a node that was just swapped out.
+    const tmp = document.createElement('div');
+    tmp.innerHTML = msgHtml(m, curChannel());
+    const fresh = tmp.firstElementChild;
+    const oldTick = node.querySelector('.gw-tick'), newTick = fresh.querySelector('.gw-tick');
+    if (oldTick && newTick && oldTick.dataset.sig !== newTick.dataset.sig) { oldTick.replaceWith(newTick); node.classList.remove('still'); }
+    else node.classList.add('still');
+    const say = node.querySelector('.gw-say'), freshSay = fresh.querySelector('.gw-say');
+    if (say && freshSay && say.textContent !== freshSay.textContent) { say.replaceWith(freshSay); node.style.cssText = fresh.style.cssText; }
+    node.classList.toggle('queued', fresh.classList.contains('queued'));
+    const bl = node.querySelector('crew-bloub'), fb = fresh.querySelector('crew-bloub');
+    if (bl && fb && bl.getAttribute('state') !== fb.getAttribute('state')) bl.setAttribute('state', fb.getAttribute('state'));
+  } else if (node) {
     const before = node.querySelectorAll('.step, .step-note').length;
     const hadBody = !!node.querySelector('.body');
     const tmp = document.createElement('div');
@@ -721,7 +773,7 @@ function upsertMessage(threadId, m) {
     if (!hadBody) fresh.querySelector('.body')?.classList.add('enter');
     node.replaceWith(fresh);
   } else {
-    if (feed.querySelector('.empty, .g-empty')) { renderFeed(); }
+    if (feed.querySelector('.empty, .g-empty, .g-intro')) { renderFeed(); }
     else {
       $('#followups')?.remove();
       const prev = list[list.length - 2];
@@ -1639,6 +1691,16 @@ function renderAll() {
 }
 
 // ---------------------------------------------------------------- events
+document.addEventListener('submit', e => {
+  const f = e.target.closest('[data-job-form]'); if (!f) return;
+  e.preventDefault(); const v = f.job.value.trim(); if (v) send(v);
+});
+document.addEventListener('keydown', e => {
+  if (!document.querySelector('.gi-card') || e.metaKey || e.ctrlKey || e.altKey) return;
+  if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
+  const k = 'abcd'.indexOf(e.key.toLowerCase()); if (k < 0) return;
+  const b = document.querySelectorAll('.gi-opt')[k]; if (b) { e.preventDefault(); b.click(); }
+});
 document.addEventListener('click', async e => {
   const t = e.target;
   const q = s => t.closest(s);
@@ -1711,6 +1773,7 @@ document.addEventListener('click', async e => {
   if ((el = q('.mention'))) { const a = agents().find(x => x.name.toLowerCase() === el.dataset.agent.toLowerCase()); if (a) return memberMenu(el, a); }
   if ((el = q('[data-chan]'))) { const c = W().channels.find(c => c.name === el.dataset.chan && !c.dmAgentId); if (c) return selectChannel(c.id); }
   if ((el = q('[data-hint]'))) return send(el.dataset.hint);
+  if ((el = q('[data-job]'))) return send(el.dataset.job);
   if ((el = q('[data-seg]'))) { S.mode = el.dataset.seg; store.set('mode', S.mode); renderHead(); renderComposer(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el); }); return; }
   if ((el = q('[data-mention]'))) return insertMention(el.dataset.mention);
   if ((el = q('[data-rm-att]'))) { S.attachments.splice(+el.dataset.rmAtt, 1); renderChips(); return updateSend(); }
