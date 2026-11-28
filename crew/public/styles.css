@@ -1072,3 +1072,17 @@ textarea:focus-visible, input:focus-visible { outline: none; }
   .app.is-phone .crumb { flex: 1; min-width: 0; }
   .app.is-phone .crumb .ch-name { max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; display: block; }
 }
+
+/* Phones: the app owns the whole screen (no strip from the page's safe-area padding),
+   and the message box floats alone over the conversation like Gemini's. */
+@media (max-width: 640px) {
+  .app.is-phone { position: fixed; inset: 0; height: auto; }
+  .app.is-phone > .main, .app.is-phone > .sidebar, .app.is-phone > .rail, .app.is-phone .mtab, .app.is-phone > .panel { padding-top: env(safe-area-inset-top, 0px); }
+  .app.is-phone .view { position: relative; }
+  .app.is-phone .scroll { padding-bottom: 104px; }
+  .app.is-phone .composer { position: absolute; left: 0; right: 0; bottom: 0; z-index: 6; max-width: none; background: linear-gradient(to top, var(--main) 0%, var(--main) 58%, rgba(26,26,26,0) 100%); padding-top: 22px; pointer-events: none; }
+  .app.is-phone .composer > * { pointer-events: auto; }
+  .app.is-phone .gbox { box-shadow: 0 6px 24px rgba(0,0,0,.35); }
+  .app.is-phone .typing { margin-bottom: 4px; }
+  .app.is-phone .jump { bottom: calc(112px + env(safe-area-inset-bottom, 0px)); }
+}
