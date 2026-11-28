@@ -1327,7 +1327,7 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 }
 
 /* ================================================================== Revolut floating sheet (measured from a Revolut screenshot, 390pt wide)
-   Inset 12pt from the sides and ~10pt above the home indicator, 40pt corners on all four sides, #353535 fill,
+   Inset 12pt from the sides and ~10pt above the home indicator, 40pt corners on all four sides (Crew's own dark fill),
    47x3 grabber 9pt from the top, centred content, 50pt white pill inset 24pt. */
 .rv-sheet.rv-alert { width: 380px; text-align: center; }
 .rv-glyph { display: grid; place-items: center; width: 28px; height: 28px; margin: 4px auto 22px; color: #e35748; }
@@ -1336,39 +1336,30 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .rv-alert .rv-sub { margin: 14px 0 24px; font-size: 15px; color: #f2f2f2; line-height: 1.4; }
 @media (max-width: 640px) {
   .modal-bg { align-items: flex-end; padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: rgba(0,0,0, calc(.72 * var(--dim, 1))); }
-  .modal, .modal.rv-sheet { width: 100%; border-radius: 40px; background: #353535; border: 0; box-shadow: none;
+  .modal, .modal.rv-sheet { width: 100%; border-radius: 40px; background: #1c1c1c; border: 0; box-shadow: none;
     padding: 30px 24px 24px; max-height: calc(100dvh - 24px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px));
     animation: rv-up .46s cubic-bezier(.32,.72,0,1); }
   @keyframes rv-up { from { transform: translateY(calc(100% + 40px)); } }
-  .sheet-grab::before { width: 47px; height: 3px; margin-left: -23.5px; top: 9px; border-radius: 2px; background: #535353; }
+  .modal.rv-sheet { background: #1c1c1e; }
+  .sheet-grab::before { width: 47px; height: 3px; margin-left: -23.5px; top: 9px; border-radius: 2px; background: #4b4b50; }
   /* Revolut sheets centre their content */
   .modal.rv-sheet { text-align: center; }
   .rv-sheet .rv-icon.ws-tile { margin: 4px auto 20px; }
   .rv-sheet .rv-title { text-align: center; font-size: 20px; letter-spacing: -.3px; }
   .rv-sheet .rv-sub { margin: 10px 0 22px; font-size: 15px; color: #f2f2f2; }
   .rv-sheet.rv-alert .rv-sub { margin: 14px 0 24px; }
-  .rv-sheet .rv-field { text-align: left; background: #424242; }
-  .rv-sheet .rv-field:focus-within { background: #474747; }
+  .rv-sheet .rv-field { text-align: left; }
   .rv-sheet .rv-hint { text-align: left; color: #a0a0a0; }
   .rv-sheet .rv-label { text-align: center; }
   .rv-sheet .rv-colors { justify-content: center; }
-  .rv-sheet .rv-colors .bc-col.on { box-shadow: 0 0 0 3px #353535, 0 0 0 5px #fff; }
+  .rv-sheet .rv-colors .bc-col.on { box-shadow: 0 0 0 3px #1c1c1e, 0 0 0 5px #fff; }
   .rv-btn { height: 50px; font-size: 16px; }
-  .rv-btn.soft { background: #474747; }
   /* other sheets inside the same shell */
-  .modal .field input, .modal .field textarea, .modal .field select { background: #424242; border-color: transparent; border-radius: 14px; }
-  .bot-create .bc-name, .bot-create .bc-opt, .bot-create .bc-more, .bc-folder { background: #424242; }
-  .bot-create .bc-opt.on { background: #4b5170; }
-  .bot-create .bc-col.on { box-shadow: 0 0 0 3px #353535, 0 0 0 5px #f0f0f0; }
-  .modal .btn { height: 50px; border-radius: 9999px; font-size: 16px; font-weight: 600; background: #474747; }
+  .modal .btn { height: 50px; border-radius: 9999px; font-size: 16px; font-weight: 600; }
   .modal .btn.primary { background: #fff; color: #000; }
   /* long-press and menu sheets */
   .sheet-bg { padding: 0 12px calc(env(safe-area-inset-bottom, 0px) + 10px); background: rgba(0,0,0,.72); }
-  .sheet { border-radius: 40px; background: #353535; box-shadow: none; padding: 9px 12px 12px; animation: rv-up .46s cubic-bezier(.32,.72,0,1); }
-  .sheet .grip { width: 47px; height: 3px; border-radius: 2px; background: #535353; margin: 0 auto 16px; }
-  .sheet-list { background: #424242; border-radius: 28px; }
-  .sheet-item { border-top-color: #4a4a4a; }
-  .sheet-item:active { background: #4a4a4a; }
-  .sheet-sep { background: #353535; }
-  .sheet-react button { background: #424242; }
+  .sheet { border-radius: 40px; box-shadow: none; padding: 9px 12px 12px; animation: rv-up .46s cubic-bezier(.32,.72,0,1); }
+  .sheet .grip { width: 47px; height: 3px; border-radius: 2px; background: #4a4a4a; margin: 0 auto 16px; }
+  .sheet-list { border-radius: 28px; }
 }
