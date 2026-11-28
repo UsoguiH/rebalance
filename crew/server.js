@@ -709,18 +709,26 @@ route('POST', '/api/threads/:tid/messages', async (req, res, p) => {
   if (!found) return send(res, 404, { error: 'thread not found' });
   const text = String(body.text || '').trim();
   if (!text) return send(res, 400, { error: 'empty' });
-  const userMsg = { id: uid('m_'), role: 'user', text, ts: now(), attachments: body.attachments || [] };
-  state.messages[p.tid].push(userMsg);
+  const list = state.messages[p.tid];
+  const replied = body.replyTo ? list.find(m => m.id === body.replyTo) : null;
+  const userMsg = { id: uid('m_'), role: 'user', text, ts: now(), attachments: body.attachments || [], replyTo: replied?.id || null };
+  list.push(userMsg);
   emitMessage(p.tid, userMsg, true);
+  // A new thread takes its name from its first message.
+  if (!found.t.main && /^New thread( \d+)?$/.test(found.t.title) && list.filter(m => m.role === 'user').length === 1) {
+    found.t.title = text.replace(/\s+/g, ' ').replace(/^@\S+\s*/, '').slice(0, 40) + (text.length > 40 ? '…' : '');
+  }
   // Route: a message that *starts* with @mentions goes to those members ("@Frontend @Designer …").
   // Otherwise the selected member handles it and can hand work to anyone mentioned in the text.
   let targets = leadingMentions(text, found.w.id);
+  if (!targets.length && replied?.role === 'agent' && agent(replied.agentId)) targets = [agent(replied.agentId)];
+  const quote = replied ? `(Replying to ${replied.role === 'user' ? 'my earlier message' : agent(replied.agentId)?.name + "'s message"}: "${(replied.role === 'user' ? replied.text : finalText(replied)).replace(/\s+/g, ' ').slice(0, 400)}")\n\n` : '';
   if (!targets.length) {
     const a = agent(body.agentId) || agent(found.c.dmAgentId) || agent(found.c.agentId)
       || state.agents.find(x => x.wsId === found.w.id);
     if (a) targets = [a];
   }
-  for (const a of targets) enqueueTurn({ threadId: p.tid, agentId: a.id, text, mode: body.mode, triggerMsgId: userMsg.id });
+  for (const a of targets) enqueueTurn({ threadId: p.tid, agentId: a.id, text: quote + text, mode: body.mode, triggerMsgId: userMsg.id });
   state.reads[found.c.id] = now();
   save(); emitStructure();
   send(res, 200, { ok: true, message: userMsg });
@@ -792,7 +800,38 @@ route('DELETE', '/api/channels/:cid', (req, res, p) => {
   f.w.channels = f.w.channels.filter(c => c.id !== p.cid);
   save(); emitStructure(); send(res, 200, { ok: true });
 });
-route('POST', '/api/channels/:cid/read', (req, res, p) => { state.reads[p.cid] = now(); save(); send(res, 200, { ok: true }); });
+route('POST', '/api/channels/:cid/read', async (req, res, p) => { const b = await json(req); state.reads[p.cid] = Number(b.ts) || now(); save(); emitStructure(); send(res, 200, { ok: true }); });
+
+// Message actions: react, pin, delete, retry.
+function findMessage(mid) {
+  for (const [tid, list] of Object.entries(state.messages)) { const i = list.findIndex(m => m.id === mid); if (i >= 0) return { tid, list, i, m: list[i] }; }
+  return null;
+}
+route('POST', '/api/messages/:mid/react', async (req, res, p) => {
+  const b = await json(req); const f = findMessage(p.mid); if (!f) return send(res, 404, {});
+  const e = String(b.emoji || '').slice(0, 16); if (!e) return send(res, 400, {});
+  f.m.reactions ||= {};
+  if (f.m.reactions[e]) delete f.m.reactions[e]; else f.m.reactions[e] = 1;
+  emitMessage(f.tid, f.m, true); save(); send(res, 200, f.m.reactions);
+});
+route('POST', '/api/messages/:mid/pin', (req, res, p) => {
+  const f = findMessage(p.mid); if (!f) return send(res, 404, {});
+  f.m.pinned = f.m.pinned ? null : now();
+  emitMessage(f.tid, f.m, true); save(); send(res, 200, { pinned: f.m.pinned });
+});
+route('DELETE', '/api/messages/:mid', (req, res, p) => {
+  const f = findMessage(p.mid); if (!f) return send(res, 404, {});
+  if (f.m.status === 'working' || f.m.status === 'queued') return send(res, 400, { error: 'Stop it first' });
+  f.list.splice(f.i, 1);
+  broadcast('messageDeleted', { threadId: f.tid, id: p.mid }); save(); emitStructure(); send(res, 200, { ok: true });
+});
+route('POST', '/api/messages/:mid/retry', async (req, res, p) => {
+  const b = await json(req); const f = findMessage(p.mid); if (!f || f.m.role !== 'agent') return send(res, 404, {});
+  const trigger = f.list.slice(0, f.i).reverse().find(m => m.role === 'user');
+  if (!trigger) return send(res, 400, { error: 'Nothing to retry' });
+  enqueueTurn({ threadId: f.tid, agentId: f.m.agentId, text: trigger.text, mode: b.mode, triggerMsgId: trigger.id });
+  send(res, 200, { ok: true });
+});
 
 route('POST', '/api/dm', async (req, res) => {
   const b = await json(req); const a = agent(b.agentId);

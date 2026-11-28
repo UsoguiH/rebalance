@@ -44,12 +44,13 @@ const AGENT_COLORS = ['#e06c47', '#6c8cf0', '#5bb98c', '#e57fbf', '#e8b850', '#a
 const WS_COLORS = ['#e06c47', '#c94f87', '#8a5cf0', '#4f8de0', '#3fae7a', '#d9a23a', '#5a5a5a'];
 const MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
 const MODES = [
-  ['auto', 'Auto', 'Safe actions run, risky ones are blocked'],
-  ['edits', 'Accept edits', 'Edits run without asking'],
-  ['plan', 'Plan', 'Read-only: plans before acting'],
-  ['bypass', 'Bypass', 'Every tool runs — sandboxes only'],
-  ['ask', "Don't ask", 'Only pre-approved tools run'],
+  // value, label, what it means, risk level (drives the chip colour)
+  ['auto', 'Auto', 'Safe actions run; risky commands are blocked', 'safe'],
+  ['edits', 'Accept edits', 'File edits run without asking; other commands are blocked', 'edit'],
+  ['plan', 'Plan', 'Read-only. Members propose a plan and change nothing', 'read'],
+  ['bypass', 'Bypass permissions', 'Every tool runs with no checks. Use only in a sandbox', 'danger'],
 ];
+const modeOf = m => MODES.find(x => x[0] === m) || MODES[0];
 const modeLabel = m => (MODES.find(x => x[0] === m) || MODES[0])[1];
 const initials = n => (n || '?').slice(0, 2).replace(/^./, c => c.toUpperCase());
 
@@ -61,7 +62,7 @@ const S = {
   thread: store.get('thread', {}),        // channelId -> threadId
   asker: store.get('asker', {}),          // channelId -> agentId (composer selection)
   mode: store.get('mode', 'auto'),
-  panel: store.get('panel', { browser: true, terminal: true, files: false, members: false }),
+  panel: store.get('panel', { browser: false, terminal: false, files: false, members: false, changes: false }),
   maxCard: null,
   messages: {},                           // threadId -> []
   open: new Set(),                        // expanded "Worked for" blocks
@@ -74,6 +75,7 @@ const S = {
   status: new Map(),                      // message id -> last seen status
   closed: new Set(),                      // live step lists the user folded
   newSince: null, fu: [], jumpCount: 0, activityMenu: null, shownCards: new Set(),
+  replyTo: null, changes: null, verbose: store.get('verbose', false), showFork: new Set(),
 };
 const D = () => S.data;
 const W = () => D().workspaces.find(w => w.id === D().activeWs) || D().workspaces[0];
@@ -192,7 +194,6 @@ function inline(s) {
 function renderRail() {
   const unread = unreadChannels().length;
   $('#rail').innerHTML = `
-    <div class="lights"><i></i><i></i><i></i></div>
     <button class="rail-btn ${S.view === 'home' ? 'active' : ''}" data-view="home" title="Home">${icon('home')}</button>
     <button class="rail-btn ${S.view === 'chat' ? 'active' : ''}" data-view="chat" title="Channels">${icon(S.view === 'chat' ? 'folderFill' : 'folder')}</button>
     <button class="rail-btn ${S.view === 'inbox' ? 'active' : ''}" data-view="inbox" title="Inbox">${icon('chat')}${unread ? `<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
@@ -226,7 +227,7 @@ function chanRow(c, opts = {}) {
     prev = `<span class="prev">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
   }
   return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
-      ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}
+      ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}<button class="row-more" data-row-more="${c.id}" title="Channel options" aria-label="Options for ${esc(c.name)}">${icon('dots', 16)}</button>
     </div>`;
 }
 function renderSidebar() {
@@ -324,16 +325,18 @@ function renderHead() {
   const working = isThreadWorking(t.id) || isChannelWorking(c.id);
   const crumbColor = cat ? shade(pill) : '#8ea6f3';
   el.innerHTML = `
-    <button class="icon-btn mobile-only" data-act="mobile-nav" title="Channels">${icon('menu', 20)}</button>
+    <button class="icon-btn mobile-only navbtn" data-act="mobile-nav" title="Channels">${icon('menu', 20)}${unreadChannels().length ? '<span class="nav-dot"></span>' : ''}</button>
     <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
     ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
       return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
     <span class="head-grow"></span>
-    ${c.dmAgentId ? '' : `<button class="chip-btn" data-act="chan-agent" title="Default member for #${esc(c.name)}"><span class="av" style="background:${def?.color}">${esc(initials(def?.name))}</span>${esc(def?.name || '—')}${icon('chevronDown', 14)}</button>`}
-    <button class="round-btn ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
-    <button class="round-btn ${S.panel.browser ? 'on' : ''}" data-panel="browser" title="Browser">${icon('globe')}</button>
-    <button class="round-btn ${S.panel.files ? 'on' : ''}" data-panel="files" title="Files">${icon('folder')}</button>
-    <button class="round-btn ${S.panel.members ? 'on' : ''}" data-panel="members" title="Members">${icon('users')}</button>`;
+    <button class="round-btn" data-act="pins" title="Pinned messages">${icon('pin')}${(S.messages[t.id] || []).some(m => m.pinned) ? '<span class="pin-dot"></span>' : ''}</button>
+    <button class="round-btn wide-only ${S.panel.changes ? 'on' : ''}" data-panel="changes" title="Changes">${icon('diff')}</button>
+    <button class="round-btn wide-only ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
+    <button class="round-btn wide-only ${S.panel.browser ? 'on' : ''}" data-panel="browser" title="Browser">${icon('globe')}</button>
+    <button class="round-btn wide-only ${S.panel.files ? 'on' : ''}" data-panel="files" title="Files">${icon('folder')}</button>
+    <button class="round-btn ${S.panel.members ? 'on' : ''}" data-panel="members" title="Members">${icon('users')}</button>
+    <button class="round-btn" data-act="more" title="More">${icon('dots')}</button>`;
 }
 function shade(hex) {
   // Crumb text in the reference is a slightly deeper tone of the category colour.
@@ -370,8 +373,8 @@ function renderFeed(mode) {
   let lastTs = null;
   if (t.forkFrom) {
     const src = (S.messages[t.forkFrom] || []).slice(0, t.forkAt ?? undefined);
-    for (const m of src) { html += daySep(m.ts, lastTs) + `<div class="forked">${msgHtml(m, c, true)}</div>`; lastTs = m.ts; }
-    html += `<div class="fork">${icon('branch', 14)}<span>From #${esc(c.name)}, ${fmtTime(t.createdAt)}</span></div>`;
+    if (S.showFork.has(t.id)) for (const m of src) { html += daySep(m.ts, lastTs) + `<div class="forked">${msgHtml(m, c, true)}</div>`; lastTs = m.ts; }
+    html += `<div class="fork">${icon('branch', 14)}<span>Branched from #${esc(c.name)}, ${fmtTime(t.createdAt)}</span>${src.length ? `<button class="link" data-act="toggle-fork">${S.showFork.has(t.id) ? 'Hide' : 'Show'} ${src.length} earlier ${src.length === 1 ? 'message' : 'messages'}</button>` : ''}</div>`;
   }
   const firstNew = firstNewIndex(list);
   list.forEach((m, i) => {
@@ -411,10 +414,47 @@ function currentActivity(m) {
   if (b.kind === 'text') return 'Writing a reply';
   return m.activity || 'Thinking';
 }
-function isOpen(m) { return m.status === 'working' ? !S.closed.has(m.id) : S.open.has(m.id); }
+function isOpen(m) { if (S.verbose && (m.blocks || []).some(b => b.kind === 'tool')) return true; return m.status === 'working' ? !S.closed.has(m.id) : S.open.has(m.id); }
+function msgById(id) { for (const list of Object.values(S.messages)) { const m = list.find(x => x.id === id); if (m) return m; } return null; }
+function plainText(m) { return m.role === 'user' ? (m.text || '') : (m.blocks || []).filter(b => b.kind === 'text').map(b => b.text).join('\n\n'); }
+const QUICK = ['👍', '✅', '👀'];
+function toolbarHtml(m) {
+  const agentMsg = m.role === 'agent';
+  return `<div class="mbar" role="toolbar" aria-label="Message actions">
+    ${QUICK.map(e => `<button class="mb q" data-react="${m.id}" data-emoji="${e}" title="React ${e}">${e}</button>`).join('')}
+    <span class="mb-sep"></span>
+    <button class="mb" data-msg-act="react" data-mid="${m.id}" title="Add reaction">${icon('smilePlus', 17)}</button>
+    <button class="mb" data-msg-act="reply" data-mid="${m.id}" title="Reply">${icon('reply', 17)}</button>
+    <button class="mb" data-msg-act="handto" data-mid="${m.id}" title="Hand to a member">${icon('forward', 17)}</button>
+    ${agentMsg ? `<button class="mb" data-msg-act="retry" data-mid="${m.id}" title="Retry">${icon('reset', 17)}</button>` : `<button class="mb" data-msg-act="edit" data-mid="${m.id}" title="Edit and resend">${icon('edit', 17)}</button>`}
+    <button class="mb" data-msg-act="more" data-mid="${m.id}" title="More">${icon('dots', 17)}</button>
+  </div>`;
+}
+function reactsHtml(m) {
+  const r = m.reactions || {};
+  const keys = Object.keys(r);
+  if (!keys.length) return '';
+  return `<div class="reacts">${keys.map(e => `<button class="rx mine" data-react="${m.id}" data-emoji="${esc(e)}">${esc(e)}<span>${r[e]}</span></button>`).join('')}<button class="rx add" data-msg-act="react" data-mid="${m.id}" title="Add reaction">${icon('smilePlus', 15)}</button></div>`;
+}
+function replyQuote(m) {
+  if (!m.replyTo) return '';
+  const q = msgById(m.replyTo);
+  if (!q) return `<div class="rq gone">${icon('reply', 13)}Original message was deleted</div>`;
+  const a = q.role === 'agent' ? agentById(q.agentId) : null;
+  return `<button class="rq" data-jump="${q.id}">${icon('reply', 13)}${a ? avHtml(a, 16) : ''}<b style="${a ? `color:${a.color}` : ''}">${esc(a ? a.name : 'You')}</b><span>${esc(plainText(q).replace(/\s+/g, ' ').slice(0, 120))}</span></button>`;
+}
+function relTime(ts) {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 60) return 'now';
+  if (s < 3600) return `${Math.floor(s / 60)}m`;
+  if (sameDay(ts, Date.now())) return fmtTime(ts);
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function costLabel(c) { return c >= 0.1 ? `$${c.toFixed(2)}` : c >= 0.01 ? `$${c.toFixed(3)}` : `$${c.toFixed(4)}`; }
 function msgHtml(m, c, forked = false) {
+  const pinned = m.pinned ? `<span class="pinmark" title="Pinned">${icon('pin', 12)}</span>` : '';
   if (m.role === 'user') {
-    return `<div class="m-user" data-mid="${m.id}"><div class="bubble md">${md(m.text)}</div><span class="when">${fmtTime(m.ts)}</span></div>`;
+    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
@@ -428,20 +468,23 @@ function msgHtml(m, c, forked = false) {
   const name = a ? `<span class="who" style="color:${a.color}">${esc(a.name)}</span>` : '';
   const toggle = steps.length ? `data-toggle="${m.id}"` : '';
   const chev = steps.length ? icon('chevronRight', 14, 'chev') : '';
+  const diff = sum.diff ? `<button class="diffbtn" data-changes="${m.id}" title="Review changes">${sum.diff}</button>` : '';
   let state = '';
   if (queued) state = `<span class="dots">Waiting for a turn<i></i><i></i><i></i></span>`;
-  else if (working) state = `<span class="shimmer act" data-act-of="${m.id}">${esc(currentActivity(m))}</span><span class="sep">·</span><span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>`;
+  else if (working) state = `<span class="shimmer act" data-act-of="${m.id}">${esc(currentActivity(m))}</span><span class="sep">·</span><span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>${diff}`;
   else if (m.status === 'error') state = `<span class="bad">Stopped with an error</span>`;
   else if (m.status === 'stopped') state = `<span>Stopped</span>`;
-  else if (steps.length || m.durationMs > 900) state = `<span class="done-check">${icon('check', 13)}</span><span>Worked for ${fmtDur(m.durationMs || 0)}</span>${sum.text ? `<span class="sep">·</span><span class="sum">${esc(sum.text)}</span>` : ''}${sum.diff}`;
-  const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${avHtml(a, 22, working)}${name}${state}${chev}<span class="when">${fmtTime(m.ts)}</span></div>`;
+  else if (steps.length || m.durationMs > 900) state = `<span class="done-check">${icon('check', 13)}</span><span>Worked for ${fmtDur(m.durationMs || 0)}</span>${sum.text ? `<span class="sep">·</span><span class="sum">${esc(sum.text)}</span>` : ''}${diff}${m.costUsd ? `<span class="cost" title="Cost of this reply">${costLabel(m.costUsd)}</span>` : ''}`;
+  const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${avHtml(a, 22, working)}${name}${state}${chev}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+  const sumLine = sum.text && !working ? `<div class="sum-line">${esc(sum.text)}</div>` : '';
   const progress = working ? '<div class="progress"></div>' : '';
   const stepHtml = steps.map(stepHtml1).join('');
   const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
-  const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}</div>` : '';
-  const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}$${m.costUsd.toFixed(m.costUsd < 0.1 ? 4 : 2)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''}" data-mid="${m.id}">${header}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${err}</div>`;
+  const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
+  const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${err}${reactsHtml(m)}</div>`;
 }
+
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
 const STEP_ICON = { read: 'file', edited: 'edit', wrote: 'file', ran: 'terminal', searched: 'search', browsed: 'globe', delegated: 'bot', planned: 'check', used: 'sparkle' };
 function stepHtml1(b) {
@@ -492,13 +535,12 @@ function followups() {
     return out;
   }
   if (last.status !== 'done') return [];
-  const files = [...new Set((last.blocks || []).filter(b => b.kind === 'tool' && (b.verb === 'edited' || b.verb === 'wrote') && b.file).map(b => b.file))];
-  for (const f of files.slice(0, 2)) out.push({ icon: 'file', label: `Open ${f.split('/').pop()}`, file: f });
-  const reviewer = agents().find(x => x.id !== a?.id && x.name === 'Ops') || agents().find(x => x.id !== a?.id);
-  if (files.length && reviewer) out.push({ icon: 'users', label: `Ask ${reviewer.name} to review`, send: `@${reviewer.name} review what ${a?.name} just changed in ${files.join(', ')} and flag anything that looks off.` });
-  out.push({ icon: 'forward', label: 'Keep going', send: 'Keep going with the next step.', to: last.agentId });
-  out.push({ icon: 'check', label: "What's left?", send: "What's left to do here, and is there anything you need from me?", to: last.agentId });
-  return out.slice(0, 4);
+  const files = changedFiles(last);
+  if (!files.length) return out;
+  out.push({ icon: 'diff', label: `Review ${files.length === 1 ? files[0].file.split('/').pop() : files.length + ' changed files'}`, changes: last.id });
+  const reviewer = agents().find(x => x.id !== a?.id && x.name === 'Critic') || agents().find(x => x.id !== a?.id && x.name === 'Ops') || agents().find(x => x.id !== a?.id);
+  if (reviewer) out.push({ icon: 'users', label: `Ask ${reviewer.name} to review`, send: `@${reviewer.name} review what ${a?.name} just changed in ${files.map(f => f.file).join(', ')} and list anything wrong.` });
+  return out;
 }
 function followupsHtml() {
   const f = followups();
@@ -669,7 +711,10 @@ function renderComposer() {
   const c = curChannel(); const t = curThread();
   const asker = agentById(S.asker[c.id]) || agentById(c.agentId) || agents()[0];
   const placeholder = c.dmAgentId ? `Message ${agentById(c.dmAgentId)?.name || ''}` : `Ask in ${t.main ? '#' + c.name : t.title}`;
+  const [mv, ml, md2, risk] = modeOf(S.mode);
   el.innerHTML = `
+    <div class="typing" id="typing" aria-live="polite"></div>
+    <div class="replybar" id="replybar" hidden></div>
     <div class="cbox">
       <button class="cbtn" data-act="attach" title="Attach files">${icon('paperclip')}</button>
       <div style="flex:1;min-width:0;display:flex;flex-direction:column">
@@ -679,8 +724,8 @@ function renderComposer() {
       <span id="sendslot"></span>
     </div>
     <div class="cfoot">
-      <button class="pill-btn" data-act="mode">${esc(modeLabel(S.mode))}${icon('chevronDown', 14)}</button>
-      ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker"><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+      <button class="pill-btn mode-chip ${risk}" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
+      ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker" title="Who answers your next message"><span class="to">To</span><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
       <span class="grow"></span><span class="kbd"><b>/</b> commands · <b>@</b> mention${D().meta.preview ? ' · preview' : D().meta.demo ? ' · demo' : ''}</span>
     </div>
     <input type="file" id="filepick" multiple hidden>`;
@@ -693,13 +738,18 @@ function renderComposer() {
     if (mention.open && handleMentionKey(e, ta)) return;
     if (slash.open && handleSlashKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    if (e.key === 'Escape' && S.replyTo) { S.replyTo = null; renderReplyBar(); return; }
     if (e.key === 'Escape' && isThreadWorking(curThread().id)) stop();
+    if (e.key === 'ArrowUp' && !ta.value) {
+      const last = [...(S.messages[curThread().id] || [])].reverse().find(m => m.role === 'user');
+      if (last) { e.preventDefault(); editResend(last); }
+    }
   });
   ta.addEventListener('blur', () => setTimeout(() => { closeMention(); closeSlash(); }, 150));
   $('#filepick').addEventListener('change', e => upload([...e.target.files]));
   el.addEventListener('dragover', e => e.preventDefault());
   el.addEventListener('drop', e => { e.preventDefault(); upload([...e.dataTransfer.files]); });
-  renderChips(); updateSend();
+  renderChips(); updateSend(); renderReplyBar(); renderTyping();
   if (window.matchMedia('(min-width: 641px)').matches) ta.focus();
 }
 function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; }
@@ -732,10 +782,11 @@ async function send(textOverride, agentOverride) {
   const c = curChannel(); const t = curThread();
   if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
   const atts = S.attachments; S.attachments = [];
+  const replyTo = S.replyTo; S.replyTo = null; renderReplyBar();
   if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); }
   renderChips(); updateSend();
   try {
-    await api('POST', `/api/threads/${t.id}/messages`, { text, agentId: agentOverride || S.asker[c.id] || c.agentId, mode: S.mode, attachments: atts });
+    await api('POST', `/api/threads/${t.id}/messages`, { text, agentId: agentOverride || S.asker[c.id] || c.agentId, mode: S.mode, attachments: atts, replyTo });
   } catch (e) { toast(e.message); }
 }
 async function stop() { await api('POST', `/api/threads/${curThread().id}/stop`).catch(() => { }); }
@@ -797,11 +848,11 @@ function renderPanel() {
   app.classList.toggle('panel-wide', !!S.maxCard);
   const el = $('#panel');
   if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); return; }
-  const order = ['members', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
+  const order = ['members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
   const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
   el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''} ${S.shownCards.has(k) ? '' : 'enter-side'}" id="card-${k}"></div>`).join('');
   S.shownCards = new Set(show);
-  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers })[k]();
+  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges })[k]();
 }
 function cardTools(k, extra = '') {
   return `${extra}<button class="icon-btn" data-max="${k}" title="${S.maxCard === k ? 'Restore' : 'Expand'}">${icon(S.maxCard === k ? 'collapse' : 'expand', 17)}</button>
@@ -886,6 +937,11 @@ function favLetter(u) { try { return new URL(u).hostname.replace(/^www\./, '')[0
 function navigate(url, title) {
   if (!url) return;
   url = looksLikeUrl(url) ? normalizeUrl(url) : 'https://duckduckgo.com/?q=' + encodeURIComponent(url);
+  if (D().meta.preview || !/^https?:\/\/(localhost|127\.0\.0\.1|\[::1\])(:|\/|$)/.test(url)) {
+    // Most sites refuse to load inside another app, so they open in a new tab; local dev servers preview here.
+    api('POST', '/api/browser/history', { url, title: title || url.replace(/^https?:\/\//, '') }).then(h => { D().browserHistory = h; }).catch(() => { });
+    return openExternal(url);
+  }
   const tab = bt();
   tab.back = [...(tab.back || []), tab.url].filter(Boolean).slice(-20);
   tab.url = url;
@@ -905,10 +961,10 @@ function renderTerminal() {
   const w = W();
   const model = S.term.model ? prettyModel(S.term.model) : 'Default model';
   el.innerHTML = `
-    <div class="t-head">${icon('terminal', 16)}<span class="ttl">Terminal</span><span class="sub">claude · ${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('terminal')}</div>
+    <div class="t-head">${icon('terminal', 16)}<span class="ttl">Terminal</span><span class="sub">separate Claude session · ${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('terminal')}</div>
     <div class="t-body" id="tbody">
       <div class="banner">${clawdHtml()}<div><div><b>Claude Code</b> <span class="d">${esc(D().meta.claudeVersion ? 'v' + D().meta.claudeVersion : 'not installed')}</span></div><div class="d">${esc(model)} · ${D().meta.preview ? 'Preview' : D().meta.demo ? 'Demo mode' : 'Headless session'}</div><div class="d">${esc(tilde(w.dir))}</div></div></div>
-      <div class="tip">Talk to Claude here, or start a line with <b>!</b> to run it in your shell. <b>/clear</b> starts fresh.</div>
+      <div class="tip">This terminal is its own Claude session: it doesn't see the channel conversations. Start a line with <b>!</b> to run it in your shell. <b>/clear</b> starts fresh.</div>
       <div id="tlines">${S.term.lines.map(termLine).join('')}</div>
     </div>
     <div class="t-input"><span class="gt">›</span><input id="tin" placeholder='Try "edit &lt;filepath&gt; to..."' spellcheck="false" autocomplete="off"></div>
@@ -1052,10 +1108,11 @@ async function refreshHome() {
   if (fileList.length) parts.push(`${fileList.length} ${fileList.length === 1 ? 'file' : 'files'} changed today`);
   const hl = $('#headline'); if (hl) hl.textContent = parts.join(' · ') + '.';
   const minutes = Math.round(today.reduce((s, it) => s + (it.durationMs || 0), 0) / 60000);
+  const spent = today.reduce((s, it) => s + (it.costUsd || 0), 0);
 
   $('#homebody').innerHTML = `
     <section class="hs">
-      <div class="hs-head"><h2>Right now</h2>${minutes ? `<span class="muted">${minutes} min of work done today</span>` : ''}</div>
+      <div class="hs-head"><h2>Right now</h2><span class="muted">${minutes ? `${minutes} min of work today` : ''}${minutes && spent ? ' · ' : ''}${spent ? `${costLabel(spent)} spent today` : D().meta.preview ? ' · nothing is charged in the preview' : ''}</span></div>
       ${run.length ? `<div class="live-grid">${run.map((r, i) => {
         const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
         return `<button class="live-card fu" style="--i:${i}" data-go-thread="${r.threadId}">
@@ -1419,6 +1476,7 @@ document.addEventListener('click', async e => {
     cat.collapsed = !cat.collapsed; renderSidebar();
     return api('PATCH', `/api/categories/${cat.id}`, { collapsed: cat.collapsed });
   }
+  if ((el = q('[data-row-more]'))) { e.stopPropagation(); const r = el.getBoundingClientRect(); return openContext(el, { x: r.left, y: r.bottom }); }
   if ((el = q('[data-chan-id]'))) return selectChannel(el.dataset.chanId);
   if ((el = q('[data-agent-dm]'))) return openDM(el.dataset.agentDm);
   if ((el = q('[data-close-thread]'))) {
@@ -1429,6 +1487,7 @@ document.addEventListener('click', async e => {
     await api('DELETE', `/api/threads/${tid}`); return;
   }
   if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
+  if ((el = q('[data-changes]'))) { e.stopPropagation(); return openChanges(el.dataset.changes); }
   if ((el = q('[data-toggle]'))) {
     const id = el.dataset.toggle;
     const node = el.closest('[data-mid]');
@@ -1442,10 +1501,22 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-fu]'))) {
     const f = S.fu[+el.dataset.fu]; if (!f) return;
     if (f.file) return openFile(f.file);
+    if (f.changes) return openChanges(f.changes);
     el.closest('.followups')?.classList.add('used');
     return send(f.send, f.to);
   }
   if ((el = q('[data-slash]'))) return runSlash(el.dataset.slash);
+  if ((el = q('[data-react]'))) return react(el.dataset.react, el.dataset.emoji);
+  if ((el = q('[data-jump]')) && !q('.pins-pop')) return jumpTo(el.dataset.jump);
+  if ((el = q('[data-msg-act]'))) {
+    const mid = el.dataset.mid; const act2 = el.dataset.msgAct;
+    if (act2 === 'react') return emojiPicker(el, mid);
+    if (act2 === 'reply') return startReply(mid);
+    if (act2 === 'handto') return handTo(el, mid);
+    if (act2 === 'retry') return retry(mid);
+    if (act2 === 'edit') return editResend(msgById(mid));
+    if (act2 === 'more') return messageMenu(el, mid);
+  }
   if ((el = q('[data-file]'))) return openFile(el.dataset.file);
   if ((el = q('[data-url]'))) { e.preventDefault(); S.panel.browser = true; persist(); renderPanel(); renderHead(); return navigate(el.dataset.url); }
   if ((el = q('.mention'))) { const a = agents().find(x => x.name.toLowerCase() === el.dataset.agent.toLowerCase()); if (a) return memberMenu(el, a); }
@@ -1511,8 +1582,15 @@ document.addEventListener('click', async e => {
       const c = curChannel(); const cur = S.asker[c.id] || c.agentId;
       return menu(btn, [{ label: 'Ask' }, ...agents().map(a => ({ text: a.name, av: a, sub: isAgentWorking(a.id) ? 'working' : (MODELS.find(m => m[0] === a.model) || [0, a.model])[1], checked: a.id === cur, run: () => { S.asker[c.id] = a.id; persist(); renderComposer(); if (S.panel.browser) renderBrowser(); } })), '-', { text: 'New agent…', icon: 'plus', run: () => agentModal() }], { above: true });
     }
-    case 'mode': return menu(btn, MODES.map(([v, l, d]) => ({ text: l, sub: d, checked: v === S.mode, run: () => { S.mode = v; store.set('mode', v); renderComposer(); } })), { above: true });
+    case 'mode': return menu(btn, [{ label: 'How careful should members be?' }, ...MODES.map(([v, l, d, risk]) => ({ text: l, sub: d, icon: risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', danger: risk === 'danger', checked: v === S.mode, run: async () => {
+      if (risk === 'danger' && !(await ask('Bypass permissions lets every member run any command and change any file with no checks. Use it only in a sandbox or a throwaway folder.', 'Turn on Bypass'))) return;
+      S.mode = v; store.set('mode', v); renderComposer();
+    } }))], { above: true });
     case 'send': return send();
+    case 'cancel-reply': S.replyTo = null; return renderReplyBar();
+    case 'pins': return pinsMenu(btn);
+    case 'more': return moreMenu(btn);
+    case 'toggle-fork': { const t = curThread(); S.showFork.has(t.id) ? S.showFork.delete(t.id) : S.showFork.add(t.id); return renderFeed(); }
     case 'jump': return scrollToBottom(true);
     case 'activity': return activityMenu(btn);
     case 'stop': return stop();
@@ -1536,16 +1614,21 @@ function memberMenu(anchor, a) {
   ]);
 }
 document.addEventListener('contextmenu', e => {
+  const msgEl = e.target.closest('#feed [data-mid]');
+  if (msgEl && !e.target.closest('a, code, pre')) { e.preventDefault(); return messageMenu({ x: e.clientX, y: e.clientY }, msgEl.dataset.mid); }
+  if (openContext(e.target, { x: e.clientX, y: e.clientY })) e.preventDefault();
+});
+function openContext(target, pos) {
+  const e = { target, preventDefault() { } };
   const ch = e.target.closest('[data-chan-id]');
   const cat = e.target.closest('[data-cat-toggle]');
   const tab = e.target.closest('[data-thread]');
   const wsb = e.target.closest('[data-ws]');
-  const pos = { x: e.clientX, y: e.clientY };
   if (ch) {
     e.preventDefault();
     const c = W().channels.find(x => x.id === ch.dataset.chanId);
-    if (c.dmAgentId) return menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: async () => (await ask('Delete this conversation?')) && api('DELETE', `/api/channels/${c.id}`) }]);
-    return menu(pos, [
+    if (c.dmAgentId) return !menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: async () => (await ask('Delete this conversation?')) && api('DELETE', `/api/channels/${c.id}`) }]);
+    return !menu(pos, [
       { text: 'Edit channel', icon: 'edit', run: () => channelModal(c.catId, c) },
       { text: 'Mark as read', icon: 'check', run: () => { D().reads[c.id] = Date.now(); api('POST', `/api/channels/${c.id}/read`); renderRail(); renderSidebar(); } },
       '-',
@@ -1555,7 +1638,7 @@ document.addEventListener('contextmenu', e => {
   if (cat) {
     e.preventDefault();
     const k = W().categories.find(x => x.id === cat.dataset.catToggle);
-    return menu(pos, [
+    return !menu(pos, [
       { text: 'New channel', icon: 'plus', run: () => channelModal(k.id) },
       { text: 'Edit category', icon: 'edit', run: () => categoryModal(k) },
       '-',
@@ -1565,7 +1648,7 @@ document.addEventListener('contextmenu', e => {
   if (tab) {
     e.preventDefault();
     const t = curChannel().threads.find(x => x.id === tab.dataset.thread);
-    return menu(pos, [
+    return !menu(pos, [
       { text: 'Rename', icon: 'edit', run: () => renameThreadModal(t) },
       { text: 'New thread', icon: 'branch', run: () => newThread() },
       ...(t.main ? [] : ['-', { text: 'Close thread', icon: 'close', danger: true, run: () => api('DELETE', `/api/threads/${t.id}`) }]),
@@ -1574,15 +1657,22 @@ document.addEventListener('contextmenu', e => {
   if (wsb) {
     e.preventDefault();
     const w = D().workspaces.find(x => x.id === wsb.dataset.ws);
-    return menu(pos, [{ text: 'Workspace settings', icon: 'gear', run: async () => { if (w.id !== W().id) await switchWs(w.id); workspaceModal(W()); } }]);
+    menu(pos, [{ text: 'Workspace settings', icon: 'gear', run: async () => { if (w.id !== W().id) await switchWs(w.id); workspaceModal(W()); } }]);
+    return true;
   }
-});
+  return false;
+}
 document.addEventListener('dblclick', e => {
   const tab = e.target.closest('[data-thread]');
   if (tab) { const t = curChannel().threads.find(x => x.id === tab.dataset.thread); if (t) renameThreadModal(t); }
 });
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); switcher(); }
+  const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
+  if (((e.metaKey || e.ctrlKey) && e.key === '/') || (e.key === '?' && !typing)) { e.preventDefault(); shortcutsSheet(); }
+  if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'o' && S.view === 'chat') { e.preventDefault(); toggleVerbose(); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); togglePanel('changes'); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p' && S.view === 'chat') { e.preventDefault(); const b = $('[data-act="pins"]'); if (b) pinsMenu(b); }
   if ((e.metaKey || e.ctrlKey) && e.key === '`') { e.preventDefault(); S.panel.terminal = !S.panel.terminal; persist(); renderPanel(); renderHead(); }
   if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.view === 'chat') {
     e.preventDefault();
@@ -1593,6 +1683,241 @@ document.addEventListener('keydown', e => {
   }
 });
 window.addEventListener('focus', () => { if (S.view === 'chat') markRead(); });
+
+// ---------------------------------------------------------------- message actions
+const EMOJI = ['👍', '✅', '👀', '🎉', '🔥', '❤️', '😂', '🙏', '👏', '💯', '🚀', '🤔', '😅', '😮', '😢', '👎', '⚠️', '🐛', '✨', '📌', '🧠', '⏱️', '💡', '🛑'];
+function react(mid, emoji) { return api('POST', `/api/messages/${mid}/react`, { emoji }).catch(e => toast(e.message)); }
+function emojiPicker(anchor, mid) {
+  closeMenus();
+  const m = document.createElement('div');
+  m.className = 'menu pop emoji-pop';
+  m.innerHTML = `<div class="label">Add reaction</div><div class="emoji-grid">${EMOJI.map(e => `<button data-e="${e}">${e}</button>`).join('')}</div>`;
+  document.body.appendChild(m);
+  placePop(m, anchor);
+  m.addEventListener('click', e => { const b = e.target.closest('[data-e]'); if (b) { m.remove(); react(mid, b.dataset.e); } });
+  dismissOnOutside(m);
+}
+function placePop(m, anchor) {
+  const r = anchor.getBoundingClientRect ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+  let x = r.right - m.offsetWidth, y = r.bottom + 6;
+  if (y + m.offsetHeight > innerHeight - 8) y = r.top - m.offsetHeight - 6;
+  m.style.left = Math.max(8, Math.min(x, innerWidth - m.offsetWidth - 8)) + 'px';
+  m.style.top = Math.max(8, y) + 'px';
+}
+function dismissOnOutside(m) {
+  setTimeout(() => document.addEventListener('mousedown', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', h); } }), 0);
+}
+function startReply(mid) {
+  S.replyTo = mid; renderReplyBar();
+  $('#input')?.focus();
+}
+function renderReplyBar() {
+  const slot = $('#replybar'); if (!slot) return;
+  const m = S.replyTo && msgById(S.replyTo);
+  if (!m) { slot.innerHTML = ''; slot.hidden = true; return; }
+  const a = m.role === 'agent' ? agentById(m.agentId) : null;
+  slot.hidden = false;
+  slot.innerHTML = `${icon('reply', 14)}<span>Replying to <b style="${a ? `color:${a.color}` : ''}">${esc(a ? a.name : 'yourself')}</b></span><span class="rb-text">${esc(plainText(m).replace(/\s+/g, ' ').slice(0, 90))}</span><button data-act="cancel-reply" title="Cancel reply (Esc)">${icon('close', 14)}</button>`;
+}
+function handTo(anchor, mid) {
+  const m = msgById(mid); if (!m) return;
+  const from = m.role === 'agent' ? agentById(m.agentId)?.name : 'you';
+  menu(anchor, [{ label: 'Hand this to' }, ...agents().filter(a => a.id !== m.agentId).map(a => ({
+    text: a.name, av: a, sub: isAgentWorking(a.id) ? 'working' : '',
+    run: () => send(`@${a.name} take this over from ${from}:\n\n> ${plainText(m).replace(/\n/g, '\n> ').slice(0, 1500)}`),
+  }))], { alignRight: true });
+}
+async function messageMenu(anchor, mid) {
+  const m = msgById(mid); if (!m) return;
+  const c = curChannel();
+  const agentMsg = m.role === 'agent';
+  const files = changedFiles(m);
+  menu(anchor, [
+    { text: 'Add reaction', icon: 'smilePlus', run: () => emojiPicker(anchor, mid) },
+    { text: 'Reply', icon: 'reply', run: () => startReply(mid) },
+    { text: 'Hand to a member', icon: 'forward', run: () => handTo(anchor, mid) },
+    { text: 'Start a thread from here', icon: 'branch', run: () => threadFrom(m) },
+    ...(files.length ? [{ text: `Review changes (${files.length} ${files.length === 1 ? 'file' : 'files'})`, icon: 'diff', run: () => openChanges(mid) }] : []),
+    '-',
+    { text: 'Copy text', icon: 'copy', run: () => copyText(plainText(m)) },
+    agentMsg ? { text: 'Retry', icon: 'reset', run: () => retry(mid) } : { text: 'Edit and resend', icon: 'edit', run: () => editResend(m) },
+    { text: m.pinned ? 'Unpin' : 'Pin message', icon: 'pin', run: () => api('POST', `/api/messages/${mid}/pin`) },
+    { text: 'Mark unread from here', icon: 'bell', run: () => { D().reads[c.id] = m.ts - 1; api('POST', `/api/channels/${c.id}/read`, { ts: m.ts - 1 }); renderRail(); renderSidebar(); toast('Marked unread'); } },
+    '-',
+    { text: 'Delete message', icon: 'trash', danger: true, run: async () => { if (await ask('Delete this message? This cannot be undone.')) api('DELETE', `/api/messages/${mid}`).catch(e => toast(e.message)); } },
+  ], { alignRight: true });
+}
+async function copyText(t) {
+  try { await navigator.clipboard.writeText(t); toast('Copied'); }
+  catch { const ta = document.createElement('textarea'); ta.value = t; document.body.appendChild(ta); ta.select(); try { document.execCommand('copy'); toast('Copied'); } catch { toast('Select the text to copy it'); } ta.remove(); }
+}
+function retry(mid) { api('POST', `/api/messages/${mid}/retry`, { mode: S.mode }).catch(e => toast(e.message)); }
+function editResend(m) {
+  const ta = $('#input'); if (!ta) return;
+  ta.value = m.text; ta.focus(); autosize(ta); updateSend();
+  toast('Edit the message and press Enter to send it again');
+}
+async function threadFrom(m) {
+  const c = curChannel();
+  const title = plainText(m).replace(/\s+/g, ' ').replace(/^@\S+\s*/, '').slice(0, 40) || 'Thread';
+  const t = await api('POST', `/api/channels/${c.id}/threads`, { title });
+  await refreshState();
+  S.thread[c.id] = t.id; persist(); renderMain();
+}
+function jumpTo(mid) {
+  const node = $(`#feed [data-mid="${mid}"]`);
+  if (!node) return toast('That message is in another thread');
+  node.scrollIntoView({ behavior: 'smooth', block: 'center' });
+  node.classList.remove('flash'); void node.offsetWidth; node.classList.add('flash');
+}
+function pinsMenu(anchor) {
+  const t = curThread();
+  const pins = (S.messages[t.id] || []).filter(m => m.pinned).sort((a, b) => b.pinned - a.pinned);
+  closeMenus();
+  const m = document.createElement('div');
+  m.className = 'menu pop pins-pop';
+  m.innerHTML = `<div class="label">Pinned in ${esc(t.main ? '#' + curChannel().name : t.title)}</div>` + (pins.length ? pins.map(p => {
+    const a = p.role === 'agent' ? agentById(p.agentId) : null;
+    return `<button class="mi pin-row" data-jump="${p.id}">${a ? avHtml(a, 22) : `<span class="avx" style="--c:#3a3a3a;--s:22px">${icon('user', 13)}</span>`}<span class="lr"><span class="lr1"><b style="${a ? `color:${a.color}` : ''}">${esc(a ? a.name : 'You')}</b> <span class="muted">${relTime(p.ts)}</span></span><span class="lr2">${esc(plainText(p).replace(/\s+/g, ' ').slice(0, 110))}</span></span></button>`;
+  }).join('') : `<div class="pins-empty">${icon('pin', 18)}<div>Nothing pinned yet.<br>Pin a message from its ⋯ menu.</div></div>`);
+  document.body.appendChild(m);
+  placePop(m, anchor);
+  m.addEventListener('click', e => { const b = e.target.closest('[data-jump]'); if (b) { m.remove(); jumpTo(b.dataset.jump); } });
+  dismissOnOutside(m);
+}
+
+// ---------------------------------------------------------------- changes (diff) pane
+function changedFiles(m) {
+  const out = new Map();
+  for (const b of m?.blocks || []) {
+    if (b.kind !== 'tool' || !(b.verb === 'edited' || b.verb === 'wrote') || !b.file) continue;
+    const f = out.get(b.file) || { file: b.file, add: 0, del: 0, hunks: [], created: false };
+    f.add += b.add || 0; f.del += b.del || 0;
+    const inp = b.input || {};
+    if (b.verb === 'wrote') { f.created = true; f.hunks.push({ old: '', new: inp.content ?? '' }); }
+    else for (const e of inp.edits || [inp]) if (e && (e.old_string != null || e.new_string != null)) f.hunks.push({ old: e.old_string || '', new: e.new_string || '' });
+    out.set(b.file, f);
+  }
+  return [...out.values()];
+}
+function openChanges(mid) {
+  S.changes = mid;
+  if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
+  S.panel.changes = true; persist(); renderPanel(); renderHead();
+}
+function renderChanges() {
+  const el = $('#card-changes'); if (!el) return;
+  const m = msgById(S.changes) || [...(S.messages[curThread()?.id] || [])].reverse().find(x => changedFiles(x).length);
+  const files = changedFiles(m);
+  const a = m && agentById(m.agentId);
+  const add = files.reduce((s, f) => s + f.add, 0), del = files.reduce((s, f) => s + f.del, 0);
+  el.innerHTML = `<div class="t-head">${icon('diff', 16)}<span class="ttl">Changes</span><span class="sub">${a ? esc(a.name) + ' · ' : ''}${files.length} ${files.length === 1 ? 'file' : 'files'} <span style="color:var(--green)">+${add}</span> <span style="color:var(--red)">−${del}</span></span><span class="grow"></span>${cardTools('changes')}</div>
+    <div class="chg-body">${files.length ? files.map((f, i) => `<details class="chg-file" ${i < 3 ? 'open' : ''}>
+      <summary>${icon('chevronRight', 14, 'chev')}<span class="chg-name">${esc(f.file)}</span>${f.created ? '<span class="tagx">new</span>' : ''}<span class="diff"><span style="color:var(--green)">+${f.add}</span> <span style="color:var(--red)">−${f.del}</span></span><button class="icon-btn" data-file="${esc(f.file)}" title="Open file">${icon('external', 15)}</button></summary>
+      ${f.hunks.length ? f.hunks.map(h => diffHtml(h)).join('<div class="hunk-sep">⋯</div>') : '<div class="muted-note">Line details aren\'t available for this change.</div>'}
+    </details>`).join('') : '<div class="muted-note">No file changes in this conversation yet.</div>'}</div>`;
+}
+function diffHtml(h) {
+  const o = h.old ? h.old.split('\n') : [], n = h.new ? h.new.split('\n') : [];
+  // Trim common leading/trailing lines so the change stands out.
+  let s = 0; while (s < o.length && s < n.length && o[s] === n[s]) s++;
+  let e = 0; while (e < o.length - s && e < n.length - s && o[o.length - 1 - e] === n[n.length - 1 - e]) e++;
+  const ctxBefore = o.slice(Math.max(0, s - 2), s), ctxAfter = o.slice(o.length - e, o.length - e + 2);
+  const rows = [
+    ...ctxBefore.map(l => ['ctx', l]),
+    ...o.slice(s, o.length - e).map(l => ['del', l]),
+    ...n.slice(s, n.length - e).map(l => ['add', l]),
+    ...ctxAfter.map(l => ['ctx', l]),
+  ].slice(0, 400);
+  return `<pre class="diff-pre">${rows.map(([k, l]) => `<span class="dl ${k}"><i>${k === 'add' ? '+' : k === 'del' ? '−' : ' '}</i>${esc(l) || ' '}</span>`).join('')}</pre>`;
+}
+
+// ---------------------------------------------------------------- "is working…" line above the composer
+function renderTyping() {
+  const el = $('#typing'); if (!el) return;
+  const t = curThread(); if (!t) return;
+  const run = D().running.filter(r => r.threadId === t.id);
+  if (!run.length) { el.classList.remove('on'); el.innerHTML = ''; return; }
+  const names = [...new Set(run.map(r => agentById(r.agentId)?.name).filter(Boolean))];
+  const r = run[0];
+  el.classList.add('on');
+  el.innerHTML = `<span class="tdots"><i></i><i></i><i></i></span><b>${esc(names.join(', '))}</b> ${names.length > 1 ? 'are' : 'is'} working <span class="muted">· ${esc(r.activity || 'Thinking')}</span>`;
+}
+
+// ---------------------------------------------------------------- long-press (touch) → same menus as right-click
+let lp = null;
+document.addEventListener('touchstart', e => {
+  const target = e.target.closest('[data-mid], [data-chan-id], [data-thread], [data-cat-toggle]');
+  if (!target || e.target.closest('button:not(.chan):not(.tab), a, input, textarea')) return;
+  const t = e.touches[0];
+  lp = { x: t.clientX, y: t.clientY, timer: setTimeout(() => {
+    lp.fired = true;
+    navigator.vibrate?.(10);
+    if (target.matches('[data-mid]') && target.closest('#feed')) messageMenu({ x: t.clientX, y: t.clientY }, target.dataset.mid);
+    else openContext(e.target, { x: t.clientX, y: t.clientY });
+  }, 480) };
+}, { passive: true });
+document.addEventListener('touchmove', e => { if (lp && Math.hypot(e.touches[0].clientX - lp.x, e.touches[0].clientY - lp.y) > 10) { clearTimeout(lp.timer); lp = null; } }, { passive: true });
+document.addEventListener('touchend', e => { if (!lp) return; clearTimeout(lp.timer); if (lp.fired) e.preventDefault(); lp = null; });
+
+// ---------------------------------------------------------------- welcome + shortcuts
+function welcome() {
+  if (store.get('welcomed', false)) return;
+  const w = W();
+  const steps = [
+    { icon: 'folder', title: 'This is your folder', body: `Every member works inside <code>${esc(tilde(w.dir))}</code>. They can read and change files there, and run commands.` },
+    { icon: 'users', title: 'Members are Claude Code sessions', body: `${agents().slice(0, 4).map(a => `<b style="color:${a.color}">${esc(a.name)}</b>`).join(', ')}${agents().length > 4 ? ` and ${agents().length - 4} more` : ''}. Ask in a channel, or start a message with <b>@Name</b>. They hand work to each other.` },
+    { icon: 'shield', title: 'You choose how careful they are', body: `<b>Auto</b> (the default) blocks risky commands. <b>Plan</b> changes nothing until you approve. Change it under the message box. ${D().meta.preview ? 'In this preview members are simulated and nothing is charged.' : 'Real sessions use your Claude plan; each reply shows what it cost.'}` },
+  ];
+  let i = 0;
+  const close = modal(`<div class="modal welcome"><div id="wstep"></div><div class="wdots">${steps.map((_, k) => `<i data-k="${k}"></i>`).join('')}</div>
+    <div class="actions"><button class="btn" data-skip>Skip</button><button class="btn primary" data-next>Next</button></div></div>`, (bg, close) => {
+    const draw = () => {
+      const s = steps[i];
+      $('#wstep', bg).innerHTML = `<div class="wicon enter">${icon(s.icon, 26)}</div><h2 class="enter">${s.title}</h2><p class="sub enter">${s.body}</p>`;
+      bg.querySelectorAll('.wdots i').forEach((d, k) => d.classList.toggle('on', k === i));
+      bg.querySelector('[data-next]').textContent = i === steps.length - 1 ? 'Get started' : 'Next';
+    };
+    const done = () => { store.set('welcomed', true); close(); };
+    bg.querySelector('[data-next]').onclick = () => { if (i < steps.length - 1) { i++; draw(); } else done(); };
+    bg.querySelector('[data-skip]').onclick = done;
+    draw();
+  });
+}
+function shortcutsSheet() {
+  const rows = [
+    ['⌘/Ctrl K', 'Jump to a channel or member'], ['⌘/Ctrl /  or  ?', 'This list'], ['Alt ↑ / ↓', 'Previous / next channel'],
+    ['Enter · Shift Enter', 'Send · new line'], ['Esc', 'Stop the member, or cancel a reply'], ['↑ (empty box)', 'Edit your last message'],
+    ['/', 'Commands: /catchup /status /plan /handoff /thread'], ['@', 'Mention or hand to a member'],
+    ['Ctrl O', 'Switch Normal / Verbose view'], ['⌘/Ctrl `', 'Terminal'], ['⌘/Ctrl Shift D', 'Changes'], ['⌘/Ctrl Shift P', 'Pinned messages'],
+  ];
+  modal(`<div class="modal"><h2>Keyboard shortcuts</h2><div class="sub">Long-press a message, channel or tab on a phone to get the same menus as right-click.</div>
+    <div class="kbd-list">${rows.map(([k, d]) => `<div class="kr"><span>${esc(d)}</span><kbd>${esc(k)}</kbd></div>`).join('')}</div>
+    <div class="actions"><button class="btn primary" data-ok>Done</button></div></div>`, (bg, close) => { bg.querySelector('[data-ok]').onclick = close; });
+}
+function moreMenu(anchor) {
+  menu(anchor, [
+    { label: 'Panels' },
+    { text: 'Terminal', icon: 'terminal', checked: S.panel.terminal, run: () => togglePanel('terminal') },
+    { text: 'Browser', icon: 'globe', checked: S.panel.browser, run: () => togglePanel('browser') },
+    { text: 'Files', icon: 'folder', checked: S.panel.files, run: () => togglePanel('files') },
+    { text: 'Changes', icon: 'diff', checked: S.panel.changes, run: () => togglePanel('changes') },
+    { text: 'Members', icon: 'users', checked: S.panel.members, run: () => togglePanel('members') },
+    '-',
+    { text: S.verbose ? 'Normal view' : 'Verbose view', icon: 'list', sub: 'Ctrl O', run: () => toggleVerbose() },
+    { text: 'Edit channel', icon: 'edit', run: () => channelModal(curChannel().catId, curChannel()) },
+    { text: 'Keyboard shortcuts', icon: 'keyboard', sub: '?', run: () => shortcutsSheet() },
+  ], { alignRight: true });
+}
+function toggleVerbose() {
+  S.verbose = !S.verbose; store.set('verbose', S.verbose);
+  $$('#feed .m-agent').forEach(n => { const m = msgById(n.dataset.mid); if (m) n.classList.toggle('open', isOpen(m)); });
+  toast(S.verbose ? 'Verbose view: every step is shown' : 'Normal view: steps are folded');
+}
+function togglePanel(k) {
+  const fake = document.createElement('button'); fake.dataset.panel = k;
+  document.body.appendChild(fake); fake.click(); fake.remove();
+}
 
 // ---------------------------------------------------------------- live updates
 function connect() {
@@ -1605,15 +1930,21 @@ function connect() {
     if (S.view === 'chat') {
       const c = curChannel(); const t = curThread();
       if (!$('#feed') || feedThread !== t?.id) renderMain();
-      else { renderTabs(); renderHead(); updateSend(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
+      else { renderTabs(); renderHead(); updateSend(); renderTyping(); if (S.panel.changes) renderChanges(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
     } else if (S.view === 'home') refreshHome();
     else if (S.view === 'agents') { if (!$('.modal-bg')) renderMain(); }
     renderActivity();
     if (S.panel.members) renderMembers();
   });
+  es.addEventListener('messageDeleted', e => {
+    const { threadId, id } = JSON.parse(e.data);
+    S.messages[threadId] = (S.messages[threadId] || []).filter(m => m.id !== id);
+    const node = $(`#feed [data-mid="${id}"]`);
+    if (node) { node.classList.add('leaving'); setTimeout(() => { node.remove(); refreshFollowups(); }, 220); }
+  });
   es.addEventListener('running', e => {
     D().running = JSON.parse(e.data).running;
-    applyRunning();
+    applyRunning(); renderTyping();
   });
   es.addEventListener('message', e => {
     const { threadId, message } = JSON.parse(e.data);
@@ -1656,4 +1987,5 @@ function connect() {
   renderAll();
   loadTerminal();
   connect();
+  setTimeout(welcome, 400);
 })();

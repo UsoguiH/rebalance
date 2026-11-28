@@ -32,6 +32,26 @@ If `claude` isn't on your PATH, the app starts in **demo mode** and members are 
 | `CREW_DATA` | `./data` | Where `state.json` (channels, messages, session ids) lives |
 | `CREW_DEMO` | — | `1` to simulate members |
 
+## Message actions
+
+These follow Discord and Claude Code patterns.
+
+- **Hover a message** (or long-press it on a phone) for the action bar:
+  - quick reactions and an emoji picker
+  - **Reply**: the reply goes to that member, with the message quoted
+  - **Hand to a member**
+  - **Retry** (member replies) or **Edit and resend** (your messages)
+  - **⋯**: start a thread from here, review changes, copy, pin, mark unread, delete
+- **Pinned messages**: the pin button in the header. ⌘/Ctrl Shift P.
+- **Changes pane**: click `+12 −1` on a reply, or press ⌘/Ctrl Shift D, to see a diff of every file that reply changed.
+- **"Ops is working · Reading x"** shows above the message box while a member works in the thread.
+- **Permission mode chip** under the box: green Auto, amber Accept edits, blue Plan. Bypass permissions asks you to confirm first.
+- **Cost** shows on each reply's header, and Home shows what was spent today.
+- **Ctrl O** switches between Normal (steps folded) and Verbose (every step) views. **?** or ⌘/Ctrl / opens the shortcuts list.
+- **New threads** are named after their first message. Their copied history is folded into "Show N earlier messages".
+- **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
+- `docs/UI-REFERENCE.md` maps every Discord and Claude Code button this app borrows from.
+
 ## Using it
 
 - Type in the composer to ask the member shown under it. Change who you're asking from that menu, and change the default member for a channel from the header.
