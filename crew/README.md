@@ -54,18 +54,17 @@ These follow Discord and Claude Code patterns.
 
 ## Using it
 
-- Type in the composer to ask the member shown under it. Change who you're asking from that menu, and change the default member for a channel from the header.
+- Type in the composer to ask the member shown under it. Change who you're asking from **To ⌄**. Set a channel's default member in **⋯ → Edit channel**.
 - Start a message with `@Frontend` (or several mentions) to send it to those members directly.
 - **Auto** under the composer is the permission mode passed to each session:
   - `auto` (classifier-approved)
   - `acceptEdits`
   - `plan`
   - `bypassPermissions`
-  - `dontAsk`
 - Click **Worked for 12s ›** to see every step a member took: files read and edited (with +/− lines), commands run, failures.
-- File paths in messages open in the Files panel. Links open in the Browser panel.
+- File paths in messages open in the Files panel. Local dev servers (`localhost`) open in the Browser panel. Other websites open in a new tab, because most sites refuse to load inside another app.
 - ⌘K / Ctrl+K opens the quick switcher. Alt+↑/↓ moves between channels. Ctrl+` toggles the terminal.
-- Right-click a channel, category, tab or workspace for more options.
+- Right-click (or long-press on a phone, or use the row's **⋯**) a channel, category, tab, message or workspace for more options.
 
 ## Files
 
