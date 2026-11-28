@@ -778,6 +778,10 @@ function updateSend() {
   const slot = $('#sendslot'); if (!slot) return;
   const has = ($('#input')?.value.trim() || S.attachments.length);
   const working = isThreadWorking(curThread().id);
+  // Only rebuild when the state changes, so the send button animates once (on appearing), not on every keystroke.
+  const key = (has ? 'send' : working ? 'stop' : 'mic') + (recog ? ':rec' : '');
+  if (slot.dataset.state === key && slot.childElementCount) return;
+  slot.dataset.state = key;
   const mic = `<button class="gbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate" aria-label="Dictate">${icon('micThin', 24)}</button>`;
   slot.innerHTML = has ? mic + `<button class="gsend" data-act="send" title="Send message (Enter)" aria-label="Send message">${icon('arrowUpThin', 22)}</button>`
     : working ? `<button class="gsend stop" data-act="stop" title="Stop (Esc)" aria-label="Stop">${icon('stop', 18)}</button>`
