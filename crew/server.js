@@ -1,0 +1,941 @@
+// Crew — a Discord-style workspace where every member is a Claude Code session.
+// Zero dependencies: plain Node http + Server-Sent Events. Agents run through the
+// `claude` CLI in headless mode (`claude -p --output-format stream-json`), one
+// resumable session per (thread, agent) pair, inside the workspace folder.
+
+import http from 'node:http';
+import fs from 'node:fs';
+import fsp from 'node:fs/promises';
+import path from 'node:path';
+import os from 'node:os';
+import crypto from 'node:crypto';
+import { spawn, execFileSync } from 'node:child_process';
+import { fileURLToPath } from 'node:url';
+
+const __dirname = path.dirname(fileURLToPath(import.meta.url));
+const PORT = Number(process.env.PORT || 4545);
+const HOST = process.env.HOST || '127.0.0.1';
+const DATA_DIR = process.env.CREW_DATA || path.join(__dirname, 'data');
+const STATE_FILE = path.join(DATA_DIR, 'state.json');
+const PUBLIC_DIR = path.join(__dirname, 'public');
+const CLAUDE_BIN = process.env.CLAUDE_BIN || 'claude';
+const MAX_HANDOFF_DEPTH = 3;
+
+// ---------------------------------------------------------------------------
+// Claude CLI detection
+// ---------------------------------------------------------------------------
+let claudeVersion = null;
+try {
+  claudeVersion = execFileSync(CLAUDE_BIN, ['--version'], { encoding: 'utf8', timeout: 15000 })
+    .trim().split(' ')[0];
+} catch { /* not installed */ }
+const DEMO = process.env.CREW_DEMO === '1' || !claudeVersion;
+
+// ---------------------------------------------------------------------------
+// State
+// ---------------------------------------------------------------------------
+const uid = (p = '') => p + crypto.randomBytes(5).toString('hex');
+const now = () => Date.now();
+
+const CATEGORY_COLORS = {
+  blue: '#94b3f3', purple: '#bc8cf2', pink: '#f092c7', green: '#91c698',
+  yellow: '#f2c86a', orange: '#f3b07a', red: '#f28b82', teal: '#7fd1c7', gray: '#a6a6a6',
+};
+
+function seedState() {
+  const wsId = uid('ws_');
+  const dir = path.join(os.homedir(), 'Acme');
+  const agents = [
+    { name: 'Ops', role: 'Operations lead. Coordinates the team, keeps docs/decisions.md and the plan up to date, and delegates to the right member.', color: '#e06c47', model: 'sonnet' },
+    { name: 'Frontend', role: 'Frontend engineer. Builds UI, fixes client bugs, writes components and their tests.', color: '#6c8cf0', model: 'sonnet' },
+    { name: 'Backend', role: 'Backend engineer. APIs, data models, jobs, infrastructure and performance.', color: '#5bb98c', model: 'sonnet' },
+    { name: 'Designer', role: 'Product designer. Owns brand, landing pages, visual polish and UX copy.', color: '#e57fbf', model: 'sonnet' },
+    { name: 'Growth', role: 'Growth lead. Signups, pricing, launch plans, analytics and experiments.', color: '#e8b850', model: 'sonnet' },
+    { name: 'Writer', role: 'Writer. Docs, onboarding, release notes, emails. Cuts copy to the point.', color: '#a98af0', model: 'haiku' },
+    { name: 'Support', role: 'Support engineer. Triages inbox issues, reproduces bugs, maintains the help center.', color: '#f0a060', model: 'haiku' },
+  ].map(a => ({ id: uid('ag_'), wsId, ...a, instructions: '', createdAt: now() }));
+  const A = Object.fromEntries(agents.map(a => [a.name, a.id]));
+
+  const cats = [
+    ['Company', 'blue', [['general', 'Ops'], ['decisions', 'Ops']]],
+    ['Product', 'purple', [['roadmap', 'Growth'], ['onboarding', 'Writer']]],
+    ['Design', 'pink', [['landing-page', 'Designer'], ['brand', 'Designer']]],
+    ['Engineering', 'green', [['bugs', 'Frontend'], ['calendar-sync', 'Backend'], ['releases', 'Ops']]],
+    ['Growth', 'yellow', [['signups', 'Growth'], ['pricing', 'Growth'], ['launch', 'Growth'], ['emails', 'Writer']]],
+    ['Support', 'orange', [['inbox', 'Support'], ['help-center', 'Support']]],
+  ];
+  const categories = [];
+  const channels = [];
+  const messages = {};
+  for (const [name, color, chans] of cats) {
+    const cat = { id: uid('cat_'), name, color, collapsed: false };
+    categories.push(cat);
+    for (const [cname, ag] of chans) {
+      const mainThread = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
+      channels.push({ id: uid('ch_'), catId: cat.id, name: cname, agentId: A[ag], threads: [mainThread], createdAt: now() });
+      messages[mainThread.id] = [];
+    }
+  }
+  const general = channels[0];
+  messages[general.threads[0].id].push({
+    id: uid('m_'), role: 'agent', agentId: A.Ops, ts: now(), status: 'done', durationMs: 0,
+    blocks: [{ kind: 'text', text: `Hey — I'm **Ops**. Every member of this workspace is a Claude Code session working in \`${tildify(dir)}\`.\n\nAsk me anything here, pick another member from the menu under the composer, or start a message with @Frontend (or any member) to talk to them directly.` }],
+  });
+
+  return {
+    version: 1,
+    user: { name: os.userInfo().username || 'you', status: 'Online' },
+    activeWs: wsId,
+    workspaces: [{
+      id: wsId, name: 'Acme', initials: 'Ac', color: '#e06c47', dir,
+      categories, channels, agentsCollapsed: false, createdAt: now(),
+    }],
+    agents,
+    messages,
+    sessions: {},      // `${threadId}:${agentId}` -> claude session id
+    seen: {},          // `${threadId}:${agentId}` -> index of last message the agent has seen
+    reads: {},         // channelId -> ts of last read
+    browserHistory: [
+      { title: 'Claude Code docs', url: 'https://code.claude.com/docs' },
+      { title: 'localhost:5173', url: 'http://localhost:5173' },
+      { title: 'GitHub', url: 'https://github.com' },
+    ],
+  };
+}
+
+let state;
+function loadState() {
+  try {
+    state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
+  } catch {
+    state = seedState();
+    saveNow();
+  }
+  // Nothing is running after a restart.
+  for (const list of Object.values(state.messages)) {
+    for (const m of list) if (m.status === 'working' || m.status === 'queued') {
+      m.status = 'error'; m.error = 'Interrupted (server restarted)';
+    }
+  }
+  for (const ws of state.workspaces) ensureDir(ws.dir);
+}
+let saveTimer = null;
+function save() {
+  clearTimeout(saveTimer);
+  saveTimer = setTimeout(saveNow, 400);
+}
+function saveNow() {
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  const tmp = STATE_FILE + '.tmp';
+  fs.writeFileSync(tmp, JSON.stringify(state));
+  fs.renameSync(tmp, STATE_FILE);
+}
+function ensureDir(d) { try { fs.mkdirSync(d, { recursive: true }); } catch { } }
+function tildify(p) { const h = os.homedir(); return p.startsWith(h) ? '~' + p.slice(h.length) : p; }
+function untildify(p) { return p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p; }
+
+const ws = id => state.workspaces.find(w => w.id === id);
+const agent = id => state.agents.find(a => a.id === id);
+function findChannel(chId) {
+  for (const w of state.workspaces) {
+    const c = w.channels.find(c => c.id === chId);
+    if (c) return { w, c };
+  }
+  return null;
+}
+function findThread(tid) {
+  for (const w of state.workspaces) for (const c of w.channels) {
+    const t = c.threads.find(t => t.id === tid);
+    if (t) return { w, c, t };
+  }
+  return null;
+}
+
+// ---------------------------------------------------------------------------
+// SSE
+// ---------------------------------------------------------------------------
+const clients = new Set();
+function broadcast(type, data) {
+  const payload = `event: ${type}\ndata: ${JSON.stringify(data)}\n\n`;
+  for (const res of clients) res.write(payload);
+}
+const pendingMsg = new Map();
+function emitMessage(threadId, msg, immediate = false) {
+  // Throttle streaming updates to ~12/s per message.
+  const key = msg.id;
+  if (immediate) {
+    clearTimeout(pendingMsg.get(key));
+    pendingMsg.delete(key);
+    broadcast('message', { threadId, message: msg });
+    return;
+  }
+  if (pendingMsg.has(key)) return;
+  pendingMsg.set(key, setTimeout(() => {
+    pendingMsg.delete(key);
+    broadcast('message', { threadId, message: msg });
+  }, 80));
+}
+function emitStructure() { broadcast('state', publicState()); }
+
+function publicState() {
+  const { messages, sessions, seen, ...rest } = state;
+  // Last message preview per channel (main thread or latest).
+  const previews = {};
+  for (const w of state.workspaces) for (const c of w.channels) {
+    let last = null;
+    for (const t of c.threads) {
+      const list = messages[t.id] || [];
+      const m = list[list.length - 1];
+      if (m && (!last || m.ts > last.ts)) last = m;
+    }
+    if (last) previews[c.id] = previewOf(last);
+  }
+  return {
+    ...rest,
+    previews,
+    running: [...running.values()].map(r => ({ threadId: r.threadId, channelId: r.channelId, agentId: r.agentId })),
+    meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform },
+  };
+}
+function previewOf(m) {
+  const text = finalText(m).replace(/\s+/g, ' ').trim();
+  return {
+    ts: m.ts, role: m.role, agentId: m.agentId || null, status: m.status,
+    text: m.status === 'working' ? 'working…' : (text || (m.error ? 'error' : '')).slice(0, 140),
+  };
+}
+function finalText(m) {
+  if (m.role === 'user') return m.text || '';
+  const blocks = m.blocks || [];
+  let i = blocks.length - 1;
+  const out = [];
+  while (i >= 0 && blocks[i].kind === 'text') out.unshift(blocks[i--].text);
+  return out.join('\n\n');
+}
+
+// ---------------------------------------------------------------------------
+// Agent runner
+// ---------------------------------------------------------------------------
+const running = new Map();   // runKey -> { proc, threadId, channelId, agentId, msg }
+const chains = new Map();    // `${threadId}:${agentId}` -> Promise (serialize turns per session)
+
+const PERMISSION_MODES = { auto: 'auto', edits: 'acceptEdits', plan: 'plan', bypass: 'bypassPermissions', ask: 'dontAsk' };
+
+function systemPromptFor(a, w, c) {
+  const others = state.agents.filter(x => x.wsId === w.id && x.id !== a.id)
+    .map(x => `- @${x.name}: ${x.role}`).join('\n');
+  const cat = w.categories.find(k => k.id === c.catId);
+  const where = c.dmAgentId ? 'a direct message with the human owner' : `#${c.name}${cat ? ` (category ${cat.name})` : ''}`;
+  return [
+    `You are ${a.name}, a member of the "${w.name}" workspace in Crew — a Discord-like team chat where every member is an AI agent (a Claude Code session) that ships real work in the shared folder ${w.dir}.`,
+    `Your role: ${a.role}`,
+    a.instructions ? `Extra instructions from the owner:\n${a.instructions}` : '',
+    `You are talking in ${where}. Messages from the human owner arrive as user turns. Messages from other members are quoted with their name.`,
+    `Other members you can hand work to:\n${others || '(none yet)'}`,
+    `To hand work to another member, put their @Name at the START of a line in your final reply, followed by a clear, self-contained ask, e.g.\n@Frontend please fix the date picker in src/DatePicker.tsx — it shows the wrong day for UTC-5 users.\nThat line wakes them up and they start working. Mentioning someone mid-sentence ("@Writer already updated it") is just a reference and does not notify them. Never hand work back to whoever handed it to you; just report what you did.`,
+    `Style: this is chat. Do the work with your tools, then reply briefly — a sentence or a short list, like a teammate posting an update. Reference files by their path relative to the workspace (e.g. docs/decisions.md). No preamble, no headings unless needed.`,
+  ].filter(Boolean).join('\n\n');
+}
+
+function buildPrompt(threadId, a, text, fromLabel) {
+  const key = `${threadId}:${a.id}`;
+  const list = state.messages[threadId] || [];
+  const since = state.seen[key] ?? 0;
+  // Everything said in this thread since this agent last spoke (other than the trigger).
+  const context = list.slice(since, -1)
+    .filter(m => !(m.role === 'agent' && m.agentId === a.id))
+    .map(m => {
+      const who = m.role === 'user' ? state.user.name + ' (owner)' : (agent(m.agentId)?.name || 'member');
+      const t = (m.role === 'user' ? m.text : finalText(m)) || '';
+      return t ? `${who}: ${t.slice(0, 2000)}` : null;
+    }).filter(Boolean);
+  let prompt = '';
+  if (context.length) prompt += `[Recent messages in this channel since your last reply]\n${context.join('\n\n')}\n\n[New message]\n`;
+  prompt += fromLabel ? `${fromLabel}:\n${text}` : text;
+  return prompt;
+}
+
+function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null, depth = 0, triggerMsgId = null, chain = [] }) {
+  const found = findThread(threadId);
+  const a = agent(agentId);
+  if (!found || !a) return null;
+  const key = `${threadId}:${agentId}`;
+  const msg = {
+    id: uid('m_'), role: 'agent', agentId, ts: now(), status: 'queued', blocks: [],
+    replyTo: triggerMsgId, mode, depth,
+  };
+  state.messages[threadId].push(msg);
+  emitMessage(threadId, msg, true);
+  emitStructure();
+  const prev = chains.get(key) || Promise.resolve();
+  const next = prev.then(() => runTurn({ found, a, msg, text, mode, fromLabel, depth, chain: [...chain, agentId] })).catch(err => {
+    msg.status = 'error'; msg.error = String(err?.message || err);
+    emitMessage(threadId, msg, true);
+  });
+  chains.set(key, next);
+  return msg;
+}
+
+async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain }) {
+  const { w, c, t } = found;
+  const threadId = t.id;
+  if (msg.status === 'stopped') return;
+  const key = `${threadId}:${a.id}`;
+  const prompt = buildPrompt(threadId, a, text, fromLabel);
+  state.seen[key] = state.messages[threadId].length;
+  msg.status = 'working';
+  msg.startedAt = now();
+  msg.ts = now();
+  emitMessage(threadId, msg, true);
+
+  const runKey = msg.id;
+  const entry = { threadId, channelId: c.id, agentId: a.id, msg, proc: null };
+  running.set(runKey, entry);
+  emitStructure();
+
+  try {
+    if (DEMO) await demoRun(entry, prompt);
+    else await claudeRun(entry, { w, c, t, a, prompt, mode });
+  } finally {
+    running.delete(runKey);
+    if (msg.status === 'working') msg.status = 'done';
+    msg.durationMs = now() - msg.startedAt;
+    state.seen[key] = state.messages[threadId].length;
+    emitMessage(threadId, msg, true);
+    emitStructure();
+    save();
+  }
+
+  // Hand-offs: @mentions of other members in the final reply.
+  if (msg.status === 'done' && depth < MAX_HANDOFF_DEPTH) {
+    const reply = finalText(msg);
+    // Never hand work back to someone already in this chain (no "FYI @Ops" ping-pong).
+    for (const { agent: other, ask } of handoffs(reply, w.id, a.id)) {
+      if (chain.includes(other.id)) continue;
+      const where = c.dmAgentId ? 'a direct message' : `#${c.name}`;
+      const text = `${a.name} handed you this in ${where}:\n${ask}\n\n(${a.name}'s full message, for context:)\n${reply}`;
+      enqueueTurn({ threadId, agentId: other.id, text, mode, depth: depth + 1, triggerMsgId: msg.id, chain });
+    }
+  }
+}
+
+// A hand-off is a line that starts with @Name(s): "@Frontend please fix the date picker".
+// Mentions in the middle of a sentence are just references and don't wake anyone up.
+function handoffs(text, wsId, exceptId) {
+  const lines = String(text).split('\n');
+  const out = new Map();
+  const re = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?\**((?:@[\p{L}\p{N}_-]+[\s,]*(?:and\s+)?)+)\**[:,—-]?\s*(.*)$/u;
+  for (let i = 0; i < lines.length; i++) {
+    const m = lines[i].match(re);
+    if (!m) continue;
+    const names = [...m[1].matchAll(/@([\p{L}\p{N}_-]+)/gu)].map(x => x[1].toLowerCase());
+    let ask = m[2];
+    for (let j = i + 1; j < lines.length && lines[j].trim() && !re.test(lines[j]) && !/^\s*([-*•]|\d+[.)])\s/.test(lines[j]); j++) ask += '\n' + lines[j];
+    for (const a of state.agents) {
+      if (a.wsId !== wsId || a.id === exceptId || !names.includes(a.name.toLowerCase())) continue;
+      out.set(a.id, { agent: a, ask: (out.get(a.id)?.ask ? out.get(a.id).ask + '\n' : '') + ask.trim() });
+    }
+  }
+  return [...out.values()].filter(h => h.ask);
+}
+function leadingMentions(text, wsId) {
+  const m = text.match(/^\s*((?:@[\p{L}\p{N}_-]+[\s,]*)+)/u);
+  if (!m) return [];
+  const names = [...m[1].matchAll(/@([\p{L}\p{N}_-]+)/gu)].map(x => x[1].toLowerCase());
+  return state.agents.filter(a => a.wsId === wsId && names.includes(a.name.toLowerCase()));
+}
+
+function childEnv() {
+  const env = { ...process.env };
+  // Agents are independent sessions, not children of whatever launched the server.
+  delete env.CLAUDECODE;
+  delete env.CLAUDE_CODE_CHILD_SESSION;
+  return env;
+}
+
+function claudeRun(entry, { w, c, t, a, prompt, mode }) {
+  return new Promise(resolve => {
+    const { msg } = entry;
+    const key = `${t.id}:${a.id}`;
+    const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
+      '--append-system-prompt', systemPromptFor(a, w, c),
+      '--permission-mode', PERMISSION_MODES[mode] || 'auto'];
+    if (a.model) args.push('--model', a.model);
+    const existing = state.sessions[key];
+    if (existing) args.push('--resume', existing);
+    else if (t.forkFrom) {
+      const src = state.sessions[`${t.forkFrom}:${a.id}`];
+      if (src) args.push('--resume', src, '--fork-session');
+    }
+    ensureDir(w.dir);
+    const proc = spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    entry.proc = proc;
+    const parser = makeStreamParser(entry, t.id, key, w.dir);
+    let buf = '';
+    let stderr = '';
+    proc.stdout.on('data', d => {
+      buf += d;
+      let i;
+      while ((i = buf.indexOf('\n')) >= 0) {
+        const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+        if (!line) continue;
+        try { parser(JSON.parse(line)); } catch { /* non-JSON noise */ }
+      }
+    });
+    proc.stderr.on('data', d => { stderr += d; if (stderr.length > 20000) stderr = stderr.slice(-20000); });
+    proc.on('error', err => { msg.status = 'error'; msg.error = err.message; resolve(); });
+    proc.on('close', code => {
+      if (buf.trim()) { try { parser(JSON.parse(buf.trim())); } catch { } }
+      if (msg.status === 'working' && code !== 0) {
+        msg.status = 'error';
+        msg.error = (stderr.trim().split('\n').slice(-3).join('\n')) || `claude exited with code ${code}`;
+      }
+      resolve();
+    });
+  });
+}
+
+function makeStreamParser(entry, threadId, key, cwd) {
+  const { msg } = entry;
+  const streamed = new Set();      // api message ids we got deltas for
+  const blockMap = new Map();      // `${apiId}:${index}` -> block
+  const toolById = new Map();
+  const rel = p => (p && p.startsWith(cwd + '/')) ? p.slice(cwd.length + 1) : p;
+  const push = b => { msg.blocks.push(b); return b; };
+  const ping = () => emitMessage(threadId, msg);
+
+  return ev => {
+    if (ev.session_id && !state.sessions[key]) { state.sessions[key] = ev.session_id; save(); }
+    if (ev.session_id) msg.sessionId = ev.session_id;
+    switch (ev.type) {
+      case 'system':
+        if (ev.subtype === 'init') { msg.model = ev.model; msg.permissionMode = ev.permissionMode; }
+        if (ev.subtype === 'task_summary' && ev.detail) { msg.activity = ev.detail; ping(); }
+        break;
+      case 'stream_event': {
+        if (ev.parent_tool_use_id) break; // subagent internals
+        const e = ev.event || {};
+        const apiId = ev.api_message_id || 'x';
+        if (e.type === 'content_block_start') {
+          const cb = e.content_block || {};
+          streamed.add(apiId);
+          if (cb.type === 'text') blockMap.set(`${apiId}:${e.index}`, push({ kind: 'text', text: '' }));
+          else if (cb.type === 'tool_use') {
+            const b = push({ kind: 'tool', id: cb.id, name: cb.name, input: {}, status: 'running', partial: '' });
+            blockMap.set(`${apiId}:${e.index}`, b); toolById.set(cb.id, b);
+          }
+        } else if (e.type === 'content_block_delta') {
+          const b = blockMap.get(`${apiId}:${e.index}`);
+          if (!b) break;
+          if (e.delta?.type === 'text_delta') { b.text += e.delta.text; ping(); }
+          else if (e.delta?.type === 'input_json_delta') { b.partial += e.delta.partial_json || ''; }
+        }
+        break;
+      }
+      case 'assistant': {
+        if (ev.parent_tool_use_id) break;
+        const m = ev.message || {};
+        const fromStream = streamed.has(m.id);
+        for (const cb of m.content || []) {
+          if (cb.type === 'text' && !fromStream && cb.text) push({ kind: 'text', text: cb.text });
+          if (cb.type === 'tool_use') {
+            let b = toolById.get(cb.id);
+            if (!b) { b = push({ kind: 'tool', id: cb.id, name: cb.name, status: 'running' }); toolById.set(cb.id, b); }
+            b.input = cb.input || {};
+            delete b.partial;
+            Object.assign(b, summarizeTool(cb.name, b.input, rel));
+          }
+        }
+        ping();
+        break;
+      }
+      case 'user': {
+        if (ev.parent_tool_use_id) break;
+        for (const cb of ev.message?.content || []) {
+          if (cb.type !== 'tool_result') continue;
+          const b = toolById.get(cb.tool_use_id);
+          if (!b) continue;
+          b.status = cb.is_error ? 'error' : 'done';
+          const content = typeof cb.content === 'string' ? cb.content
+            : Array.isArray(cb.content) ? cb.content.map(x => x.text || '').join('\n') : '';
+          b.result = content.slice(0, 4000);
+        }
+        ping();
+        break;
+      }
+      default:
+        if (ev.type === 'result' || 'total_cost_usd' in ev) {
+          msg.costUsd = ev.total_cost_usd;
+          msg.apiMs = ev.duration_ms;
+          msg.turns = ev.num_turns;
+          if (ev.is_error || (ev.subtype && ev.subtype !== 'success')) {
+            msg.status = 'error';
+            msg.error = typeof ev.result === 'string' && ev.result ? ev.result : (ev.subtype || 'error');
+          } else {
+            msg.status = 'done';
+            if (!finalText(msg) && typeof ev.result === 'string' && ev.result) push({ kind: 'text', text: ev.result });
+          }
+          for (const b of msg.blocks) if (b.kind === 'tool' && b.status === 'running') b.status = 'done';
+          ping();
+        }
+    }
+  };
+}
+
+function countLines(s) { return s ? String(s).split('\n').length : 0; }
+function summarizeTool(name, input = {}, rel = x => x) {
+  const f = rel(input.file_path || input.notebook_path || input.path || '');
+  const short = (s, n = 80) => { s = String(s || '').replace(/\s+/g, ' ').trim(); return s.length > n ? s.slice(0, n - 1) + '…' : s; };
+  switch (name) {
+    case 'Read': return { verb: 'read', label: `Read ${f}`, file: f };
+    case 'Edit': case 'MultiEdit': {
+      const edits = input.edits || [input];
+      let add = 0, del = 0;
+      for (const e of edits) { add += countLines(e.new_string); del += countLines(e.old_string); }
+      return { verb: 'edited', label: `Edited ${f}`, file: f, add, del };
+    }
+    case 'Write': return { verb: 'wrote', label: `Created ${f}`, file: f, add: countLines(input.content), del: 0 };
+    case 'NotebookEdit': return { verb: 'edited', label: `Edited ${f}`, file: f };
+    case 'Bash': return { verb: 'ran', label: input.description ? input.description : `Ran ${short(input.command, 60)}`, command: short(input.command, 400) };
+    case 'Grep': return { verb: 'searched', label: `Searched for "${short(input.pattern, 50)}"` };
+    case 'Glob': return { verb: 'searched', label: `Found files ${short(input.pattern, 50)}` };
+    case 'WebSearch': return { verb: 'browsed', label: `Searched the web for "${short(input.query, 50)}"` };
+    case 'WebFetch': return { verb: 'browsed', label: `Opened ${short(input.url, 60)}`, url: input.url };
+    case 'Task': case 'Agent': return { verb: 'delegated', label: `Ran a subagent: ${short(input.description || input.prompt, 60)}` };
+    case 'TodoWrite': case 'TaskCreate': case 'TaskUpdate': return { verb: 'planned', label: 'Updated the plan' };
+    case 'Skill': return { verb: 'used', label: `Used skill ${input.skill || ''}` };
+    default: return { verb: 'used', label: name.startsWith('mcp__') ? `Used ${name.split('__').slice(1).join(' › ')}` : `Used ${name}` };
+  }
+}
+
+// Demo mode: no Claude CLI available. Simulates a session so the UI can be explored.
+function demoRun(entry, prompt) {
+  const { msg, threadId } = entry;
+  const sleep = ms => new Promise(r => setTimeout(r, ms));
+  const a = agent(entry.agentId);
+  return (async () => {
+    const lastLine = prompt.split('\n').filter(Boolean).pop() || '';
+    const steps = [
+      summarizeTool('Glob', { pattern: '**/*.md' }),
+      summarizeTool('Read', { file_path: 'docs/decisions.md' }),
+      summarizeTool('Edit', { file_path: 'docs/decisions.md', old_string: 'a', new_string: 'a\nb\nc' }),
+    ];
+    for (const s of steps) {
+      if (msg.status !== 'working') return;
+      const b = { kind: 'tool', id: uid('t_'), name: 'demo', status: 'running', ...s };
+      msg.blocks.push(b); emitMessage(threadId, msg);
+      await sleep(700);
+      b.status = 'done'; emitMessage(threadId, msg);
+    }
+    const reply = `(${a?.name || 'Agent'} · demo mode — install the Claude Code CLI to run real sessions)\n\nGot it: "${lastLine.slice(0, 160)}". Recorded in docs/decisions.md.`;
+    const tb = { kind: 'text', text: '' };
+    msg.blocks.push(tb);
+    for (const word of reply.split(/(\s+)/)) {
+      if (msg.status !== 'working') return;
+      tb.text += word; emitMessage(threadId, msg);
+      await sleep(18);
+    }
+    msg.status = 'done';
+  })();
+}
+
+function stopThread(threadId) {
+  let n = 0;
+  for (const [k, r] of running) if (r.threadId === threadId) {
+    r.msg.status = 'stopped';
+    try { r.proc?.kill('SIGINT'); } catch { }
+    n++;
+  }
+  for (const m of state.messages[threadId] || []) if (m.status === 'queued') { m.status = 'stopped'; emitMessage(threadId, m, true); n++; }
+  return n;
+}
+
+// ---------------------------------------------------------------------------
+// Terminal (Claude Code REPL-style; lines starting with ! run in the shell)
+// ---------------------------------------------------------------------------
+const terms = new Map(); // wsId -> { lines: [], proc, sessionId, mode }
+function term(wsId) {
+  if (!terms.has(wsId)) terms.set(wsId, { lines: [], proc: null, sessionId: null, mode: 'auto' });
+  return terms.get(wsId);
+}
+function termOut(wsId, kind, text) {
+  const t = term(wsId);
+  const line = { kind, text, ts: now() };
+  t.lines.push(line);
+  if (t.lines.length > 800) t.lines.splice(0, t.lines.length - 800);
+  broadcast('term', { wsId, line });
+}
+function termInput(w, input, mode) {
+  const t = term(w.id);
+  if (t.proc) { termOut(w.id, 'warn', 'Busy — press Esc (stop) first.'); return; }
+  t.mode = mode || t.mode;
+  ensureDir(w.dir);
+  if (input.startsWith('!')) {
+    const cmd = input.slice(1).trim();
+    termOut(w.id, 'cmd', '! ' + cmd);
+    const proc = spawn(process.env.SHELL || 'bash', ['-lc', cmd], { cwd: w.dir, env: childEnv() });
+    t.proc = proc;
+    const out = k => d => String(d).replace(/\r/g, '').split('\n').forEach((l, i, arr) => { if (l || i < arr.length - 1) termOut(w.id, k, l); });
+    proc.stdout.on('data', out('out'));
+    proc.stderr.on('data', out('err'));
+    proc.on('close', code => { t.proc = null; if (code) termOut(w.id, 'dim', `exit ${code}`); broadcast('termStatus', { wsId: w.id, busy: false }); });
+    broadcast('termStatus', { wsId: w.id, busy: true });
+    return;
+  }
+  termOut(w.id, 'prompt', '> ' + input);
+  if (DEMO) { termOut(w.id, 'text', 'Demo mode: the Claude Code CLI was not found. Lines starting with ! still run in your shell.'); return; }
+  const args = ['-p', input, '--output-format', 'stream-json', '--verbose', '--permission-mode', PERMISSION_MODES[t.mode] || 'auto'];
+  if (t.sessionId) args.push('--resume', t.sessionId);
+  const proc = spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+  t.proc = proc;
+  broadcast('termStatus', { wsId: w.id, busy: true });
+  let buf = '';
+  const rel = p => (p && p.startsWith(w.dir + '/')) ? p.slice(w.dir.length + 1) : p;
+  proc.stdout.on('data', d => {
+    buf += d; let i;
+    while ((i = buf.indexOf('\n')) >= 0) {
+      const line = buf.slice(0, i).trim(); buf = buf.slice(i + 1);
+      if (!line) continue;
+      let ev; try { ev = JSON.parse(line); } catch { continue; }
+      if (ev.session_id) t.sessionId = ev.session_id;
+      if (ev.type === 'system' && ev.subtype === 'init') t.model = ev.model;
+      if (ev.type === 'assistant' && !ev.parent_tool_use_id) for (const cb of ev.message?.content || []) {
+        if (cb.type === 'text' && cb.text) cb.text.split('\n').forEach(l => termOut(w.id, 'text', l));
+        if (cb.type === 'tool_use') termOut(w.id, 'tool', summarizeTool(cb.name, cb.input, rel).label);
+      }
+      if (ev.type === 'user' && !ev.parent_tool_use_id) for (const cb of ev.message?.content || []) {
+        if (cb.type === 'tool_result') {
+          const s = typeof cb.content === 'string' ? cb.content : Array.isArray(cb.content) ? cb.content.map(x => x.text || '').join('\n') : '';
+          const lines = s.split('\n').filter(Boolean);
+          if (lines.length) termOut(w.id, cb.is_error ? 'err' : 'result', lines[0].slice(0, 200) + (lines.length > 1 ? `  … +${lines.length - 1} lines` : ''));
+        }
+      }
+      if (ev.type === 'result' && ev.is_error) termOut(w.id, 'err', String(ev.result || ev.subtype));
+    }
+  });
+  let stderr = '';
+  proc.stderr.on('data', d => { stderr += d; });
+  proc.on('close', code => {
+    t.proc = null;
+    if (code && stderr.trim()) termOut(w.id, 'err', stderr.trim().split('\n').slice(-2).join(' '));
+    broadcast('termStatus', { wsId: w.id, busy: false, model: t.model });
+  });
+}
+
+// ---------------------------------------------------------------------------
+// HTTP
+// ---------------------------------------------------------------------------
+const MIME = { '.html': 'text/html; charset=utf-8', '.js': 'text/javascript; charset=utf-8', '.css': 'text/css; charset=utf-8', '.svg': 'image/svg+xml', '.png': 'image/png', '.json': 'application/json', '.ico': 'image/x-icon' };
+
+function send(res, code, body, type = 'application/json') {
+  res.writeHead(code, { 'Content-Type': type, 'Cache-Control': 'no-store' });
+  res.end(type === 'application/json' ? JSON.stringify(body) : body);
+}
+async function readBody(req, limit = 25 * 1024 * 1024) {
+  const chunks = []; let size = 0;
+  for await (const c of req) { size += c.length; if (size > limit) throw new Error('Body too large'); chunks.push(c); }
+  return Buffer.concat(chunks);
+}
+async function json(req) { const b = await readBody(req, 2 * 1024 * 1024); return b.length ? JSON.parse(b.toString('utf8')) : {}; }
+function safeJoin(root, p) {
+  const full = path.resolve(root, p || '.');
+  if (full !== root && !full.startsWith(root + path.sep)) throw new Error('Path outside workspace');
+  return full;
+}
+const slug = s => String(s || '').trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
+
+const routes = [];
+const route = (method, pattern, fn) => routes.push({ method, re: new RegExp('^' + pattern.replace(/:(\w+)/g, '(?<$1>[^/]+)') + '$'), fn });
+
+route('GET', '/api/state', (req, res) => send(res, 200, publicState()));
+
+route('GET', '/api/events', (req, res) => {
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  res.write(`retry: 1500\n\n`);
+  clients.add(res);
+  const ka = setInterval(() => res.write(': ka\n\n'), 20000);
+  req.on('close', () => { clearInterval(ka); clients.delete(res); });
+});
+
+route('GET', '/api/threads/:tid/messages', (req, res, p) => send(res, 200, state.messages[p.tid] || []));
+
+route('POST', '/api/threads/:tid/messages', async (req, res, p) => {
+  const body = await json(req);
+  const found = findThread(p.tid);
+  if (!found) return send(res, 404, { error: 'thread not found' });
+  const text = String(body.text || '').trim();
+  if (!text) return send(res, 400, { error: 'empty' });
+  const userMsg = { id: uid('m_'), role: 'user', text, ts: now(), attachments: body.attachments || [] };
+  state.messages[p.tid].push(userMsg);
+  emitMessage(p.tid, userMsg, true);
+  // Route: a message that *starts* with @mentions goes to those members ("@Frontend @Designer …").
+  // Otherwise the selected member handles it and can hand work to anyone mentioned in the text.
+  let targets = leadingMentions(text, found.w.id);
+  if (!targets.length) {
+    const a = agent(body.agentId) || agent(found.c.dmAgentId) || agent(found.c.agentId)
+      || state.agents.find(x => x.wsId === found.w.id);
+    if (a) targets = [a];
+  }
+  for (const a of targets) enqueueTurn({ threadId: p.tid, agentId: a.id, text, mode: body.mode, triggerMsgId: userMsg.id });
+  state.reads[found.c.id] = now();
+  save(); emitStructure();
+  send(res, 200, { ok: true, message: userMsg });
+});
+
+route('GET', '/api/inbox', (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  const out = [];
+  for (const c of w.channels) for (const t of c.threads) for (const m of state.messages[t.id] || []) {
+    if (m.role !== 'agent' || m.status === 'working' || m.status === 'queued') continue;
+    out.push({ channelId: c.id, threadId: t.id, threadTitle: t.title, agentId: m.agentId, ts: m.ts, status: m.status, costUsd: m.costUsd || 0, text: (finalText(m) || m.error || '').replace(/\s+/g, ' ').slice(0, 300) });
+  }
+  out.sort((a, b) => b.ts - a.ts);
+  send(res, 200, out.slice(0, 80));
+});
+
+route('POST', '/api/threads/:tid/stop', (req, res, p) => { const n = stopThread(p.tid); emitStructure(); send(res, 200, { stopped: n }); });
+
+route('POST', '/api/channels/:cid/threads', async (req, res, p) => {
+  const body = await json(req);
+  const found = findChannel(p.cid);
+  if (!found) return send(res, 404, { error: 'channel not found' });
+  const main = found.c.threads.find(t => t.main) || found.c.threads[0];
+  const t = { id: uid('th_'), title: String(body.title || 'New thread').slice(0, 60), main: false, createdAt: now(), forkFrom: main.id, forkAt: (state.messages[main.id] || []).length };
+  found.c.threads.push(t);
+  state.messages[t.id] = [];
+  // The forked sessions already know everything said in the main chat.
+  for (const k of Object.keys(state.seen)) if (k.startsWith(main.id + ':')) state.seen[t.id + k.slice(main.id.length)] = 0;
+  save(); emitStructure();
+  send(res, 200, t);
+});
+route('PATCH', '/api/threads/:tid', async (req, res, p) => {
+  const body = await json(req); const f = findThread(p.tid);
+  if (!f) return send(res, 404, {});
+  if (body.title) f.t.title = String(body.title).slice(0, 60);
+  if ('pinned' in body) f.t.pinned = !!body.pinned;
+  save(); emitStructure(); send(res, 200, f.t);
+});
+route('DELETE', '/api/threads/:tid', (req, res, p) => {
+  const f = findThread(p.tid);
+  if (!f || f.t.main) return send(res, 400, { error: 'cannot delete' });
+  stopThread(p.tid);
+  f.c.threads = f.c.threads.filter(t => t.id !== p.tid);
+  delete state.messages[p.tid];
+  save(); emitStructure(); send(res, 200, { ok: true });
+});
+
+route('POST', '/api/channels', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId);
+  if (!w) return send(res, 404, {});
+  const name = slug(b.name) || 'new-channel';
+  const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
+  const c = { id: uid('ch_'), catId: b.catId || w.categories[0]?.id || null, name, agentId: b.agentId || state.agents.find(a => a.wsId === w.id)?.id, threads: [main], createdAt: now() };
+  w.channels.push(c); state.messages[main.id] = [];
+  save(); emitStructure(); send(res, 200, c);
+});
+route('PATCH', '/api/channels/:cid', async (req, res, p) => {
+  const b = await json(req); const f = findChannel(p.cid);
+  if (!f) return send(res, 404, {});
+  if (b.name) f.c.name = slug(b.name) || f.c.name;
+  if (b.agentId) f.c.agentId = b.agentId;
+  if ('catId' in b) f.c.catId = b.catId;
+  save(); emitStructure(); send(res, 200, f.c);
+});
+route('DELETE', '/api/channels/:cid', (req, res, p) => {
+  const f = findChannel(p.cid); if (!f) return send(res, 404, {});
+  for (const t of f.c.threads) { stopThread(t.id); delete state.messages[t.id]; }
+  f.w.channels = f.w.channels.filter(c => c.id !== p.cid);
+  save(); emitStructure(); send(res, 200, { ok: true });
+});
+route('POST', '/api/channels/:cid/read', (req, res, p) => { state.reads[p.cid] = now(); save(); send(res, 200, { ok: true }); });
+
+route('POST', '/api/dm', async (req, res) => {
+  const b = await json(req); const a = agent(b.agentId);
+  if (!a) return send(res, 404, {});
+  const w = ws(a.wsId);
+  let c = w.channels.find(c => c.dmAgentId === a.id);
+  if (!c) {
+    const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
+    c = { id: uid('ch_'), catId: null, dmAgentId: a.id, agentId: a.id, name: a.name.toLowerCase(), threads: [main], createdAt: now() };
+    w.channels.push(c); state.messages[main.id] = [];
+    save(); emitStructure();
+  }
+  send(res, 200, c);
+});
+
+route('POST', '/api/categories', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
+  const colors = Object.keys(CATEGORY_COLORS);
+  const cat = { id: uid('cat_'), name: String(b.name || 'New category').slice(0, 40), color: b.color || colors[w.categories.length % colors.length], collapsed: false };
+  w.categories.push(cat); save(); emitStructure(); send(res, 200, cat);
+});
+route('PATCH', '/api/categories/:id', async (req, res, p) => {
+  const b = await json(req);
+  for (const w of state.workspaces) { const cat = w.categories.find(c => c.id === p.id); if (cat) {
+    if ('collapsed' in b) cat.collapsed = !!b.collapsed;
+    if (b.name) cat.name = String(b.name).slice(0, 40);
+    if (b.color) cat.color = b.color;
+    save(); emitStructure(); return send(res, 200, cat);
+  } }
+  send(res, 404, {});
+});
+route('DELETE', '/api/categories/:id', (req, res, p) => {
+  for (const w of state.workspaces) if (w.categories.some(c => c.id === p.id)) {
+    w.categories = w.categories.filter(c => c.id !== p.id);
+    for (const c of w.channels) if (c.catId === p.id) c.catId = w.categories[0]?.id || null;
+    save(); emitStructure(); return send(res, 200, { ok: true });
+  }
+  send(res, 404, {});
+});
+
+route('POST', '/api/agents', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
+  const name = String(b.name || '').trim().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
+  if (!name) return send(res, 400, { error: 'Name required (letters, numbers, - or _)' });
+  if (state.agents.some(a => a.wsId === w.id && a.name.toLowerCase() === name.toLowerCase())) return send(res, 400, { error: 'A member with that name exists' });
+  const a = { id: uid('ag_'), wsId: w.id, name, role: String(b.role || 'Generalist engineer.').slice(0, 600), instructions: String(b.instructions || '').slice(0, 4000), color: b.color || '#8a8af0', model: b.model || 'sonnet', createdAt: now() };
+  state.agents.push(a); save(); emitStructure(); send(res, 200, a);
+});
+route('PATCH', '/api/agents/:id', async (req, res, p) => {
+  const b = await json(req); const a = agent(p.id); if (!a) return send(res, 404, {});
+  for (const k of ['role', 'instructions', 'color', 'model']) if (k in b) a[k] = String(b[k]);
+  if (b.name) a.name = String(b.name).replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24) || a.name;
+  save(); emitStructure(); send(res, 200, a);
+});
+route('DELETE', '/api/agents/:id', (req, res, p) => {
+  const a = agent(p.id); if (!a) return send(res, 404, {});
+  if (state.agents.filter(x => x.wsId === a.wsId).length <= 1) return send(res, 400, { error: 'A workspace needs at least one member' });
+  state.agents = state.agents.filter(x => x.id !== a.id);
+  const w = ws(a.wsId);
+  const fallback = state.agents.find(x => x.wsId === a.wsId);
+  w.channels = w.channels.filter(c => c.dmAgentId !== a.id);
+  for (const c of w.channels) if (c.agentId === a.id) c.agentId = fallback.id;
+  save(); emitStructure(); send(res, 200, { ok: true });
+});
+route('POST', '/api/agents/:id/reset', (req, res, p) => {
+  for (const k of Object.keys(state.sessions)) if (k.endsWith(':' + p.id)) delete state.sessions[k];
+  save(); send(res, 200, { ok: true });
+});
+
+route('POST', '/api/workspaces', async (req, res) => {
+  const b = await json(req);
+  const name = String(b.name || 'New workspace').trim().slice(0, 40);
+  const dir = untildify(String(b.dir || path.join(os.homedir(), name.replace(/[^\w.-]+/g, ''))));
+  const palette = ['#e06c47', '#c94f87', '#8a5cf0', '#4f8de0', '#3fae7a', '#d9a23a', '#5a5a5a'];
+  const w = { id: uid('ws_'), name, initials: initials(name), color: b.color || palette[state.workspaces.length % palette.length], dir, categories: [], channels: [], createdAt: now() };
+  ensureDir(dir);
+  const cat = { id: uid('cat_'), name: 'Company', color: 'blue', collapsed: false };
+  w.categories.push(cat);
+  const lead = { id: uid('ag_'), wsId: w.id, name: 'Ops', role: 'Operations lead. Coordinates the team and delegates to the right member.', instructions: '', color: '#e06c47', model: 'sonnet', createdAt: now() };
+  state.agents.push(lead);
+  const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
+  w.channels.push({ id: uid('ch_'), catId: cat.id, name: 'general', agentId: lead.id, threads: [main], createdAt: now() });
+  state.messages[main.id] = [];
+  state.workspaces.push(w); state.activeWs = w.id;
+  save(); emitStructure(); send(res, 200, w);
+});
+route('PATCH', '/api/workspaces/:id', async (req, res, p) => {
+  const b = await json(req); const w = ws(p.id); if (!w) return send(res, 404, {});
+  if (b.name) { w.name = String(b.name).slice(0, 40); w.initials = initials(w.name); }
+  if (b.dir) { w.dir = untildify(String(b.dir)); ensureDir(w.dir); }
+  if (b.color) w.color = b.color;
+  if ('agentsCollapsed' in b) w.agentsCollapsed = !!b.agentsCollapsed;
+  save(); emitStructure(); send(res, 200, w);
+});
+route('POST', '/api/active', async (req, res) => { const b = await json(req); if (ws(b.wsId)) state.activeWs = b.wsId; save(); send(res, 200, { ok: true }); });
+route('PATCH', '/api/user', async (req, res) => {
+  const b = await json(req);
+  if (b.name) state.user.name = String(b.name).slice(0, 32);
+  if (b.status) state.user.status = String(b.status).slice(0, 32);
+  save(); emitStructure(); send(res, 200, state.user);
+});
+function initials(name) {
+  const parts = name.trim().split(/\s+/);
+  return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).replace(/^./, c => c.toUpperCase());
+}
+
+route('GET', '/api/files', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  const dir = safeJoin(w.dir, q.get('path') || '.');
+  try {
+    const entries = await fsp.readdir(dir, { withFileTypes: true });
+    const list = entries.filter(e => !['.git', 'node_modules', '.DS_Store'].includes(e.name))
+      .map(e => ({ name: e.name, dir: e.isDirectory() }))
+      .sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
+    send(res, 200, { root: tildify(w.dir), path: path.relative(w.dir, dir), entries: list });
+  } catch (e) { send(res, 200, { root: tildify(w.dir), path: '', entries: [], error: e.message }); }
+});
+route('GET', '/api/file', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  try {
+    const full = safeJoin(w.dir, q.get('path'));
+    const st = await fsp.stat(full);
+    if (st.size > 512 * 1024) return send(res, 200, { path: q.get('path'), tooLarge: true, size: st.size });
+    send(res, 200, { path: q.get('path'), content: await fsp.readFile(full, 'utf8'), size: st.size });
+  } catch (e) { send(res, 404, { error: e.message }); }
+});
+route('POST', '/api/upload', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  const name = path.basename(q.get('name') || 'file').replace(/[^\w.-]+/g, '_');
+  const relPath = path.join('uploads', `${Date.now().toString(36)}-${name}`);
+  const full = safeJoin(w.dir, relPath);
+  ensureDir(path.dirname(full));
+  await fsp.writeFile(full, await readBody(req));
+  send(res, 200, { path: relPath });
+});
+
+route('GET', '/api/terminal', (req, res, p, q) => {
+  const t = term(q.get('wsId'));
+  send(res, 200, { lines: t.lines, busy: !!t.proc, model: t.model || null, mode: t.mode });
+});
+route('POST', '/api/terminal', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
+  const input = String(b.input || '').trim();
+  if (input === '/clear') { const t = term(w.id); t.lines = []; t.sessionId = null; broadcast('termClear', { wsId: w.id }); return send(res, 200, { ok: true }); }
+  if (input) termInput(w, input, b.mode);
+  send(res, 200, { ok: true });
+});
+route('POST', '/api/terminal/stop', async (req, res) => {
+  const b = await json(req); const t = term(b.wsId);
+  try { t.proc?.kill('SIGINT'); } catch { }
+  send(res, 200, { ok: true });
+});
+route('POST', '/api/browser/history', async (req, res) => {
+  const b = await json(req);
+  if (b.url) {
+    state.browserHistory = [{ title: String(b.title || b.url).slice(0, 120), url: String(b.url) }, ...state.browserHistory.filter(h => h.url !== b.url)].slice(0, 30);
+    save();
+  }
+  send(res, 200, state.browserHistory);
+});
+
+const server = http.createServer(async (req, res) => {
+  const url = new URL(req.url, 'http://x');
+  try {
+    if (url.pathname.startsWith('/api/')) {
+      for (const r of routes) {
+        if (r.method !== req.method) continue;
+        const m = r.re.exec(url.pathname);
+        if (m) return await r.fn(req, res, m.groups || {}, url.searchParams);
+      }
+      return send(res, 404, { error: 'not found' });
+    }
+    let file = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+    const full = safeJoin(PUBLIC_DIR, '.' + file);
+    const data = await fsp.readFile(full);
+    send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
+  } catch (e) {
+    if (!res.headersSent) send(res, e.code === 'ENOENT' ? 404 : 500, { error: e.message });
+  }
+});
+
+loadState();
+server.listen(PORT, HOST, () => {
+  console.log(`\n  Crew  →  http://${HOST}:${PORT}`);
+  console.log(DEMO ? '  Demo mode (Claude Code CLI not found — agents are simulated)\n'
+    : `  Claude Code ${claudeVersion} — every member runs as a real session\n`);
+});
+for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+  for (const r of running.values()) { try { r.proc?.kill('SIGINT'); } catch { } }
+  saveNow(); process.exit(0);
+});

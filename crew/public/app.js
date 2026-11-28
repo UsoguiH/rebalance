@@ -1,0 +1,1314 @@
+import { icon } from './icons.js';
+
+// ---------------------------------------------------------------- utilities
+const $ = (s, el = document) => el.querySelector(s);
+const $$ = (s, el = document) => [...el.querySelectorAll(s)];
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const store = {
+  get(k, d) { try { const v = localStorage.getItem('crew:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
+  set(k, v) { try { localStorage.setItem('crew:' + k, JSON.stringify(v)); } catch { } },
+};
+async function api(method, url, body, raw) {
+  const res = await fetch(url, {
+    method, headers: raw ? {} : { 'Content-Type': 'application/json' },
+    body: raw ? body : body === undefined ? undefined : JSON.stringify(body),
+  });
+  const data = await res.json().catch(() => ({}));
+  if (!res.ok) throw new Error(data.error || res.statusText);
+  return data;
+}
+const fmtTime = ts => new Date(ts).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+const fmtDay = ts => new Date(ts).toLocaleDateString([], { weekday: 'long', month: 'long', day: 'numeric' });
+const sameDay = (a, b) => new Date(a).toDateString() === new Date(b).toDateString();
+function fmtDur(ms) {
+  const s = Math.max(0, Math.round(ms / 1000));
+  if (s < 60) return `${s}s`;
+  const m = Math.floor(s / 60);
+  return m < 60 ? `${m}m ${s % 60}s` : `${Math.floor(m / 60)}h ${m % 60}m`;
+}
+function ago(ts) {
+  const s = (Date.now() - ts) / 1000;
+  if (s < 60) return 'just now';
+  if (s < 3600) return `${Math.floor(s / 60)}m ago`;
+  if (s < 86400) return `${Math.floor(s / 3600)}h ago`;
+  return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
+}
+function toast(msg) {
+  const t = document.createElement('div');
+  t.className = 'toast'; t.textContent = msg;
+  document.body.appendChild(t);
+  setTimeout(() => t.remove(), 2600);
+}
+const CAT = {
+  blue: ['#94b3f3', '#1b2a4e'], purple: ['#bc8cf2', '#2c1748'], pink: ['#f092c7', '#4a1532'],
+  green: ['#91c698', '#173a1d'], yellow: ['#f2c86a', '#4a3510'], orange: ['#f3b07a', '#4a2810'],
+  red: ['#f28b82', '#4a1512'], teal: ['#7fd1c7', '#11403a'], gray: ['#a6a6a6', '#262626'],
+};
+const catColor = c => CAT[c] || (c && c.startsWith('#') ? [c, '#151515'] : CAT.blue);
+const AGENT_COLORS = ['#e06c47', '#6c8cf0', '#5bb98c', '#e57fbf', '#e8b850', '#a98af0', '#f0a060', '#4fb6c9', '#d95f5f', '#8a8a8a'];
+const WS_COLORS = ['#e06c47', '#c94f87', '#8a5cf0', '#4f8de0', '#3fae7a', '#d9a23a', '#5a5a5a'];
+const MODELS = [['opus', 'Opus'], ['sonnet', 'Sonnet'], ['haiku', 'Haiku'], ['fable', 'Fable']];
+const MODES = [
+  ['auto', 'Auto', 'Safe actions run, risky ones are blocked'],
+  ['edits', 'Accept edits', 'Edits run without asking'],
+  ['plan', 'Plan', 'Read-only: plans before acting'],
+  ['bypass', 'Bypass', 'Every tool runs — sandboxes only'],
+  ['ask', "Don't ask", 'Only pre-approved tools run'],
+];
+const modeLabel = m => (MODES.find(x => x[0] === m) || MODES[0])[1];
+const initials = n => (n || '?').slice(0, 2).replace(/^./, c => c.toUpperCase());
+
+// ---------------------------------------------------------------- state
+const S = {
+  data: null,
+  view: store.get('view', 'chat'),
+  chan: store.get('chan', {}),            // wsId -> channelId
+  thread: store.get('thread', {}),        // channelId -> threadId
+  asker: store.get('asker', {}),          // channelId -> agentId (composer selection)
+  mode: store.get('mode', 'auto'),
+  panel: store.get('panel', { browser: true, terminal: true, files: false, members: false }),
+  maxCard: null,
+  messages: {},                           // threadId -> []
+  open: new Set(),                        // expanded "Worked for" blocks
+  attachments: [],
+  browser: store.get('browser', { tabs: [{ id: 1, url: '', title: 'New tab' }], active: 1 }),
+  term: { lines: [], busy: false, model: null, hist: [], hi: -1 },
+  termMode: store.get('termMode', 'auto'),
+  files: { path: '', file: null },
+  inbox: [],
+};
+const D = () => S.data;
+const W = () => D().workspaces.find(w => w.id === D().activeWs) || D().workspaces[0];
+const agents = (wsId = W().id) => D().agents.filter(a => a.wsId === wsId);
+const agentById = id => D().agents.find(a => a.id === id);
+function curChannel() {
+  const w = W();
+  let c = w.channels.find(c => c.id === S.chan[w.id]);
+  if (!c) { c = w.channels.find(c => !c.dmAgentId) || w.channels[0]; if (c) S.chan[w.id] = c.id; }
+  return c;
+}
+function curThread() {
+  const c = curChannel(); if (!c) return null;
+  let t = c.threads.find(t => t.id === S.thread[c.id]);
+  if (!t) { t = c.threads.find(t => t.main) || c.threads[0]; S.thread[c.id] = t.id; }
+  return t;
+}
+const runningIn = (pred) => D().running.filter(pred);
+const isAgentWorking = id => D().running.some(r => r.agentId === id);
+const isChannelWorking = id => D().running.some(r => r.channelId === id);
+const isThreadWorking = id => D().running.some(r => r.threadId === id);
+function unreadChannels() {
+  const w = W(); const cur = curChannel();
+  return w.channels.filter(c => {
+    const p = D().previews[c.id];
+    if (!p || p.role !== 'agent' || p.status === 'working' || p.status === 'queued') return false;
+    if (S.view === 'chat' && cur && c.id === cur.id && document.hasFocus()) return false;
+    return p.ts > (D().reads[c.id] || 0);
+  });
+}
+function persist() {
+  store.set('view', S.view); store.set('chan', S.chan); store.set('thread', S.thread);
+  store.set('asker', S.asker); store.set('panel', S.panel);
+}
+
+// ---------------------------------------------------------------- markdown
+function md(src, opts = {}) {
+  const lines = String(src || '').replace(/\r/g, '').split('\n');
+  const out = [];
+  let i = 0;
+  const para = [];
+  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join('\n')).replace(/\n/g, '<br>')}</p>`); para.length = 0; } };
+  while (i < lines.length) {
+    const l = lines[i];
+    const fence = l.match(/^\s*```(\w*)/);
+    if (fence) {
+      flush();
+      const buf = []; i++;
+      while (i < lines.length && !/^\s*```/.test(lines[i])) buf.push(lines[i++]);
+      i++;
+      out.push(`<pre><code>${esc(buf.join('\n'))}</code></pre>`);
+      continue;
+    }
+    if (/^\s*$/.test(l)) { flush(); i++; continue; }
+    const h = l.match(/^(#{1,4})\s+(.*)/);
+    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (/^\s*(---|\*\*\*)\s*$/.test(l)) { flush(); out.push('<hr>'); i++; continue; }
+    if (/^\s*>/.test(l)) {
+      flush(); const buf = [];
+      while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
+      out.push(`<blockquote>${md(buf.join('\n'))}</blockquote>`); continue;
+    }
+    if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
+      flush();
+      const row = r => r.trim().replace(/^\||\|$/g, '').split('|').map(c => c.trim());
+      const head = row(l); i += 2;
+      const body = [];
+      while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
+      out.push(`<table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      continue;
+    }
+    const li = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
+    if (li) {
+      flush();
+      const ordered = /\d/.test(li[2]);
+      const items = [];
+      while (i < lines.length) {
+        const m = lines[i].match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
+        if (m) { items.push(m[3]); i++; }
+        else if (/^\s{2,}\S/.test(lines[i]) && items.length) { items[items.length - 1] += '\n' + lines[i].trim(); i++; }
+        else break;
+      }
+      const tag = ordered ? 'ol' : 'ul';
+      out.push(`<${tag}>${items.map(t => `<li>${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
+      continue;
+    }
+    para.push(l); i++;
+  }
+  flush();
+  return out.join('');
+}
+function inline(s) {
+  const codes = [];
+  s = String(s).replace(/`([^`\n]+)`/g, (_, c) => { codes.push(c); return `\u0000${codes.length - 1}\u0000`; });
+  s = esc(s);
+  s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" data-url="${u}">${t}</a>`);
+  s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, p, u) => `${p}<a href="${u}" data-url="${u}">${u}</a>`);
+  s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+  s = s.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w.-]+\.(?:md|mdx|txt|js|jsx|ts|tsx|json|css|scss|html|py|rb|go|rs|java|kt|swift|yml|yaml|toml|sh|sql|csv|env|lock|svg|vue|svelte|c|h|cpp))(?=$|[\s,.;:)!?])/g,
+    (_, p, f) => `${p}<span class="flink" data-file="${f}">${f}</span>`);
+  const names = D() ? agents().map(a => a.name) : [];
+  if (names.length) {
+    const re = new RegExp(`(^|[^\\w@])@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi');
+    s = s.replace(re, (_, p, n) => `${p}<span class="mention" data-agent="${esc(n)}">@${n}</span>`);
+  }
+  s = s.replace(/(^|\s)#([a-z0-9][\w-]{1,40})\b/gi, (m, p, n) => (D() && W().channels.some(c => c.name === n.toLowerCase() && !c.dmAgentId)) ? `${p}<span class="chref" data-chan="${n.toLowerCase()}">#${n}</span>` : m);
+  s = s.replace(/\u0000(\d+)\u0000/g, (_, k) => {
+    const c = codes[k];
+    if (/^(?:[\w.-]+\/)*[\w.-]+\.\w{1,6}$/.test(c) && !c.includes('..')) return `<code class="flink" data-file="${esc(c)}">${esc(c)}</code>`;
+    return `<code>${esc(c)}</code>`;
+  });
+  return s;
+}
+
+// ---------------------------------------------------------------- render: rail
+function renderRail() {
+  const unread = unreadChannels().length;
+  $('#rail').innerHTML = `
+    <div class="lights"><i></i><i></i><i></i></div>
+    <button class="rail-btn ${S.view === 'home' ? 'active' : ''}" data-view="home" title="Home">${icon('home')}</button>
+    <button class="rail-btn ${S.view === 'chat' ? 'active' : ''}" data-view="chat" title="Channels">${icon(S.view === 'chat' ? 'folderFill' : 'folder')}</button>
+    <button class="rail-btn ${S.view === 'inbox' ? 'active' : ''}" data-view="inbox" title="Inbox">${icon('chat')}${unread ? `<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
+    <button class="rail-btn ${S.view === 'agents' ? 'active' : ''}" data-view="agents" title="Members">${icon('grid')}</button>
+    <div class="rail-sep"></div>
+    <button class="rail-add" data-act="new-ws" title="New workspace">${icon('plus', 22)}</button>
+    ${D().workspaces.map(w => `
+      <div class="ws-wrap ${w.id === W().id ? 'active' : ''}" title="${esc(w.name)}">
+        <span class="ws-pill"></span>
+        <button class="ws-avatar" data-ws="${w.id}" style="background:${w.color}">${esc(w.initials)}</button>
+      </div>`).join('')}
+    <div class="rail-spacer"></div>`;
+}
+
+// ---------------------------------------------------------------- render: sidebar
+function chanRow(c, opts = {}) {
+  const cur = curChannel();
+  const active = S.view === 'chat' && cur && c.id === cur.id;
+  const working = isChannelWorking(c.id);
+  const p = D().previews[c.id];
+  const unread = !active && unreadChannels().some(x => x.id === c.id);
+  let prev = '';
+  if (working) {
+    const r = D().running.find(r => r.channelId === c.id);
+    const a = agentById(r?.agentId);
+    prev = `<span class="prev"><span class="shimmer">${esc(a?.name || 'Agent')}: working…</span></span>`;
+  } else if (unread && p) {
+    const a = agentById(p.agentId);
+    prev = `<span class="prev">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
+  }
+  const ic = opts.dm ? 'bot' : 'tag';
+  return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
+      ${icon(ic, 18)}<span class="name ${working ? 'shimmer' : ''}">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}
+    </div>`;
+}
+function renderSidebar() {
+  const w = W();
+  const cats = w.categories.map(cat => {
+    const [pill, ink] = catColor(cat.color);
+    const chans = w.channels.filter(c => c.catId === cat.id && !c.dmAgentId);
+    return `<div class="cat ${cat.collapsed ? 'collapsed' : ''}" data-cat="${cat.id}" style="--pill:${pill};--pill-ink:${ink}">
+      <div class="cat-head" data-cat-toggle="${cat.id}">
+        <span class="cat-pill">${esc(cat.name)}</span><span class="grow"></span>
+        <button class="icon-btn add" data-add-chan="${cat.id}" title="New channel">${icon('plus', 15)}</button>
+        <span class="icon-btn chev">${icon('chevronDown', 15)}</span>
+      </div>
+      ${chans.length ? `<div class="cat-body">${chans.map(c => chanRow(c)).join('')}</div>` : ''}
+    </div>`;
+  }).join('');
+  const orphan = w.channels.filter(c => !c.dmAgentId && !w.categories.some(k => k.id === c.catId));
+  const ags = agents();
+  const agentRows = ags.map(a => {
+    const dm = w.channels.find(c => c.dmAgentId === a.id);
+    const working = isAgentWorking(a.id);
+    const dot = `<span class="dot ${working ? 'working' : 'idle'}"></span>`;
+    if (dm) return chanRow(dm, { dm: true, label: a.name, dot, cls: 'agent-row' });
+    return `<div class="chan agent-row" data-agent-dm="${a.id}">${icon('bot', 17)}<span class="name ${working ? 'shimmer' : ''}">${esc(a.name)}</span>${dot}</div>`;
+  }).join('');
+  $('#sidebar').innerHTML = `
+    <div class="ws-head">
+      <button class="ws-avatar" style="background:${w.color}" data-act="ws-settings">${esc(w.initials)}</button>
+      <div class="ws-meta">
+        <div class="ws-name" data-act="ws-menu">${esc(w.name)} ${icon('chevronDown', 15)}</div>
+        <div class="ws-path" title="${esc(w.dir)}">${icon('folder', 12)}${esc(tilde(w.dir))}</div>
+      </div>
+      <button class="icon-btn" data-act="search" title="Search (⌘K)">${icon('search', 19)}</button>
+      <button class="icon-btn" data-act="new-cat" title="New category">${icon('folderPlus', 19)}</button>
+    </div>
+    <button class="new-agent" data-act="new-agent">${icon('code', 17)}<span>new agent</span></button>
+    <div class="tree">
+      ${cats}
+      ${orphan.length ? `<div class="cat" style="--pill:#a6a6a6;--pill-ink:#222"><div class="cat-head"><span class="cat-pill">Other</span></div><div class="cat-body">${orphan.map(c => chanRow(c)).join('')}</div></div>` : ''}
+      <div class="agents-head" data-act="toggle-agents">Agents<span class="grow"></span>
+        <button class="icon-btn" data-act="new-agent" title="New agent">${icon('plus', 14)}</button>
+        <span class="icon-btn">${icon(w.agentsCollapsed ? 'chevronRight' : 'chevronDown', 15)}</span></div>
+      ${w.agentsCollapsed ? '' : `<div class="agents-body">${agentRows}</div>`}
+    </div>`;
+}
+function tilde(p) { const h = D().meta.home; return p && h && p.startsWith(h) ? '~' + p.slice(h.length) : p; }
+
+function renderUserbar() {
+  const u = D().user;
+  const st = /disturb/i.test(u.status) ? 'dnd' : /idle|away/i.test(u.status) ? 'idle' : '';
+  $('#userbar').innerHTML = `<div class="userbox">
+    <div class="uavatar">${icon('user', 20)}<span class="st ${st}"></span></div>
+    <div class="umeta" data-act="user-status"><div class="uname">${esc(u.name)}</div><div class="ustatus">${esc(u.status)}</div></div>
+    <button class="icon-btn" data-act="user-settings" title="Settings">${icon('gear', 18)}</button>
+  </div>`;
+}
+
+// ---------------------------------------------------------------- render: main
+function renderMain() {
+  const main = $('#main');
+  if (S.view === 'home') return renderHome(main);
+  if (S.view === 'inbox') return renderInbox(main);
+  if (S.view === 'agents') return renderAgentsPage(main);
+  const c = curChannel(); const t = curThread();
+  if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
+  main.innerHTML = `
+    <div class="tabbar" id="tabbar"></div>
+    <div class="view">
+      <div class="chan-head" id="chanhead"></div>
+      <div class="scroll" id="scroll"><div class="feed" id="feed"></div></div>
+      <div class="composer" id="composer"></div>
+    </div>`;
+  renderTabs(); renderHead(); renderComposer();
+  loadThread(t.id);
+}
+function renderTabs() {
+  const el = $('#tabbar'); if (!el) return;
+  const c = curChannel(); const t = curThread();
+  el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
+    const working = isThreadWorking(th.id);
+    return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}">
+      ${icon(th.main ? (c.dmAgentId ? 'bot' : 'tag') : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
+      ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
+    </div>`;
+  }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button>`;
+}
+function renderHead() {
+  const el = $('#chanhead'); if (!el) return;
+  const w = W(); const c = curChannel(); const t = curThread();
+  const cat = w.categories.find(k => k.id === c.catId);
+  const [pill] = cat ? catColor(cat.color) : ['#8ea6f3'];
+  const def = agentById(c.agentId) || agents()[0];
+  const working = isThreadWorking(t.id) || isChannelWorking(c.id);
+  const crumbColor = cat ? shade(pill) : '#8ea6f3';
+  el.innerHTML = `
+    <button class="icon-btn mobile-only" data-act="mobile-nav">${icon('sidebarRight', 18)}</button>
+    <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span></div>
+    <span class="status-pill ${working ? 'working' : ''}">${working ? '<span class="shimmer">Working</span>' : 'Available'}</span>
+    <span class="head-grow"></span>
+    ${c.dmAgentId ? '' : `<button class="chip-btn" data-act="chan-agent" title="Default member for #${esc(c.name)}"><span class="av" style="background:${def?.color}">${esc(initials(def?.name))}</span>${esc(def?.name || '—')}${icon('chevronDown', 14)}</button>`}
+    <button class="round-btn ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
+    <button class="round-btn ${S.panel.browser ? 'on' : ''}" data-panel="browser" title="Browser">${icon('globe')}</button>
+    <button class="round-btn ${S.panel.files ? 'on' : ''}" data-panel="files" title="Files">${icon('folder')}</button>
+    <button class="round-btn ${S.panel.members ? 'on' : ''}" data-panel="members" title="Members">${icon('users')}</button>`;
+}
+function shade(hex) {
+  // Crumb text in the reference is a slightly deeper tone of the category colour.
+  const n = parseInt(hex.slice(1), 16);
+  const r = n >> 16, g = (n >> 8) & 255, b = n & 255;
+  const k = 0.9;
+  return `rgb(${Math.round(r * k)},${Math.round(g * k)},${Math.round(b * k + 10)})`;
+}
+
+// ---------------------------------------------------------------- feed
+let feedThread = null;
+async function loadThread(tid) {
+  feedThread = tid;
+  const t = curThread();
+  const need = [tid];
+  if (t.forkFrom && !S.messages[t.forkFrom]) need.push(t.forkFrom);
+  await Promise.all(need.map(async id => { if (!S.messages[id] || id === tid) S.messages[id] = await api('GET', `/api/threads/${id}/messages`); }));
+  if (feedThread !== tid) return;
+  renderFeed(true);
+  markRead();
+}
+function renderFeed(scrollBottom) {
+  const feed = $('#feed'); if (!feed) return;
+  const c = curChannel(); const t = curThread();
+  const list = S.messages[t.id] || [];
+  let html = '';
+  let lastTs = null;
+  if (t.forkFrom) {
+    const src = (S.messages[t.forkFrom] || []).slice(0, t.forkAt ?? undefined);
+    for (const m of src) { html += daySep(m.ts, lastTs) + `<div class="forked">${msgHtml(m, c, true)}</div>`; lastTs = m.ts; }
+    html += `<div class="fork">${icon('branch', 14)}<span>From #${esc(c.name)}, ${fmtTime(t.createdAt)}</span></div>`;
+  }
+  for (const m of list) { html += daySep(m.ts, lastTs) + msgHtml(m, c); lastTs = m.ts; }
+  if (!list.length && !t.forkFrom) html = emptyState(c);
+  feed.innerHTML = html;
+  if (scrollBottom) scrollToBottom();
+}
+function daySep(ts, last) { return (!last || !sameDay(ts, last)) ? `<div class="day">${fmtDay(ts)}</div>` : ''; }
+function emptyState(c) {
+  const a = agentById(c.agentId) || agents()[0];
+  const hints = c.dmAgentId ? ['What are you working on?', 'Summarize the repo', 'What files changed today?']
+    : ['Set up the project', 'What have we decided so far?', 'Write a plan for this week'];
+  return `<div class="empty">
+    <div class="big" style="background:${a?.color || '#555'}">${esc(initials(a?.name))}</div>
+    <h3>${c.dmAgentId ? esc(a?.name) : '#' + esc(c.name)}</h3>
+    <p>${c.dmAgentId ? `Direct line to ${esc(a?.name)} — a Claude Code session in ${esc(tilde(W().dir))}.` : `${esc(a?.name)} answers here by default. Start a message with @Name to talk to a specific member.`}</p>
+    <div class="hints">${hints.map(h => `<button class="hint" data-hint="${esc(h)}">${esc(h)}</button>`).join('')}</div>
+  </div>`;
+}
+function msgHtml(m, c, forked = false) {
+  if (m.role === 'user') {
+    return `<div class="m-user" data-mid="${m.id}"><div class="bubble md">${md(m.text)}</div></div>`;
+  }
+  const a = agentById(m.agentId);
+  const blocks = m.blocks || [];
+  let cut = blocks.length;
+  while (cut > 0 && blocks[cut - 1].kind === 'text') cut--;
+  const steps = blocks.slice(0, cut);
+  const tail = blocks.slice(cut).map(b => b.text).join('\n\n');
+  const working = m.status === 'working';
+  const queued = m.status === 'queued';
+  const open = S.open.has(m.id);
+  const showWho = a && (a.id !== c.agentId || m.depth > 0 || c.dmAgentId == null && (S.messages[curThread()?.id] || []).some(x => x.role === 'agent' && x.agentId !== m.agentId));
+  const who = a ? `<span class="who" style="color:${a.color}">${esc(a.name)}</span>` : '';
+  let header = '';
+  const sum = summarize(steps);
+  if (queued) header = `<div class="worked live">${who}<span>Queued</span></div>`;
+  else if (working) {
+    const secs = `<span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>`;
+    header = `<div class="worked live" data-toggle="${m.id}">${showWho ? who : ''}<span class="shimmer">Working for ${secs}</span>${sum.text ? `<span class="sum">· ${esc(sum.text)}</span>` : ''}${sum.diff}${steps.length ? icon('chevronRight', 14, 'chev') : ''}</div>`;
+  } else if (steps.length || m.durationMs > 900) {
+    header = `<div class="worked" data-toggle="${m.id}">${showWho ? who : ''}<span>Worked for ${fmtDur(m.durationMs || 0)}</span>${icon('chevronRight', 14, 'chev')}</div>`;
+  } else if (showWho) header = `<div class="worked">${who}</div>`;
+  const stepHtml = steps.map(stepHtml1).join('');
+  const body = tail ? `<div class="md">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
+  const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}</div>`
+    : m.status === 'stopped' ? `<div class="meta">Stopped</div>` : '';
+  const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}$${m.costUsd.toFixed(m.costUsd < 0.1 ? 4 : 2)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
+  return `<div class="m-agent ${open || (working && S.open.has('live:' + m.id)) ? 'open' : ''}" data-mid="${m.id}">${header}<div class="steps">${stepHtml}</div>${body}${err}${open ? meta : ''}</div>`;
+}
+function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
+const STEP_ICON = { read: 'file', edited: 'edit', wrote: 'file', ran: 'terminal', searched: 'search', browsed: 'globe', delegated: 'bot', planned: 'check', used: 'sparkle' };
+function stepHtml1(b) {
+  if (b.kind === 'text') return b.text.trim() ? `<div class="step-note md">${md(b.text)}</div>` : '';
+  const cls = b.status === 'error' ? 'error' : b.status === 'running' ? 'running' : '';
+  const diff = (b.add || b.del) ? `<span class="diff"><span style="color:var(--green)">+${b.add || 0}</span> <span style="color:var(--red)">−${b.del || 0}</span></span>` : '';
+  const label = b.file ? esc(b.label.slice(0, b.label.length - b.file.length)) + `<span class="flink" data-file="${esc(b.file)}">${esc(b.file)}</span>` : esc(b.label || b.name);
+  const res = b.status === 'error' && b.result ? `<span class="res">${esc(b.result.slice(0, 600))}</span>` : '';
+  return `<div class="step ${cls}">${icon(b.status === 'error' ? 'alert' : STEP_ICON[b.verb] || 'sparkle', 15)}<div class="lbl">${b.status === 'running' ? `<span class="shimmer">${label}</span>` : label}${diff}${b.command && b.verb === 'ran' ? `<code class="cmd">$ ${esc(b.command)}</code>` : ''}${res}</div></div>`;
+}
+function summarize(steps) {
+  const tools = steps.filter(b => b.kind === 'tool');
+  if (!tools.length) return { text: '', diff: '' };
+  const edited = [...new Set(tools.filter(b => b.verb === 'edited' || b.verb === 'wrote').map(b => (b.file || '').split('/').pop()))].filter(Boolean);
+  const ran = tools.filter(b => b.verb === 'ran').length;
+  const read = tools.filter(b => b.verb === 'read').length;
+  const searched = tools.filter(b => b.verb === 'searched' || b.verb === 'browsed').length;
+  const failed = tools.filter(b => b.status === 'error').length;
+  const parts = [];
+  if (edited.length) parts.push(`Edited ${edited.slice(0, 2).join(', ')}${edited.length > 2 ? ` +${edited.length - 2}` : ''}`);
+  if (ran) parts.push(`ran ${ran === 1 ? 'a command' : ran + ' commands'}`);
+  if (read) parts.push(`read ${read === 1 ? 'a file' : read + ' files'}`);
+  if (searched) parts.push(`searched ${searched === 1 ? 'once' : searched + ' times'}`);
+  if (failed) parts.push(`${failed} failed`);
+  const add = tools.reduce((s, b) => s + (b.add || 0), 0);
+  const del = tools.reduce((s, b) => s + (b.del || 0), 0);
+  const text = parts.join(', ').replace(/^./, c => c.toUpperCase());
+  const diff = add || del ? `<span class="plus">+${add}</span>${del ? `<span class="minus">−${del}</span>` : ''}` : '';
+  return { text, diff };
+}
+function nearBottom() { const s = $('#scroll'); return !s || s.scrollHeight - s.scrollTop - s.clientHeight < 140; }
+function scrollToBottom() { const s = $('#scroll'); if (s) s.scrollTop = s.scrollHeight; }
+function upsertMessage(threadId, m) {
+  const list = S.messages[threadId] || (S.messages[threadId] = []);
+  const i = list.findIndex(x => x.id === m.id);
+  if (i >= 0) list[i] = m; else list.push(m);
+  if (S.view !== 'chat') return;
+  const t = curThread();
+  if (!t || (t.id !== threadId)) { if (t?.forkFrom === threadId) { /* source thread updated */ } return; }
+  const stick = nearBottom();
+  const node = $(`#feed [data-mid="${m.id}"]`);
+  if (node) {
+    const tmp = document.createElement('div');
+    tmp.innerHTML = msgHtml(m, curChannel());
+    node.replaceWith(tmp.firstElementChild);
+  } else renderFeed(false);
+  if (stick) scrollToBottom();
+  if (m.role === 'agent' && m.status === 'done') markRead();
+}
+let readTimer = null;
+function markRead() {
+  const c = curChannel(); if (!c || S.view !== 'chat') return;
+  clearTimeout(readTimer);
+  readTimer = setTimeout(() => {
+    D().reads[c.id] = Date.now();
+    api('POST', `/api/channels/${c.id}/read`).catch(() => { });
+    renderRail(); renderSidebar();
+  }, 300);
+}
+setInterval(() => {
+  for (const el of $$('[data-start]')) el.textContent = fmtDur(Date.now() - Number(el.dataset.start));
+}, 1000);
+
+// ---------------------------------------------------------------- composer
+function renderComposer() {
+  const el = $('#composer'); if (!el) return;
+  const c = curChannel(); const t = curThread();
+  const asker = agentById(S.asker[c.id]) || agentById(c.agentId) || agents()[0];
+  const placeholder = c.dmAgentId ? `Message ${agentById(c.dmAgentId)?.name || ''}` : `Ask in ${t.main ? '#' + c.name : t.title}`;
+  el.innerHTML = `
+    <div class="cbox">
+      <button class="cbtn" data-act="attach" title="Attach files">${icon('paperclip')}</button>
+      <div style="flex:1;min-width:0;display:flex;flex-direction:column">
+        <div class="chips" id="chips"></div>
+        <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
+      </div>
+      <span id="sendslot"></span>
+    </div>
+    <div class="cfoot">
+      <button class="pill-btn" data-act="mode">${esc(modeLabel(S.mode))}${icon('chevronDown', 14)}</button>
+      ${c.dmAgentId ? '' : `<button class="pill-btn" data-act="asker"><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+      <span class="grow"></span><span class="kbd">${D().meta.demo ? 'demo mode' : ''}</span>
+    </div>
+    <input type="file" id="filepick" multiple hidden>`;
+  const ta = $('#input');
+  const draftKey = 'draft:' + t.id;
+  ta.value = store.get(draftKey, '');
+  autosize(ta);
+  ta.addEventListener('input', () => { autosize(ta); store.set(draftKey, ta.value); updateSend(); mentionPopup(ta); });
+  ta.addEventListener('keydown', e => {
+    if (mention.open && handleMentionKey(e, ta)) return;
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
+    if (e.key === 'Escape' && isThreadWorking(curThread().id)) stop();
+  });
+  ta.addEventListener('blur', () => setTimeout(closeMention, 150));
+  $('#filepick').addEventListener('change', e => upload([...e.target.files]));
+  el.addEventListener('dragover', e => e.preventDefault());
+  el.addEventListener('drop', e => { e.preventDefault(); upload([...e.dataTransfer.files]); });
+  renderChips(); updateSend();
+  if (window.matchMedia('(min-width: 641px)').matches) ta.focus();
+}
+function autosize(ta) { ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 220) + 'px'; }
+function updateSend() {
+  const slot = $('#sendslot'); if (!slot) return;
+  const has = ($('#input')?.value.trim() || S.attachments.length);
+  const working = isThreadWorking(curThread().id);
+  slot.innerHTML = has ? `<button class="cbtn send" data-act="send" title="Send (Enter)">${icon('arrowUp')}</button>`
+    : working ? `<button class="cbtn stop" data-act="stop" title="Stop (Esc)">${icon('stop')}</button>`
+      : `<button class="cbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate">${icon('mic')}</button>`;
+}
+function renderChips() {
+  const el = $('#chips'); if (!el) return;
+  el.innerHTML = S.attachments.map((a, i) => `<span class="fchip">${icon('file', 13)}${esc(a.name)}<button data-rm-att="${i}">${icon('close', 12)}</button></span>`).join('');
+  el.style.display = S.attachments.length ? 'flex' : 'none';
+}
+async function upload(files) {
+  for (const f of files) {
+    try {
+      const r = await api('POST', `/api/upload?wsId=${W().id}&name=${encodeURIComponent(f.name)}`, f, true);
+      S.attachments.push({ name: f.name, path: r.path });
+    } catch (e) { toast('Upload failed: ' + e.message); }
+  }
+  renderChips(); updateSend();
+}
+async function send(textOverride) {
+  const ta = $('#input');
+  let text = (textOverride ?? ta?.value ?? '').trim();
+  if (!text && !S.attachments.length) return;
+  const c = curChannel(); const t = curThread();
+  if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
+  const atts = S.attachments; S.attachments = [];
+  if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); }
+  renderChips(); updateSend();
+  try {
+    await api('POST', `/api/threads/${t.id}/messages`, { text, agentId: S.asker[c.id] || c.agentId, mode: S.mode, attachments: atts });
+  } catch (e) { toast(e.message); }
+}
+async function stop() { await api('POST', `/api/threads/${curThread().id}/stop`).catch(() => { }); }
+
+// @mention autocomplete
+const mention = { open: false, items: [], sel: 0, start: 0 };
+function mentionPopup(ta) {
+  const pos = ta.selectionStart;
+  const before = ta.value.slice(0, pos);
+  const m = before.match(/(^|\s)@(\w*)$/);
+  if (!m) return closeMention();
+  const q = m[2].toLowerCase();
+  mention.items = agents().filter(a => a.name.toLowerCase().startsWith(q));
+  if (!mention.items.length) return closeMention();
+  mention.start = pos - m[2].length - 1;
+  mention.sel = Math.min(mention.sel, mention.items.length - 1);
+  mention.open = true;
+  let pop = $('#mentionpop');
+  if (!pop) { pop = document.createElement('div'); pop.id = 'mentionpop'; pop.className = 'menu mention-pop'; pop.style.position = 'absolute'; $('#composer').appendChild(pop); }
+  pop.innerHTML = `<div class="label">Members</div>` + mention.items.map((a, i) => `<button class="mi ${i === mention.sel ? 'sel' : ''}" data-mention="${a.name}"><span class="av" style="background:${a.color}">${esc(initials(a.name))}</span>${esc(a.name)}<span class="sub">${isAgentWorking(a.id) ? 'working' : esc(a.model || '')}</span></button>`).join('');
+}
+function closeMention() { mention.open = false; mention.sel = 0; $('#mentionpop')?.remove(); }
+function insertMention(name) {
+  const ta = $('#input'); if (!ta) return;
+  const pos = ta.selectionStart;
+  ta.value = ta.value.slice(0, mention.start) + '@' + name + ' ' + ta.value.slice(pos);
+  const p = mention.start + name.length + 2;
+  ta.setSelectionRange(p, p); ta.focus(); closeMention(); autosize(ta); updateSend();
+}
+function handleMentionKey(e, ta) {
+  if (e.key === 'ArrowDown' || e.key === 'ArrowUp') {
+    e.preventDefault();
+    mention.sel = (mention.sel + (e.key === 'ArrowDown' ? 1 : -1) + mention.items.length) % mention.items.length;
+    mentionPopup(ta); return true;
+  }
+  if (e.key === 'Enter' || e.key === 'Tab') { e.preventDefault(); insertMention(mention.items[mention.sel].name); return true; }
+  if (e.key === 'Escape') { closeMention(); return true; }
+  return false;
+}
+
+// dictation
+let recog = null;
+function toggleMic() {
+  const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+  if (!SR) return toast('Dictation is not supported in this browser');
+  if (recog) { recog.stop(); return; }
+  recog = new SR(); recog.interimResults = true; recog.continuous = true;
+  const ta = $('#input'); const base = ta.value;
+  recog.onresult = e => { ta.value = base + [...e.results].map(r => r[0].transcript).join(''); autosize(ta); };
+  recog.onend = () => { recog = null; updateSend(); };
+  recog.start(); updateSend();
+}
+
+// ---------------------------------------------------------------- right panel
+function renderPanel() {
+  const app = $('#app');
+  const on = Object.entries(S.panel).filter(([, v]) => v).map(([k]) => k);
+  app.classList.toggle('no-panel', !on.length);
+  app.classList.toggle('panel-wide', !!S.maxCard);
+  const el = $('#panel');
+  if (!on.length) { el.innerHTML = ''; return; }
+  const order = ['members', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
+  const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
+  el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''}" id="card-${k}"></div>`).join('');
+  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers })[k]();
+}
+function cardTools(k, extra = '') {
+  return `${extra}<button class="icon-btn" data-max="${k}" title="${S.maxCard === k ? 'Restore' : 'Expand'}">${icon(S.maxCard === k ? 'collapse' : 'expand', 17)}</button>
+    <button class="icon-btn" data-close-card="${k}" title="Close">${icon('close', 17)}</button>`;
+}
+
+// browser
+function bt() { return S.browser.tabs.find(t => t.id === S.browser.active) || S.browser.tabs[0]; }
+function renderBrowser() {
+  const el = $('#card-browser'); if (!el) return;
+  const tab = bt();
+  el.innerHTML = `
+    <div class="p-tabs">
+      ${S.browser.tabs.map(t => `<div class="btab ${t.id === tab.id ? '' : 'inactive'}" data-btab="${t.id}">${icon('globe', 15)}<span class="t">${esc(t.title || 'New tab')}</span><button class="x" data-bclose="${t.id}">${icon('close', 12)}</button></div>`).join('')}
+      <button class="icon-btn" data-act="btab-new" title="New tab">${icon('plus', 18)}</button>
+      <span class="grow"></span>
+      ${cardTools('browser')}
+    </div>
+    <div class="bbody" id="bbody"></div>`;
+  const body = $('#bbody');
+  if (tab.url) {
+    body.innerHTML = `<div class="urlbar">
+        <button class="icon-btn" data-act="b-back">${icon('back')}</button>
+        <button class="icon-btn" data-act="b-reload">${icon('reload')}</button>
+        <input id="burl" value="${esc(tab.url)}" spellcheck="false">
+        <button class="icon-btn" data-act="b-ext" title="Open in a new window">${icon('external')}</button>
+      </div>
+      <iframe class="frame" id="bframe" src="${esc(tab.url)}" sandbox="allow-scripts allow-same-origin allow-forms allow-popups allow-modals"></iframe>
+      <div class="frame-note">Some sites refuse to load inside other apps — use ${'↗'} to open them.</div>`;
+    $('#burl').addEventListener('keydown', e => { if (e.key === 'Enter') navigate(e.target.value); });
+    setTimeout(() => $('.frame-note')?.remove(), 4000);
+  } else {
+    const a = agentById(S.asker[curChannel()?.id]) || agentById(curChannel()?.agentId) || agents()[0];
+    body.innerHTML = `<div class="omni-wrap"><div class="omni">
+        <div class="omni-in">${icon('search', 17)}<input id="omni" placeholder="Ask ${esc(a?.name || 'Ops')}, search, or type an address" spellcheck="false" autocomplete="off"></div>
+        <div id="sugg"></div></div></div>`;
+    const inp = $('#omni');
+    let sel = 0;
+    const items = () => {
+      const q = inp.value.trim();
+      const hist = D().browserHistory.filter(h => !q || (h.title + ' ' + h.url).toLowerCase().includes(q.toLowerCase())).slice(0, 6)
+        .map(h => ({ kind: 'url', title: h.title, url: h.url }));
+      if (!q) return hist;
+      const list = [];
+      if (looksLikeUrl(q)) list.push({ kind: 'url', title: q, url: normalizeUrl(q) });
+      else list.push({ kind: 'ask', title: `Ask ${a?.name}: ${q}` }, { kind: 'search', title: q, url: 'https://duckduckgo.com/?q=' + encodeURIComponent(q) });
+      return [...list, ...hist];
+    };
+    const draw = () => {
+      const it = items(); sel = Math.min(sel, Math.max(0, it.length - 1));
+      $('#sugg').innerHTML = it.map((s, i) => `<div class="sugg ${i === sel ? 'sel' : ''}" data-sugg="${i}">
+        <span class="fav" style="${s.kind === 'ask' ? `background:${a?.color};color:#fff` : ''}">${s.kind === 'ask' ? esc(initials(a?.name)) : s.kind === 'search' ? '⌕' : esc(favLetter(s.url))}</span>
+        <span class="ttl">${esc(s.title)}</span>${s.url ? `<span class="url">· ${esc(s.kind === 'search' ? 'Search the web' : s.url.replace(/^https?:\/\//, ''))}</span>` : ''}
+        ${i === sel ? icon('enter', 15, 'enter') : ''}</div>`).join('');
+      $$('[data-sugg]').forEach(n => n.onmousedown = e => { e.preventDefault(); sel = +n.dataset.sugg; go(); });
+    };
+    const go = () => {
+      const s = items()[sel]; const q = inp.value.trim();
+      if (!s && !q) return;
+      if (!s || s.kind === 'url') navigate(s ? s.url : q, s?.title);
+      else if (s.kind === 'ask') { if (S.view !== 'chat') setView('chat'); send(q); inp.value = ''; draw(); }
+      else window.open(s.url, '_blank', 'noopener');
+    };
+    inp.addEventListener('input', () => { sel = 0; draw(); });
+    inp.addEventListener('keydown', e => {
+      const n = items().length;
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % Math.max(n, 1); draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + n) % Math.max(n, 1); draw(); }
+      if (e.key === 'Enter') { e.preventDefault(); go(); }
+    });
+    draw();
+  }
+}
+const looksLikeUrl = q => /^(https?:\/\/|localhost|127\.0\.0\.1)/i.test(q) || (/^[\w-]+(\.[\w-]+)+(:\d+)?(\/\S*)?$/.test(q) && !q.includes(' '));
+const normalizeUrl = q => /^https?:\/\//i.test(q) ? q : (/^(localhost|127\.)/.test(q) ? 'http://' : 'https://') + q;
+function favLetter(u) { try { return new URL(u).hostname.replace(/^www\./, '')[0].toUpperCase(); } catch { return '•'; } }
+function navigate(url, title) {
+  if (!url) return;
+  url = looksLikeUrl(url) ? normalizeUrl(url) : 'https://duckduckgo.com/?q=' + encodeURIComponent(url);
+  const tab = bt();
+  tab.back = [...(tab.back || []), tab.url].filter(Boolean).slice(-20);
+  tab.url = url;
+  try { tab.title = title && title !== url ? title : new URL(url).hostname.replace(/^www\./, ''); } catch { tab.title = url; }
+  store.set('browser', S.browser);
+  api('POST', '/api/browser/history', { url, title: tab.title }).then(h => { D().browserHistory = h; }).catch(() => { });
+  renderBrowser();
+}
+
+// terminal
+function clawdHtml() {
+  const rows = ['.ooooooo.', '.okoooko.', 'ooooooooo', '..oo.oo..'];
+  return `<div class="clawd">${rows.join('').split('').map(ch => `<i class="${ch === 'o' ? 'o' : ch === 'k' ? 'k' : ''}"></i>`).join('')}</div>`;
+}
+function renderTerminal() {
+  const el = $('#card-terminal'); if (!el) return;
+  const w = W();
+  const model = S.term.model ? prettyModel(S.term.model) : 'Default model';
+  el.innerHTML = `
+    <div class="t-head">${icon('terminal', 16)}<span class="ttl">Terminal</span><span class="sub">claude · ${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('terminal')}</div>
+    <div class="t-body" id="tbody">
+      <div class="banner">${clawdHtml()}<div><div><b>Claude Code</b> <span class="d">${esc(D().meta.claudeVersion ? 'v' + D().meta.claudeVersion : 'not installed')}</span></div><div class="d">${esc(model)} · ${D().meta.demo ? 'Demo mode' : 'Headless session'}</div><div class="d">${esc(tilde(w.dir))}</div></div></div>
+      <div class="tip">Talk to Claude here, or start a line with <b>!</b> to run it in your shell. <b>/clear</b> starts fresh.</div>
+      <div id="tlines">${S.term.lines.map(termLine).join('')}</div>
+    </div>
+    <div class="t-input"><span class="gt">›</span><input id="tin" placeholder='Try "edit &lt;filepath&gt; to..."' spellcheck="false" autocomplete="off"></div>
+    <div class="t-foot"><div><span class="${S.term.busy ? 'busy shimmer' : ''}">${S.term.busy ? '✻ Working… (esc to interrupt)' : `[${esc(model)}] | ${esc(tilde(w.dir))}`}</span></div><div class="mode">⏵⏵ ${esc(modeLabel(S.termMode).toLowerCase())} mode on <span style="color:#6b6b6b">(shift+tab to cycle)</span></div></div>`;
+  const tin = $('#tin');
+  tin.addEventListener('keydown', e => {
+    if (e.key === 'Tab' && e.shiftKey) {
+      e.preventDefault();
+      const i = MODES.findIndex(m => m[0] === S.termMode);
+      S.termMode = MODES[(i + 1) % 4][0]; store.set('termMode', S.termMode);
+      $('.t-foot .mode').innerHTML = `⏵⏵ ${esc(modeLabel(S.termMode).toLowerCase())} mode on <span style="color:#6b6b6b">(shift+tab to cycle)</span>`;
+    }
+    if (e.key === 'Enter' && tin.value.trim()) {
+      const v = tin.value.trim(); S.term.hist.push(v); S.term.hi = -1; tin.value = '';
+      api('POST', '/api/terminal', { wsId: W().id, input: v, mode: S.termMode }).catch(err => toast(err.message));
+    }
+    if (e.key === 'Escape') api('POST', '/api/terminal/stop', { wsId: W().id });
+    if (e.key === 'ArrowUp' && S.term.hist.length) {
+      e.preventDefault(); S.term.hi = S.term.hi < 0 ? S.term.hist.length - 1 : Math.max(0, S.term.hi - 1); tin.value = S.term.hist[S.term.hi];
+    }
+    if (e.key === 'ArrowDown' && S.term.hi >= 0) {
+      e.preventDefault(); S.term.hi++; if (S.term.hi >= S.term.hist.length) { S.term.hi = -1; tin.value = ''; } else tin.value = S.term.hist[S.term.hi];
+    }
+  });
+  $('#tbody').addEventListener('click', () => { if (!getSelection().toString()) tin.focus(); });
+  const tb = $('#tbody'); tb.scrollTop = tb.scrollHeight;
+}
+const termLine = l => `<div class="t-line ${l.kind}">${esc(l.text)}</div>`;
+async function loadTerminal() {
+  const r = await api('GET', `/api/terminal?wsId=${W().id}`);
+  S.term.lines = r.lines; S.term.busy = r.busy; S.term.model = r.model;
+  renderTerminal();
+}
+
+// files
+async function renderFiles() {
+  const el = $('#card-files'); if (!el) return;
+  const w = W();
+  el.innerHTML = `<div class="t-head">${icon('folder', 16)}<span class="ttl">Files</span><span class="sub">${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('files', `<button class="icon-btn" data-act="files-refresh" title="Refresh">${icon('reload', 16)}</button>`)}</div><div class="files-body" id="fbody"><div class="muted-note">Loading…</div></div>`;
+  const body = $('#fbody');
+  if (S.files.file) {
+    const r = await api('GET', `/api/file?wsId=${w.id}&path=${encodeURIComponent(S.files.file)}`).catch(e => ({ error: e.message }));
+    const parts = S.files.file.split('/');
+    body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(w.dir))}</button>${parts.map((p, i) => ` / ${i === parts.length - 1 ? `<span style="color:#eee">${esc(p)}</span>` : `<button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`}`).join('')}</div>
+      <div class="fview">${r.error ? `<div class="muted-note">${esc(r.error)}</div>` : r.tooLarge ? `<div class="muted-note">File is too large to preview.</div>` : /\.mdx?$/i.test(S.files.file) ? `<div class="md">${md(r.content)}</div>` : `<pre>${esc(r.content)}</pre>`}</div>`;
+    return;
+  }
+  const r = await api('GET', `/api/files?wsId=${w.id}&path=${encodeURIComponent(S.files.path)}`).catch(e => ({ entries: [], error: e.message }));
+  const parts = S.files.path ? S.files.path.split('/') : [];
+  body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(w.dir))}</button>${parts.map((p, i) => ` / <button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</div>
+    <div class="flist">${r.entries.length ? r.entries.map(e => {
+      const p = (S.files.path ? S.files.path + '/' : '') + e.name;
+      return `<button class="fitem" ${e.dir ? `data-fpath="${esc(p)}"` : `data-fopen="${esc(p)}"`}>${icon(e.dir ? 'folder' : 'file', 16)}${esc(e.name)}</button>`;
+    }).join('') : `<div class="muted-note">${r.error ? esc(r.error) : 'Empty folder. Ask a member to create something.'}</div>`}</div>`;
+}
+function openFile(p) {
+  S.files.file = p; S.panel.files = true; persist();
+  renderPanel(); renderHead();
+}
+
+// members
+function renderMembers() {
+  const el = $('#card-members'); if (!el) return;
+  const ags = agents();
+  const working = ags.filter(a => isAgentWorking(a.id));
+  const idle = ags.filter(a => !isAgentWorking(a.id));
+  const row = a => {
+    const r = D().running.find(r => r.agentId === a.id);
+    const ch = r && W().channels.find(c => c.id === r.channelId);
+    return `<button class="member" data-member="${a.id}"><span class="mav" style="background:${a.color}">${esc(initials(a.name))}<span class="st ${r ? 'working' : ''}"></span></span>
+      <span class="mmeta"><div class="mname" style="color:${a.color}">${esc(a.name)}</div><div class="mstat">${r ? `<span class="shimmer">working in ${ch?.dmAgentId ? 'DM' : '#' + esc(ch?.name || '')}</span>` : esc(a.role.split('.')[0])}</div></span></button>`;
+  };
+  el.innerHTML = `<div class="t-head">${icon('users', 16)}<span class="ttl">Members</span><span class="sub">${ags.length} Claude sessions</span><span class="grow"></span>${cardTools('members', `<button class="icon-btn" data-act="new-agent" title="New agent">${icon('plus', 17)}</button>`)}</div>
+    <div class="mem-body">
+      ${working.length ? `<div class="mem-group">WORKING — ${working.length}</div>${working.map(row).join('')}` : ''}
+      <div class="mem-group">ONLINE — ${idle.length}</div>${idle.map(row).join('')}
+    </div>`;
+}
+
+// ---------------------------------------------------------------- pages
+async function loadInbox() {
+  S.inbox = await api('GET', `/api/inbox?wsId=${W().id}`).catch(() => []);
+}
+function actRow(it) {
+  const a = agentById(it.agentId);
+  const ch = W().channels.find(c => c.id === it.channelId);
+  const unread = it.ts > (D().reads[it.channelId] || 0);
+  return `<div class="act ${unread ? 'unread' : ''}" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">
+    <span class="mav" style="background:${a?.color || '#555'}">${esc(initials(a?.name))}</span>
+    <div class="body"><div class="line1"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b><span>in ${ch?.dmAgentId ? 'DM' : '#' + esc(ch?.name || '?')}${it.threadTitle && it.threadTitle !== 'Main chat' ? ' › ' + esc(it.threadTitle) : ''}</span><span>· ${ago(it.ts)}</span></div>
+    <div class="txt">${esc(it.text || (it.status === 'error' ? 'Error' : '…'))}</div></div>${unread ? '<span class="dotu"></span>' : ''}</div>`;
+}
+async function renderHome(main) {
+  await loadInbox();
+  const w = W(); const ags = agents();
+  const totalCost = S.inbox.reduce((s, x) => s + (x.costUsd || 0), 0);
+  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
+    <h1>${esc(w.name)}</h1>
+    <p class="lead">Every member is a Claude Code session working in <code style="font-family:var(--mono);font-size:12.5px">${esc(tilde(w.dir))}</code>.</p>
+    ${D().meta.demo ? `<div class="banner-demo">Demo mode — the <code>claude</code> CLI wasn't found, so members are simulated. Install Claude Code and restart the server to run real sessions.</div>` : ''}
+    <div class="stats">
+      <div class="stat"><div class="n">${ags.length}</div><div class="l">Members</div></div>
+      <div class="stat"><div class="n">${D().running.filter(r => ags.some(a => a.id === r.agentId)).length}</div><div class="l">Working now</div></div>
+      <div class="stat"><div class="n">${w.channels.filter(c => !c.dmAgentId).length}</div><div class="l">Channels</div></div>
+      <div class="stat"><div class="n">$${totalCost.toFixed(2)}</div><div class="l">Spent (recent)</div></div>
+    </div>
+    <h2>Members</h2>
+    <div class="cards">${ags.map(agentCard).join('')}<button class="acard new" data-act="new-agent">${icon('plus', 22)}<span>New agent</span></button></div>
+    <h2>Recent activity</h2>
+    ${S.inbox.length ? S.inbox.slice(0, 12).map(actRow).join('') : '<div class="muted-note">Nothing yet — say hi in #general.</div>'}
+  </div></div></div>`;
+}
+function agentCard(a) {
+  const r = D().running.find(r => r.agentId === a.id);
+  return `<div class="acard" data-member="${a.id}">
+    <div class="top"><span class="mav" style="background:${a.color}">${esc(initials(a.name))}<span class="st ${r ? 'working' : ''}"></span></span>
+      <div><div class="mname">${esc(a.name)}</div><div class="mstat">${r ? '<span class="shimmer">working…</span>' : 'online'}</div></div></div>
+    <div class="role">${esc(a.role)}</div>
+    <div class="foot"><span class="tagx">${esc((MODELS.find(m => m[0] === a.model) || [0, a.model])[1])}</span><span class="tagx">claude session</span></div>
+  </div>`;
+}
+async function renderInbox(main) {
+  await loadInbox();
+  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
+    <div style="display:flex;align-items:center;gap:12px"><h1 style="flex:1">Inbox</h1>${unread.length ? `<button class="btn" data-act="read-all">Mark all read</button>` : ''}</div>
+    <p class="lead">Replies from your members across ${esc(W().name)}.</p>
+    ${S.inbox.length ? S.inbox.map(actRow).join('') : '<div class="muted-note">No replies yet.</div>'}
+  </div></div></div>`;
+}
+function renderAgentsPage(main) {
+  main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
+    <h1>Members</h1><p class="lead">Each member is its own Claude Code session per channel and thread — with a role, a model and instructions. They hand work to each other with @mentions.</p>
+    <div class="cards">${agents().map(agentCard).join('')}<button class="acard new" data-act="new-agent">${icon('plus', 22)}<span>New agent</span></button></div>
+  </div></div></div>`;
+}
+
+// ---------------------------------------------------------------- menus & modals
+function closeMenus() { $$('.menu.pop').forEach(m => m.remove()); }
+function menu(anchor, items, opts = {}) {
+  closeMenus();
+  const m = document.createElement('div');
+  m.className = 'menu pop';
+  m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep"></div>' : it.label && !it.run ? `<div class="label">${esc(it.label)}</div>`
+    : `<button class="mi ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? `<span class="av" style="background:${it.av.color}">${esc(initials(it.av.name))}</span>` : it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.text)}</span>${it.checked ? `<span class="check">${icon('check', 15)}</span>` : it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</button>`).join('');
+  document.body.appendChild(m);
+  const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
+  const mw = m.offsetWidth, mh = m.offsetHeight;
+  let x = opts.alignRight ? r.right - mw : r.left;
+  let y = opts.above ? r.top - mh - 6 : r.bottom + 6;
+  if (y + mh > innerHeight - 8) y = Math.max(8, r.top - mh - 6);
+  if (y < 8) y = 8;
+  x = Math.max(8, Math.min(x, innerWidth - mw - 8));
+  m.style.left = x + 'px'; m.style.top = y + 'px';
+  m.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { closeMenus(); items[+b.dataset.i].run(); } });
+  setTimeout(() => document.addEventListener('mousedown', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', h); } }), 0);
+}
+function modal(html, onMount) {
+  const bg = document.createElement('div');
+  bg.className = 'modal-bg';
+  bg.innerHTML = html;
+  $('#overlay').appendChild(bg);
+  const close = () => bg.remove();
+  bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
+  bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  onMount?.(bg, close);
+  setTimeout(() => bg.querySelector('input,textarea')?.focus(), 30);
+  return close;
+}
+function swatches(colors, sel, name) {
+  return `<div class="swatches" data-swatches="${name}">${colors.map(c => `<button type="button" class="sw ${c === sel ? 'sel' : ''}" data-color="${c}" style="background:${catColor(c)[0]}"></button>`).join('')}</div>`;
+}
+function bindSwatches(root) {
+  root.addEventListener('click', e => {
+    const b = e.target.closest('.sw'); if (!b) return;
+    b.parentElement.querySelectorAll('.sw').forEach(x => x.classList.toggle('sel', x === b));
+  });
+}
+const swVal = (root, name) => root.querySelector(`[data-swatches="${name}"] .sw.sel`)?.dataset.color;
+
+function agentModal(a) {
+  const isNew = !a;
+  a = a || { name: '', role: '', instructions: '', model: 'sonnet', color: AGENT_COLORS[agents().length % AGENT_COLORS.length] };
+  modal(`<form class="modal">
+    <h2>${isNew ? 'New agent' : 'Edit ' + esc(a.name)}</h2>
+    <div class="sub">${isNew ? 'A new member gets its own Claude Code session in every channel it joins, working in ' + esc(tilde(W().dir)) + '.' : 'Changes apply to the next message this member handles.'}</div>
+    <div class="row"><div class="field"><label>Name</label><input name="name" value="${esc(a.name)}" placeholder="Frontend" maxlength="24" required></div>
+    <div class="field"><label>Model</label><select name="model">${MODELS.map(([v, l]) => `<option value="${v}" ${a.model === v ? 'selected' : ''}>${l}</option>`).join('')}${MODELS.some(m => m[0] === a.model) ? '' : `<option value="${esc(a.model)}" selected>${esc(a.model)}</option>`}</select></div></div>
+    <div class="field"><label>Role</label><textarea name="role" placeholder="Frontend engineer. Builds UI, fixes client bugs…" rows="2">${esc(a.role)}</textarea></div>
+    <div class="field"><label>Instructions (optional)</label><textarea name="instructions" placeholder="Always run the tests before saying something is done." rows="3">${esc(a.instructions || '')}</textarea></div>
+    <div class="field"><label>Colour</label>${swatches(AGENT_COLORS, a.color, 'color')}</div>
+    <div class="form-err" id="ferr"></div>
+    <div class="actions">${isNew ? '' : `<button type="button" class="btn danger" data-del>Remove</button><button type="button" class="btn" data-reset title="Start fresh sessions">Reset sessions</button>`}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create agent' : 'Save'}</button></div>
+  </form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    bg.querySelectorAll('.sw').forEach(s => s.style.background = s.dataset.color);
+    bindSwatches(f);
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('[data-del]')?.addEventListener('click', async () => {
+      if (!confirm(`Remove ${a.name}? Their sessions stay on disk but leave this workspace.`)) return;
+      try { await api('DELETE', `/api/agents/${a.id}`); close(); } catch (e) { $('#ferr').textContent = e.message; }
+    });
+    f.querySelector('[data-reset]')?.addEventListener('click', async () => { await api('POST', `/api/agents/${a.id}/reset`); toast(`${a.name} will start fresh sessions`); });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(f)); body.color = swVal(f, 'color');
+      try {
+        if (isNew) { const na = await api('POST', '/api/agents', { ...body, wsId: W().id }); close(); toast(`${na.name} joined ${W().name}`); }
+        else { await api('PATCH', `/api/agents/${a.id}`, body); close(); }
+      } catch (err) { $('#ferr').textContent = err.message; }
+    };
+  });
+}
+function channelModal(catId, ch) {
+  const w = W();
+  const isNew = !ch;
+  modal(`<form class="modal"><h2>${isNew ? 'New channel' : 'Edit #' + esc(ch.name)}</h2>
+    <div class="sub">Channels are shared rooms. Each member keeps its own Claude session per channel.</div>
+    <div class="field"><label>Name</label><input name="name" value="${esc(ch?.name || '')}" placeholder="calendar-sync" required></div>
+    <div class="row"><div class="field"><label>Category</label><select name="catId">${w.categories.map(c => `<option value="${c.id}" ${(ch?.catId || catId) === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
+    <div class="field"><label>Default member</label><select name="agentId">${agents().map(a => `<option value="${a.id}" ${(ch?.agentId) === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
+    <div class="form-err" id="ferr"></div>
+    <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete channel</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (confirm(`Delete #${ch.name} and its history?`)) { await api('DELETE', `/api/channels/${ch.id}`); close(); } });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(f));
+      try {
+        if (isNew) { const c = await api('POST', '/api/channels', { ...body, wsId: w.id }); close(); S.chan[w.id] = c.id; setView('chat'); }
+        else { await api('PATCH', `/api/channels/${ch.id}`, body); close(); }
+      } catch (err) { $('#ferr').textContent = err.message; }
+    };
+  });
+}
+function categoryModal(cat) {
+  const isNew = !cat;
+  modal(`<form class="modal"><h2>${isNew ? 'New category' : 'Edit category'}</h2>
+    <div class="field"><label>Name</label><input name="name" value="${esc(cat?.name || '')}" placeholder="Engineering" required></div>
+    <div class="field"><label>Colour</label>${swatches(Object.keys(CAT), cat?.color || Object.keys(CAT)[W().categories.length % 9], 'color')}</div>
+    <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form'); bindSwatches(f);
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (confirm(`Delete ${cat.name}? Its channels move to another category.`)) { await api('DELETE', `/api/categories/${cat.id}`); close(); } });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const body = { name: new FormData(f).get('name'), color: swVal(f, 'color') };
+      if (isNew) await api('POST', '/api/categories', { ...body, wsId: W().id }); else await api('PATCH', `/api/categories/${cat.id}`, body);
+      close();
+    };
+  });
+}
+function workspaceModal(w) {
+  const isNew = !w;
+  const home = D().meta.home;
+  modal(`<form class="modal"><h2>${isNew ? 'New workspace' : 'Workspace settings'}</h2>
+    <div class="sub">A workspace is a folder on your machine. Every member works inside it.</div>
+    <div class="field"><label>Name</label><input name="name" value="${esc(w?.name || '')}" placeholder="Halfday" required></div>
+    <div class="field"><label>Folder</label><input name="dir" value="${esc(w ? tilde(w.dir) : '')}" placeholder="~/Halfday (created if missing)"></div>
+    <div class="field"><label>Colour</label>${swatches(WS_COLORS, w?.color || WS_COLORS[D().workspaces.length % WS_COLORS.length], 'color')}</div>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create workspace' : 'Save'}</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    bg.querySelectorAll('.sw').forEach(s => s.style.background = s.dataset.color);
+    bindSwatches(f);
+    const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]');
+    if (isNew) nameIn.addEventListener('input', () => { if (!dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
+    dirIn.addEventListener('input', () => dirIn.dataset.touched = 1);
+    f.querySelector('[data-cancel]').onclick = close;
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const body = Object.fromEntries(new FormData(f)); body.color = swVal(f, 'color');
+      if (body.dir?.startsWith('~')) body.dir = home + body.dir.slice(1);
+      if (!body.dir) delete body.dir;
+      if (isNew) { await api('POST', '/api/workspaces', body); setView('chat'); } else await api('PATCH', `/api/workspaces/${w.id}`, body);
+      close();
+    };
+  });
+}
+function userModal() {
+  const u = D().user;
+  modal(`<form class="modal"><h2>Your profile</h2>
+    <div class="field"><label>Display name</label><input name="name" value="${esc(u.name)}"></div>
+    <div class="field"><label>Status</label><select name="status">${['Online', 'Idle', 'Do not disturb'].map(s => `<option ${s === u.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="sub" style="margin-top:8px">${D().meta.demo ? 'Demo mode: Claude Code CLI not found.' : `Claude Code ${esc(D().meta.claudeVersion)} · sessions run on this machine.`}</div>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    f.querySelector('[data-cancel]').onclick = close;
+    f.onsubmit = async e => { e.preventDefault(); await api('PATCH', '/api/user', Object.fromEntries(new FormData(f))); close(); };
+  });
+}
+function renameThreadModal(t) {
+  modal(`<form class="modal"><h2>Rename thread</h2><div class="field"><input name="title" value="${esc(t.title)}" maxlength="60"></div>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    f.querySelector('[data-cancel]').onclick = close;
+    f.onsubmit = async e => { e.preventDefault(); await api('PATCH', `/api/threads/${t.id}`, { title: new FormData(f).get('title') }); close(); };
+  });
+}
+function switcher() {
+  const items = [];
+  for (const w of D().workspaces) {
+    for (const c of w.channels) {
+      const cat = w.categories.find(k => k.id === c.catId);
+      items.push({ wsId: w.id, c, label: c.dmAgentId ? '@' + (agentById(c.dmAgentId)?.name || c.name) : '#' + c.name, sub: `${w.name}${cat ? ' · ' + cat.name : ''}`, ic: c.dmAgentId ? 'bot' : 'tag' });
+    }
+    for (const a of D().agents.filter(a => a.wsId === w.id)) if (!w.channels.some(c => c.dmAgentId === a.id)) items.push({ wsId: w.id, agent: a, label: '@' + a.name, sub: w.name + ' · member', ic: 'bot' });
+  }
+  modal(`<div class="modal switcher"><input placeholder="Jump to a channel or member…" id="swq"><div class="list" id="swl"></div></div>`, (bg, close) => {
+    const q = $('#swq', bg); let sel = 0;
+    const filtered = () => items.filter(i => (i.label + ' ' + i.sub).toLowerCase().includes(q.value.toLowerCase().replace(/^[#@]/, ''))).slice(0, 40);
+    const draw = () => {
+      const f = filtered(); sel = Math.min(sel, Math.max(f.length - 1, 0));
+      $('#swl', bg).innerHTML = f.map((i, k) => `<button class="mi ${k === sel ? 'sel' : ''}" data-k="${k}">${icon(i.ic, 16)}${esc(i.label)}<span class="sub">${esc(i.sub)}</span></button>`).join('') || '<div class="muted-note">No matches</div>';
+    };
+    const go = async i => {
+      close();
+      if (!i) return;
+      if (i.wsId !== W().id) await switchWs(i.wsId);
+      if (i.agent) return openDM(i.agent.id);
+      S.chan[i.wsId] = i.c.id; setView('chat');
+    };
+    q.addEventListener('input', () => { sel = 0; draw(); });
+    q.addEventListener('keydown', e => {
+      const f = filtered();
+      if (e.key === 'ArrowDown') { e.preventDefault(); sel = (sel + 1) % f.length; draw(); }
+      if (e.key === 'ArrowUp') { e.preventDefault(); sel = (sel - 1 + f.length) % f.length; draw(); }
+      if (e.key === 'Enter') go(f[sel]);
+    });
+    $('#swl', bg).addEventListener('click', e => { const b = e.target.closest('[data-k]'); if (b) go(filtered()[+b.dataset.k]); });
+    draw();
+  });
+}
+
+// ---------------------------------------------------------------- navigation
+function setView(v) {
+  S.view = v; persist();
+  $('#app').classList.remove('mobile-nav');
+  renderRail(); renderSidebar(); renderMain();
+  if (S.panel.members) renderMembers();
+}
+function selectChannel(id) {
+  S.chan[W().id] = id; S.view = 'chat'; persist();
+  setView('chat');
+}
+async function switchWs(id) {
+  D().activeWs = id;
+  await api('POST', '/api/active', { wsId: id });
+  S.files = { path: '', file: null };
+  renderAll(); loadTerminal();
+}
+async function openDM(agentId) {
+  const c = await api('POST', '/api/dm', { agentId });
+  await refreshState();
+  selectChannel(c.id);
+}
+async function newThread() {
+  const c = curChannel();
+  const n = c.threads.filter(t => !t.main).length;
+  const t = await api('POST', `/api/channels/${c.id}/threads`, { title: n ? `New thread ${n + 1}` : 'New thread' });
+  await refreshState();
+  S.thread[c.id] = t.id; persist();
+  renderMain();
+}
+async function refreshState() { S.data = await api('GET', '/api/state'); }
+function renderAll() {
+  renderRail(); renderSidebar(); renderUserbar(); renderMain(); renderPanel();
+}
+
+// ---------------------------------------------------------------- events
+document.addEventListener('click', async e => {
+  const t = e.target;
+  const q = s => t.closest(s);
+  let el;
+  if ((el = q('[data-view]'))) return setView(el.dataset.view);
+  if ((el = q('[data-ws]'))) return switchWs(el.dataset.ws);
+  if ((el = q('[data-add-chan]'))) { e.stopPropagation(); return channelModal(el.dataset.addChan); }
+  if ((el = q('[data-cat-toggle]'))) {
+    const cat = W().categories.find(c => c.id === el.dataset.catToggle);
+    cat.collapsed = !cat.collapsed; renderSidebar();
+    return api('PATCH', `/api/categories/${cat.id}`, { collapsed: cat.collapsed });
+  }
+  if ((el = q('[data-chan-id]'))) return selectChannel(el.dataset.chanId);
+  if ((el = q('[data-agent-dm]'))) return openDM(el.dataset.agentDm);
+  if ((el = q('[data-close-thread]'))) {
+    e.stopPropagation();
+    const tid = el.dataset.closeThread;
+    const msgs = S.messages[tid] || [];
+    if (msgs.length && !confirm('Close this thread? Its messages will be deleted.')) return;
+    await api('DELETE', `/api/threads/${tid}`); return;
+  }
+  if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
+  if ((el = q('[data-toggle]'))) {
+    const id = el.dataset.toggle;
+    const m = (S.messages[curThread().id] || []).find(x => x.id === id) || Object.values(S.messages).flat().find(x => x.id === id);
+    if (m?.status === 'working') { S.open.has('live:' + id) ? S.open.delete('live:' + id) : S.open.add('live:' + id); }
+    else S.open.has(id) ? S.open.delete(id) : S.open.add(id);
+    if (m) { const node = el.closest('[data-mid]'); const tmp = document.createElement('div'); tmp.innerHTML = msgHtml(m, curChannel(), !!el.closest('.forked')); node.replaceWith(tmp.firstElementChild); }
+    return;
+  }
+  if ((el = q('[data-file]'))) return openFile(el.dataset.file);
+  if ((el = q('[data-url]'))) { e.preventDefault(); S.panel.browser = true; persist(); renderPanel(); renderHead(); return navigate(el.dataset.url); }
+  if ((el = q('.mention'))) { const a = agents().find(x => x.name.toLowerCase() === el.dataset.agent.toLowerCase()); if (a) return memberMenu(el, a); }
+  if ((el = q('[data-chan]'))) { const c = W().channels.find(c => c.name === el.dataset.chan && !c.dmAgentId); if (c) return selectChannel(c.id); }
+  if ((el = q('[data-hint]'))) return send(el.dataset.hint);
+  if ((el = q('[data-mention]'))) return insertMention(el.dataset.mention);
+  if ((el = q('[data-rm-att]'))) { S.attachments.splice(+el.dataset.rmAtt, 1); renderChips(); return updateSend(); }
+  if ((el = q('[data-panel]'))) {
+    const k = el.dataset.panel; S.panel[k] = !S.panel[k];
+    if (S.maxCard && !S.panel[S.maxCard]) S.maxCard = null;
+    if (k === 'files' && S.panel.files) S.files.file = null;
+    if (innerWidth <= 900) $('#app').classList.toggle('mobile-panel', Object.values(S.panel).some(Boolean));
+    persist(); renderPanel(); renderHead(); return;
+  }
+  if ((el = q('[data-close-card]'))) { S.panel[el.dataset.closeCard] = false; if (S.maxCard === el.dataset.closeCard) S.maxCard = null; persist(); renderPanel(); renderHead(); if (!Object.values(S.panel).some(Boolean)) $('#app').classList.remove('mobile-panel'); return; }
+  if ((el = q('[data-max]'))) { S.maxCard = S.maxCard === el.dataset.max ? null : el.dataset.max; return renderPanel(); }
+  if ((el = q('[data-btab]')) && !q('[data-bclose]')) { S.browser.active = +el.dataset.btab; store.set('browser', S.browser); return renderBrowser(); }
+  if ((el = q('[data-bclose]'))) {
+    const id = +el.dataset.bclose;
+    S.browser.tabs = S.browser.tabs.filter(t => t.id !== id);
+    if (!S.browser.tabs.length) S.browser.tabs = [{ id: Date.now(), url: '', title: 'New tab' }];
+    if (!S.browser.tabs.some(t => t.id === S.browser.active)) S.browser.active = S.browser.tabs[S.browser.tabs.length - 1].id;
+    store.set('browser', S.browser); return renderBrowser();
+  }
+  if ((el = q('[data-fpath]')) || (el = null)) { if (el) { S.files.path = el.dataset.fpath; S.files.file = null; return renderFiles(); } }
+  if ((el = q('[data-fopen]'))) { S.files.file = el.dataset.fopen; return renderFiles(); }
+  if ((el = q('[data-member]'))) { const a = agentById(el.dataset.member); return memberMenu(el, a); }
+  if ((el = q('[data-goto]'))) { S.chan[W().id] = el.dataset.goto; S.thread[el.dataset.goto] = el.dataset.gotoThread; persist(); return setView('chat'); }
+
+  const act = q('[data-act]')?.dataset.act;
+  if (!act) return;
+  const btn = q('[data-act]');
+  switch (act) {
+    case 'new-ws': return workspaceModal();
+    case 'ws-settings': return workspaceModal(W());
+    case 'ws-menu': return menu(btn, [
+      { text: 'Workspace settings', icon: 'gear', run: () => workspaceModal(W()) },
+      { text: 'New category', icon: 'folderPlus', run: () => categoryModal() },
+      { text: 'New channel', icon: 'tag', run: () => channelModal(W().categories[0]?.id) },
+      { text: 'New agent', icon: 'code', run: () => agentModal() },
+      '-',
+      { text: 'Open folder in Files', icon: 'folder', run: () => { S.panel.files = true; S.files = { path: '', file: null }; persist(); renderPanel(); renderHead(); } },
+      { text: 'New workspace', icon: 'plus', run: () => workspaceModal() },
+    ]);
+    case 'search': return switcher();
+    case 'new-cat': return categoryModal();
+    case 'new-agent': return agentModal();
+    case 'toggle-agents': { const w = W(); w.agentsCollapsed = !w.agentsCollapsed; renderSidebar(); return api('PATCH', `/api/workspaces/${w.id}`, { agentsCollapsed: w.agentsCollapsed }); }
+    case 'user-settings': return userModal();
+    case 'user-status': return menu(btn, ['Online', 'Idle', 'Do not disturb'].map(s => ({ text: s, checked: D().user.status === s, run: () => api('PATCH', '/api/user', { status: s }) })), { above: true });
+    case 'new-thread': return newThread();
+    case 'chan-agent': {
+      const c = curChannel();
+      return menu(btn, [{ label: `Default member for #${c.name}` }, ...agents().map(a => ({ text: a.name, av: a, checked: a.id === c.agentId, run: () => { S.asker[c.id] = a.id; persist(); api('PATCH', `/api/channels/${c.id}`, { agentId: a.id }); } }))], { alignRight: true });
+    }
+    case 'asker': {
+      const c = curChannel(); const cur = S.asker[c.id] || c.agentId;
+      return menu(btn, [{ label: 'Ask' }, ...agents().map(a => ({ text: a.name, av: a, sub: isAgentWorking(a.id) ? 'working' : (MODELS.find(m => m[0] === a.model) || [0, a.model])[1], checked: a.id === cur, run: () => { S.asker[c.id] = a.id; persist(); renderComposer(); if (S.panel.browser) renderBrowser(); } })), '-', { text: 'New agent…', icon: 'plus', run: () => agentModal() }], { above: true });
+    }
+    case 'mode': return menu(btn, MODES.map(([v, l, d]) => ({ text: l, sub: d, checked: v === S.mode, run: () => { S.mode = v; store.set('mode', v); renderComposer(); } })), { above: true });
+    case 'send': return send();
+    case 'stop': return stop();
+    case 'mic': return toggleMic();
+    case 'attach': return $('#filepick').click();
+    case 'btab-new': { const id = Date.now(); S.browser.tabs.push({ id, url: '', title: 'New tab' }); S.browser.active = id; store.set('browser', S.browser); return renderBrowser(); }
+    case 'b-back': { const tab = bt(); const prev = (tab.back || []).pop(); tab.url = prev || ''; tab.title = prev ? tab.title : 'New tab'; store.set('browser', S.browser); return renderBrowser(); }
+    case 'b-reload': { const f = $('#bframe'); if (f) f.src = f.src; return; }
+    case 'b-ext': return window.open(bt().url, '_blank', 'noopener');
+    case 'files-refresh': return renderFiles();
+    case 'read-all': { for (const c of W().channels) D().reads[c.id] = Date.now(); await Promise.all(W().channels.map(c => api('POST', `/api/channels/${c.id}/read`))); renderRail(); renderSidebar(); return renderMain(); }
+    case 'mobile-nav': return $('#app').classList.toggle('mobile-nav');
+  }
+});
+function memberMenu(anchor, a) {
+  menu(anchor, [
+    { label: `${a.name} · ${isAgentWorking(a.id) ? 'working' : 'online'}` },
+    { text: 'Message', icon: 'chat', run: () => openDM(a.id) },
+    { text: 'Ask in this channel', icon: 'tag', run: () => { const c = curChannel(); if (c) { S.asker[c.id] = a.id; persist(); setView('chat'); } } },
+    { text: 'Edit member', icon: 'edit', run: () => agentModal(a) },
+  ]);
+}
+document.addEventListener('contextmenu', e => {
+  const ch = e.target.closest('[data-chan-id]');
+  const cat = e.target.closest('[data-cat-toggle]');
+  const tab = e.target.closest('[data-thread]');
+  const wsb = e.target.closest('[data-ws]');
+  const pos = { x: e.clientX, y: e.clientY };
+  if (ch) {
+    e.preventDefault();
+    const c = W().channels.find(x => x.id === ch.dataset.chanId);
+    if (c.dmAgentId) return menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: () => confirm('Delete this conversation?') && api('DELETE', `/api/channels/${c.id}`) }]);
+    return menu(pos, [
+      { text: 'Edit channel', icon: 'edit', run: () => channelModal(c.catId, c) },
+      { text: 'Mark as read', icon: 'check', run: () => { D().reads[c.id] = Date.now(); api('POST', `/api/channels/${c.id}/read`); renderRail(); renderSidebar(); } },
+      '-',
+      { text: 'Delete channel', icon: 'trash', danger: true, run: () => confirm(`Delete #${c.name} and its history?`) && api('DELETE', `/api/channels/${c.id}`) },
+    ]);
+  }
+  if (cat) {
+    e.preventDefault();
+    const k = W().categories.find(x => x.id === cat.dataset.catToggle);
+    return menu(pos, [
+      { text: 'New channel', icon: 'plus', run: () => channelModal(k.id) },
+      { text: 'Edit category', icon: 'edit', run: () => categoryModal(k) },
+      '-',
+      { text: 'Delete category', icon: 'trash', danger: true, run: () => confirm(`Delete ${k.name}?`) && api('DELETE', `/api/categories/${k.id}`) },
+    ]);
+  }
+  if (tab) {
+    e.preventDefault();
+    const t = curChannel().threads.find(x => x.id === tab.dataset.thread);
+    return menu(pos, [
+      { text: 'Rename', icon: 'edit', run: () => renameThreadModal(t) },
+      { text: 'New thread', icon: 'branch', run: () => newThread() },
+      ...(t.main ? [] : ['-', { text: 'Close thread', icon: 'close', danger: true, run: () => api('DELETE', `/api/threads/${t.id}`) }]),
+    ]);
+  }
+  if (wsb) {
+    e.preventDefault();
+    const w = D().workspaces.find(x => x.id === wsb.dataset.ws);
+    return menu(pos, [{ text: 'Workspace settings', icon: 'gear', run: async () => { if (w.id !== W().id) await switchWs(w.id); workspaceModal(W()); } }]);
+  }
+});
+document.addEventListener('dblclick', e => {
+  const tab = e.target.closest('[data-thread]');
+  if (tab) { const t = curChannel().threads.find(x => x.id === tab.dataset.thread); if (t) renameThreadModal(t); }
+});
+document.addEventListener('keydown', e => {
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); switcher(); }
+  if ((e.metaKey || e.ctrlKey) && e.key === '`') { e.preventDefault(); S.panel.terminal = !S.panel.terminal; persist(); renderPanel(); renderHead(); }
+  if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.view === 'chat') {
+    e.preventDefault();
+    const list = W().channels.filter(c => !c.dmAgentId);
+    const i = list.findIndex(c => c.id === curChannel()?.id);
+    const n = list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length];
+    if (n) selectChannel(n.id);
+  }
+});
+window.addEventListener('focus', () => { if (S.view === 'chat') markRead(); });
+
+// ---------------------------------------------------------------- live updates
+function connect() {
+  const es = new EventSource('/api/events');
+  es.addEventListener('state', e => {
+    const prevWs = W()?.id;
+    S.data = JSON.parse(e.data);
+    if (W().id !== prevWs) return renderAll();
+    renderRail(); renderSidebar(); renderUserbar();
+    if (S.view === 'chat') {
+      const c = curChannel(); const t = curThread();
+      if (!$('#feed') || feedThread !== t?.id) renderMain();
+      else { renderTabs(); renderHead(); updateSend(); }
+    } else if (S.view === 'agents' || S.view === 'home') {
+      if (!$('.modal-bg')) renderMain();
+    }
+    if (S.panel.members) renderMembers();
+  });
+  es.addEventListener('message', e => {
+    const { threadId, message } = JSON.parse(e.data);
+    upsertMessage(threadId, message);
+    if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }
+  });
+  es.addEventListener('term', e => {
+    const { wsId, line } = JSON.parse(e.data);
+    if (wsId !== W().id) return;
+    S.term.lines.push(line);
+    const box = $('#tlines');
+    if (box) {
+      const tb = $('#tbody'); const stick = tb.scrollHeight - tb.scrollTop - tb.clientHeight < 60;
+      box.insertAdjacentHTML('beforeend', termLine(line));
+      if (stick) tb.scrollTop = tb.scrollHeight;
+    }
+  });
+  es.addEventListener('termStatus', e => {
+    const d = JSON.parse(e.data);
+    if (d.wsId !== W().id) return;
+    S.term.busy = d.busy; if (d.model) S.term.model = d.model;
+    const input = $('#tin'); const had = document.activeElement === input; const val = input?.value;
+    renderTerminal();
+    if (had) { $('#tin').value = val; $('#tin').focus(); }
+  });
+  es.addEventListener('termClear', e => { const d = JSON.parse(e.data); if (d.wsId === W().id) { S.term.lines = []; renderTerminal(); } });
+  es.onerror = () => { /* EventSource retries on its own */ };
+  es.onopen = async () => {
+    // Re-sync after a reconnect.
+    if (!S.data) return;
+    await refreshState();
+    const t = curThread(); if (t) S.messages[t.id] = await api('GET', `/api/threads/${t.id}/messages`);
+    renderAll();
+  };
+}
+
+(async function boot() {
+  S.data = await api('GET', '/api/state');
+  renderAll();
+  loadTerminal();
+  connect();
+})();
