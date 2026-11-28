@@ -66,6 +66,32 @@ These follow Discord and Claude Code patterns.
 - ⌘K / Ctrl+K opens the quick switcher. Alt+↑/↓ moves between channels. Ctrl+` toggles the terminal.
 - Right-click (or long-press on a phone, or use the row's **⋯**) a channel, category, tab, message or workspace for more options.
 
+## Grok Bot patterns
+
+- **Avatars are [bloub](https://github.com/jeremy-prt/bloub)** (MIT, by Jérémy Perret), bundled unmodified in `public/vendor/bloub.js` and drawn by `public/bloub-avatar.js`. Bloub is an SVG recreation of the x.ai bot avatar, and the avatar's motion shows each member's state:
+
+  | Member state | Bloub state |
+  |---|---|
+  | idle | idle |
+  | thinking | three dots |
+  | working | orbit |
+  | waiting for a turn | wide eyes |
+  | needs you | blue notify dot |
+  | blocked | ! |
+  | done | wink |
+
+  Each member has its own shape and expression.
+- **Approval cards**:
+  - When a member's permission mode refuses a tool, Claude Code reports it in `permission_denials`. Crew shows it as a card with **Allow once**, **Always allow** and **Deny**.
+  - **Allow once** re-runs the member with just that command allowed (`--allowedTools`).
+  - **Always allow** saves a Custom Rule, like `Bash(git:*)`, that every later session gets.
+  - Cards raised by routines expire after 30 minutes.
+- **Connect apps**: add remote HTTPS or command MCP servers. They're passed to every member's session with `--mcp-config`. Header values stay on the server.
+- **Routines**:
+  - Type "every weekday at 8am, …" in any chat, or use `/routine`, to create one.
+  - A routine has an instruction, a schedule in plain words, and the channel it posts to. It also has Pause/Resume, Test and Edit, plus a run history (Running / Succeeded / Failed / Waiting for you).
+  - Its runs show up in the channel, marked "Routine · name".
+
 ## Icons
 
 Every icon uses one solid style. These come from the free [Jiggicons](https://jiggicons.com) set:

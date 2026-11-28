@@ -237,6 +237,9 @@ function publicState() {
   return {
     ...rest,
     previews,
+    routines: state.routines || {},
+    connectors: Object.fromEntries(Object.entries(state.connectors || {}).map(([k, list]) => [k, list.map(({ headers, ...c }) => ({ ...c, headers: Object.keys(headers || {}) }))])),
+    rules: state.rules || {},
     running: runningList(),
     meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform },
   };
@@ -299,20 +302,20 @@ function buildPrompt(threadId, a, text, fromLabel) {
   return prompt;
 }
 
-function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null, depth = 0, triggerMsgId = null, chain = [] }) {
+function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null, depth = 0, triggerMsgId = null, chain = [], allow = [], routineId = null }) {
   const found = findThread(threadId);
   const a = agent(agentId);
   if (!found || !a) return null;
   const key = `${threadId}:${agentId}`;
   const msg = {
     id: uid('m_'), role: 'agent', agentId, ts: now(), status: 'queued', blocks: [],
-    replyTo: triggerMsgId, mode, depth,
+    replyTo: triggerMsgId, mode, depth, routineId,
   };
   state.messages[threadId].push(msg);
   emitMessage(threadId, msg, true);
   emitStructure();
   const prev = chains.get(key) || Promise.resolve();
-  const next = prev.then(() => runTurn({ found, a, msg, text, mode, fromLabel, depth, chain: [...chain, agentId] })).catch(err => {
+  const next = prev.then(() => runTurn({ found, a, msg, text, mode, fromLabel, depth, chain: [...chain, agentId], allow })).catch(err => {
     msg.status = 'error'; msg.error = String(err?.message || err);
     emitMessage(threadId, msg, true);
   });
@@ -320,7 +323,7 @@ function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null,
   return msg;
 }
 
-async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain }) {
+async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, allow = [] }) {
   const { w, c, t } = found;
   const threadId = t.id;
   if (msg.status === 'stopped') return;
@@ -338,12 +341,14 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain }) {
   emitStructure();
 
   try {
-    if (DEMO) await demoRun(entry, prompt);
-    else await claudeRun(entry, { w, c, t, a, prompt, mode });
+    if (DEMO) await demoRun(entry, prompt, allow);
+    else await claudeRun(entry, { w, c, t, a, prompt, mode, allow });
   } finally {
     running.delete(runKey);
     if (msg.status === 'working') msg.status = 'done';
+    if (msg.status === 'done' && (msg.approvals || []).some(x => x.status === 'pending')) msg.status = 'waiting';
     msg.durationMs = now() - msg.startedAt;
+    if (msg.routineId) noteRoutineRun(msg);
     state.seen[key] = state.messages[threadId].length;
     emitMessage(threadId, msg, true);
     emitStructure();
@@ -351,7 +356,7 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain }) {
   }
 
   // Hand-offs: @mentions of other members in the final reply.
-  if (msg.status === 'done' && depth < MAX_HANDOFF_DEPTH) {
+  if ((msg.status === 'done' || msg.status === 'waiting') && depth < MAX_HANDOFF_DEPTH) {
     const reply = finalText(msg);
     // Never hand work back to someone already in this chain (no "FYI @Ops" ping-pong).
     for (const { agent: other, ask } of handoffs(reply, w.id, a.id)) {
@@ -397,7 +402,7 @@ function childEnv() {
   return env;
 }
 
-function claudeRun(entry, { w, c, t, a, prompt, mode }) {
+function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
   return new Promise(resolve => {
     const { msg } = entry;
     const key = `${t.id}:${a.id}`;
@@ -405,6 +410,11 @@ function claudeRun(entry, { w, c, t, a, prompt, mode }) {
       '--append-system-prompt', systemPromptFor(a, w, c),
       '--permission-mode', PERMISSION_MODES[mode] || 'auto'];
     if (a.model) args.push('--model', a.model);
+    // Custom rules (saved with "Always allow") plus anything approved for this one turn.
+    const allowed = [...new Set([...(state.rules?.[w.id] || []).map(r => r.rule), ...allow])];
+    if (allowed.length) args.push('--allowedTools', ...allowed);
+    const mcp = mcpConfigFor(w);
+    if (mcp) args.push('--mcp-config', mcp);
     const existing = state.sessions[key];
     if (existing) args.push('--resume', existing);
     else if (t.forkFrom) {
@@ -453,7 +463,7 @@ function makeStreamParser(entry, threadId, key, cwd) {
     if (ev.session_id) msg.sessionId = ev.session_id;
     switch (ev.type) {
       case 'system':
-        if (ev.subtype === 'init') { msg.model = ev.model; msg.permissionMode = ev.permissionMode; }
+        if (ev.subtype === 'init') { msg.model = ev.model; msg.permissionMode = ev.permissionMode; msg.envReadyMs = now() - (msg.startedAt || now()); ping(); }
         if (ev.subtype === 'task_summary' && ev.detail) { msg.activity = ev.detail; ping(); }
         break;
       case 'stream_event': {
@@ -510,6 +520,12 @@ function makeStreamParser(entry, threadId, key, cwd) {
       default:
         if (ev.type === 'result' || 'total_cost_usd' in ev) {
           msg.costUsd = ev.total_cost_usd;
+          // Tools the permission mode refused become approval cards (Allow once / Always allow / Deny).
+          for (const d of ev.permission_denials || []) {
+            msg.approvals ||= [];
+            if (msg.approvals.some(x => x.toolUseId === d.tool_use_id)) continue;
+            msg.approvals.push(approvalFrom(d.tool_name, d.tool_input || {}, d.tool_use_id, cwd, msg.routineId));
+          }
           msg.apiMs = ev.duration_ms;
           msg.turns = ev.num_turns;
           if (ev.is_error || (ev.subtype && ev.subtype !== 'success')) {
@@ -525,6 +541,79 @@ function makeStreamParser(entry, threadId, key, cwd) {
     }
   };
 }
+
+// ---------------------------------------------------------------- approvals, rules, connectors, routines
+function approvalFrom(tool, input, toolUseId, cwd, routineId) {
+  const rel = p => (p && cwd && p.startsWith(cwd + '/')) ? p.slice(cwd.length + 1) : p;
+  const sum = summarizeTool(tool, input, rel);
+  const cmd = String(input.command || '').trim();
+  const first = cmd.split(/\s+/)[0] || '';
+  const once = tool === 'Bash' && cmd ? `Bash(${cmd})` : tool;
+  const always = tool === 'Bash' && first ? `Bash(${first}:*)` : tool;
+  const warn = [];
+  if (/\b(rm|drop|delete|truncate|reset --hard|push --force|-rf)\b/i.test(cmd)) warn.push("This can't be undone");
+  if (/\b(curl|wget|scp|ssh|git push|npm publish|gh |mail|sendmail)\b/i.test(cmd) || tool === 'WebFetch') warn.push('This shares your data outside this chat');
+  if (/(passwd|chmod|chown|sudo|\.ssh|credentials|\.env)/i.test(cmd + JSON.stringify(input))) warn.push('This changes sign-in or security settings');
+  return { id: uid('ap_'), toolUseId, tool, title: sum.label, detail: cmd || sum.file || input.url || '', once, always,
+    alwaysLabel: tool === 'Bash' ? `${first} commands` : `${tool} actions`, warn, status: 'pending', ts: now(),
+    expiresAt: routineId ? now() + 30 * 60 * 1000 : null };
+}
+function mcpConfigFor(w) {
+  const list = (state.connectors?.[w.id] || []).filter(c => c.enabled !== false);
+  if (!list.length) return null;
+  const mcpServers = {};
+  for (const c of list) mcpServers[c.key] = c.kind === 'command' ? { command: c.command, args: c.args || [] } : { type: 'http', url: c.url, headers: c.headers || {} };
+  const file = path.join(DATA_DIR, `mcp-${w.id}.json`);
+  fs.mkdirSync(DATA_DIR, { recursive: true });
+  fs.writeFileSync(file, JSON.stringify({ mcpServers }, null, 2));
+  return file;
+}
+const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+function nextRunAt(sch, from = now()) {
+  const d = new Date(from);
+  if (sch.kind === 'interval') return from + Math.max(5, Number(sch.every) || 60) * 60 * 1000 * (sch.unit === 'hours' ? 60 : 1);
+  const [h, m] = String(sch.time || '09:00').split(':').map(Number);
+  for (let i = 0; i < 8; i++) {
+    const c = new Date(d.getFullYear(), d.getMonth(), d.getDate() + i, h, m, 0, 0);
+    if (+c <= from) continue;
+    const wd = c.getDay();
+    if (sch.kind === 'weekdays' && (wd === 0 || wd === 6)) continue;
+    if (sch.kind === 'weekly' && wd !== Number(sch.day ?? 1)) continue;
+    return +c;
+  }
+  return from + 86400000;
+}
+function routinesOf(wsId) { return (state.routines ||= {})[wsId] ||= []; }
+function findRoutine(id) { for (const [wsId, list] of Object.entries(state.routines || {})) { const r = list.find(x => x.id === id); if (r) return { wsId, r }; } return null; }
+function runRoutine(r, w, { test = false } = {}) {
+  const c = w.channels.find(x => x.id === r.channelId) || w.channels.find(x => !x.dmAgentId);
+  const a = agent(r.agentId);
+  if (!c || !a) return null;
+  const t = c.threads.find(x => x.main);
+  const um = { id: uid('m_'), role: 'user', text: r.instruction, ts: now(), routine: { id: r.id, name: r.name, test } };
+  state.messages[t.id].push(um); emitMessage(t.id, um, true);
+  const m = enqueueTurn({ threadId: t.id, agentId: a.id, text: `(Routine "${r.name}"${test ? ', test run' : ''}) ${r.instruction}`, mode: r.mode || 'auto', triggerMsgId: um.id, routineId: r.id });
+  r.runs = [{ id: uid('run_'), ts: now(), status: 'running', msgId: m?.id, threadId: t.id, test }, ...(r.runs || [])].slice(0, 20);
+  save(); emitStructure();
+  return m;
+}
+function noteRoutineRun(msg) {
+  const f = findRoutine(msg.routineId); if (!f) return;
+  const run = (f.r.runs || []).find(x => x.msgId === msg.id); if (!run) return;
+  run.status = msg.status === 'error' ? 'failed' : msg.status === 'waiting' ? 'waiting' : 'succeeded';
+  run.finishedAt = now();
+}
+setInterval(() => {
+  for (const w of state?.workspaces || []) for (const r of routinesOf(w.id)) {
+    if (!r.enabled) continue;
+    r.nextAt ||= nextRunAt(r.schedule);
+    if (now() >= r.nextAt) { r.nextAt = nextRunAt(r.schedule, now() + 1000); runRoutine(r, w); }
+  }
+  // Approvals raised by routines expire after 30 minutes.
+  for (const [tid, list] of Object.entries(state?.messages || {})) for (const m of list) for (const ap of m.approvals || []) {
+    if (ap.status === 'pending' && ap.expiresAt && now() > ap.expiresAt) { ap.status = 'expired'; if (m.status === 'waiting') m.status = 'done'; emitMessage(tid, m, true); }
+  }
+}, 20000);
 
 function countLines(s) { return s ? String(s).split('\n').length : 0; }
 function summarizeTool(name, input = {}, rel = x => x) {
@@ -553,12 +642,22 @@ function summarizeTool(name, input = {}, rel = x => x) {
 }
 
 // Demo mode: no Claude CLI available. Simulates a session so the UI can be explored.
-function demoRun(entry, prompt) {
+function demoRun(entry, prompt, allow = []) {
   const { msg, threadId } = entry;
   const sleep = ms => new Promise(r => setTimeout(r, ms));
   const a = agent(entry.agentId);
   return (async () => {
     const lastLine = prompt.split('\n').filter(Boolean).pop() || '';
+    msg.envReadyMs = 300 + Math.round(Math.random() * 200);
+    // Risky asks pause for approval, the way a real session's permission mode would.
+    const risky = lastLine.match(/\b(git push|deploy|publish|rm -rf|delete|send (?:the )?email)\b/i);
+    if (risky && !allow.length) {
+      const cmd = /push/i.test(risky[0]) ? 'git push origin main' : /deploy|publish/i.test(risky[0]) ? 'npm run deploy' : /email/i.test(risky[0]) ? 'node scripts/send-email.js' : 'rm -rf dist';
+      msg.blocks.push({ kind: 'tool', id: uid('t_'), name: 'Bash', status: 'error', ...summarizeTool('Bash', { command: cmd, description: `Run ${cmd}` }), result: 'Permission to use Bash has been denied.' });
+      msg.approvals = [approvalFrom('Bash', { command: cmd }, uid('tu_'), null, msg.routineId)];
+      msg.blocks.push({ kind: 'text', text: `I need your OK before running \`${cmd}\`.` });
+      return;
+    }
     const steps = [
       summarizeTool('Glob', { pattern: '**/*.md' }),
       summarizeTool('Read', { file_path: 'docs/decisions.md' }),
@@ -825,6 +924,86 @@ route('DELETE', '/api/messages/:mid', (req, res, p) => {
   f.list.splice(f.i, 1);
   broadcast('messageDeleted', { threadId: f.tid, id: p.mid }); save(); emitStructure(); send(res, 200, { ok: true });
 });
+route('POST', '/api/messages/:mid/approve', async (req, res, p) => {
+  const b = await json(req); const f = findMessage(p.mid); if (!f) return send(res, 404, {});
+  const ap = (f.m.approvals || []).find(x => x.id === b.aid);
+  if (!ap || ap.status !== 'pending') return send(res, 400, { error: ap?.status === 'expired' ? 'This request expired' : 'Already answered' });
+  const ft = findThread(f.tid);
+  if (b.decision === 'deny') ap.status = 'denied';
+  else {
+    ap.status = b.decision === 'always' ? 'always' : 'allowed';
+    if (b.decision === 'always' && ft) {
+      const rules = (state.rules ||= {})[ft.w.id] ||= [];
+      if (!rules.some(r => r.rule === ap.always)) rules.unshift({ id: uid('rule_'), rule: ap.always, label: ap.alwaysLabel, createdAt: now() });
+      rules.splice(20);
+    }
+  }
+  if (!(f.m.approvals || []).some(x => x.status === 'pending') && f.m.status === 'waiting') f.m.status = 'done';
+  emitMessage(f.tid, f.m, true);
+  if (ap.status !== 'denied' && ft) {
+    enqueueTurn({ threadId: f.tid, agentId: f.m.agentId, text: `The owner approved: ${ap.title}${ap.detail ? ` (${ap.detail})` : ''}. Go ahead with it now and continue where you left off.`, mode: b.mode, triggerMsgId: f.m.id, allow: [ap.once] });
+  }
+  save(); emitStructure(); send(res, 200, ap);
+});
+route('GET', '/api/rules', (req, res, p, q) => send(res, 200, state.rules?.[q.get('wsId')] || []));
+route('DELETE', '/api/rules/:id', (req, res, p) => {
+  for (const list of Object.values(state.rules || {})) { const i = list.findIndex(r => r.id === p.id); if (i >= 0) list.splice(i, 1); }
+  save(); send(res, 200, { ok: true });
+});
+route('GET', '/api/connectors', (req, res, p, q) => send(res, 200, state.connectors?.[q.get('wsId')] || []));
+route('POST', '/api/connectors', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
+  const name = String(b.name || '').trim().slice(0, 40); if (!name) return send(res, 400, { error: 'Name required' });
+  const kind = b.kind === 'command' ? 'command' : 'http';
+  if (kind === 'http' && !/^https:\/\/\S+$/i.test(b.url || '')) return send(res, 400, { error: 'Server URL must start with https://' });
+  if (kind === 'command' && !String(b.command || '').trim()) return send(res, 400, { error: 'Command required' });
+  const headers = {};
+  for (const line of String(b.headers || '').split('\n')) { const m = line.match(/^\s*([\w-]+)\s*:\s*(.+)$/); if (m) headers[m[1]] = m[2].trim(); }
+  const c = { id: uid('cn_'), key: slug(name) || 'app', name, kind, url: b.url || '', headers, command: String(b.command || '').trim(), args: String(b.args || '').split(/\s+/).filter(Boolean), enabled: true, createdAt: now() };
+  ((state.connectors ||= {})[w.id] ||= []).push(c);
+  save(); emitStructure(); send(res, 200, c);
+});
+route('PATCH', '/api/connectors/:id', async (req, res, p) => {
+  const b = await json(req);
+  for (const list of Object.values(state.connectors || {})) { const c = list.find(x => x.id === p.id); if (c) { if ('enabled' in b) c.enabled = !!b.enabled; save(); emitStructure(); return send(res, 200, c); } }
+  send(res, 404, {});
+});
+route('DELETE', '/api/connectors/:id', (req, res, p) => {
+  for (const list of Object.values(state.connectors || {})) { const i = list.findIndex(c => c.id === p.id); if (i >= 0) list.splice(i, 1); }
+  save(); emitStructure(); send(res, 200, { ok: true });
+});
+route('GET', '/api/routines', (req, res, p, q) => send(res, 200, routinesOf(q.get('wsId'))));
+route('POST', '/api/routines', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
+  if (routinesOf(w.id).filter(r => r.agentId === b.agentId).length >= 50) return send(res, 400, { error: 'A member can have up to 50 routines' });
+  const r = { id: uid('rt_'), name: String(b.name || 'Routine').slice(0, 60), agentId: b.agentId, channelId: b.channelId, instruction: String(b.instruction || '').slice(0, 4000), schedule: b.schedule || { kind: 'daily', time: '09:00' }, mode: b.mode || 'auto', enabled: true, createdAt: now(), runs: [] };
+  if (!r.instruction.trim()) return send(res, 400, { error: 'Instruction required' });
+  r.nextAt = nextRunAt(r.schedule);
+  routinesOf(w.id).push(r);
+  // An inline "Created Routine" card in the channel, like Grok Bot.
+  const c = w.channels.find(x => x.id === r.channelId);
+  if (c) { const t = c.threads.find(x => x.main); const ev = { id: uid('m_'), role: 'event', kind: 'routine-created', routineId: r.id, agentId: r.agentId, text: r.name, ts: now() }; state.messages[t.id].push(ev); emitMessage(t.id, ev, true); }
+  save(); emitStructure(); send(res, 200, r);
+});
+route('PATCH', '/api/routines/:id', async (req, res, p) => {
+  const b = await json(req); const f = findRoutine(p.id); if (!f) return send(res, 404, {});
+  for (const k of ['name', 'instruction', 'agentId', 'channelId', 'mode']) if (k in b) f.r[k] = b[k];
+  if ('schedule' in b) f.r.schedule = b.schedule;
+  if ('enabled' in b) f.r.enabled = !!b.enabled;
+  f.r.nextAt = nextRunAt(f.r.schedule);
+  save(); emitStructure(); send(res, 200, f.r);
+});
+route('DELETE', '/api/routines/:id', (req, res, p) => {
+  for (const list of Object.values(state.routines || {})) { const i = list.findIndex(r => r.id === p.id); if (i >= 0) list.splice(i, 1); }
+  save(); emitStructure(); send(res, 200, { ok: true });
+});
+route('POST', '/api/routines/:id/test', (req, res, p) => {
+  const f = findRoutine(p.id); if (!f) return send(res, 404, {});
+  const m = runRoutine(f.r, ws(f.wsId), { test: true });
+  if (!m) return send(res, 400, { error: "Couldn't start a test run" });
+  send(res, 200, { ok: true });
+});
+
 route('POST', '/api/messages/:mid/retry', async (req, res, p) => {
   const b = await json(req); const f = findMessage(p.mid); if (!f || f.m.role !== 'agent') return send(res, 404, {});
   const trigger = f.list.slice(0, f.i).reverse().find(m => m.role === 'user');

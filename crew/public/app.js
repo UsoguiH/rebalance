@@ -1,4 +1,5 @@
 import { icon } from './icons.js';
+import './bloub-avatar.js';
 
 // ---------------------------------------------------------------- utilities
 const $ = (s, el = document) => el.querySelector(s);
@@ -293,6 +294,8 @@ function renderMain() {
   if (S.view === 'home') return renderHome(main);
   if (S.view === 'inbox') return renderInbox(main);
   if (S.view === 'agents') return renderAgentsPage(main);
+  if (S.view === 'apps') return renderAppsPage(main);
+  if (S.view === 'routines') return renderRoutinesPage(main);
   const c = curChannel(); const t = curThread();
   if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
   main.innerHTML = `
@@ -425,7 +428,36 @@ function emptyState(c) {
     </div>
   </div>`;
 }
+// Every member is a bloub (github.com/jeremy-prt/bloub): one shape whose motion shows its state,
+// the way Grok Bot avatars do. Each member gets its own body and resting expression.
+const BLOUB_LOOK = {
+  Ops: ['cercle', 'neutre'], Frontend: ['squircle', 'curieux'], Backend: ['hexagone', 'attentif'], Designer: ['nuage', 'heureux'],
+  Growth: ['goutte', 'excite'], Writer: ['galet', 'timide'], Support: ['capsule', 'attentif'], Critic: ['triangle', 'mefiant'],
+};
+const BLOUB_SHAPE_LIST = ['cercle', 'galet', 'squircle', 'capsule', 'triangle', 'hexagone', 'nuage', 'goutte'];
+const BLOUB_EXPR_LIST = ['neutre', 'attentif', 'curieux', 'heureux', 'excite', 'fier', 'timide', 'mefiant', 'confus', 'surpris'];
+function bloubLook(a) {
+  if (!a) return ['cercle', 'neutre'];
+  if (a.shape) return [a.shape, a.expression || 'neutre'];
+  if (BLOUB_LOOK[a.name]) return BLOUB_LOOK[a.name];
+  let h = 0; for (const ch of a.name || a.id || '') h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return [BLOUB_SHAPE_LIST[h % BLOUB_SHAPE_LIST.length], BLOUB_EXPR_LIST[(h >> 3) % BLOUB_EXPR_LIST.length]];
+}
+/** Grok Bot states → bloub states. */
+function liveState(agentId) {
+  const r = D().running.find(r => r.agentId === agentId);
+  if (!r) return 'idle';
+  return /^(Thinking|Writing)/.test(r.activity || 'Thinking') ? 'thinking' : 'orbit';
+}
+function bloub(a, size, { state = 'idle', key, paper } = {}) {
+  const [shape, expr] = bloubLook(a);
+  // bloub's body fills ~63% of its canvas, so the canvas is drawn larger than the footprint.
+  return `<crew-bloub class="blb" key="${esc(key || (a?.id || 'x') + ':' + size)}" state="${state}" ink="${a?.color || '#8a8a8a'}" shape="${shape}" expression="${expr}" paper="${paper || 'var-paper'}" size="${Math.round(size * 1.58)}" style="--s:${size}px"></crew-bloub>`;
+}
 function avHtml(a, size = 22, ring = false) {
+  return bloub(a, size, { state: ring ? liveState(a?.id) : 'idle' });
+}
+function avHtmlOld(a, size = 22, ring = false) {
   return `<span class="avx ${ring ? 'ring' : ''}" style="--c:${a?.color || '#555'};--s:${size}px">${esc(initials(a?.name))}</span>`;
 }
 function currentActivity(m) {
@@ -472,10 +504,38 @@ function relTime(ts) {
   return new Date(ts).toLocaleDateString([], { month: 'short', day: 'numeric' });
 }
 function costLabel(c) { return c >= 0.1 ? `$${c.toFixed(2)}` : c >= 0.01 ? `$${c.toFixed(3)}` : `$${c.toFixed(4)}`; }
+function msgState(m) {
+  if (m.status === 'queued') return 'wide';
+  if (m.status === 'waiting') return 'notify';
+  if (m.status === 'error') return 'exclaim';
+  if (m.status === 'stopped') return 'sleep';
+  if (m.status === 'working') { const b = (m.blocks || []).at(-1); return b?.kind === 'tool' && b.status === 'running' ? 'orbit' : 'thinking'; }
+  return m.startedAt && Date.now() - (m.startedAt + (m.durationMs || 0)) < 2600 ? 'wink' : 'idle';
+}
+function approvalVerb(ap) { return ap.tool === 'Bash' ? 'run a command' : /Edit|Write/.test(ap.tool) ? 'change a file' : ap.tool === 'WebFetch' ? 'open a website' : `use ${ap.tool}`; }
+function approvalHtml(m, ap) {
+  const a = agentById(m.agentId);
+  if (ap.status !== 'pending') {
+    const t = ap.status === 'always' ? `Saved to Custom Rules · <b>${esc(ap.alwaysLabel)}</b> run without asking` : ap.status === 'allowed' ? 'Allowed once' : ap.status === 'denied' ? `Denied · ${esc(a?.name || 'The member')} won't retry until you send another message` : `Expired · ${esc(a?.name || 'The member')} did not act`;
+    return `<div class="apv done ${ap.status}">${icon(ap.status === 'denied' || ap.status === 'expired' ? 'close' : 'check', 15)}<span>${t}</span><code>${esc(ap.detail || ap.title)}</code></div>`;
+  }
+  const mins = ap.expiresAt ? Math.max(1, Math.round((ap.expiresAt - Date.now()) / 60000)) : 0;
+  return `<div class="apv" data-apv="${ap.id}" data-mid="${m.id}">
+    <div class="apv-top">${bloub(a, 26, { state: 'notify', key: 'ap:' + ap.id })}<span><b>${esc(a?.name || 'A member')}</b> wants to ${approvalVerb(ap)}</span></div>
+    <div class="apv-op"><span class="apv-k">${ap.tool === 'Bash' ? 'Run' : esc(ap.tool)}</span><code>${esc(ap.detail || ap.title)}</code></div>
+    ${(ap.warn || []).map(w => `<div class="apv-warn">${icon('alert', 14)}${esc(w)}</div>`).join('')}
+    <div class="apv-btns"><button class="apv-allow" data-approve="once">Allow once</button><button class="apv-always" data-approve="always" title="Save a rule: ${esc(ap.alwaysLabel)} run without asking">Always allow</button><button class="apv-deny" data-approve="deny">Deny</button></div>
+    ${mins ? `<div class="apv-exp">${icon('o-clock', 13)}Started by a routine · expires in ${mins} min</div>` : ''}
+  </div>`;
+}
 function msgHtml(m, c, forked = false) {
+  if (m.role === 'event') {
+    const a = agentById(m.agentId);
+    return `<div class="ev-card enter" data-mid="${m.id}">${bloub(a, 24, { key: 'ev:' + m.id })}<span class="ev-k">Created Routine</span><b>${esc(m.text)}</b><button class="ev-open" data-routine-open="${m.routineId}">View</button></div>`;
+  }
   const pinned = m.pinned ? `<span class="pinmark" title="Pinned">${icon('pin', 12)}</span>` : '';
   if (m.role === 'user') {
-    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
@@ -493,29 +553,34 @@ function msgHtml(m, c, forked = false) {
   let state = '';
   if (queued) state = `<span class="dots">Waiting for a turn<i></i><i></i><i></i></span>`;
   else if (working) state = `<span class="shimmer act" data-act-of="${m.id}">${esc(currentActivity(m))}</span><span class="sep">·</span><span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>${diff}`;
-  else if (m.status === 'error') state = `<span class="bad">Stopped with an error</span>`;
+  else if (m.status === 'error') state = `<span class="bad">Blocked</span>`;
+  else if (m.status === 'waiting') state = `<span class="needs">Waiting for you</span>`;
   else if (m.status === 'stopped') state = `<span>Stopped</span>`;
   else if (steps.length || m.durationMs > 900) state = `<span class="done-check">${icon('check', 13)}</span><span>Worked for ${fmtDur(m.durationMs || 0)}</span>${sum.text ? `<span class="sep">·</span><span class="sum">${esc(sum.text)}</span>` : ''}${diff}${m.costUsd ? `<span class="cost" title="Cost of this reply">${costLabel(m.costUsd)}</span>` : ''}`;
-  const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${avHtml(a, 22, working)}${name}${state}${chev}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+  const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${bloub(a, 24, { state: msgState(m), key: 'm:' + m.id })}${name}${state}${chev}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   const sumLine = sum.text && !working ? `<div class="sum-line">${esc(sum.text)}</div>` : '';
   const progress = working ? '<div class="progress"></div>' : '';
-  const stepHtml = steps.map(stepHtml1).join('');
+  const stepHtml = (m.envReadyMs ? `<div class="step">${icon('check', 15)}<div class="lbl">Environment ready<span class="sd">${m.envReadyMs}ms</span></div></div>` : '') + steps.map(stepHtml1).join('');
   const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
+  const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
+  const connect = m.connect && !(D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase()) ? `<div class="apv conn"><div class="apv-top">${icon('o-puzzle-piece', 18)}<span><b>${esc(a?.name)}</b> needs ${esc(m.connect)} for this</span></div><div class="apv-btns"><button class="apv-allow" data-connect-app="${esc(m.connect)}">Connect ${esc(m.connect)}</button></div></div>` : '';
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${err}${reactsHtml(m)}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
 }
 
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
 const STEP_ICON = { read: 'file', edited: 'edit', wrote: 'file', ran: 'terminal', searched: 'search', browsed: 'globe', delegated: 'bot', planned: 'check', used: 'sparkle' };
 function stepHtml1(b) {
-  if (b.kind === 'text') return b.text.trim() ? `<div class="step-note md">${md(b.text)}</div>` : '';
+  if (b.kind === 'text') return b.text.trim() ? `<details class="step-note"><summary>${icon('o-lightbulb', 15)}<span>Thought briefly</span></summary><div class="md">${md(b.text)}</div></details>` : '';
   const cls = b.status === 'error' ? 'error' : b.status === 'running' ? 'running' : '';
-  const diff = (b.add || b.del) ? `<span class="diff"><span style="color:var(--green)">+${b.add || 0}</span> <span style="color:var(--red)">−${b.del || 0}</span></span>` : '';
-  const label = b.file ? esc(b.label.slice(0, b.label.length - b.file.length)) + `<span class="flink" data-file="${esc(b.file)}">${esc(b.file)}</span>` : esc(b.label || b.name);
+  const diff = (b.add || b.del) ? `<span class="sd diffv"><span style="color:var(--green)">+${b.add || 0}</span> <span style="color:var(--red)">−${b.del || 0}</span></span>` : '';
+  let label = esc(b.label || b.name);
+  if (b.file && b.label?.endsWith(b.file)) label = esc(b.label.slice(0, b.label.length - b.file.length)) + `<span class="flink" data-file="${esc(b.file)}">${esc(b.file.split('/').pop())}</span>`;
+  const cmd = b.command && b.verb === 'ran' ? `<span class="sd mono">${esc(b.command)}</span>` : '';
   const res = b.status === 'error' && b.result ? `<span class="res">${esc(b.result.slice(0, 600))}</span>` : '';
   const ic = b.status === 'running' ? '<span class="spin"></span>' : icon(b.status === 'error' ? 'alert' : STEP_ICON[b.verb] || 'sparkle', 15);
-  return `<div class="step ${cls}">${ic}<div class="lbl">${b.status === 'running' ? `<span class="shimmer">${label}</span>` : label}${diff}${b.command && b.verb === 'ran' ? `<code class="cmd">$ ${esc(b.command)}</code>` : ''}${res}</div></div>`;
+  return `<div class="step ${cls}">${ic}<div class="lbl">${b.status === 'running' ? `<span class="shimmer">${label}</span>` : label}${diff}${cmd}${res}</div></div>`;
 }
 function summarize(steps) {
   const tools = steps.filter(b => b.kind === 'tool');
@@ -556,6 +621,7 @@ function followups() {
     return out;
   }
   if (last.status !== 'done') return [];
+  if ((last.approvals || []).some(x => x.status === 'pending')) return [];
   const files = changedFiles(last);
   if (!files.length) return out;
   out.push({ icon: 'diff', label: `Review ${files.length === 1 ? files[0].file.split('/').pop() : files.length + ' changed files'}`, changes: last.id });
@@ -742,7 +808,7 @@ function renderComposer() {
         <button class="gbtn" data-act="composer-plus" title="Upload &amp; tools" aria-label="Upload and tools">${icon('plusThin', 24)}</button>
         <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
-          ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span><span class="av" style="background:${asker?.color}">${esc(initials(asker?.name))}</span>${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+          ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
           <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
           <span id="sendslot" class="sendslot"></span>
         </div>
@@ -806,6 +872,11 @@ async function send(textOverride, agentOverride) {
   let text = (textOverride ?? ta?.value ?? '').trim();
   if (!text && !S.attachments.length) return;
   const c = curChannel(); const t = curThread();
+  const sched = !textOverride && parseSchedule(text);
+  if (sched) {
+    ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); updateSend();
+    return routineModal(null, { ...sched, channelId: c.id, agentId: S.asker[c.id] || c.agentId });
+  }
   if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
   const atts = S.attachments; S.attachments = [];
   const replyTo = S.replyTo; S.replyTo = null; renderReplyBar();
@@ -832,7 +903,7 @@ function mentionPopup(ta) {
   mention.open = true;
   let pop = $('#mentionpop');
   if (!pop) { pop = document.createElement('div'); pop.id = 'mentionpop'; pop.className = 'menu mention-pop'; pop.style.position = 'absolute'; $('#composer').appendChild(pop); }
-  pop.innerHTML = `<div class="label">Members</div>` + mention.items.map((a, i) => `<button class="mi ${i === mention.sel ? 'sel' : ''}" data-mention="${a.name}"><span class="av" style="background:${a.color}">${esc(initials(a.name))}</span>${esc(a.name)}<span class="sub">${isAgentWorking(a.id) ? 'working' : esc(a.model || '')}</span></button>`).join('');
+  pop.innerHTML = `<div class="label">Members</div>` + mention.items.map((a, i) => `<button class="mi ${i === mention.sel ? 'sel' : ''}" data-mention="${a.name}">${bloub(a, 22)}${esc(a.name)}<span class="sub">${isAgentWorking(a.id) ? 'working' : esc(a.model || '')}</span></button>`).join('');
 }
 function closeMention() { mention.open = false; mention.sel = 0; $('#mentionpop')?.remove(); }
 function insertMention(name) {
@@ -1060,7 +1131,7 @@ function renderMembers() {
   const row = a => {
     const r = D().running.find(r => r.agentId === a.id);
     const ch = r && W().channels.find(c => c.id === r.channelId);
-    return `<button class="member" data-member="${a.id}"><span class="mav" style="background:${a.color}">${esc(initials(a.name))}<span class="st ${r ? 'working' : ''}"></span></span>
+    return `<button class="member" data-member="${a.id}">${bloub(a, 36, { state: r ? liveState(a.id) : 'idle' })}
       <span class="mmeta"><div class="mname" style="color:${a.color}">${esc(a.name)}</div><div class="mstat">${r ? `<span class="shimmer">working in ${ch?.dmAgentId ? 'DM' : '#' + esc(ch?.name || '')}</span>` : esc(a.role.split('.')[0])}</div></span></button>`;
   };
   el.innerHTML = `<div class="t-head">${icon('users', 16)}<span class="ttl">Members</span><span class="sub">${ags.length} Claude sessions</span><span class="grow"></span>${cardTools('members', `<button class="icon-btn" data-act="new-agent" title="New agent">${icon('plus', 17)}</button>`)}</div>
@@ -1079,7 +1150,7 @@ function actRow(it) {
   const ch = W().channels.find(c => c.id === it.channelId);
   const unread = it.ts > (D().reads[it.channelId] || 0);
   return `<div class="act ${unread ? 'unread' : ''}" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">
-    <span class="mav" style="background:${a?.color || '#555'}">${esc(initials(a?.name))}</span>
+    ${bloub(a, 32, { state: unread ? 'notify' : 'idle', key: (a?.id || '') + ':act' })}
     <div class="body"><div class="line1"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b><span>in ${ch?.dmAgentId ? 'DM' : '#' + esc(ch?.name || '?')}${it.threadTitle && it.threadTitle !== 'Main chat' ? ' › ' + esc(it.threadTitle) : ''}</span><span>· ${ago(it.ts)}</span></div>
     <div class="txt">${esc(it.text || (it.status === 'error' ? 'Error' : '…'))}</div></div>${unread ? '<span class="dotu"></span>' : ''}</div>`;
 }
@@ -1193,6 +1264,7 @@ const COMMANDS = [
   { cmd: 'status', icon: 'users', label: "Who's doing what", sub: 'Live activity', run: () => { const el = $('#activity .activity'); if (el && el.dataset.act === 'activity') activityMenu(el); else notify({ title: 'Nobody is working right now', body: 'Every member is free for a new task.' }); } },
   { cmd: 'plan', icon: 'check', label: 'Plan first', sub: 'Plan mode — nothing changes until you approve', run: () => { S.mode = 'plan'; store.set('mode', 'plan'); renderComposer(); const ta = $('#input'); ta.value = 'Make a plan for: '; ta.focus(); autosize(ta); updateSend(); notify({ title: 'Plan mode is on', body: 'Members will propose a plan and wait for you.' }); } },
   { cmd: 'handoff', icon: 'bot', label: 'Ask another member', sub: 'Pick who should do it', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
+  { cmd: 'routine', icon: 'o-clock', label: 'New routine', sub: 'Run something on a schedule', run: () => routineModal() },
   { cmd: 'thread', icon: 'branch', label: 'New thread', sub: 'Branch off this conversation', run: () => newThread() },
 ];
 const slash = { open: false, items: [], sel: 0 };
@@ -1222,7 +1294,7 @@ function handleSlashKey(e) {
 function agentCard(a) {
   const r = D().running.find(r => r.agentId === a.id);
   return `<div class="acard" data-member="${a.id}">
-    <div class="top"><span class="mav" style="background:${a.color}">${esc(initials(a.name))}<span class="st ${r ? 'working' : ''}"></span></span>
+    <div class="top">${bloub(a, 44, { state: r ? liveState(a.id) : 'idle' })}
       <div><div class="mname">${esc(a.name)}</div><div class="mstat">${r ? '<span class="shimmer">working…</span>' : 'online'}</div></div></div>
     <div class="role">${esc(a.role)}</div>
     <div class="foot"><span class="tagx">${esc((MODELS.find(m => m[0] === a.model) || [0, a.model])[1])}</span><span class="tagx">claude session</span></div>
@@ -1252,7 +1324,7 @@ function menu(anchor, items, opts = {}) {
   const m = document.createElement('div');
   m.className = 'menu pop';
   m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep"></div>' : it.label && !it.run ? `<div class="label">${esc(it.label)}</div>`
-    : `<button class="mi ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? `<span class="av" style="background:${it.av.color}">${esc(initials(it.av.name))}</span>` : it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.text)}</span>${it.checked ? `<span class="check">${icon('check', 15)}</span>` : it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</button>`).join('');
+    : `<button class="mi ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? bloub(it.av, 22) : it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.text)}</span>${it.checked ? `<span class="check">${icon('check', 15)}</span>` : it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</button>`).join('');
   document.body.appendChild(m);
   const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
   const mw = m.offsetWidth, mh = m.offsetHeight;
@@ -1504,6 +1576,17 @@ document.addEventListener('click', async e => {
   let el;
   if ((el = q('[data-mtab]'))) return phoneGo(el.dataset.mtab);
   if ((el = q('[data-hero]'))) return heroAction(el);
+  if ((el = q('[data-approve]'))) {
+    const card = el.closest('[data-apv]');
+    card.querySelectorAll('button').forEach(b => b.disabled = true);
+    return api('POST', `/api/messages/${card.dataset.mid}/approve`, { aid: card.dataset.apv, decision: el.dataset.approve, mode: S.mode }).catch(err => { toast(err.message); card.querySelectorAll('button').forEach(b => b.disabled = false); });
+  }
+  if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp);
+  if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
+  if ((el = q('[data-conn-toggle]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connToggle); return api('PATCH', `/api/connectors/${c.id}`, { enabled: c.enabled === false }); }
+  if ((el = q('[data-conn-del]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connDel); if (await ask(`Remove ${c.name}? Members lose access to it.`, 'Remove')) api('DELETE', `/api/connectors/${c.id}`); return; }
+  if ((el = q('[data-rt-toggle]'))) { e.stopPropagation(); const r = routinesOfWs().find(x => x.id === el.dataset.rtToggle); return api('PATCH', `/api/routines/${r.id}`, { enabled: !r.enabled }); }
+  if ((el = q('[data-routine-open]'))) return routineDetail(el.dataset.routineOpen);
   if ((el = q('[data-view]'))) return setView(el.dataset.view);
   if ((el = q('[data-ws]'))) return switchWs(el.dataset.ws);
   if ((el = q('[data-add-chan]'))) { e.stopPropagation(); return channelModal(el.dataset.addChan); }
@@ -1601,6 +1684,8 @@ document.addEventListener('click', async e => {
       { text: 'New channel', icon: 'tag', run: () => channelModal(W().categories[0]?.id) },
       { text: 'New agent', icon: 'code', run: () => agentModal() },
       '-',
+      { text: 'Connect apps', icon: 'o-puzzle-piece', run: () => setView('apps') },
+      { text: 'Routines', icon: 'o-clock', run: () => setView('routines') },
       { text: 'Open folder in Files', icon: 'folder', run: () => { S.panel.files = true; S.files = { path: '', file: null }; persist(); renderPanel(); renderHead(); } },
       { text: 'New workspace', icon: 'plus', run: () => workspaceModal() },
     ]);
@@ -1632,6 +1717,11 @@ document.addEventListener('click', async e => {
     case 'jump': return scrollToBottom(true);
     case 'activity': return isPhone() ? phoneGo('activity') : activityMenu(btn);
     case 'm-back': return phoneBack();
+    case 'm-apps': S.m.sub = 'apps'; return renderPhoneTab();
+    case 'm-routines': S.m.sub = 'routines'; return renderPhoneTab();
+    case 'new-routine': return routineModal();
+    case 'apps': return setView('apps');
+    case 'routines': return setView('routines');
     case 'm-all-waiting': S.m.allWaiting = !S.m.allWaiting; return renderPhoneTab();
     case 'm-earlier': S.m.showEarlier = !S.m.showEarlier; return renderPhoneTab();
     case 'm-members': S.m.sub = 'members'; return renderPhoneTab();
@@ -1971,6 +2061,8 @@ function moreMenu(anchor) {
     '-',
     { text: S.verbose ? 'Normal view' : 'Verbose view', icon: 'list', sub: 'Ctrl O', run: () => toggleVerbose() },
     { text: 'Edit channel', icon: 'edit', run: () => channelModal(curChannel().catId, curChannel()) },
+    { text: 'Routines', icon: 'o-clock', run: () => setView('routines') },
+    { text: 'Connect apps', icon: 'o-puzzle-piece', run: () => setView('apps') },
     { text: 'Keyboard shortcuts', icon: 'keyboard', sub: '?', run: () => shortcutsSheet() },
   ], { alignRight: true });
 }
@@ -2035,6 +2127,8 @@ function renderTabbar() {
 async function renderPhoneTab() {
   let el = $('#mtab');
   if (!el) { el = document.createElement('section'); el.id = 'mtab'; el.className = 'mtab'; $('#app').appendChild(el); }
+  if (S.m.sub === 'apps') return renderAppsPage(el, { back: true });
+  if (S.m.sub === 'routines') return renderRoutinesPage(el, { back: true });
   if (S.m.sub === 'members') { renderAgentsPage(el); el.querySelector('.page-inner')?.insertAdjacentHTML('afterbegin', `<button class="m-subback" data-act="m-subback">${icon('back', 20)}You</button>`); return; }
   if (S.m.tab === 'messages') return renderMessagesTab(el);
   if (S.m.tab === 'activity') return renderActivityTab(el);
@@ -2066,16 +2160,20 @@ function renderMessagesTab(el) {
   inp.addEventListener('input', () => { S.m.q = inp.value; const pos = inp.selectionStart; renderMessagesTab(el); const n = $('#msearch'); n.focus(); n.setSelectionRange(pos, pos); });
 }
 function avCircle(a, size, ring = false) {
+  return bloub(a, size, { state: ring ? liveState(a?.id) : 'idle' });
+}
+function avCircleOld(a, size, ring = false) {
   return `<span class="avc ${ring ? 'ring' : ''}" style="--c:${a?.color || '#555'};--s:${size}px">${esc(initials(a?.name))}<i class="avc-st ${ring ? 'working' : ''}"></i></span>`;
 }
 // Activity follows Hick's law: decision time grows with the number of choices, so the screen
 // leads with ONE next item and one primary action, keeps everything else to single lines,
 // and folds the rest away until asked.
 function nextUp(unread) {
-  const score = it => (it.status === 'error' ? 300 : 0) + ((it.files || []).length ? 200 : 0) + (it.ts / 1e13);
+  const score = it => (it.status === 'waiting' ? 500 : 0) + (it.status === 'error' ? 300 : 0) + ((it.files || []).length ? 200 : 0) + (it.ts / 1e13);
   return [...unread].sort((a, b) => score(b) - score(a))[0] || null;
 }
 function primaryFor(it) {
+  if (it.status === 'waiting') return { label: 'Review request', act: 'open' };
   if (it.status === 'error') return { label: 'Try again', act: 'retry' };
   if ((it.files || []).length) return { label: 'Review changes', act: 'review' };
   return { label: 'Open', act: 'open' };
@@ -2088,7 +2186,7 @@ async function renderActivityTab(el) {
   const waiting = unread.filter(it => it !== next);
   const earlier = S.inbox.filter(it => !unread.includes(it));
   const showAllWaiting = S.m.allWaiting, showEarlier = S.m.showEarlier;
-  const verbOf = it => it.status === 'error' ? 'hit an error' : (it.files || []).length ? `changed ${it.files.length === 1 ? it.files[0].file.split('/').pop() : it.files.length + ' files'}` : 'replied';
+  const verbOf = it => it.status === 'waiting' ? 'needs your OK' : it.status === 'error' ? 'hit an error' : (it.files || []).length ? `changed ${it.files.length === 1 ? it.files[0].file.split('/').pop() : it.files.length + ' files'}` : 'replied';
   const line = it => {
     const a = agentById(it.agentId); const f = chanOfThread(it.threadId);
     return `<button class="h-row" data-goto="${it.channelId}" data-goto-thread="${it.threadId}">${avCircle(a, 30)}<span class="h-t"><b style="color:${a?.color}">${esc(a?.name || 'Agent')}</b> ${esc(verbOf(it))} <span class="muted">· ${esc(whereLabel(f?.c, f?.t))}</span></span><span class="m-time">${relTime(it.ts)}</span></button>`;
@@ -2147,6 +2245,8 @@ function renderYouTab(el) {
       ${item('folder', esc(w.name), 'ws-settings', tilde(w.dir))}
       ${item('users', 'Members', 'm-members', `${agents().length} Claude sessions`)}
       ${item('code', 'New agent', 'new-agent')}
+      ${item('o-puzzle-piece', 'Connect apps', 'm-apps', `${connectorsOf().length || 'No'} ${connectorsOf().length === 1 ? 'app' : 'apps'}`)}
+      ${item('o-clock', 'Routines', 'm-routines', `${routinesOfWs().length || 'None'}`)}
     </div>
     <div class="y-group"><div class="m-sec">App</div>
       ${item('home', 'Overview', 'm-overview')}
@@ -2166,7 +2266,7 @@ function sheet(items, opts = {}) {
   bg.innerHTML = `<div class="sheet" role="dialog"><i class="grip"></i>${opts.title ? `<div class="sheet-title">${esc(opts.title)}</div>` : ''}
     ${opts.reactFor ? `<div class="sheet-react ${opts.allEmoji ? 'all' : ''}">${EMOJI.slice(0, opts.allEmoji ? 24 : 8).map(e => `<button data-sr="${e}">${e}</button>`).join('')}</div>` : ''}
     <div class="sheet-list">${items.map((it, i) => it === '-' ? '<div class="sheet-sep"></div>' : it.label && !it.run ? `<div class="sheet-label">${esc(it.label)}</div>`
-      : `<button class="sheet-item ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? `<span class="av" style="background:${it.av.color}">${esc(initials(it.av.name))}</span>` : it.icon ? icon(it.icon, 20) : '<span class="sheet-noic"></span>'}<span class="si-t">${esc(it.text)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.checked ? icon('check', 18, 'si-check') : ''}</button>`).join('')}</div></div>`;
+      : `<button class="sheet-item ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? bloub(it.av, 26) : it.icon ? icon(it.icon, 20) : '<span class="sheet-noic"></span>'}<span class="si-t">${esc(it.text)}${it.sub ? `<small>${esc(it.sub)}</small>` : ''}</span>${it.checked ? icon('check', 18, 'si-check') : ''}</button>`).join('')}</div></div>`;
   document.body.appendChild(bg);
   const close = () => { bg.classList.add('out'); setTimeout(() => bg.remove(), 200); };
   bg.addEventListener('click', e => {
@@ -2205,6 +2305,163 @@ function sheet(items, opts = {}) {
 })();
 phoneMQ.addEventListener('change', () => { applyPhone(); renderMain(); renderPanel(); });
 
+// ---------------------------------------------------------------- Grok Bot style: Connect apps + Routines
+const SUGGESTED_APPS = [
+  ['GitHub', 'Issues, pull requests and code', '#24292f'], ['Linear', 'Issues and projects', '#5e6ad2'], ['Slack', 'Channels and messages', '#4a154b'],
+  ['Sentry', 'Errors and performance', '#362d59'], ['Notion', 'Docs and wikis', '#2f2f2f'], ['Figma', 'Design files', '#a259ff'],
+  ['Google Drive', 'Docs, Sheets and files', '#1a73e8'], ['Postgres', 'Query a database', '#336791'],
+];
+const connectorsOf = () => D().connectors?.[W().id] || [];
+const routinesOfWs = () => D().routines?.[W().id] || [];
+function appTile(name, color, size = 40) { return `<span class="app-tile" style="--c:${color};--s:${size}px">${esc(name[0])}</span>`; }
+function renderAppsPage(el, opts = {}) {
+  const q = (S.appsQ || '').toLowerCase();
+  const installed = connectorsOf();
+  const sugg = SUGGESTED_APPS.filter(([n, d]) => !installed.some(c => c.name.toLowerCase() === n.toLowerCase()) && (!q || (n + d).toLowerCase().includes(q)));
+  el.innerHTML = `<div class="view">${opts.back ? '' : phoneBackBar('Connect apps')}<div class="page"><div class="page-inner apps">
+    ${opts.back ? `<button class="m-subback" data-act="m-subback">${icon('back', 20)}You</button>` : ''}
+    <h1>Connect apps</h1>
+    <p class="lead">Connected apps reach every member as MCP tools, in every session in ${esc(tilde(W().dir))}.</p>
+    <div class="m-search apps-search">${icon('search', 18)}<input id="appsq" placeholder="Search apps" value="${esc(S.appsQ || '')}" autocomplete="off"></div>
+    <h2>Installed</h2>
+    ${installed.length ? `<div class="y-group flat">${installed.map(c => `<div class="app-row">${appTile(c.name, (SUGGESTED_APPS.find(x => x[0].toLowerCase() === c.name.toLowerCase()) || [0, 0, '#3a3a3a'])[2])}
+        <span class="app-b"><b>${esc(c.name)}</b><span class="muted">${esc(c.kind === 'command' ? [c.command, ...(c.args || [])].join(' ') : c.url)}</span></span>
+        <span class="chip-state ${c.enabled === false ? 'off' : 'on'}">${c.enabled === false ? 'Disabled' : 'Added'}</span>
+        <button class="switch ${c.enabled === false ? '' : 'on'}" data-conn-toggle="${c.id}" role="switch" aria-checked="${c.enabled !== false}" aria-label="Turn ${esc(c.name)} ${c.enabled === false ? 'on' : 'off'}"><i></i></button>
+        <button class="icon-btn" data-conn-del="${c.id}" title="Remove">${icon('trash', 17)}</button></div>`).join('')}</div>`
+      : '<div class="idle-note">No apps yet. Add one below, then ask a member to use it.</div>'}
+    <h2>Suggested</h2>
+    <div class="app-grid">${sugg.map(([n, d, col]) => `<button class="app-card" data-conn-add="${esc(n)}">${appTile(n, col)}<span class="app-b"><b>${esc(n)}</b><span class="muted">${esc(d)}</span></span><span class="app-add">Add</span></button>`).join('')}</div>
+    <button class="btn wide-btn" data-conn-add="">${icon('plus', 16)}Add a custom connector</button>
+  </div></div></div>`;
+  const inp = el.querySelector('#appsq');
+  inp.addEventListener('input', () => { S.appsQ = inp.value; const pos = inp.selectionStart; renderAppsPage(el, opts); const n = el.querySelector('#appsq'); n.focus(); n.setSelectionRange(pos, pos); });
+}
+function connectorModal(name = '') {
+  modal(`<form class="modal"><h2>${name ? 'Add ' + esc(name) : 'Add a custom connector'}</h2>
+    <div class="sub">Crew passes connectors to each member's Claude Code session as MCP servers. Use the server details from the app's documentation.</div>
+    <div class="field"><label for="cn-name">Name</label><input id="cn-name" name="name" value="${esc(name)}" required></div>
+    <div class="field"><label for="cn-kind">Type</label><select id="cn-kind" name="kind"><option value="http">Remote HTTPS</option><option value="command">Command</option></select></div>
+    <div data-k="http"><div class="field"><label for="cn-url">Server URL</label><input id="cn-url" name="url" placeholder="https://…" inputmode="url"></div>
+      <div class="field"><label for="cn-h">HTTP headers</label><textarea id="cn-h" name="headers" rows="2" placeholder="Authorization: Bearer …"></textarea></div></div>
+    <div data-k="command" hidden><div class="field"><label for="cn-cmd">Command</label><input id="cn-cmd" name="command" placeholder="npx"></div>
+      <div class="field"><label for="cn-args">Arguments</label><input id="cn-args" name="args" placeholder="-y some-mcp-server"></div></div>
+    <div class="form-err" id="ferr"></div>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Add plugin</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    const kind = f.querySelector('[name=kind]');
+    kind.onchange = () => f.querySelectorAll('[data-k]').forEach(d => d.hidden = d.dataset.k !== kind.value);
+    f.querySelector('[data-cancel]').onclick = close;
+    f.onsubmit = async e => {
+      e.preventDefault();
+      try { await api('POST', '/api/connectors', { ...Object.fromEntries(new FormData(f)), wsId: W().id }); close(); toast(`${new FormData(f).get('name')} added`); }
+      catch (err) { $('#ferr').textContent = err.message; }
+    };
+  });
+}
+
+// schedules in plain words, like "Every weekday at 8:00 AM"
+const DAY_NAMES = ['Sunday', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+function fmtClock(hhmm) { const [h, m] = String(hhmm || '09:00').split(':').map(Number); const d = new Date(); d.setHours(h, m, 0, 0); return d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+function describeSchedule(sch = {}) {
+  if (sch.kind === 'interval') return `Every ${sch.every} ${sch.unit === 'hours' ? (Number(sch.every) === 1 ? 'hour' : 'hours') : 'minutes'}`;
+  if (sch.kind === 'weekdays') return `Every weekday at ${fmtClock(sch.time)}`;
+  if (sch.kind === 'weekly') return `Every ${DAY_NAMES[Number(sch.day ?? 1)]} at ${fmtClock(sch.time)}`;
+  return `Every day at ${fmtClock(sch.time)}`;
+}
+function parseSchedule(text) {
+  const m = text.match(/^\s*(?:every|each)\s+(weekday|day|morning|evening|night|monday|tuesday|wednesday|thursday|friday|saturday|sunday|(\d+)\s*(minutes?|mins?|hours?|hrs?|h))\b(?:\s+at\s+(\d{1,2})(?::(\d{2}))?\s*(am|pm)?)?\s*[,:-]?\s*(.*)$/i);
+  if (!m) return null;
+  const w = m[1].toLowerCase(); const rest = m[7].trim();
+  if (!rest) return null;
+  let h = m[4] ? Number(m[4]) : w === 'morning' ? 9 : w === 'evening' ? 18 : w === 'night' ? 21 : 9;
+  if (m[6]?.toLowerCase() === 'pm' && h < 12) h += 12;
+  if (m[6]?.toLowerCase() === 'am' && h === 12) h = 0;
+  const time = `${String(h).padStart(2, '0')}:${m[5] || '00'}`;
+  let schedule;
+  if (m[2]) schedule = { kind: 'interval', every: Math.max(5, Number(m[2])), unit: /^h/i.test(m[3]) ? 'hours' : 'minutes' };
+  else if (w === 'weekday') schedule = { kind: 'weekdays', time };
+  else if (DAY_NAMES.map(d => d.toLowerCase()).includes(w)) schedule = { kind: 'weekly', day: DAY_NAMES.map(d => d.toLowerCase()).indexOf(w), time };
+  else schedule = { kind: 'daily', time };
+  const name = rest.replace(/^(please\s+)?/i, '').split(/[.!?\n]/)[0].slice(0, 48).replace(/^./, ch => ch.toUpperCase());
+  return { schedule, instruction: rest, name };
+}
+function routineModal(r = null, draft = {}) {
+  const isNew = !r;
+  const c = curChannel();
+  const v = r || { name: draft.name || '', instruction: draft.instruction || '', agentId: draft.agentId || S.asker[c?.id] || c?.agentId || agents()[0]?.id, channelId: draft.channelId || c?.id, schedule: draft.schedule || { kind: 'weekdays', time: '08:00' } };
+  const sch = v.schedule;
+  modal(`<form class="modal"><h2>${isNew ? 'New routine' : 'Edit routine'}</h2>
+    <div class="sub">A routine runs on its own. Its runs show up in the channel, and anything risky waits for you.</div>
+    <div class="field"><label for="rt-name">Name</label><input id="rt-name" name="name" value="${esc(v.name)}" placeholder="Morning briefing" required></div>
+    <div class="field"><label for="rt-ins">Instruction</label><textarea id="rt-ins" name="instruction" rows="3" placeholder="Summarize what changed yesterday and what's blocked." required>${esc(v.instruction)}</textarea></div>
+    <div class="row"><div class="field"><label for="rt-ag">Member</label><select id="rt-ag" name="agentId">${agents().map(a => `<option value="${a.id}" ${a.id === v.agentId ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div>
+      <div class="field"><label for="rt-ch">Posts in</label><select id="rt-ch" name="channelId">${W().channels.map(ch => `<option value="${ch.id}" ${ch.id === v.channelId ? 'selected' : ''}>${ch.dmAgentId ? '@' + esc(agentById(ch.dmAgentId)?.name || ch.name) : '#' + esc(ch.name)}</option>`).join('')}</select></div></div>
+    <div class="field"><label for="rt-kind">When to run</label><div class="row">
+      <select id="rt-kind" name="kind"><option value="weekdays" ${sch.kind === 'weekdays' ? 'selected' : ''}>Every weekday</option><option value="daily" ${sch.kind === 'daily' ? 'selected' : ''}>Every day</option><option value="weekly" ${sch.kind === 'weekly' ? 'selected' : ''}>Every week</option><option value="interval" ${sch.kind === 'interval' ? 'selected' : ''}>Repeat every…</option></select>
+      <select name="day" data-s="weekly" aria-label="Day">${DAY_NAMES.map((d, i) => `<option value="${i}" ${Number(sch.day ?? 1) === i ? 'selected' : ''}>${d}</option>`).join('')}</select>
+      <input type="time" name="time" value="${esc(sch.time || '08:00')}" data-s="time" aria-label="Time">
+      <input type="number" name="every" min="5" value="${esc(sch.every || 30)}" data-s="interval" aria-label="Every">
+      <select name="unit" data-s="interval" aria-label="Unit"><option value="minutes" ${sch.unit !== 'hours' ? 'selected' : ''}>minutes</option><option value="hours" ${sch.unit === 'hours' ? 'selected' : ''}>hours</option></select>
+    </div><div class="muted" id="rt-words" style="margin-top:6px;font-size:12.5px"></div></div>
+    <div class="form-err" id="ferr"></div>
+    <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete routine</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create routine' : 'Save'}</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    const read = () => { const d = Object.fromEntries(new FormData(f)); return d.kind === 'interval' ? { kind: 'interval', every: Number(d.every) || 30, unit: d.unit } : d.kind === 'weekly' ? { kind: 'weekly', day: Number(d.day), time: d.time } : { kind: d.kind, time: d.time }; };
+    const sync = () => {
+      const k = f.querySelector('[name=kind]').value;
+      f.querySelectorAll('[data-s]').forEach(el => el.hidden = !(el.dataset.s === k || (el.dataset.s === 'time' && k !== 'interval')));
+      $('#rt-words', bg).textContent = describeSchedule(read());
+    };
+    f.addEventListener('input', sync); sync();
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('[data-del]')?.addEventListener('click', async () => { if (await ask(`Delete the routine "${r.name}"?`, 'Delete routine')) { await api('DELETE', `/api/routines/${r.id}`); close(); } });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const d = Object.fromEntries(new FormData(f));
+      const body = { name: d.name, instruction: d.instruction, agentId: d.agentId, channelId: d.channelId, schedule: read(), wsId: W().id };
+      try { if (isNew) await api('POST', '/api/routines', body); else await api('PATCH', `/api/routines/${r.id}`, body); close(); toast(isNew ? `Routine created · ${describeSchedule(body.schedule)}` : 'Routine saved'); }
+      catch (err) { $('#ferr').textContent = err.message; }
+    };
+  });
+}
+function routineDetail(id) {
+  const r = routinesOfWs().find(x => x.id === id); if (!r) return toast('That routine was deleted');
+  const a = agentById(r.agentId); const ch = W().channels.find(x => x.id === r.channelId);
+  const runs = r.runs || [];
+  const label = { running: 'Running', succeeded: 'Succeeded', failed: 'Failed', waiting: 'Waiting for you' };
+  modal(`<div class="modal rt-detail">
+    <div class="rt-head">${bloub(a, 36, { key: 'rt:' + r.id })}<div><h2>${esc(r.name)}</h2><div class="sub" style="margin:0">${esc(a?.name || '')} · ${ch ? (ch.dmAgentId ? 'DM' : '#' + esc(ch.name)) : ''} · <span class="chip-state ${r.enabled ? 'on' : 'off'}">${r.enabled ? 'Active' : 'Paused'}</span></div></div></div>
+    <div class="rt-f"><span>Instruction</span><p>${esc(r.instruction)}</p></div>
+    <div class="rt-f"><span>When to run</span><p>${esc(describeSchedule(r.schedule))}</p></div>
+    <div class="rt-f"><span>Next run</span><p>${r.enabled && r.nextAt ? esc(new Date(r.nextAt).toLocaleString([], { weekday: 'short', hour: 'numeric', minute: '2-digit' })) : 'Paused'}</p></div>
+    <div class="rt-btns"><button class="btn" data-rt="toggle">${r.enabled ? 'Pause' : 'Resume'}</button><button class="btn" data-rt="test">Test</button><button class="btn" data-rt="edit">Edit</button></div>
+    <div class="rt-f"><span>Run history</span>${runs.length ? `<div class="rt-runs">${runs.map(x => `<button class="rt-run" data-run-thread="${x.threadId}"><span class="chip-state ${x.status}">${label[x.status] || x.status}</span><span>${x.test ? 'Test run · ' : ''}${esc(new Date(x.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' }))}</span>${icon('chevronRight', 16, 'y-chev')}</button>`).join('')}</div>` : '<p class="muted">No runs yet</p>'}</div>
+    <div class="actions"><button class="btn danger" data-rt="delete">Delete routine</button><button class="btn primary" data-rt="close">Done</button></div></div>`, (bg, close) => {
+    bg.addEventListener('click', async e => {
+      const b = e.target.closest('[data-rt]'); const run = e.target.closest('[data-run-thread]');
+      if (run) { close(); const f = chanOfThread(run.dataset.runThread); if (f) { S.chan[W().id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); } return; }
+      if (!b) return;
+      const k = b.dataset.rt;
+      if (k === 'close') return close();
+      if (k === 'toggle') { await api('PATCH', `/api/routines/${r.id}`, { enabled: !r.enabled }); close(); return toast(r.enabled ? 'Routine paused' : 'Routine resumed'); }
+      if (k === 'test') { b.textContent = 'Running…'; b.disabled = true; try { await api('POST', `/api/routines/${r.id}/test`); setTimeout(() => { close(); routineDetail(r.id); }, 700); } catch { b.textContent = "Couldn't start a test run"; } return; }
+      if (k === 'edit') { close(); return routineModal(r); }
+      if (k === 'delete') { if (await ask(`Delete the routine "${r.name}"?`, 'Delete routine')) { await api('DELETE', `/api/routines/${r.id}`); close(); } }
+    });
+  });
+}
+function renderRoutinesPage(el, opts = {}) {
+  const list = routinesOfWs();
+  el.innerHTML = `<div class="view">${opts.back ? '' : phoneBackBar('Routines')}<div class="page"><div class="page-inner">
+    ${opts.back ? `<button class="m-subback" data-act="m-subback">${icon('back', 20)}You</button>` : ''}
+    <div style="display:flex;align-items:center;gap:12px"><h1 style="flex:1">Routines</h1><button class="btn primary" data-act="new-routine">${icon('plus', 16)}New routine</button></div>
+    <p class="lead">Work members do on a schedule. Or just type it: "every weekday at 8am, summarize yesterday's changes".</p>
+    ${list.length ? `<div class="y-group flat">${list.map(r => { const a = agentById(r.agentId); return `<div class="app-row rt-row" data-routine-open="${r.id}">${bloub(a, 34, { key: 'rt:' + r.id })}<span class="app-b"><b>${esc(r.name)}</b><span class="muted">${r.enabled ? esc(describeSchedule(r.schedule)) : 'Paused'} · ${esc(a?.name || '')}</span></span><button class="switch ${r.enabled ? 'on' : ''}" data-rt-toggle="${r.id}" role="switch" aria-checked="${r.enabled}" aria-label="${r.enabled ? 'Pause' : 'Resume'} ${esc(r.name)}"><i></i></button></div>`; }).join('')}</div>`
+      : `<div class="idle-note">${icon('o-clock', 18)} Ask in chat to set a routine.</div>`}
+  </div></div></div>`;
+}
+
 // ---------------------------------------------------------------- live updates
 function connect() {
   const es = new EventSource('/api/events');
@@ -2218,9 +2475,9 @@ function connect() {
       if (!$('#feed') || feedThread !== t?.id) renderMain();
       else { renderTabs(); renderHead(); updateSend(); renderTyping(); if (S.panel.changes) renderChanges(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
     } else if (S.view === 'home') refreshHome();
-    else if (S.view === 'agents') { if (!$('.modal-bg')) renderMain(); }
+    else if (S.view === 'agents' || S.view === 'apps' || S.view === 'routines') { if (!$('.modal-bg') && document.activeElement?.id !== 'appsq') renderMain(); }
     renderActivity();
-    if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && document.activeElement?.id !== 'msearch') renderPhoneTab(); }
+    if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && !['msearch', 'appsq'].includes(document.activeElement?.id)) renderPhoneTab(); }
     if (S.panel.members) renderMembers();
   });
   es.addEventListener('messageDeleted', e => {
