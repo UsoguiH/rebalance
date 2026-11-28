@@ -330,7 +330,7 @@ function renderHead() {
   const crumbColor = cat ? shade(pill) : '#8ea6f3';
   el.innerHTML = `
     <button class="icon-btn mobile-only navbtn" data-act="m-back" title="Back" aria-label="Back to channels">${icon('back', 22)}${unreadChannels().filter(x => x.id !== c.id).length ? '<span class="nav-dot"></span>' : ''}</button>
-    <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name">${esc(c.name)}</span>${(() => { const a = agentById(S.asker[c.id]) || agentById(c.agentId); return `<button class="m-sub" data-act="m-composer-settings">${c.dmAgentId ? '' : `To ${esc(a?.name || '')} · `}${esc(modeOf(S.mode)[1])}${icon('chevronDown', 13)}</button>`; })()}</div>
+    <div class="crumb" style="--crumb:${crumbColor}">${icon('folder', 17)}<span class="cat-name">${esc(c.dmAgentId ? 'Direct' : (cat?.name || 'Channels'))}</span><span class="slash">/</span><span class="ch-name ${c.dmAgentId ? 'dm' : ''}">${c.dmAgentId ? esc(agentById(c.dmAgentId)?.name || c.name) : esc(c.name)}</span>${(() => { const a = agentById(S.asker[c.id]) || agentById(c.agentId); return `<button class="m-sub" data-act="m-composer-settings">${c.dmAgentId ? '' : `To ${esc(a?.name || '')} · `}${esc(modeOf(S.mode)[1])}${icon('chevronDown', 13)}</button>`; })()}</div>
     ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
       return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
     <span class="head-grow"></span>
@@ -419,7 +419,8 @@ function emptyState(c) {
   return `<div class="g-empty">
     <div class="g-hero enter">${avCircle(a, 44)}
       <h2 class="g-hello">What's next${name ? `, ${esc(name)}` : ''}?</h2>
-      <p class="g-who">${c.dmAgentId ? `A direct line to <b style="color:${a?.color}">${esc(a?.name)}</b>` : `<b style="color:${a?.color}">${esc(a?.name)}</b> answers in #${esc(c.name)}`} · ${esc((a?.role || '').split('.')[0])}</p>
+      ${c.dmAgentId && !a?.role ? `<p class="g-who">Give <b style="color:${a?.color}">${esc(a?.name)}</b> its job: what to work on, which sources to use and what to ask you first.</p>` : ''}
+      <p class="g-who" ${c.dmAgentId && !a?.role ? 'hidden' : ''}>${c.dmAgentId ? `A direct line to <b style="color:${a?.color}">${esc(a?.name)}</b>` : `<b style="color:${a?.color}">${esc(a?.name)}</b> answers in #${esc(c.name)}`} · ${esc((a?.role || '').split('.')[0])}</p>
     </div>
     <div class="g-sugs">${hints.map(([ic, t], i) => `<button class="g-sug fu" style="--i:${i}" data-hint="${esc(t)}">${icon('o-' + ic, 24)}<span>${esc(t)}</span></button>`).join('')}</div>
     <div class="g-seg" role="tablist" aria-label="How to answer">
@@ -528,7 +529,39 @@ function approvalHtml(m, ap) {
     ${mins ? `<div class="apv-exp">${icon('o-clock', 13)}Started by a routine · expires in ${mins} min</div>` : ''}
   </div>`;
 }
+// Grok Bot's final design (x.ai/news/designing-grok-bot): the avatar's motion shows the Bot is
+// active; a three-dot bubble sits beside it; hover (or tap on phones) to see the current action as
+// a ticker where the newest step is bold with a light detail and earlier steps fade out upward.
+function tickerLines(m) {
+  const lines = [];
+  if (m.envReadyMs) lines.push({ label: 'Environment ready', detail: `${m.envReadyMs}ms` });
+  for (const b of m.blocks || []) {
+    if (b.kind === 'text') { if (b.text.trim() && b !== (m.blocks || []).at(-1)) lines.push({ label: 'Thought briefly', detail: '' }); continue; }
+    let label = b.label || b.name || 'Working';
+    if (b.file && label.endsWith(b.file)) label = label.slice(0, label.length - b.file.length) + b.file.split('/').pop();
+    const detail = b.add || b.del ? `+${b.add || 0} −${b.del || 0}` : b.command && b.verb === 'ran' ? b.command : '';
+    lines.push({ label, detail, running: b.status === 'running', verb: b.verb, error: b.status === 'error' });
+  }
+  const last = (m.blocks || []).at(-1);
+  if (last?.kind === 'text' && last.text.trim()) lines.push({ label: 'Writing a reply', detail: '', running: true });
+  return lines.slice(-4);
+}
+function workingHtml(m) {
+  const a = agentById(m.agentId);
+  const lines = m.status === 'queued' ? [{ label: 'Waiting for a turn', detail: '' }] : tickerLines(m);
+  const open = S.gwOpen?.has(m.id);
+  const tick = lines.map((l, i) => `<div class="tl ${i === lines.length - 1 ? 'now' : ''} ${l.error ? 'bad' : ''}" style="--d:${lines.length - 1 - i}">${i === lines.length - 1 && /search|browse/.test(l.verb || '') ? icon('search', 15) : ''}<b>${esc(l.label)}</b>${l.detail ? `<span>${esc(l.detail)}</span>` : ''}</div>`).join('');
+  return `<div class="m-agent g-working ${open ? 'open' : ''}" data-mid="${m.id}">
+    <div class="gw-row">${bloub(a, 30, { state: msgState(m), key: 'm:' + m.id })}
+      <button class="gw-pill" data-gw="${m.id}" aria-expanded="${!!open}" aria-label="${esc(a?.name || 'Member')} is working. Show current action">
+        <span class="gw-dots"><i></i><i></i><i></i></span>
+        <span class="gw-tick" data-sig="${lines.length}:${esc(lines.at(-1)?.label || '')}">${tick || '<div class="tl now"><b>Thinking</b></div>'}</span>
+      </button>
+    </div>
+  </div>`;
+}
 function msgHtml(m, c, forked = false) {
+  if (!forked && (m.status === 'working' || m.status === 'queued') && m.role === 'agent') return workingHtml(m);
   if (m.role === 'event') {
     const a = agentById(m.agentId);
     return `<div class="ev-card enter" data-mid="${m.id}">${bloub(a, 24, { key: 'ev:' + m.id })}<span class="ev-k">Created Routine</span><b>${esc(m.text)}</b><button class="ev-open" data-routine-open="${m.routineId}">View</button></div>`;
@@ -681,6 +714,9 @@ function upsertMessage(threadId, m) {
       setTimeout(() => fresh.classList.remove('open'), 1400);
     }
     if (finished) fresh.classList.add('just-done');
+    const oldSig = node.querySelector('.gw-tick')?.dataset.sig, newSig = fresh.querySelector('.gw-tick')?.dataset.sig;
+    if (oldSig && oldSig === newSig) fresh.classList.add('still');
+    if (node.classList.contains('g-working')) fresh.classList.remove('enter');
     fresh.querySelectorAll('.step, .step-note').forEach((s, k) => { if (k >= before) s.classList.add('enter'); });
     if (!hadBody) fresh.querySelector('.body')?.classList.add('enter');
     node.replaceWith(fresh);
@@ -1379,35 +1415,63 @@ function bindSwatches(root) {
 }
 const swVal = (root, name) => root.querySelector(`[data-swatches="${name}"] .sw.sel`)?.dataset.color;
 
+// Grok Bot's "Create New Bot": name it, pick a shape and colour for its picture, choose Create.
+// Its job goes in your first message (docs.x.ai/grok-bot/bots), so role and model sit under More options.
+const FACE_LIST = [['neutre', 'Calm'], ['heureux', 'Happy'], ['curieux', 'Curious'], ['attentif', 'Focused'], ['fier', 'Proud'], ['timide', 'Shy'], ['mefiant', 'Sceptical'], ['excite', 'Excited']];
+const SHAPE_NAMES = { cercle: 'Circle', galet: 'Pebble', squircle: 'Squircle', capsule: 'Capsule', triangle: 'Triangle', hexagone: 'Hexagon', nuage: 'Cloud', goutte: 'Droplet' };
 function agentModal(a) {
   const isNew = !a;
-  a = a || { name: '', role: '', instructions: '', model: 'sonnet', color: AGENT_COLORS[agents().length % AGENT_COLORS.length] };
-  modal(`<form class="modal">
-    <h2>${isNew ? 'New agent' : 'Edit ' + esc(a.name)}</h2>
-    <div class="sub">${isNew ? 'A new member gets its own Claude Code session in every channel it joins, working in ' + esc(tilde(W().dir)) + '.' : 'Changes apply to the next message this member handles.'}</div>
-    <div class="row"><div class="field"><label>Name</label><input name="name" value="${esc(a.name)}" placeholder="Frontend" maxlength="24" required></div>
-    <div class="field"><label>Model</label><select name="model">${MODELS.map(([v, l]) => `<option value="${v}" ${a.model === v ? 'selected' : ''}>${l}</option>`).join('')}${MODELS.some(m => m[0] === a.model) ? '' : `<option value="${esc(a.model)}" selected>${esc(a.model)}</option>`}</select></div></div>
-    <div class="field"><label>Role</label><textarea name="role" placeholder="Frontend engineer. Builds UI, fixes client bugs…" rows="2">${esc(a.role)}</textarea></div>
-    <div class="field"><label>Instructions (optional)</label><textarea name="instructions" placeholder="Always run the tests before saying something is done." rows="3">${esc(a.instructions || '')}</textarea></div>
-    <div class="field"><label>Colour</label>${swatches(AGENT_COLORS, a.color, 'color')}</div>
+  const [shape0, face0] = a ? bloubLook(a) : [BLOUB_SHAPE_LIST[agents().length % 8], 'neutre'];
+  const v = a || { name: '', role: '', instructions: '', model: 'sonnet', color: AGENT_COLORS[agents().length % AGENT_COLORS.length] };
+  const pk = 'pv-' + Date.now().toString(36);
+  const look = { shape: shape0, expression: face0, color: v.color };
+  const tiny = (shape, face, key) => `<crew-bloub class="blb" key="${key}" state="idle" ink="${look.color}" shape="${shape}" expression="${face}" size="${Math.round(30 * 1.58)}" style="--s:30px"></crew-bloub>`;
+  modal(`<form class="modal bot-create" autocomplete="off">
+    <div class="bc-preview"><crew-bloub class="blb" key="${pk}" state="idle" ink="${look.color}" shape="${look.shape}" expression="${look.expression}" size="${Math.round(92 * 1.58)}" style="--s:92px"></crew-bloub></div>
+    <h2>${isNew ? 'Create new member' : 'Edit ' + esc(v.name)}</h2>
+    <input class="bc-name" name="name" value="${esc(v.name)}" placeholder="Name" maxlength="24" required aria-label="Name">
+    <div class="bc-label">Shape</div>
+    <div class="bc-pick" data-pick="shape">${BLOUB_SHAPE_LIST.map(sh => `<button type="button" class="bc-opt ${sh === look.shape ? 'on' : ''}" data-v="${sh}" title="${SHAPE_NAMES[sh]}" aria-label="${SHAPE_NAMES[sh]}">${tiny(sh, 'neutre', `${pk}-s-${sh}`)}</button>`).join('')}</div>
+    <div class="bc-label">Colour</div>
+    <div class="bc-pick colors" data-pick="color">${AGENT_COLORS.map(c => `<button type="button" class="bc-col ${c === look.color ? 'on' : ''}" data-v="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
+    <div class="bc-label">Face</div>
+    <div class="bc-pick" data-pick="expression">${FACE_LIST.map(([e, n]) => `<button type="button" class="bc-opt ${e === look.expression ? 'on' : ''}" data-v="${e}" title="${n}" aria-label="${n}">${tiny(look.shape, e, `${pk}-e-${e}`)}</button>`).join('')}</div>
+    <details class="bc-more" ${!isNew && (v.role || v.instructions) ? '' : ''}><summary>${icon('chevronRight', 15, 'chev')}More options</summary>
+      <div class="field"><label for="bc-model">Model</label><select id="bc-model" name="model">${MODELS.map(([m, l]) => `<option value="${m}" ${v.model === m ? 'selected' : ''}>${l}</option>`).join('')}${MODELS.some(m => m[0] === v.model) ? '' : `<option value="${esc(v.model)}" selected>${esc(v.model)}</option>`}</select></div>
+      <div class="field"><label for="bc-role">Job</label><textarea id="bc-role" name="role" rows="2" placeholder="Leave empty and tell them in your first message">${esc(v.role)}</textarea></div>
+      <div class="field"><label for="bc-ins">Instructions</label><textarea id="bc-ins" name="instructions" rows="2" placeholder="Always run the tests before saying something is done.">${esc(v.instructions || '')}</textarea></div>
+    </details>
+    ${isNew ? `<p class="bc-note">Next, give them their job, sources and limits in your first message.</p>` : ''}
     <div class="form-err" id="ferr"></div>
-    <div class="actions">${isNew ? '' : `<button type="button" class="btn danger" data-del>Remove</button><button type="button" class="btn" data-reset title="Start fresh sessions">Reset sessions</button>`}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create agent' : 'Save'}</button></div>
+    <div class="actions">${isNew ? '' : `<button type="button" class="btn danger" data-del>Remove</button><button type="button" class="btn" data-reset title="Start fresh sessions">Reset sessions</button>`}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div>
   </form>`, (bg, close) => {
     const f = bg.querySelector('form');
-    bg.querySelectorAll('.sw').forEach(s => s.style.background = s.dataset.color);
-    bindSwatches(f);
+    const prev = bg.querySelector(`.bc-preview crew-bloub`);
+    const paint = () => {
+      prev.setAttribute('ink', look.color); prev.setAttribute('shape', look.shape); prev.setAttribute('expression', look.expression);
+      bg.querySelectorAll('.bc-opt crew-bloub').forEach(el => el.setAttribute('ink', look.color));
+      bg.querySelectorAll('[data-pick="expression"] crew-bloub').forEach(el => el.setAttribute('shape', look.shape));
+    };
+    bg.addEventListener('click', e => {
+      const o = e.target.closest('[data-pick] > button'); if (!o) return;
+      const key = o.parentElement.dataset.pick;
+      look[key] = o.dataset.v;
+      o.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === o));
+      paint();
+      if (key !== 'color') { prev.setAttribute('state', 'wink'); setTimeout(() => prev.setAttribute('state', 'idle'), 1100); }
+    });
     f.querySelector('[data-cancel]').onclick = close;
     f.querySelector('[data-del]')?.addEventListener('click', async () => {
-      if (!(await ask(`Remove ${a.name}? Their sessions stay on disk but they leave this workspace.`, 'Remove'))) return;
-      try { await api('DELETE', `/api/agents/${a.id}`); close(); } catch (e) { $('#ferr').textContent = e.message; }
+      if (!(await ask(`Remove ${v.name}? Their sessions stay on disk but they leave this workspace.`, 'Remove'))) return;
+      try { await api('DELETE', `/api/agents/${v.id}`); close(); } catch (e) { $('#ferr').textContent = e.message; }
     });
-    f.querySelector('[data-reset]')?.addEventListener('click', async () => { await api('POST', `/api/agents/${a.id}/reset`); toast(`${a.name} will start fresh sessions`); });
+    f.querySelector('[data-reset]')?.addEventListener('click', async () => { await api('POST', `/api/agents/${v.id}/reset`); toast(`${v.name} will start fresh sessions`); });
     f.onsubmit = async e => {
       e.preventDefault();
-      const body = Object.fromEntries(new FormData(f)); body.color = swVal(f, 'color');
+      const body = { ...Object.fromEntries(new FormData(f)), color: look.color, shape: look.shape, expression: look.expression };
       try {
-        if (isNew) { const na = await api('POST', '/api/agents', { ...body, wsId: W().id }); close(); toast(`${na.name} joined ${W().name}`); }
-        else { await api('PATCH', `/api/agents/${a.id}`, body); close(); }
+        if (isNew) { const na = await api('POST', '/api/agents', { ...body, wsId: W().id }); close(); await refreshState(); openDM(na.id); }
+        else { await api('PATCH', `/api/agents/${v.id}`, body); close(); }
       } catch (err) { $('#ferr').textContent = err.message; }
     };
   });
@@ -1455,22 +1519,27 @@ function categoryModal(cat) {
 function workspaceModal(w) {
   const isNew = !w;
   const home = D().meta.home;
-  modal(`<form class="modal"><h2>${isNew ? 'New workspace' : 'Workspace settings'}</h2>
-    <div class="sub">A workspace is a folder on your machine. Every member works inside it.</div>
-    <div class="field"><label>Name</label><input name="name" value="${esc(w?.name || '')}" placeholder="Halfday" required></div>
-    <div class="field"><label>Folder</label><input name="dir" value="${esc(w ? tilde(w.dir) : '')}" placeholder="~/Halfday (created if missing)"></div>
-    <div class="field"><label>Colour</label>${swatches(WS_COLORS, w?.color || WS_COLORS[D().workspaces.length % WS_COLORS.length], 'color')}</div>
-    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create workspace' : 'Save'}</button></div></form>`, (bg, close) => {
+  let color = w?.color || WS_COLORS[D().workspaces.length % WS_COLORS.length];
+  const ini = n => { const p = String(n || '').trim().split(/\s+/); return ((p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '').slice(0, 2)) || '··').replace(/^./, c => c.toUpperCase()); };
+  modal(`<form class="modal bot-create" autocomplete="off">
+    <div class="bc-preview"><span class="ws-tile" id="ws-prev" style="--c:${color}">${esc(ini(w?.name))}</span></div>
+    <h2>${isNew ? 'Create new workspace' : 'Workspace settings'}</h2>
+    <input class="bc-name" name="name" value="${esc(w?.name || '')}" placeholder="Name" maxlength="40" required aria-label="Name">
+    <div class="bc-label">Colour</div>
+    <div class="bc-pick colors" data-pick="color">${WS_COLORS.map(c => `<button type="button" class="bc-col ${c === color ? 'on' : ''}" data-v="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
+    <div class="bc-label">Folder</div>
+    <div class="bc-folder">${icon('folder', 18)}<input name="dir" value="${esc(w ? tilde(w.dir) : '')}" placeholder="~/Name" aria-label="Folder"></div>
+    <p class="bc-note">Every member works inside this folder. It's created if it doesn't exist.</p>
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
-    bg.querySelectorAll('.sw').forEach(s => s.style.background = s.dataset.color);
-    bindSwatches(f);
-    const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]');
-    if (isNew) nameIn.addEventListener('input', () => { if (!dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
+    const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]'), tile = bg.querySelector('#ws-prev');
+    nameIn.addEventListener('input', () => { tile.textContent = ini(nameIn.value); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
     dirIn.addEventListener('input', () => dirIn.dataset.touched = 1);
+    bg.addEventListener('click', e => { const o = e.target.closest('[data-pick] > button'); if (!o) return; color = o.dataset.v; o.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === o)); tile.style.setProperty('--c', color); });
     f.querySelector('[data-cancel]').onclick = close;
     f.onsubmit = async e => {
       e.preventDefault();
-      const body = Object.fromEntries(new FormData(f)); body.color = swVal(f, 'color');
+      const body = { name: nameIn.value, dir: dirIn.value, color };
       if (body.dir?.startsWith('~')) body.dir = home + body.dir.slice(1);
       if (!body.dir) delete body.dir;
       if (isNew) { await api('POST', '/api/workspaces', body); setView('chat'); } else await api('PATCH', `/api/workspaces/${w.id}`, body);
@@ -1625,6 +1694,7 @@ document.addEventListener('click', async e => {
     return send(f.send, f.to);
   }
   if ((el = q('[data-slash]'))) return runSlash(el.dataset.slash);
+  if ((el = q('[data-gw]'))) { S.gwOpen ||= new Set(); const id = el.dataset.gw; const row = el.closest('.g-working'); const on = !S.gwOpen.has(id); on ? S.gwOpen.add(id) : S.gwOpen.delete(id); row.classList.toggle('open', on); el.setAttribute('aria-expanded', on); return; }
   if ((el = q('[data-react]'))) return react(el.dataset.react, el.dataset.emoji);
   if ((el = q('[data-jump]')) && !q('.pins-pop')) return jumpTo(el.dataset.jump);
   if ((el = q('[data-msg-act]'))) {
@@ -1990,6 +2060,7 @@ function diffHtml(h) {
 // ---------------------------------------------------------------- "is working…" line above the composer
 function renderTyping() {
   const el = $('#typing'); if (!el) return;
+  el.classList.remove('on'); el.innerHTML = ''; return;
   const t = curThread(); if (!t) return;
   const run = D().running.filter(r => r.threadId === t.id);
   if (!run.length) { el.classList.remove('on'); el.innerHTML = ''; return; }

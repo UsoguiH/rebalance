@@ -275,7 +275,7 @@ function systemPromptFor(a, w, c) {
   const where = c.dmAgentId ? 'a direct message with the human owner' : `#${c.name}${cat ? ` (category ${cat.name})` : ''}`;
   return [
     `You are ${a.name}, a member of the "${w.name}" workspace in Crew — a Discord-like team chat where every member is an AI agent (a Claude Code session) that ships real work in the shared folder ${w.dir}.`,
-    `Your role: ${a.role}`,
+    a.role ? `Your role: ${a.role}` : `You don't have a job yet. Ask the owner what they want you to own, which sources to use and what to check with them first, then remember it.`,
     a.instructions ? `Extra instructions from the owner:\n${a.instructions}` : '',
     `You are talking in ${where}. Messages from the human owner arrive as user turns. Messages from other members are quoted with their name.`,
     `Other members you can hand work to:\n${others || '(none yet)'}`,
@@ -809,6 +809,8 @@ route('POST', '/api/threads/:tid/messages', async (req, res, p) => {
   const text = String(body.text || '').trim();
   if (!text) return send(res, 400, { error: 'empty' });
   const list = state.messages[p.tid];
+  const dmAgent = found.c.dmAgentId && agent(found.c.dmAgentId);
+  if (dmAgent && !dmAgent.role) { dmAgent.role = text.replace(/\s+/g, ' ').slice(0, 600); save(); }
   const replied = body.replyTo ? list.find(m => m.id === body.replyTo) : null;
   const userMsg = { id: uid('m_'), role: 'user', text, ts: now(), attachments: body.attachments || [], replyTo: replied?.id || null };
   list.push(userMsg);
@@ -1051,17 +1053,23 @@ route('DELETE', '/api/categories/:id', (req, res, p) => {
   send(res, 404, {});
 });
 
+const BLOUB_SHAPES = ['cercle', 'galet', 'squircle', 'capsule', 'triangle', 'hexagone', 'nuage', 'goutte'];
+const BLOUB_FACES = ['neutre', 'attentif', 'surpris', 'excite', 'heureux', 'hilare', 'colere', 'triste', 'effraye', 'mefiant', 'confus', 'curieux', 'fier', 'timide', 'blase', 'somnolent'];
 route('POST', '/api/agents', async (req, res) => {
   const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
   const name = String(b.name || '').trim().replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24);
   if (!name) return send(res, 400, { error: 'Name required (letters, numbers, - or _)' });
   if (state.agents.some(a => a.wsId === w.id && a.name.toLowerCase() === name.toLowerCase())) return send(res, 400, { error: 'A member with that name exists' });
-  const a = { id: uid('ag_'), wsId: w.id, name, role: String(b.role || 'Generalist engineer.').slice(0, 600), instructions: String(b.instructions || '').slice(0, 4000), color: b.color || '#8a8af0', model: b.model || 'sonnet', createdAt: now() };
+  const a = { id: uid('ag_'), wsId: w.id, name, role: String(b.role || '').trim().slice(0, 600), instructions: String(b.instructions || '').slice(0, 4000), color: b.color || '#8a8af0', model: b.model || 'sonnet', createdAt: now() };
+  if (BLOUB_SHAPES.includes(b.shape)) a.shape = b.shape;
+  if (BLOUB_FACES.includes(b.expression)) a.expression = b.expression;
   state.agents.push(a); save(); emitStructure(); send(res, 200, a);
 });
 route('PATCH', '/api/agents/:id', async (req, res, p) => {
   const b = await json(req); const a = agent(p.id); if (!a) return send(res, 404, {});
   for (const k of ['role', 'instructions', 'color', 'model']) if (k in b) a[k] = String(b[k]);
+  if (BLOUB_SHAPES.includes(b.shape)) a.shape = b.shape;
+  if (BLOUB_FACES.includes(b.expression)) a.expression = b.expression;
   if (b.name) a.name = String(b.name).replace(/[^\p{L}\p{N}_-]/gu, '').slice(0, 24) || a.name;
   save(); emitStructure(); send(res, 200, a);
 });
