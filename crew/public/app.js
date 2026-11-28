@@ -1,5 +1,6 @@
 import { icon } from './icons.js';
 import './bloub-avatar.js';
+import { appLogo } from './app-logos.js';
 
 // ---------------------------------------------------------------- utilities
 const $ = (s, el = document) => el.querySelector(s);
@@ -634,7 +635,11 @@ function msgHtml(m, c, forked = false) {
   const stepHtml = (m.envReadyMs ? `<div class="step">${icon('check', 15)}<div class="lbl">Environment ready<span class="sd">${m.envReadyMs}ms</span></div></div>` : '') + steps.map(stepHtml1).join('');
   const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
   const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
-  const connect = m.connect && !(D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase()) ? `<div class="apv conn"><div class="apv-top">${icon('o-puzzle-piece', 18)}<span><b>${esc(a?.name)}</b> needs ${esc(m.connect)} for this</span></div><div class="apv-btns"><button class="apv-allow" data-connect-app="${esc(m.connect)}">Connect ${esc(m.connect)}</button></div></div>` : '';
+  const connected = m.connect && (D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase());
+  // Grok Bot's connect card: the app's logo and what it does; once connected it reads "Added" in place.
+  const connect = !m.connect ? '' : `<div class="cn-card ${connected ? 'ok' : ''}">${appTile(m.connect, undefined, 40)}
+    <span class="cn-b"><b>${esc(m.connect)}</b><span>${connected ? esc(appDesc(m.connect) || 'Connected') : `${esc(a?.name)} needs it for this`}</span></span>
+    ${connected ? `<span class="cn-added">${icon('check', 15)}Added</span>` : `<button class="cn-go" data-connect-app="${esc(m.connect)}" data-mid="${m.id}">Connect</button>`}</div>`;
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
   return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
@@ -1323,27 +1328,60 @@ async function refreshHome() {
 }
 
 // ---------------------------------------------------------------- notifications
-function notify({ agent: a, title, body = '', kind = 'info', action }) {
-  if (isPhone()) {
-    // Phones show one slim banner at a time, and none while you're already looking at Activity.
-    if (S.m.tab === 'activity' && !S.m.inChat && a) { renderTabbar(); return; }
-    $('#toasts')?.replaceChildren();
+// Snackbar (Material 3, as in Gemini and Android): one pill at a time, just above the composer or tab bar,
+// leading logo/avatar/icon, one or two short lines, an optional text action. No close button and no
+// progress bar: it leaves on its own after 4s (6s with an action), waits while you touch or hover it,
+// and can be swiped away.
+function snackBottom() {
+  const vis = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+  const comp = [...document.querySelectorAll('.composer .gbox')].find(vis);
+  const tab = document.querySelector('.mtabbar');
+  const top = comp ? comp.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
+  return Math.max(12, innerHeight - top + 10);
+}
+const snackQ = [];
+let snackNow = null;
+function notify(n) {
+  if (isPhone() && S.m.tab === 'activity' && !S.m.inChat && n.agent) { renderTabbar(); return; }
+  // Material queues snackbars: the one showing stays at least 1.5s, then the next takes its place.
+  if (snackNow && !snackNow.gone) {
+    snackQ.push(n); if (snackQ.length > 2) snackQ.shift();
+    snackNow.hurry(); return;
   }
-  let box = $('#toasts');
-  if (!box) { box = document.createElement('div'); box.id = 'toasts'; document.body.appendChild(box); }
+  showSnack(n);
+}
+function showSnack({ agent: a, title, body = '', kind = 'info', action, logo }) {
+  let box = $('#snacks');
+  if (!box) { box = document.createElement('div'); box.id = 'snacks'; box.setAttribute('role', 'status'); box.setAttribute('aria-live', 'polite'); document.body.appendChild(box); }
+  box.style.bottom = snackBottom() + 'px';
+  const lead = (logo && appLogo(logo)) ? `<span class="sn-lead logo">${appLogo(logo, 18)}</span>`
+    : a ? `<span class="sn-lead">${bloub(a, 26)}</span>`
+    : `<span class="sn-lead ic ${kind}">${icon(kind === 'error' ? 'alert' : 'check', 15)}</span>`;
   const t = document.createElement('div');
-  t.className = `ntf ${kind}`;
-  t.innerHTML = `${a ? avHtml(a, 30) : `<span class="ntf-ic">${icon(kind === 'error' ? 'alert' : 'check', 16)}</span>`}
-    <div class="ntf-b"><div class="ntf-t">${esc(title)}</div>${body ? `<div class="ntf-s">${esc(body)}</div>` : ''}</div>
-    ${action ? `<button class="ntf-a">${esc(action.label)}</button>` : ''}<button class="ntf-x" title="Dismiss">${icon('close', 13)}</button><span class="ntf-timer"></span>`;
+  t.className = `snack ${kind}`;
+  t.innerHTML = `${lead}<span class="sn-b"><b>${esc(title)}</b>${body ? `<span>${esc(body)}</span>` : ''}</span>${action ? `<button class="sn-a">${esc(action.label)}</button>` : ''}`;
   box.appendChild(t);
-  while (box.children.length > 3) box.firstElementChild.remove();
-  const close = () => { t.classList.add('out'); setTimeout(() => t.remove(), 220); };
-  t.querySelector('.ntf-x').onclick = close;
-  if (action) t.querySelector('.ntf-a').onclick = () => { action.run(); close(); };
-  let timer = setTimeout(close, isPhone() ? 3800 : 6000);
-  t.addEventListener('mouseenter', () => { clearTimeout(timer); t.classList.add('hold'); });
-  t.addEventListener('mouseleave', () => { t.classList.remove('hold'); timer = setTimeout(close, 2500); });
+  let timer = 0;
+  const born = performance.now();
+  const me = { gone: false };
+  const close = (quick) => {
+    if (me.gone) return; me.gone = true; clearTimeout(timer);
+    t.classList.add(quick ? 'swap' : 'out');
+    setTimeout(() => { t.remove(); if (snackNow === me) snackNow = null; if (snackQ.length) showSnack(snackQ.shift()); }, quick ? 120 : 200);
+  };
+  const arm = ms => { clearTimeout(timer); timer = setTimeout(close, ms); };
+  me.hurry = () => { if (!t.matches(':hover')) arm(Math.max(250, 1500 - (performance.now() - born))); };
+  snackNow = me;
+  arm(action ? 6000 : 4000);
+  if (action) t.querySelector('.sn-a').onclick = () => { action.run(); close(); };
+  t.addEventListener('mouseenter', () => clearTimeout(timer));
+  t.addEventListener('mouseleave', () => arm(2500));
+  // swipe sideways or down to dismiss
+  let sx = null, sy = 0, dx = 0, dy = 0;
+  t.addEventListener('pointerdown', e => { if (e.target.closest('.sn-a')) return; sx = e.clientX; sy = e.clientY; dx = dy = 0; clearTimeout(timer); t.style.transition = 'none'; t.setPointerCapture?.(e.pointerId); });
+  t.addEventListener('pointermove', e => { if (sx === null) return; dx = e.clientX - sx; dy = Math.max(0, e.clientY - sy); t.style.transform = `translate(${dx}px, ${dy}px)`; t.style.opacity = String(Math.max(0, 1 - Math.max(Math.abs(dx) / 220, dy / 90))); });
+  const up = () => { if (sx === null) return; sx = null; t.style.transition = ''; if (Math.abs(dx) > 90 || dy > 40) return close(true); t.style.transform = ''; t.style.opacity = ''; arm(2500); };
+  t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);
 }
 
 // ---------------------------------------------------------------- slash commands
@@ -1744,6 +1782,7 @@ function rippleStart(e) {
   let box = el.querySelector(':scope > .rpl-box');
   if (!box) { box = document.createElement('span'); box.className = 'rpl-box'; box.setAttribute('aria-hidden', 'true'); el.prepend(box); }
   const x = e.clientX - r.left, y = e.clientY - r.top;
+  const x0 = e.clientX, y0 = e.clientY;
   const d = 2 * Math.hypot(Math.max(x, r.width - x), Math.max(y, r.height - y));
   const dot = document.createElement('span');
   dot.className = 'rpl';
@@ -1752,7 +1791,25 @@ function rippleStart(e) {
   const ease = 'cubic-bezier(0, 0, .2, 1)';
   if (dot.animate && !matchMedia('(prefers-reduced-motion: reduce)').matches) dot.animate([{ transform: 'scale(0)' }, { transform: 'scale(1)' }], { duration: RIPPLE_GROW, easing: ease, fill: 'forwards' });
   else dot.style.transform = 'scale(1)';
-  ripples.set(e.pointerId, { dot, t: performance.now() });
+  ripples.set(e.pointerId, { dot, t: performance.now(), x0, y0 });
+}
+// On touch, wait briefly (as Android does) so a scroll never leaves a ripple behind.
+const pendingTouch = new Map();
+function rippleDown(e) {
+  if (e.pointerType !== 'touch') return rippleStart(e);
+  const id = setTimeout(() => { pendingTouch.delete(e.pointerId); rippleStart(e); }, 70);
+  pendingTouch.set(e.pointerId, { id, x: e.clientX, y: e.clientY, e });
+}
+function rippleMove(e) {
+  const p = pendingTouch.get(e.pointerId);
+  if (p && Math.hypot(e.clientX - p.x, e.clientY - p.y) > 8) { clearTimeout(p.id); pendingTouch.delete(e.pointerId); }
+  const rp = ripples.get(e.pointerId);
+  if (rp && rp.x0 !== undefined && Math.hypot(e.clientX - rp.x0, e.clientY - rp.y0) > 12) rippleEnd(e);
+}
+function rippleUp(e) {
+  const p = pendingTouch.get(e.pointerId);
+  if (p) { clearTimeout(p.id); pendingTouch.delete(e.pointerId); if (e.type === 'pointerup') { rippleStart(p.e); rippleEnd(e); } return; }
+  rippleEnd(e);
 }
 function rippleEnd(e) {
   const rp = ripples.get(e.pointerId); if (!rp) return;
@@ -1760,8 +1817,10 @@ function rippleEnd(e) {
   const wait = Math.max(0, RIPPLE_GROW - (performance.now() - rp.t));
   setTimeout(() => { const a = rp.dot.animate?.([{ opacity: .1 }, { opacity: 0 }], { duration: RIPPLE_FADE, easing: 'ease', fill: 'forwards' }); if (a) a.onfinish = () => rp.dot.remove(); else rp.dot.remove(); }, wait);
 }
-document.addEventListener('pointerdown', rippleStart, { passive: true, capture: true });
-for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, rippleEnd, { passive: true, capture: true });
+document.addEventListener('pointerdown', rippleDown, { passive: true, capture: true });
+document.addEventListener('pointermove', rippleMove, { passive: true, capture: true });
+for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, rippleUp, { passive: true, capture: true });
+document.addEventListener('scroll', () => { for (const [id, p] of pendingTouch) { clearTimeout(p.id); pendingTouch.delete(id); } for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); }, { passive: true, capture: true });
 addEventListener('blur', () => { for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); });
 
 document.addEventListener('submit', e => {
@@ -1785,7 +1844,7 @@ document.addEventListener('click', async e => {
     card.querySelectorAll('button').forEach(b => b.disabled = true);
     return api('POST', `/api/messages/${card.dataset.mid}/approve`, { aid: card.dataset.apv, decision: el.dataset.approve, mode: S.mode }).catch(err => { toast(err.message); card.querySelectorAll('button').forEach(b => b.disabled = false); });
   }
-  if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp);
+  if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
   if ((el = q('[data-conn-toggle]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connToggle); return api('PATCH', `/api/connectors/${c.id}`, { enabled: c.enabled === false }); }
   if ((el = q('[data-conn-del]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connDel); if (await ask(`Remove ${c.name}? Members lose access to it.`, 'Remove')) api('DELETE', `/api/connectors/${c.id}`); return; }
@@ -2516,11 +2575,20 @@ phoneMQ.addEventListener('change', () => { applyPhone(); renderMain(); renderPan
 const SUGGESTED_APPS = [
   ['GitHub', 'Issues, pull requests and code', '#24292f'], ['Linear', 'Issues and projects', '#5e6ad2'], ['Slack', 'Channels and messages', '#4a154b'],
   ['Sentry', 'Errors and performance', '#362d59'], ['Notion', 'Docs and wikis', '#2f2f2f'], ['Figma', 'Design files', '#a259ff'],
-  ['Google Drive', 'Docs, Sheets and files', '#1a73e8'], ['Postgres', 'Query a database', '#336791'],
+  ['Gmail', 'Read, search and draft email', '#ea4335'], ['Google Calendar', 'Events and availability', '#4285f4'], ['Google Drive', 'Docs, Sheets and files', '#1a73e8'],
+  ['Jira', 'Tickets and sprints', '#2684ff'], ['Stripe', 'Payments and customers', '#635bff'], ['Vercel', 'Deployments and logs', '#000000'],
+  ['Supabase', 'Database and auth', '#3ecf8e'], ['Postgres', 'Query a database', '#336791'], ['Discord', 'Servers and messages', '#5865f2'],
+  ['Docker', 'Containers and images', '#2496ed'],
 ];
 const connectorsOf = () => D().connectors?.[W().id] || [];
 const routinesOfWs = () => D().routines?.[W().id] || [];
-function appTile(name, color, size = 40) { return `<span class="app-tile" style="--c:${color};--s:${size}px">${esc(name[0])}</span>`; }
+const appColor = name => (SUGGESTED_APPS.find(x => x[0].toLowerCase() === String(name).toLowerCase()) || [0, 0, '#3a3a3a'])[2];
+const appDesc = name => (SUGGESTED_APPS.find(x => x[0].toLowerCase() === String(name).toLowerCase()) || [0, ''])[1];
+/** The app's real logo on a white tile, or its initial on its colour when there's no logo. */
+function appTile(name, color = appColor(name), size = 40) {
+  const logo = appLogo(name, Math.round(size * 0.58));
+  return logo ? `<span class="app-tile logo" style="--s:${size}px">${logo}</span>` : `<span class="app-tile" style="--c:${color};--s:${size}px">${esc(String(name || '?')[0])}</span>`;
+}
 function renderAppsPage(el, opts = {}) {
   const q = (S.appsQ || '').toLowerCase();
   const installed = connectorsOf();
@@ -2544,8 +2612,8 @@ function renderAppsPage(el, opts = {}) {
   const inp = el.querySelector('#appsq');
   inp.addEventListener('input', () => { S.appsQ = inp.value; const pos = inp.selectionStart; renderAppsPage(el, opts); const n = el.querySelector('#appsq'); n.focus(); n.setSelectionRange(pos, pos); });
 }
-function connectorModal(name = '') {
-  modal(`<form class="modal"><h2>${name ? 'Add ' + esc(name) : 'Add a custom connector'}</h2>
+function connectorModal(name = '', opts = {}) {
+  modal(`<form class="modal cn-sheet">${name ? `<div class="cn-hero">${appTile(name, undefined, 56)}</div>` : ''}<h2>${name ? 'Connect ' + esc(name) : 'Add a custom connector'}</h2>
     <div class="sub">Crew passes connectors to each member's Claude Code session as MCP servers. Use the server details from the app's documentation.</div>
     <div class="field"><label for="cn-name">Name</label><input id="cn-name" name="name" value="${esc(name)}" required></div>
     <div class="field"><label for="cn-kind">Type</label><select id="cn-kind" name="kind"><option value="http">Remote HTTPS</option><option value="command">Command</option></select></div>
@@ -2554,14 +2622,20 @@ function connectorModal(name = '') {
     <div data-k="command" hidden><div class="field"><label for="cn-cmd">Command</label><input id="cn-cmd" name="command" placeholder="npx"></div>
       <div class="field"><label for="cn-args">Arguments</label><input id="cn-args" name="args" placeholder="-y some-mcp-server"></div></div>
     <div class="form-err" id="ferr"></div>
-    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Add plugin</button></div></form>`, (bg, close) => {
+    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${name ? 'Connect' : 'Add connector'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     const kind = f.querySelector('[name=kind]');
     kind.onchange = () => f.querySelectorAll('[data-k]').forEach(d => d.hidden = d.dataset.k !== kind.value);
     f.querySelector('[data-cancel]').onclick = close;
     f.onsubmit = async e => {
       e.preventDefault();
-      try { await api('POST', '/api/connectors', { ...Object.fromEntries(new FormData(f)), wsId: W().id }); close(); toast(`${new FormData(f).get('name')} added`); }
+      const nm = new FormData(f).get('name');
+      try {
+        await api('POST', '/api/connectors', { ...Object.fromEntries(new FormData(f)), wsId: W().id }); close();
+        await refreshState(); if (S.view === 'chat') renderFeed(); else if (S.view === 'apps') renderMain();
+        if (opts.retryMid) { notify({ logo: nm, title: `${nm} connected`, body: 'Picking your ask back up' }); retry(opts.retryMid); }
+        else notify({ logo: nm, title: `${nm} connected`, body: 'Every member can use it now' });
+      }
       catch (err) { $('#ferr').textContent = err.message; }
     };
   });

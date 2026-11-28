@@ -1358,3 +1358,42 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .rpl-box { position: absolute; inset: 0; border-radius: inherit; overflow: hidden; pointer-events: none; z-index: -1; }
 .rpl { position: absolute; border-radius: 50%; background: currentColor; opacity: .1; transform: scale(0); will-change: transform, opacity; }
 @keyframes dim-in { from { background: rgba(0,0,0,0); } }
+
+/* ================================================================== App logos (gilbarbara/logos, CC0) */
+.app-tile.logo { background: #fff; border-radius: calc(var(--s) * .28); }
+.app-tile.logo svg { display: block; }
+.app-add { color: #e8e8e8; background: #2a2a2a; padding: 7px 14px; border-radius: 9999px; }
+.cn-hero { display: grid; place-items: center; margin: 2px 0 14px; }
+.cn-sheet h2 { text-align: center; }
+.cn-sheet > .sub { text-align: center; }
+
+/* Connect card in chat (Grok Bot): logo · name · what it's for · Connect, then "Added" in place */
+.cn-card { display: flex; align-items: center; gap: 12px; margin: 10px 0 2px; padding: 12px 12px 12px 14px; max-width: 440px; border-radius: 18px; background: #222; animation: fadein .25s ease; }
+.cn-b { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cn-b b { font-size: 15px; font-weight: 600; color: #f0f0f0; }
+.cn-b span { font-size: 13px; color: #9a9a9a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.cn-go { flex: none; height: 36px; padding: 0 16px; border-radius: 9999px; background: #fff; color: #000; font-size: 14px; font-weight: 600; }
+.cn-added { flex: none; display: inline-flex; align-items: center; gap: 5px; color: #5fc48a; font-size: 13.5px; font-weight: 600; padding-right: 4px; animation: check-pop .4s var(--ease-spring) both; }
+.cn-added .ic { width: 15px; height: 15px; }
+
+/* ================================================================== Snackbar (Material 3, as in Gemini) */
+#toasts { display: none !important; }
+#snacks { position: fixed; left: 0; right: 0; z-index: 95; display: flex; justify-content: center; padding: 0 12px; pointer-events: none; }
+.snack { pointer-events: auto; display: flex; align-items: center; gap: 12px; min-height: 48px; max-width: min(560px, 100%); padding: 8px 8px 8px 10px; border-radius: 9999px;
+  background: #e8e8e8; color: #1b1b1b; box-shadow: 0 6px 24px rgba(0,0,0,.35); touch-action: none; user-select: none;
+  animation: sn-in .32s cubic-bezier(.05,.7,.1,1) both; transition: transform .2s ease, opacity .2s ease; }
+.snack:not(:has(.sn-a)) { padding-right: 18px; }
+@keyframes sn-in { from { opacity: 0; transform: translateY(14px) scale(.96); } }
+.snack.out { opacity: 0; transform: translateY(10px); transition: transform .2s ease-in, opacity .18s ease-in; }
+.snack.swap { opacity: 0; transition: opacity .12s ease; }
+.sn-lead { flex: none; width: 30px; height: 30px; border-radius: 50%; display: grid; place-items: center; overflow: hidden; }
+.sn-lead.logo { background: #fff; box-shadow: inset 0 0 0 1px rgba(0,0,0,.08); }
+.sn-lead.ic { background: #1f7a4a; color: #fff; }
+.sn-lead.ic.error { background: #c2413a; }
+.sn-lead.ic .ic { width: 15px; height: 15px; }
+.sn-b { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }
+.sn-b b { font-size: 14.5px; font-weight: 600; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-b span { font-size: 13px; color: #4a4a4a; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.sn-a { flex: none; margin-left: 6px; height: 34px; padding: 0 14px; border-radius: 9999px; color: #1a56c4; font-size: 14px; font-weight: 600; background: none; }
+@media (min-width: 641px) { #snacks { justify-content: flex-start; padding-left: 24px; } }
+@media (prefers-reduced-motion: reduce) { .snack { animation: none; } }

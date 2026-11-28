@@ -52,6 +52,20 @@ These follow Discord and Claude Code patterns.
 - **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
 - `docs/UI-REFERENCE.md` maps every Discord and Claude Code button this app borrows from.
 
+## App logos
+
+Connect apps shows each app's real logo: GitHub, Linear, Slack, Sentry, Notion, Figma, Gmail, Google Calendar, Google Drive, Jira, Stripe, Vercel, Supabase, Postgres, Discord and Docker.
+- The logos come from [gilbarbara/logos](https://github.com/gilbarbara/logos) (CC0), via the `@iconify-json/logos` package, and live in `public/app-logos.js`.
+- The marks belong to their companies and are only used to name each service.
+
+## Notifications
+
+Confirmations use a Material 3 snackbar, as in Gemini:
+- one pill just above the composer or tab bar, with the app's logo, the member's avatar or an icon;
+- an optional text action, and no close button or timer bar;
+- it leaves after 4 seconds, waits while you touch or hover it, and you can swipe it away;
+- new ones queue behind the one showing.
+
 ## Touch feedback
 
 Taps and clicks use Gemini's ripple, measured on gemini.google.com with Playwright:
