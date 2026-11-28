@@ -116,17 +116,32 @@
       }
     }
     if (beard) {
-      // Cheeks from the cheekbones down, around the jaw, and room below the chin for the beard's length.
+      // The beard follows the real beard, not a fixed shape: wherever there is hair around the
+      // jaw in either picture (the hair model sees beards too). So a longer or wider new beard is
+      // shown whole, and old beard that the new style does not have can go.
+      // A fixed oval cut a long new beard off and left a pasted-on patch under the chin.
       const cheekY = (L[1].y + L[168].y) / 2;
-      path(g, scaled(oval.filter((p) => p.y > cheekY), 1.04, 1.08)); g.fill();
-      // Sideburns up to the top of the ears.
-      for (const [a, b] of [[127, 234], [356, 454]]) {
-        g.beginPath();
-        g.ellipse((L[a].x + L[b].x) / 2, (L[a].y + L[b].y) / 2 + faceH * 0.1, faceW * 0.05, faceH * 0.15, 0, 0, 2 * Math.PI);
-        g.fill();
+      const zone = canvas(), z = zone.getContext("2d");
+      z.fillStyle = "#fff";
+      path(z, scaled(oval.filter((p) => p.y > cheekY), 1.12, 1.14)); z.fill();
+      z.beginPath();
+      z.ellipse(cx, chin.y, faceW * 0.58, faceH * (beardLength + 0.45), 0, 0, Math.PI);
+      z.fill();
+      for (const [a, b] of [[127, 234], [356, 454]]) { // sideburns up to the top of the ears
+        z.beginPath();
+        z.ellipse((L[a].x + L[b].x) / 2, (L[a].y + L[b].y) / 2 + faceH * 0.1, faceW * 0.07, faceH * 0.17, 0, 0, 2 * Math.PI);
+        z.fill();
       }
+      const grow = canvas(), gr = grow.getContext("2d");
+      gr.drawImage(hairO, 0, 0); gr.drawImage(hairR, 0, 0);
+      const beardArea = dilate(grow, W * 0.018);
+      beardArea.getContext("2d").globalCompositeOperation = "destination-in";
+      beardArea.getContext("2d").drawImage(zone, 0, 0);
+      g.drawImage(beardArea, 0, 0);
+      // The skin where a beard grows is always allowed (in case the hair model misses a thin beard).
+      path(g, scaled(oval.filter((p) => p.y > cheekY), 1.04, 1.08)); g.fill();
       g.beginPath();
-      g.ellipse(cx, chin.y, faceW * 0.42, faceH * beardLength, 0, 0, Math.PI);
+      g.ellipse(cx, chin.y, faceW * 0.36, faceH * Math.min(0.3, beardLength * 0.5), 0, 0, Math.PI);
       g.fill();
     }
 
@@ -155,7 +170,7 @@
     g.globalCompositeOperation = "destination-out";
     g.drawImage(feather(lock, W * 0.012), 0, 0);
     g.globalCompositeOperation = "source-over";
-    return feather(mask, W * 0.01);
+    return feather(mask, W * (beard ? 0.016 : 0.01)); // a beard edge needs a softer blend
   }
 
   // Gives the AI picture the original's colours and brightness, measured where nothing
@@ -216,7 +231,7 @@
     rg.drawImage(Rraw, 0, 0);
     rg.setTransform(1, 0, 0, 1, 0, 0);
 
-    const [hairO, hairR] = hair ? await Promise.all([Vision.hairMask(O), Vision.hairMask(R)]) : [canvas(), canvas()];
+    const [hairO, hairR] = hair || beard ? await Promise.all([Vision.hairMask(O), Vision.hairMask(R)]) : [canvas(), canvas()];
     const mask = buildMask(regions(Lo), Lo, { hairO, hairR, hair, beard, beardLength });
     metrics.changed = +coverage(mask).toFixed(3);
     matchColours(R, O, mask);

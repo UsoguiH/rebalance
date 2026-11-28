@@ -89,8 +89,9 @@ Each try-on runs these steps (`js/pipeline.js`). All prompts are in `js/prompts.
 3. **Face lock** (on the device, `js/facelock.js`). It finds the face landmarks in the
    original and the AI picture and lines the AI picture up with the original (from the eyes
    and nose). Then it builds the only area allowed to change: the hair in either picture
-   (so new hair can appear and old hair can go), the scalp, and the beard area if a beard
-   was picked. The original photo is used everywhere else, so the eyes, nose, mouth, skin,
+   (so new hair can appear and old hair can go), the scalp, and, if a beard
+   was picked, the beard in either picture around the jaw (so a longer new beard is shown
+   whole and old beard the new style does not have can go). The original photo is used everywhere else, so the eyes, nose, mouth, skin,
    ears, clothes and background are the customer's own pixels. The AI picture's colours are
    matched to the original first, so there is no seam. A haircut alone never touches the
    beard, and a beard alone never touches the hair. If the AI moved, turned or reshaped the
