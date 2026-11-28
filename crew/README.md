@@ -66,6 +66,20 @@ These follow Discord and Claude Code patterns.
 - ⌘K / Ctrl+K opens the quick switcher. Alt+↑/↓ moves between channels. Ctrl+` toggles the terminal.
 - Right-click (or long-press on a phone, or use the row's **⋯**) a channel, category, tab, message or workspace for more options.
 
+## Icons
+
+Every icon uses one solid style. These come from the free [Jiggicons](https://jiggicons.com) set:
+- home
+- folder
+- message
+- bot
+- globe
+- pin
+- bell
+- send
+
+They're used under the Jiggicons terms: free in personal and commercial projects, but not to be redistributed as icons, or used in a logo or trademark. The rest are Crew's own solid drawings in `public/icons.js`. Crew's logo and favicon are its own.
+
 ## Files
 
 - `server.js`: HTTP API, Server-Sent Events, and the agent runner. It spawns `claude -p --output-format stream-json`, parses the stream, and handles sessions, hand-offs and the terminal.

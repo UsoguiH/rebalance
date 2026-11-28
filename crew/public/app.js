@@ -757,7 +757,7 @@ function updateSend() {
   const slot = $('#sendslot'); if (!slot) return;
   const has = ($('#input')?.value.trim() || S.attachments.length);
   const working = isThreadWorking(curThread().id);
-  slot.innerHTML = has ? `<button class="cbtn send" data-act="send" title="Send (Enter)">${icon('arrowUp')}</button>`
+  slot.innerHTML = has ? `<button class="cbtn send" data-act="send" title="Send (Enter)">${icon('send')}</button>`
     : working ? `<button class="cbtn stop" data-act="stop" title="Stop (Esc)">${icon('stop')}</button>`
       : `<button class="cbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate">${icon('mic')}</button>`;
 }
@@ -1071,7 +1071,7 @@ async function renderHome(main) {
     <form class="quick enter" id="quick">
       ${avHtml(lead, 28)}
       <input id="quickin" placeholder="Give ${esc(lead?.name || 'the team')} a task — it lands in #${esc(general?.name || 'general')}" autocomplete="off">
-      <button class="cbtn send" title="Send">${icon('arrowUp')}</button>
+      <button class="cbtn send" title="Send">${icon('send')}</button>
     </form>
     <div class="quick-hints enter">${['Plan this week', 'What did everyone ship today?', 'What needs my decision?'].map((h, i) => `<button class="hint fu" style="--i:${i}" data-quick="${esc(h)}">${esc(h)}</button>`).join('')}</div>
     <div id="homebody"></div>
