@@ -308,6 +308,7 @@ function renderMain() {
 function renderTabs() {
   const el = $('#tabbar'); if (!el) return;
   const c = curChannel(); const t = curThread();
+  el.classList.toggle('single', c.threads.length === 1);
   el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
     const working = isThreadWorking(th.id);
     return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}">
@@ -393,15 +394,35 @@ function renderFeed(mode) {
   }
 }
 function daySep(ts, last) { return (!last || !sameDay(ts, last)) ? `<div class="day">${fmtDay(ts)}</div>` : ''; }
+// Empty chat follows Gemini's start screen: a big greeting, a few plain suggestion rows with
+// line icons (Jiggicons outline), and a Chat | Plan switch right above the message box.
+const SUGGEST = {
+  Ops: [['calendar', 'Plan this week for the team'], ['lightbulb', 'What have we decided so far?'], ['rocket', 'What should we ship next?']],
+  Frontend: [['bug', 'Find and fix a UI bug'], ['palette', 'Polish the week view'], ['clock', 'What changed in the client today?']],
+  Backend: [['puzzle-piece', 'Speed up the calendar sync job'], ['bug', 'Check the error logs'], ['book', 'Explain the data model']],
+  Designer: [['palette', 'Refresh the landing page'], ['feather', 'Write the onboarding copy'], ['lightbulb', 'Three ideas for the brand']],
+  Growth: [['megaphone', 'Draft a launch plan'], ['lightbulb', 'Pricing experiments to try'], ['calendar', "Plan this week's emails"]],
+  Writer: [['feather', 'Write the release notes'], ['book', 'Tidy up the README'], ['megaphone', 'Draft the launch announcement']],
+  Support: [['bug', 'Triage the support inbox'], ['book', 'Update the help center'], ['clock', 'What broke today?']],
+  Critic: [['puzzle-piece', 'Find the top 20 UX problems'], ['bug', 'What will confuse a new user?'], ['lightbulb', 'What should we cut?']],
+};
+const SUGGEST_DEFAULT = [['rocket', 'Set up the project'], ['lightbulb', 'What have we decided so far?'], ['calendar', 'Write a plan for this week']];
 function emptyState(c) {
-  const a = agentById(c.agentId) || agents()[0];
-  const hints = c.dmAgentId ? ['What are you working on?', 'Summarize the repo', 'What files changed today?']
-    : ['Set up the project', 'What have we decided so far?', 'Write a plan for this week'];
-  return `<div class="empty enter">
-    <div class="big" style="background:${a?.color || '#555'}">${esc(initials(a?.name))}</div>
-    <h3>${c.dmAgentId ? esc(a?.name) : '#' + esc(c.name)}</h3>
-    <p>${c.dmAgentId ? `Direct line to ${esc(a?.name)} — a Claude Code session in ${esc(tilde(W().dir))}.` : `${esc(a?.name)} answers here by default. Start a message with @Name to talk to a specific member.`}</p>
-    <div class="hints">${hints.map((h, i) => `<button class="hint fu" style="--i:${i}" data-hint="${esc(h)}">${esc(h)}</button>`).join('')}</div>
+  const a = agentById(c.dmAgentId || S.asker[c.id] || c.agentId) || agents()[0];
+  const first = (D().user.name || '').split(' ')[0];
+  const name = /^(you|root|user|admin)?$/i.test(first) ? '' : first;
+  const hints = SUGGEST[a?.name] || SUGGEST_DEFAULT;
+  const plan = S.mode === 'plan';
+  return `<div class="g-empty">
+    <div class="g-hero enter">${avCircle(a, 44)}
+      <h2 class="g-hello">What's next${name ? `, ${esc(name)}` : ''}?</h2>
+      <p class="g-who">${c.dmAgentId ? `A direct line to <b style="color:${a?.color}">${esc(a?.name)}</b>` : `<b style="color:${a?.color}">${esc(a?.name)}</b> answers in #${esc(c.name)}`} · ${esc((a?.role || '').split('.')[0])}</p>
+    </div>
+    <div class="g-sugs">${hints.map(([ic, t], i) => `<button class="g-sug fu" style="--i:${i}" data-hint="${esc(t)}">${icon('o-' + ic, 24)}<span>${esc(t)}</span></button>`).join('')}</div>
+    <div class="g-seg" role="tablist" aria-label="How to answer">
+      <button class="${plan ? '' : 'on'}" data-seg="auto" role="tab" aria-selected="${!plan}">Chat</button>
+      <button class="${plan ? 'on' : ''}" data-seg="plan" role="tab" aria-selected="${plan}">Plan</button>
+    </div>
   </div>`;
 }
 function avHtml(a, size = 22, ring = false) {
@@ -598,7 +619,7 @@ function upsertMessage(threadId, m) {
     if (!hadBody) fresh.querySelector('.body')?.classList.add('enter');
     node.replaceWith(fresh);
   } else {
-    if (feed.querySelector('.empty')) { renderFeed(); }
+    if (feed.querySelector('.empty, .g-empty')) { renderFeed(); }
     else {
       $('#followups')?.remove();
       const prev = list[list.length - 2];
@@ -1533,6 +1554,7 @@ document.addEventListener('click', async e => {
   if ((el = q('.mention'))) { const a = agents().find(x => x.name.toLowerCase() === el.dataset.agent.toLowerCase()); if (a) return memberMenu(el, a); }
   if ((el = q('[data-chan]'))) { const c = W().channels.find(c => c.name === el.dataset.chan && !c.dmAgentId); if (c) return selectChannel(c.id); }
   if ((el = q('[data-hint]'))) return send(el.dataset.hint);
+  if ((el = q('[data-seg]'))) { S.mode = el.dataset.seg; store.set('mode', S.mode); renderHead(); renderComposer(); el.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === el); b.setAttribute('aria-selected', b === el); }); return; }
   if ((el = q('[data-mention]'))) return insertMention(el.dataset.mention);
   if ((el = q('[data-rm-att]'))) { S.attachments.splice(+el.dataset.rmAtt, 1); renderChips(); return updateSend(); }
   if ((el = q('[data-panel]'))) {
