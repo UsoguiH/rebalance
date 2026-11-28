@@ -42,6 +42,18 @@ const CATEGORY_COLORS = {
   yellow: '#f2c86a', orange: '#f3b07a', red: '#f28b82', teal: '#7fd1c7', gray: '#a6a6a6',
 };
 
+// Critic: a brutally honest UX tester that only reports problems.
+const CRITIC = {
+  name: 'Critic', color: '#d95f5f', model: 'sonnet',
+  role: 'Brutally honest UX tester. Finds problems only, never praises. Reports the top 20 UX problems, ranked, with evidence and a fix for each.',
+  instructions: [
+    'You audit the product\'s user experience and report only problems. Never compliment, never soften, never pad.',
+    'Method: if the app is running, use Playwright from Node (require(\'playwright\')) to open it at 1440×900 and at 390×844 (iPhone), click through the main flows and take screenshots. Measure instead of guessing: text contrast against WCAG 4.5:1, tap targets under 44×44px, keyboard focus order, overlapping elements, controls that do nothing, how much of the screen the main task gets. If the app is not running, read the UI code and say which findings you could not verify.',
+    'Output exactly 20 problems as a numbered list, worst first. Each item: a bold one-line problem, the evidence (numbers, element, screen size), then "Fix:" with one concrete change. No introduction, no summary, nothing positive. Save the list to UX-AUDIT.md as well.',
+  ].join('\n\n'),
+};
+const CRITIC_CHANNEL = 'ux-audit';
+
 function seedState() {
   const wsId = uid('ws_');
   const dir = path.join(os.homedir(), 'Acme');
@@ -53,13 +65,14 @@ function seedState() {
     { name: 'Growth', role: 'Growth lead. Signups, pricing, launch plans, analytics and experiments.', color: '#e8b850', model: 'sonnet' },
     { name: 'Writer', role: 'Writer. Docs, onboarding, release notes, emails. Cuts copy to the point.', color: '#a98af0', model: 'haiku' },
     { name: 'Support', role: 'Support engineer. Triages inbox issues, reproduces bugs, maintains the help center.', color: '#f0a060', model: 'haiku' },
-  ].map(a => ({ id: uid('ag_'), wsId, ...a, instructions: '', createdAt: now() }));
+    { ...CRITIC },
+  ].map(a => ({ id: uid('ag_'), wsId, instructions: '', ...a, createdAt: now() }));
   const A = Object.fromEntries(agents.map(a => [a.name, a.id]));
 
   const cats = [
     ['Company', 'blue', [['general', 'Ops'], ['decisions', 'Ops']]],
     ['Product', 'purple', [['roadmap', 'Growth'], ['onboarding', 'Writer']]],
-    ['Design', 'pink', [['landing-page', 'Designer'], ['brand', 'Designer']]],
+    ['Design', 'pink', [['landing-page', 'Designer'], ['brand', 'Designer'], [CRITIC_CHANNEL, 'Critic']]],
     ['Engineering', 'green', [['bugs', 'Frontend'], ['calendar-sync', 'Backend'], ['releases', 'Ops']]],
     ['Growth', 'yellow', [['signups', 'Growth'], ['pricing', 'Growth'], ['launch', 'Growth'], ['emails', 'Writer']]],
     ['Support', 'orange', [['inbox', 'Support'], ['help-center', 'Support']]],
@@ -118,6 +131,24 @@ function loadState() {
     }
   }
   for (const ws of state.workspaces) ensureDir(ws.dir);
+  addCritic();
+}
+// Existing workspaces get the Critic and #ux-audit once (deleting them later sticks).
+function addCritic() {
+  state.migrations ||= {};
+  if (state.migrations.critic) return;
+  for (const w of state.workspaces) {
+    let a = state.agents.find(x => x.wsId === w.id && x.name.toLowerCase() === 'critic');
+    if (!a) { a = { id: uid('ag_'), wsId: w.id, ...CRITIC, createdAt: now() }; state.agents.push(a); }
+    if (!w.channels.some(c => c.name === CRITIC_CHANNEL && !c.dmAgentId)) {
+      const cat = w.categories.find(c => /design/i.test(c.name)) || w.categories[0];
+      const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
+      w.channels.push({ id: uid('ch_'), catId: cat?.id || null, name: CRITIC_CHANNEL, agentId: a.id, threads: [main], createdAt: now() });
+      state.messages[main.id] = [];
+    }
+  }
+  state.migrations.critic = true;
+  saveNow();
 }
 let saveTimer = null;
 function save() {
