@@ -1430,7 +1430,37 @@ function modal(html, onMount) {
   bg.className = 'modal-bg';
   bg.innerHTML = html;
   $('#overlay').appendChild(bg);
-  const close = () => bg.remove();
+  const sheet = bg.querySelector('.modal');
+  const phone = matchMedia('(max-width: 640px)').matches;
+  let closed = false;
+  const close = () => {
+    if (closed) return; closed = true;
+    if (!phone || !sheet || matchMedia('(prefers-reduced-motion: reduce)').matches) return bg.remove();
+    bg.classList.add('out'); sheet.style.transition = 'transform .24s cubic-bezier(.32,.72,0,1)'; sheet.style.transform = 'translateY(105%)';
+    setTimeout(() => bg.remove(), 240);
+  };
+  if (phone && sheet) {
+    // Grabber + swipe down to dismiss, like a native sheet.
+    sheet.insertAdjacentHTML('afterbegin', '<div class="sheet-grab" aria-hidden="true"></div>');
+    let y0 = null, t0 = 0, dy = 0;
+    sheet.addEventListener('pointerdown', e => {
+      if (e.button || sheet.scrollTop > 0 || !e.target.closest('.sheet-grab, .modal > h2, .rv-icon, .rv-sub, .bc-preview')) return;
+      y0 = e.clientY; t0 = performance.now(); dy = 0; sheet.style.transition = 'none';
+    });
+    sheet.addEventListener('pointermove', e => {
+      if (y0 === null) return;
+      dy = Math.max(0, e.clientY - y0);
+      if (dy > 4) sheet.setPointerCapture?.(e.pointerId);
+      sheet.style.transform = `translateY(${dy}px)`; bg.style.setProperty('--dim', String(Math.max(0, 1 - dy / 400)));
+    });
+    const end = () => {
+      if (y0 === null) return;
+      const v = dy / Math.max(1, performance.now() - t0); y0 = null;
+      if (dy > 110 || (dy > 30 && v > 0.6)) return close();
+      sheet.style.transition = 'transform .3s cubic-bezier(.32,.72,0,1)'; sheet.style.transform = ''; bg.style.removeProperty('--dim');
+    };
+    sheet.addEventListener('pointerup', end); sheet.addEventListener('pointercancel', end);
+  }
   bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
   bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
   onMount?.(bg, close);
@@ -1573,21 +1603,23 @@ function workspaceModal(w) {
   const home = D().meta.home;
   let color = w?.color || WS_COLORS[D().workspaces.length % WS_COLORS.length];
   const ini = n => { const p = String(n || '').trim().split(/\s+/); return ((p.length > 1 ? p[0][0] + p[1][0] : (p[0] || '').slice(0, 2)) || '··').replace(/^./, c => c.toUpperCase()); };
-  modal(`<form class="modal bot-create" autocomplete="off">
-    <div class="bc-preview"><span class="ws-tile" id="ws-prev" style="--c:${color}">${esc(ini(w?.name))}</span></div>
-    <h2>${isNew ? 'Create new workspace' : 'Workspace settings'}</h2>
-    <input class="bc-name" name="name" value="${esc(w?.name || '')}" placeholder="Name" maxlength="40" required aria-label="Name">
-    <div class="bc-label">Colour</div>
-    <div class="bc-pick colors" data-pick="color">${WS_COLORS.map(c => `<button type="button" class="bc-col ${c === color ? 'on' : ''}" data-v="${c}" style="--c:${c}" aria-label="Colour ${c}"></button>`).join('')}</div>
-    <div class="bc-label">Folder</div>
-    <div class="bc-folder">${icon('folder', 18)}<input name="dir" value="${esc(w ? tilde(w.dir) : '')}" placeholder="~/Name" aria-label="Folder"></div>
-    <p class="bc-note">Every member works inside this folder. It's created if it doesn't exist.</p>
-    <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
+  // Revolut-style sheet: icon top-left, big left-aligned title, filled fields with floating
+  // labels, colour row, full-width white pill. No borders, no shadows.
+  modal(`<form class="modal rv-sheet" autocomplete="off">
+    <span class="ws-tile rv-icon" id="ws-prev" style="--c:${color}" aria-hidden="true">${esc(ini(w?.name))}</span>
+    <h2 class="rv-title">${isNew ? 'New workspace' : 'Workspace settings'}</h2>
+    <p class="rv-sub">A folder on your computer. Every member works inside it.</p>
+    <label class="rv-field"><input name="name" value="${esc(w?.name || '')}" placeholder=" " maxlength="40" required><span>Name</span></label>
+    <label class="rv-field"><input name="dir" class="mono" value="${esc(w ? tilde(w.dir) : '')}" placeholder=" " spellcheck="false" autocapitalize="off"><span>Folder</span></label>
+    <p class="rv-hint">Created if it doesn't exist.</p>
+    <div class="rv-label">Colour</div>
+    <div class="bc-pick colors rv-colors" data-pick="color">${WS_COLORS.map(c => `<button type="button" class="bc-col ${c === color ? 'on' : ''}" data-v="${c}" style="--c:${c}" aria-label="Colour ${c}" aria-pressed="${c === color}"></button>`).join('')}</div>
+    <div class="rv-actions"><button class="rv-btn primary">${isNew ? 'Create workspace' : 'Save'}</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]'), tile = bg.querySelector('#ws-prev');
     nameIn.addEventListener('input', () => { tile.textContent = ini(nameIn.value); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
     dirIn.addEventListener('input', () => dirIn.dataset.touched = 1);
-    bg.addEventListener('click', e => { const o = e.target.closest('[data-pick] > button'); if (!o) return; color = o.dataset.v; o.parentElement.querySelectorAll('button').forEach(b => b.classList.toggle('on', b === o)); tile.style.setProperty('--c', color); });
+    bg.addEventListener('click', e => { const o = e.target.closest('[data-pick] > button'); if (!o) return; color = o.dataset.v; o.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === o); b.setAttribute('aria-pressed', b === o); }); tile.style.setProperty('--c', color); });
     f.querySelector('[data-cancel]').onclick = close;
     f.onsubmit = async e => {
       e.preventDefault();
