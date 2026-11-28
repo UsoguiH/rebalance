@@ -478,7 +478,7 @@ function bloubLook(a) {
 function liveState(agentId) {
   const r = D().running.find(r => r.agentId === agentId);
   if (!r) return 'idle';
-  return /^(Thinking|Writing)/.test(r.activity || 'Thinking') ? 'thinking' : 'orbit';
+  return 'busy';
 }
 function bloub(a, size, { state = 'idle', key, paper } = {}) {
   const [shape, expr] = bloubLook(a);
@@ -540,7 +540,7 @@ function msgState(m) {
   if (m.status === 'waiting') return 'notify';
   if (m.status === 'error') return 'exclaim';
   if (m.status === 'stopped') return 'sleep';
-  if (m.status === 'working') { const b = (m.blocks || []).at(-1); return b?.kind === 'tool' && b.status === 'running' ? 'orbit' : 'thinking'; }
+  if (m.status === 'working') return 'busy';
   return m.startedAt && Date.now() - (m.startedAt + (m.durationMs || 0)) < 2600 ? 'wink' : 'idle';
 }
 function approvalVerb(ap) { return ap.tool === 'Bash' ? 'run a command' : /Edit|Write/.test(ap.tool) ? 'change a file' : ap.tool === 'WebFetch' ? 'open a website' : `use ${ap.tool}`; }

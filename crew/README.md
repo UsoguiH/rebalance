@@ -73,8 +73,7 @@ These follow Discord and Claude Code patterns.
   | Member state | Bloub state |
   |---|---|
   | idle | idle |
-  | thinking | three dots |
-  | working | orbit |
+  | thinking or working | busy: the body turns and wobbles, the eyes dart around, now and then it hops (taken from a Grok Bot screen recording) |
   | waiting for a turn | wide eyes |
   | needs you | blue notify dot |
   | blocked | ! |

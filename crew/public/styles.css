@@ -535,7 +535,8 @@ a.hint { text-decoration: none; display: inline-block; }
 .done-check { width: 16px; height: 16px; border-radius: 50%; display: grid; place-items: center; background: rgba(95,196,138,.14); color: var(--green); flex: none; }
 .done-check .ic { width: 11px; height: 11px; stroke-width: 2.6; }
 .just-done .done-check { animation: check-pop .45s var(--ease-spring) both; }
-.just-done .body { animation: glow 1.2s ease-out; border-radius: 8px; }
+.just-done .body { animation: body-in .32s var(--ease-out) both; }
+@keyframes body-in { from { opacity: .4; } }
 .dots i { display: inline-block; width: 3px; height: 3px; margin-left: 2px; border-radius: 50%; background: currentColor; animation: breathe 1.2s ease-in-out infinite; }
 .dots i:nth-child(2) { animation-delay: .15s; } .dots i:nth-child(3) { animation-delay: .3s; }
 .progress { position: relative; height: 2px; border-radius: 2px; background: #242424; overflow: hidden; margin: -2px 0 10px 30px; max-width: 280px; }
