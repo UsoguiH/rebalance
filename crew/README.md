@@ -127,6 +127,8 @@ Every icon uses one solid style. These come from the free [Jiggicons](https://ji
 - bell
 - send
 
+Each channel has a Jiggicons icon that stands for what the channel is about. The name picks one by default: #bugs gets a bug, #pricing money, #launch a rocket, #emails mail and #signups a magnet. You can choose a different one in **Edit channel**, from 42 Jiggicons solid icons.
+
 They're used under the Jiggicons terms: free in personal and commercial projects, but not to be redistributed as icons, or used in a logo or trademark. The rest are Crew's own solid drawings in `public/icons.js`. Crew's logo and favicon are its own.
 
 ## Files

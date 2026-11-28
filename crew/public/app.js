@@ -211,6 +211,33 @@ function renderRail() {
 }
 
 // ---------------------------------------------------------------- render: sidebar
+// Channel icons (Jiggicons, solid): each one stands for what the channel is about. A channel
+// can pick its own in Edit channel; otherwise its name chooses one.
+const CHAN_ICONS = [
+  ['message', 'Chat'], ['handshake', 'Decisions'], ['map', 'Roadmap'], ['door', 'Onboarding'], ['laptop', 'Website'], ['palette', 'Design'],
+  ['eye', 'Review'], ['bug', 'Bugs'], ['calendar', 'Calendar'], ['cube', 'Releases'], ['magnet', 'Growth'], ['money', 'Money'],
+  ['rocket', 'Launch'], ['mail', 'Email'], ['headset', 'Support'], ['book', 'Docs'], ['lightbulb', 'Ideas'], ['megaphone', 'Announcements'],
+  ['lock', 'Security'], ['receipt', 'Billing'], ['calculator', 'Finance'], ['briefcase', 'Hiring'], ['trophy', 'Wins'], ['bookmark', 'Links'],
+  ['clock', 'Standup'], ['phone', 'Mobile'], ['puzzle-piece', 'Integrations'], ['flash', 'Performance'], ['cart', 'Shop'], ['building', 'Company'],
+  ['earth', 'Global'], ['star', 'Favourites'], ['heart', 'Team'], ['gift', 'Rewards'], ['camera', 'Media'], ['key', 'Access'],
+  ['airplane', 'Travel'], ['food', 'Lunch'], ['confetti', 'Celebrations'], ['headphones', 'Music'], ['toggle-left', 'Settings'], ['globe', 'Web'],
+];
+const CHAN_RULES = [
+  [/general|chat|lounge|random|talk|hello/, 'message'], [/decision|decide|vote|agree/, 'handshake'], [/roadmap|plan|strategy|okr/, 'map'],
+  [/onboard|welcome|intro|start/, 'door'], [/landing|website|site|homepage|frontend|web\b/, 'laptop'], [/brand|design|ui\b|logo|figma|art/, 'palette'],
+  [/ux|audit|review|research|feedback|critique/, 'eye'], [/bug|issue|qa|test|crash|error/, 'bug'], [/calendar|schedule|sync|event|meeting/, 'calendar'],
+  [/release|deploy|ship|changelog|version/, 'cube'], [/signup|growth|acquisition|lead|funnel|users?\b/, 'magnet'], [/pric|revenue|payment|stripe|money|sales/, 'money'],
+  [/launch|go-?live/, 'rocket'], [/email|mail|newsletter|inbox/, 'mail'], [/support|help|customer|ticket|cs\b/, 'headset'], [/doc|wiki|guide|readme|knowledge|handbook/, 'book'],
+  [/idea|brainstorm|innovation|experiment/, 'lightbulb'], [/announce|marketing|social|press|pr\b|news/, 'megaphone'], [/secur|auth|privacy|compliance|legal/, 'lock'],
+  [/billing|invoice|expense|receipt/, 'receipt'], [/finance|account|budget|analytics|metric|data|stats/, 'calculator'], [/hiring|recruit|jobs?\b|career|hr\b/, 'briefcase'],
+  [/win|goal|kpi|award/, 'trophy'], [/link|resource|bookmark|read/, 'bookmark'], [/standup|daily|weekly|status/, 'clock'], [/mobile|ios|android|app\b/, 'phone'],
+  [/integrat|api|plugin|connector|mcp/, 'puzzle-piece'], [/perf|speed|infra|backend|server|ops\b|devops/, 'flash'], [/shop|store|order|cart|checkout/, 'cart'],
+  [/company|office|team-?wide|all-?hands/, 'building'], [/global|international|i18n|locale/, 'earth'], [/team|people|culture|kudos/, 'heart'],
+  [/reward|perk|gift/, 'gift'], [/media|photo|video|content/, 'camera'], [/access|permission|key/, 'key'], [/travel|trip/, 'airplane'],
+  [/lunch|food|coffee/, 'food'], [/celebrat|party|birthday/, 'confetti'], [/music|playlist|audio/, 'headphones'], [/setting|config|admin/, 'toggle-left'],
+];
+function guessChanIcon(name) { const n = String(name || '').toLowerCase(); return (CHAN_RULES.find(([re]) => re.test(n)) || [0, 'tag'])[1]; }
+function chanIcon(c) { return c?.dmAgentId ? 'bot' : (c?.icon || guessChanIcon(c?.name)); }
 function chanRow(c, opts = {}) {
   const cur = curChannel();
   const active = S.view === 'chat' && cur && c.id === cur.id;
@@ -218,7 +245,7 @@ function chanRow(c, opts = {}) {
   const p = D().previews[c.id];
   const unread = !active && unreadChannels().some(x => x.id === c.id);
   let prev = '';
-  let lead = icon(opts.dm ? 'bot' : 'tag', 18);
+  let lead = icon(opts.dm ? 'bot' : chanIcon(c), 18);
   if (working) {
     const r = D().running.find(r => r.channelId === c.id);
     const a = agentById(r?.agentId);
@@ -316,7 +343,7 @@ function renderTabs() {
   el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
     const working = isThreadWorking(th.id);
     return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}">
-      ${icon(th.main ? (c.dmAgentId ? 'bot' : 'tag') : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
+      ${icon(th.main ? chanIcon(c) : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
       ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
     </div>`;
   }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button><span class="tab-grow"></span><div id="activity">${activityHtml()}</div>`;
@@ -1606,11 +1633,23 @@ function channelModal(catId, ch) {
   modal(`<form class="modal"><h2>${isNew ? 'New channel' : 'Edit #' + esc(ch.name)}</h2>
     <div class="sub">Channels are shared rooms. Each member keeps its own Claude session per channel.</div>
     <div class="field"><label>Name</label><input name="name" value="${esc(ch?.name || '')}" placeholder="calendar-sync" required></div>
+    <div class="field"><label>Icon</label><input type="hidden" name="icon" value="${esc(ch?.icon || '')}">
+      <div class="ic-pick" role="radiogroup" aria-label="Channel icon">
+        <button type="button" class="ic-opt auto ${ch?.icon ? '' : 'on'}" data-icv="" role="radio" aria-checked="${!ch?.icon}" title="Match the name">${icon(guessChanIcon(ch?.name), 20)}<span>Auto</span></button>
+        ${CHAN_ICONS.map(([n, l]) => `<button type="button" class="ic-opt ${ch?.icon === n ? 'on' : ''}" data-icv="${n}" role="radio" aria-checked="${ch?.icon === n}" title="${l}" aria-label="${l}">${icon(n, 20)}</button>`).join('')}
+      </div></div>
     <div class="row"><div class="field"><label>Category</label><select name="catId">${w.categories.map(c => `<option value="${c.id}" ${(ch?.catId || catId) === c.id ? 'selected' : ''}>${esc(c.name)}</option>`).join('')}</select></div>
     <div class="field"><label>Default member</label><select name="agentId">${agents().map(a => `<option value="${a.id}" ${(ch?.agentId) === a.id ? 'selected' : ''}>${esc(a.name)}</option>`).join('')}</select></div></div>
     <div class="form-err" id="ferr"></div>
     <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete channel</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create' : 'Save'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
+    const icIn = f.querySelector('[name=icon]'), autoBtn = f.querySelector('.ic-opt.auto');
+    f.querySelector('.ic-pick').addEventListener('click', e => {
+      const o = e.target.closest('.ic-opt'); if (!o) return;
+      icIn.value = o.dataset.icv;
+      f.querySelectorAll('.ic-opt').forEach(b => { b.classList.toggle('on', b === o); b.setAttribute('aria-checked', b === o); });
+    });
+    f.querySelector('[name=name]').addEventListener('input', e => { autoBtn.querySelector('svg').outerHTML = icon(guessChanIcon(e.target.value), 20); });
     f.querySelector('[data-cancel]').onclick = close;
     f.querySelector('[data-del]')?.addEventListener('click', async () => { if (await ask(`Delete #${ch.name} and its history?`)) { await api('DELETE', `/api/channels/${ch.id}`); close(); } });
     f.onsubmit = async e => {
@@ -1698,7 +1737,7 @@ function switcher() {
   for (const w of D().workspaces) {
     for (const c of w.channels) {
       const cat = w.categories.find(k => k.id === c.catId);
-      items.push({ wsId: w.id, c, label: c.dmAgentId ? '@' + (agentById(c.dmAgentId)?.name || c.name) : '#' + c.name, sub: `${w.name}${cat ? ' · ' + cat.name : ''}`, ic: c.dmAgentId ? 'bot' : 'tag' });
+      items.push({ wsId: w.id, c, label: c.dmAgentId ? '@' + (agentById(c.dmAgentId)?.name || c.name) : '#' + c.name, sub: `${w.name}${cat ? ' · ' + cat.name : ''}`, ic: chanIcon(c) });
     }
     for (const a of D().agents.filter(a => a.wsId === w.id)) if (!w.channels.some(c => c.dmAgentId === a.id)) items.push({ wsId: w.id, agent: a, label: '@' + a.name, sub: w.name + ' · member', ic: 'bot' });
   }

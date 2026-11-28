@@ -884,6 +884,7 @@ route('POST', '/api/channels', async (req, res) => {
   const name = slug(b.name) || 'new-channel';
   const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
   const c = { id: uid('ch_'), catId: b.catId || w.categories[0]?.id || null, name, agentId: b.agentId || state.agents.find(a => a.wsId === w.id)?.id, threads: [main], createdAt: now() };
+  if (/^[a-z0-9-]{1,32}$/.test(b.icon || '')) c.icon = b.icon;
   w.channels.push(c); state.messages[main.id] = [];
   save(); emitStructure(); send(res, 200, c);
 });
@@ -893,6 +894,7 @@ route('PATCH', '/api/channels/:cid', async (req, res, p) => {
   if (b.name) f.c.name = slug(b.name) || f.c.name;
   if (b.agentId) f.c.agentId = b.agentId;
   if ('catId' in b) f.c.catId = b.catId;
+  if ('icon' in b) { if (/^[a-z0-9-]{1,32}$/.test(b.icon || '')) f.c.icon = b.icon; else delete f.c.icon; }
   save(); emitStructure(); send(res, 200, f.c);
 });
 route('DELETE', '/api/channels/:cid', (req, res, p) => {
