@@ -1010,11 +1010,9 @@ function drawRoom() {
     const last = [...mine].reverse().find(m => !['working', 'queued'].includes(m.status));
     const waiting = last?.status === 'waiting';
     const state = r ? 'busy' : waiting ? 'notify' : queued ? 'wide' : last && Date.now() - (last.startedAt || last.ts) - (last.durationMs || 0) < 6000 ? 'wink' : 'idle';
-    const cap = r ? `<span class="shimmer" data-live-act="${a.id}">${esc(r.activity || 'Working')}</span>`
-      : queued ? 'Up next' : waiting ? 'Needs your OK' : last ? esc(firstLine(plainText(last))) : 'Ready';
-    return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}" title="${esc(a.name)}">
+    const what = r ? 'working' : queued ? 'up next' : waiting ? 'needs your OK' : 'ready';
+    return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}" data-room-agent="${a.id}" role="button" tabindex="0" aria-label="${esc(a.name)}, ${what}. Open their chat">
       <div class="rm-av">${bloub(a, 92, { state, key: 'room:' + c.id + ':' + a.id })}</div>
-      <div class="rm-cap ${r ? 'on' : ''}">${cap}</div>
       <div class="rm-name">${r ? '<i class="rm-dot"></i>' : ''}${esc(a.name)}${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}</div>
     </div>`;
   };
@@ -1038,6 +1036,52 @@ function drawRoom() {
       <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
     </div>`;
 }
+// Tapping a tile opens that member's own chat: the tile grows from where it sits to fill the screen,
+// its corners straighten, then the chat fades in under it and the tile dissolves.
+let tileOpening = false;
+async function openFromTile(tile) {
+  const id = tile.dataset.roomAgent; if (!id || tileOpening) return;
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  if (reduce || !tile.animate) return openDM(id);
+  tileOpening = true;
+  const from = tile.getBoundingClientRect();
+  const host = $('#main').getBoundingClientRect();
+  const to = { left: host.left, top: host.top, width: host.width, height: host.height };
+  const ghost = tile.cloneNode(true);
+  ghost.classList.add('rm-ghost');
+  ghost.removeAttribute('role'); ghost.removeAttribute('tabindex');
+  Object.assign(ghost.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', margin: 0, zIndex: 300, pointerEvents: 'none' });
+  document.body.appendChild(ghost);
+  tile.style.visibility = 'hidden';
+  const ease = 'cubic-bezier(.2, 0, 0, 1)';
+  const grow = ghost.animate([
+    { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', borderRadius: '22px' },
+    { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: '0px' },
+  ], { duration: 460, easing: ease, fill: 'forwards' });
+  ghost.querySelector('.rm-name')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
+  ghost.querySelector('.rm-av')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35) translateY(-8%)' }], { duration: 460, easing: ease, fill: 'forwards' });
+  // Open the chat underneath while the tile is still growing over it, so nothing waits.
+  const opening = new Promise(r => setTimeout(() => r(openDM(id).catch(() => { })), 260));
+  await grow.finished.catch(() => { });
+  await opening;
+  // The big bloub glides onto the chat's own bloub, then the tile dissolves into the chat.
+  const av = ghost.querySelector('.rm-av crew-bloub');
+  const sel = '#main .g-hero crew-bloub, #main .gi-msg crew-bloub, #main .m-agent crew-bloub';
+  let target = $(sel);
+  for (let i = 0; !target && i < 24; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }   // the chat fills in a moment later
+  if (av && target) {
+    const a = av.getBoundingClientRect(), t = target.getBoundingClientRect();
+    const k = t.width / a.width;
+    const parent = a.width / (av.offsetWidth || a.width);   // .rm-av is already scaled up
+    const dx = ((t.left + t.width / 2) - (a.left + a.width / 2)) / parent, dy = ((t.top + t.height / 2) - (a.top + a.height / 2)) / parent;
+    await av.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: 320, easing: ease, fill: 'forwards' }).finished.catch(() => { });
+  }
+  $('#main .view')?.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: ease });
+  const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease', fill: 'forwards' });
+  await fade.finished.catch(() => { });
+  ghost.remove(); tileOpening = false;
+}
+document.addEventListener('keydown', e => { const t = e.target.closest?.('[data-room-agent]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFromTile(t); } });
 function roomTaskSheet(c) {
   const host = agentById(c.agentId);
   modal(`<form class="modal rv-sheet" autocomplete="off">
@@ -2081,6 +2125,7 @@ document.addEventListener('click', async e => {
     card.querySelectorAll('button').forEach(b => b.disabled = true);
     return api('POST', `/api/messages/${card.dataset.mid}/approve`, { aid: card.dataset.apv, decision: el.dataset.approve, mode: S.mode }).catch(err => { toast(err.message); card.querySelectorAll('button').forEach(b => b.disabled = false); });
   }
+  if ((el = q('[data-room-agent]'))) return openFromTile(el);
   if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
   if ((el = q('[data-conn-toggle]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connToggle); return api('PATCH', `/api/connectors/${c.id}`, { enabled: c.enabled === false }); }

@@ -59,7 +59,8 @@ A work room is Discord's voice channel, except the members in it work together i
 - **In the sidebar:** a room lists its members under it, like people in a voice channel. Members who are working show their current step.
 - **The room screen** is laid out like a Discord call:
   - one tile per member, with their bloub;
-  - the member who is working lights up with Discord's green speaking ring, and their live step is the caption;
+  - the member who is working lights up with Discord's green speaking ring;
+  - tap a tile to open that member's own chat: the tile grows to fill the screen, its bloub glides onto the chat's bloub, and the tile dissolves into the chat;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
   - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
 - **Staying in a room:** **⌄** minimises the room and you stay in it, as in Discord. A green "In the room / 2 working" bar floats above the phone's tab bar, or above your name on desktop. Tap it to go back, or ✕ to leave.
