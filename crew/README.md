@@ -62,6 +62,7 @@ A work room is Discord's voice channel, except the members in it work together i
   - the member who is working lights up with Discord's green speaking ring, and their live step is the caption;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
   - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
+- **Join sound:** entering a room plays a join sound, like connecting to a voice channel. Going between the room and its chat doesn't replay it, because you never left. Turn it off under You → **Room sounds**. The sound is `public/sounds/room-join.mp3`, supplied by the owner.
 - **When you give the room a task:**
   - the host splits it and hands a piece to each member with a line that starts `@Name`;
   - the members work their pieces in parallel and report back;

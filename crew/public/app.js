@@ -352,6 +352,7 @@ function renderUserbar() {
 // ---------------------------------------------------------------- render: main
 function renderMain() {
   const main = $('#main');
+  if (S.view !== 'chat') S.inRoom = null;
   if (S.view === 'home') return renderHome(main);
   if (S.view === 'inbox') return renderInbox(main);
   if (S.view === 'agents') return renderAgentsPage(main);
@@ -359,6 +360,7 @@ function renderMain() {
   if (S.view === 'routines') return renderRoutinesPage(main);
   const c = curChannel(); const t = curThread();
   if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
+  if (c.kind !== 'room') S.inRoom = null;
   if (c.kind === 'room' && !S.roomChat?.[c.id]) return renderRoom(main, c);
   main.innerHTML = `
     <div class="tabbar" id="tabbar"></div>
@@ -968,8 +970,21 @@ function roomEvents(c, list) {
   }
   return ev.slice(-3);
 }
+// Joining a room plays the join sound, like connecting to a Discord voice channel. Moving between the
+// room and its chat doesn't: you're still in the room.
+const ROOM_JOIN_SOUND = 'sounds/room-join.mp3';
+let joinAudio = null;
+function playRoomJoin() {
+  if (store.get('sounds') === 'off' || document.hidden) return;
+  try {
+    joinAudio ||= Object.assign(new Audio(ROOM_JOIN_SOUND), { preload: 'auto', volume: 0.7 });
+    joinAudio.currentTime = 0;
+    joinAudio.play().catch(() => { });
+  } catch { }
+}
 async function renderRoom(main, c) {
   const t = roomThread(c);
+  if (S.inRoom !== c.id) { S.inRoom = c.id; playRoomJoin(); }
   main.innerHTML = `<div class="view room-view" id="room" data-room="${c.id}"></div>`;
   drawRoom();
   if (!S.messages[t.id]) {
@@ -1960,6 +1975,7 @@ function setView(v) {
   if (S.panel.members) renderMembers();
 }
 function selectChannel(id) {
+  if (S.inRoom && S.inRoom !== id) S.inRoom = null;
   if (S.roomChat) delete S.roomChat[id];   // a work room opens on the room screen
   S.chan[W().id] = id; S.view = 'chat'; persist();
   setView('chat');
@@ -2209,6 +2225,7 @@ document.addEventListener('click', async e => {
     case 'm-back': return phoneBack();
     case 'm-apps': S.m.sub = 'apps'; return renderPhoneTab();
     case 'm-routines': S.m.sub = 'routines'; return renderPhoneTab();
+    case 'm-sounds': store.set('sounds', store.get('sounds') === 'off' ? 'on' : 'off'); if (store.get('sounds') !== 'off') playRoomJoin(); return renderPhoneTab();
     case 'room-task': { const c = curChannel(); if (c?.kind === 'room') roomTaskSheet(c); return; }
     case 'room-members': { const c = curChannel(); if (c?.kind === 'room') roomMembersSheet(c); return; }
     case 'room-chat': { const c = curChannel(); (S.roomChat ||= {})[c.id] = true; return renderMain(); }
@@ -2605,7 +2622,7 @@ function phoneBack() {
     for (const k of Object.keys(S.panel)) S.panel[k] = false;
     $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); return;
   }
-  S.m.inChat = false;
+  S.m.inChat = false; S.inRoom = null;
   applyPhone();
   renderSidebar();
 }
@@ -2768,6 +2785,7 @@ function renderYouTab(el) {
       ${item('home', 'Overview', 'm-overview')}
       ${item('shield', 'Safety mode', 'mode-sheet', modeOf(S.mode)[1])}
       ${item('list', S.verbose ? 'Steps: Verbose' : 'Steps: Normal', 'm-verbose')}
+      ${item('headphones', 'Room sounds', 'm-sounds', store.get('sounds') === 'off' ? 'Off' : 'On')}
       ${item('sparkle', 'Show welcome again', 'm-welcome')}
     </div>
     <div class="y-foot">${D().meta.preview ? 'Preview · members are simulated in your browser' : `Claude Code ${esc(D().meta.claudeVersion || '')}`}</div>`;
