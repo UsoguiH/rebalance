@@ -303,13 +303,9 @@ function renderSidebar() {
   }).join('');
   $('#sidebar').innerHTML = `
     <div class="ws-head">
-      <button class="ws-logo" style="--c:${w.color}" data-act="ws-settings" aria-label="${esc(w.name)} settings"></button>
-      <div class="ws-meta">
-        <button class="ws-name" data-act="ws-menu">${esc(w.name)} ${icon('chevronUpDown', 15)}</button>
-        <div class="ws-path" title="${esc(w.dir)}">${icon('folder', 12)}${esc(tilde(w.dir))}</div>
-      </div>
-      <button class="icon-btn" data-act="search" title="Search (⌘K)">${icon('search', 19)}</button>
-      <button class="icon-btn" data-act="new-cat" title="New category">${icon('folderPlus', 19)}</button>
+      <button class="ws-card" data-act="ws-menu" aria-label="${esc(w.name)}: workspace menu">
+        <span class="ws-logo" style="--c:${w.color}"></span><span class="ws-name">${esc(w.name)}</span><span class="grow"></span>${icon('chevronUpDown', 16)}
+      </button>
     </div>
     <button class="new-agent" data-act="new-agent">${icon('code', 17)}<span>new agent</span></button>
     <div class="tree">
@@ -1029,63 +1025,45 @@ function drawRoom() {
       <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
     </div>`;
 }
-// Tapping a tile opens that member's own chat in one movement: the member's bloub flies straight from
-// its tile to its place above "What's next?" while the tile opens out to full screen and fades away.
-// The chat is opened underneath first (behind a frozen copy of the room), so the landing spot is known
-// before anything moves. Only transform, clip-path and opacity animate, so it stays smooth.
+// Tapping a tile opens that member's own chat in one smooth movement: the chat opens underneath a
+// frozen copy of the room, then the member's bloub flies from its tile to its place above "What's next?"
+// while the room fades away. Only transform and opacity animate.
 let tileOpening = false;
 async function openFromTile(tile) {
   const id = tile.dataset.roomAgent; if (!id || tileOpening) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !tile.animate) return openDM(id);
   tileOpening = true;
-  const ease = 'cubic-bezier(.2, 0, 0, 1)';
   const main = $('#main');
   const to = main.getBoundingClientRect();
-  const from = tile.getBoundingClientRect();
-  const cs = getComputedStyle(tile);
   const src = tile.querySelector('.rm-av crew-bloub');
   const sb = (src.querySelector('svg') || src).getBoundingClientRect();
   const fix = (el, r) => Object.assign(el.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0 });
-  // 1. Freeze the room on screen so the chat can render underneath.
-  const under = main.querySelector('.view').cloneNode(true);
+  const under = main.querySelector('.view').cloneNode(true);       // the room, frozen on screen
   under.classList.add('rm-under'); fix(under, to);
   under.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); under.removeAttribute('id');
-  under.querySelector(`[data-room-agent="${id}"]`)?.style.setProperty('visibility', 'hidden');
-  // 2. The tile's copy (backdrop, clipped to the tile) and the flying bloub (a still frame, own ids).
-  const ghost = document.createElement('div');
-  ghost.className = 'rm-ghost'; fix(ghost, to);
-  Object.assign(ghost.style, { backgroundImage: cs.backgroundImage, backgroundColor: cs.backgroundColor || '#1a1a1a' });
+  under.querySelector(`[data-room-agent="${id}"] .rm-av`)?.style.setProperty('visibility', 'hidden');
   const sfx = '-g' + Date.now().toString(36);
-  const face = document.createElement('div');
+  const face = document.createElement('div');                       // a still frame of the bloub
   face.className = 'rm-ghost-av'; fix(face, sb);
   face.innerHTML = src.innerHTML.replace(/id="([^"]+)"/g, `id="$1${sfx}"`).replace(/url\(#([^)]+)\)/g, `url(#$1${sfx})`);
-  const inset = `inset(${from.top - to.top}px ${to.right - from.right}px ${to.bottom - from.bottom}px ${from.left - to.left}px round 22px)`;
-  ghost.style.clipPath = inset;
-  document.body.append(under, ghost, face);
-  const done = () => { under.remove(); ghost.remove(); face.remove(); tileOpening = false; };
-  const safety = setTimeout(done, 1500);                // never leave anything on screen
+  document.body.append(under, face);
+  const done = () => { under.remove(); face.remove(); tileOpening = false; };
+  const safety = setTimeout(done, 1400);
   try {
-    // 3. Open the chat under the frozen room and find where the bloub lands.
     await openDM(id);
     const sel = '#main .g-hero crew-bloub, #main .gi-msg crew-bloub, #main .m-agent crew-bloub';
     let target = $(sel);
     for (let i = 0; !target && i < 20; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }
-    target?.closest('.enter')?.classList.remove('enter');       // measure it where it will rest
+    target?.closest('.enter')?.classList.remove('enter');
     const t = target && (target.querySelector('svg') || target).getBoundingClientRect();
     if (target) target.style.visibility = 'hidden';
-    // 4. One movement: the bloub flies to its place; the tile opens out, then everything fades into the chat.
-    const motion = [];
+    const ease = 'cubic-bezier(.22, 1, .36, 1)';                       // smooth ease-out, no overshoot
+    const moves = [under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 320, easing: 'ease-out', fill: 'forwards' }).finished];
     if (t) {
       const dx = (t.left + t.width / 2) - (sb.left + sb.width / 2), dy = (t.top + t.height / 2) - (sb.top + sb.height / 2);
-      motion.push(face.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${t.width / sb.width})` }], { duration: 420, easing: ease, fill: 'forwards' }).finished);
-    } else motion.push(face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished);
-    motion.push(ghost.animate([
-      { clipPath: inset, opacity: 1 },
-      { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1, offset: .55 },
-      { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 0 },
-    ], { duration: 420, easing: ease, fill: 'forwards' }).finished);
-    motion.push(under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, delay: 120, fill: 'forwards' }).finished);
-    await Promise.all(motion);
+      moves.push(face.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${t.width / sb.width})` }], { duration: 440, easing: ease, fill: 'forwards' }).finished);
+    } else moves.push(face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 260, fill: 'forwards' }).finished);
+    await Promise.all(moves);
     if (target) target.style.visibility = '';
   } catch { }
   clearTimeout(safety); done();
@@ -2248,6 +2226,10 @@ document.addEventListener('click', async e => {
     case 'new-ws': return workspaceModal();
     case 'ws-settings': return workspaceModal(W());
     case 'ws-menu': return menu(btn, [
+      { label: 'Workspaces' },
+      ...D().workspaces.map(x => ({ text: x.name, icon: 'folder', checked: x.id === W().id, sub: tilde(x.dir), run: () => { if (x.id !== W().id) switchWs(x.id); } })),
+      '-',
+      { text: 'Search', icon: 'search', run: () => switcher() },
       { text: 'Workspace settings', icon: 'gear', run: () => workspaceModal(W()) },
       { text: 'New category', icon: 'folderPlus', run: () => categoryModal() },
       { text: 'New channel', icon: 'tag', run: () => channelModal(W().categories[0]?.id) },

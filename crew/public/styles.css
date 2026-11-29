@@ -1609,3 +1609,23 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
   .app.is-phone .sidebar .chan .row-more { display: none; }
 }
 .ws-live { position: absolute; right: 8px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; background: var(--rail, #111); display: grid; place-items: center; pointer-events: none; }
+
+/* ================================================================== Reference shapes: header card, capsule pills, + on phones */
+.ws-head { padding: 6px 4px 12px; }
+.ws-card { flex: 1; min-width: 0; display: flex; align-items: center; gap: 12px; height: 52px; padding: 0 14px 0 8px; border-radius: 16px; background: #1c1c1c; color: #f2f2f2; text-align: left; }
+.ws-card:hover { background: #222; }
+.ws-card .grow { flex: 1; }
+.ws-card > .ic { color: #8a8a8a; width: 16px; height: 16px; flex: none; }
+.ws-card .ws-name { font-size: 16.5px; font-weight: 600; letter-spacing: -.25px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ws-logo { width: 36px; height: 36px; border-radius: 10px; flex: none; position: relative; overflow: hidden;
+  background: linear-gradient(150deg, #3c6cf2 0%, #2448c9 38%, #eef2fb 47%, var(--c) 55%, color-mix(in srgb, var(--c) 65%, #000) 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.22); }
+.cat-pill { height: 26px; padding: 0 12px; border-radius: 9999px; font-size: 13.5px; font-weight: 500; }
+@media (max-width: 640px) {
+  .app.is-phone .ws-card { height: 56px; }
+  .app.is-phone .ws-card .ws-name { font-size: 18px; }
+  .app.is-phone .cat-pill { height: 30px; padding: 0 14px; font-size: 15px; }
+  .app.is-phone .cat-head { height: 44px; }
+  /* phones can't hover: the + to add a channel is always there */
+  .app.is-phone .cat-head .add { display: grid; opacity: 1; width: 36px; height: 36px; margin-right: -4px; color: #a8a8a8; border-radius: 50%; }
+  .app.is-phone .cat-head .add .ic { width: 18px; height: 18px; }
+}

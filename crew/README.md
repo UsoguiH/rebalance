@@ -60,7 +60,7 @@ A work room is Discord's voice channel, except the members in it work together i
 - **The room screen** is laid out like a Discord call:
   - one tile per member, with their bloub;
   - the member who is working lights up with Discord's green speaking ring;
-  - tap a tile to open that member's own chat in one movement: the bloub flies straight from the tile to its place above "What's next?" while the room fades into the chat (about 0.5s). The chat opens underneath first, behind a frozen copy of the room, so the landing spot is known before anything moves;
+  - tap a tile to open that member's own chat in one smooth movement: the bloub flies straight from the tile to its place above "What's next?" while the room fades away. Only transform and opacity animate;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
   - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
 - **Staying in a room:** **⌄** minimises the room and you stay in it, as in Discord. A green "In the room / 2 working" bar floats above the phone's tab bar, or above your name on desktop. Tap it to go back, or ✕ to leave.
@@ -78,9 +78,10 @@ The phone's Home screen follows Discord's server screen, adapted for agents:
   - workspace tiles with Discord's white pill on the selected one and red unread badges;
   - **+** at the end;
   - while members work in a workspace, one of them moves on its tile.
-- **Header:** a gradient workspace logo, the name with ⌃⌄ (opens the workspace menu), search and new category.
+- **Header:** one rounded card with the gradient workspace logo, the name and ⌃⌄. It opens the workspace menu: switch workspace, Search, settings, new category, channel, work room or agent.
 - **Channels:**
   - ⌄ (or › when folded) sits before each coloured category pill;
+  - **+** on the right adds a channel to that category. It's always shown on phones and appears on hover on desktop;
   - a folded category shows a blue dot when something inside is unread;
   - each row shows the channel's icon, its name and the last reply in grey ("Ops: Frontend. The…");
   - a green dot means a member is working there ("Ops: working…"), and a blue dot means it's unread;
