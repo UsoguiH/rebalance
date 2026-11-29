@@ -342,7 +342,7 @@ function tilde(p) { const h = D().meta.home; return p && h && p.startsWith(h) ? 
 function renderUserbar() {
   const u = D().user;
   const st = /disturb/i.test(u.status) ? 'dnd' : /idle|away/i.test(u.status) ? 'idle' : '';
-  $('#userbar').innerHTML = `<div class="userbox">
+  $('#userbar').innerHTML = `${callBarHtml()}<div class="userbox">
     <div class="uavatar">${icon('user', 20)}<span class="st ${st}"></span></div>
     <div class="umeta" data-act="user-status"><div class="uname">${esc(u.name)}</div><div class="ustatus">${esc(u.status)}</div></div>
     <button class="icon-btn" data-act="user-settings" title="Settings">${icon('gear', 18)}</button>
@@ -352,7 +352,6 @@ function renderUserbar() {
 // ---------------------------------------------------------------- render: main
 function renderMain() {
   const main = $('#main');
-  if (S.view !== 'chat') S.inRoom = null;
   if (S.view === 'home') return renderHome(main);
   if (S.view === 'inbox') return renderInbox(main);
   if (S.view === 'agents') return renderAgentsPage(main);
@@ -360,7 +359,6 @@ function renderMain() {
   if (S.view === 'routines') return renderRoutinesPage(main);
   const c = curChannel(); const t = curThread();
   if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
-  if (c.kind !== 'room') S.inRoom = null;
   if (c.kind === 'room' && !S.roomChat?.[c.id]) return renderRoom(main, c);
   main.innerHTML = `
     <div class="tabbar" id="tabbar"></div>
@@ -984,7 +982,7 @@ function playRoomJoin() {
 }
 async function renderRoom(main, c) {
   const t = roomThread(c);
-  if (S.inRoom !== c.id) { S.inRoom = c.id; playRoomJoin(); }
+  if (S.inRoom !== c.id) { S.inRoom = c.id; playRoomJoin(); renderCallBars(); }
   main.innerHTML = `<div class="view room-view" id="room" data-room="${c.id}"></div>`;
   drawRoom();
   if (!S.messages[t.id]) {
@@ -1014,7 +1012,7 @@ function drawRoom() {
     const state = r ? 'busy' : waiting ? 'notify' : queued ? 'wide' : last && Date.now() - (last.startedAt || last.ts) - (last.durationMs || 0) < 6000 ? 'wink' : 'idle';
     const cap = r ? `<span class="shimmer" data-live-act="${a.id}">${esc(r.activity || 'Working')}</span>`
       : queued ? 'Up next' : waiting ? 'Needs your OK' : last ? esc(firstLine(plainText(last))) : 'Ready';
-    return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}">
+    return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}" title="${esc(a.name)}">
       <div class="rm-av">${bloub(a, 92, { state, key: 'room:' + c.id + ':' + a.id })}</div>
       <div class="rm-cap ${r ? 'on' : ''}">${cap}</div>
       <div class="rm-name">${r ? '<i class="rm-dot"></i>' : ''}${esc(a.name)}${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}</div>
@@ -1023,21 +1021,22 @@ function drawRoom() {
   const ev = roomEvents(c, list);
   const capRow = e => `<div class="rc-row ${e.done ? 'done' : ''}">${e.from ? bloub(e.from, 20, { key: 'rc:' + e.from.id }) : `<span class="rc-you">${icon('user', 12)}</span>`}
     <b style="color:${e.from?.color || '#e8e8e8'}">${esc(e.from?.name || 'You')}</b>${e.to ? `${icon('forward', 13)}<b style="color:${e.to.color}">${esc(e.to.name)}</b>` : ''}<span>${esc(firstLine(e.text))}</span></div>`;
+  const latest = ev.at(-1);
+  const fresh = latest && (nWorking || Date.now() - latest.ts < 10 * 60000);
   el.innerHTML = `
     <div class="rm-top">
-      <button class="rm-ib mobile-only" data-act="m-back" aria-label="Leave the room">${icon('chevronDown', 22)}</button>
-      <div class="rm-title"><b>${icon('headphones', 17)}${esc(c.name)}</b><span>${members.length} members${nWorking ? ` · <em>${nWorking} working</em>` : ''}</span></div>
-      <button class="rm-ib" data-act="room-members" aria-label="Who's in the room" title="Who's in the room">${icon('users', 20)}</button>
+      <button class="rm-ib mobile-only" data-act="room-min" aria-label="Minimise the room">${icon('chevronDown', 22)}</button>
+      <div class="rm-title"><b>${icon('headphones', 17)}${esc(c.name)}</b><span>${nWorking ? `<em>${nWorking} working</em>` : `${members.length} members`}</span></div>
       <button class="rm-ib" data-act="room-chat" aria-label="Room chat" title="Room chat">${icon('message', 20)}</button>
     </div>
     <div class="rm-grid" data-n="${members.length}">${members.map(tile).join('')}</div>
-    <div class="rm-caps" aria-live="polite">${ev.length ? ev.map(capRow).join('') : `<div class="rc-empty">Give the room a task. ${esc(agentById(c.agentId)?.name || 'The host')} splits it and hands the pieces out.</div>`}</div>
+    <div class="rm-caps" aria-live="polite">${fresh ? capRow(latest) : `<div class="rc-empty">${members.length ? `${esc(agentById(c.agentId)?.name || 'The host')} splits your task between the room.` : ''}</div>`}</div>
     <div class="rm-bar">
-      <button class="rm-btn" data-act="room-task" aria-label="Give the room a task">${icon('send', 22)}<span>Task</span></button>
-      <button class="rm-btn" data-act="room-members" aria-label="Invite a member">${icon('bot', 22)}<i class="dc-plus">${icon('plus', 11)}</i><span>Invite</span></button>
-      <button class="rm-btn" data-act="room-chat" aria-label="Open the room chat">${icon('message', 22)}<span>Chat</span></button>
-      <button class="rm-btn" data-act="room-stop" aria-label="Stop everyone" ${nWorking ? '' : 'disabled'}>${icon('stop', 20)}<span>Stop</span></button>
-      <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
+      <button class="rm-round" data-act="room-members" aria-label="Who's in the room" title="Who's in the room">${icon('bot', 22)}<i class="dc-plus">${icon('plus', 11)}</i></button>
+      ${nWorking
+        ? `<button class="rm-main stop" data-act="room-stop">${icon('stop', 18)}<span>Stop</span></button>`
+        : `<button class="rm-main" data-act="room-task">${icon('send', 19)}<span>Give a task</span></button>`}
+      <button class="rm-round leave" data-act="room-leave" aria-label="Leave the room" title="Leave">${icon('close', 22)}</button>
     </div>`;
 }
 function roomTaskSheet(c) {
@@ -1559,9 +1558,9 @@ async function refreshHome() {
 // progress bar: it leaves on its own after 4s (6s with an action), waits while you touch or hover it,
 // and can be swiped away.
 function snackBottom() {
-  const vis = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
+  const vis = el => { if (!el || el.offsetParent === null) return false; const r = el.getBoundingClientRect(); return r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
   const comp = [...document.querySelectorAll('.composer .gbox, #room .rm-bar')].find(vis);
-  const tab = document.querySelector('.mtabbar'), me = document.querySelector('#dcme');
+  const tab = document.querySelector('.mtabbar'), me = document.querySelector('#dcme:not(.empty)');
   const top = comp ? comp.getBoundingClientRect().top : vis(me) ? me.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
   return Math.max(12, innerHeight - top + 10);
 }
@@ -1975,7 +1974,6 @@ function setView(v) {
   if (S.panel.members) renderMembers();
 }
 function selectChannel(id) {
-  if (S.inRoom && S.inRoom !== id) S.inRoom = null;
   if (S.roomChat) delete S.roomChat[id];   // a work room opens on the room screen
   S.chan[W().id] = id; S.view = 'chat'; persist();
   setView('chat');
@@ -2231,7 +2229,9 @@ document.addEventListener('click', async e => {
     case 'room-chat': { const c = curChannel(); (S.roomChat ||= {})[c.id] = true; return renderMain(); }
     case 'room-call': { const c = curChannel(); if (S.roomChat) delete S.roomChat[c.id]; return renderMain(); }
     case 'room-stop': { const c = curChannel(); await api('POST', `/api/threads/${roomThread(c).id}/stop`).catch(() => { }); return; }
-    case 'room-leave': if (isPhone()) return phoneBack(); { const g = W().channels.find(x => !x.kind && !x.dmAgentId); if (g) selectChannel(g.id); } return;
+    case 'room-leave': { S.inRoom = null; renderCallBars(); if (isPhone() && S.m.inChat) return phoneBack(); const g = W().channels.find(x => !x.kind && !x.dmAgentId); if (g && curChannel()?.kind === 'room') selectChannel(g.id); return; }
+    case 'room-min': return phoneBack();   // ⌄ minimises: you stay in the room
+    case 'room-open': { const id = btn.dataset.room; if (id) { selectChannel(id); phoneOpenChat(); } return; }
     case 'new-room': return roomModal();
     case 'dc-routines': S.m.tab = 'you'; S.m.inChat = false; S.m.sub = 'routines'; store.set('mtab', 'you'); return applyPhone();
     case 'new-routine': return routineModal();
@@ -2622,7 +2622,7 @@ function phoneBack() {
     for (const k of Object.keys(S.panel)) S.panel[k] = false;
     $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); return;
   }
-  S.m.inChat = false; S.inRoom = null;
+  S.m.inChat = false;
   applyPhone();
   renderSidebar();
 }
@@ -2641,22 +2641,32 @@ function renderTabbar() {
     tab('you', `<span class="mtb-av">${icon('user', 16)}<em class="st ${/disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : ''}"></em></span>`, 'You');
   renderMeCard();
 }
-// Discord's floating account card on the server screen, with Activity behind the bell. Where Discord
-// puts a promo above it, Crew shows the member who is waiting for your OK, only when someone is.
-function renderMeCard() {
+// Floating bars above the phone's tab bar: Discord's "voice connected" bar while you're in a room but
+// looking elsewhere, and the member waiting for your OK on Home.
+function renderMeCard() { renderCallBars(); }
+function callBarHtml() {
+  const c = S.inRoom && W().channels.find(x => x.id === S.inRoom);
+  if (!c) return '';
+  const runs = D().running.filter(r => r.channelId === c.id);
+  const ids = runs.length ? [...new Set(runs.map(r => r.agentId))] : (c.members || []);
+  return `<div class="callbar" role="group" aria-label="In ${esc(c.name)}">
+    <button class="cb-open" data-act="room-open" data-room="${c.id}"><span class="dc-stack">${ids.slice(0, 3).map(id => bloub(agentById(id), 22, { state: runs.some(r => r.agentId === id) ? 'busy' : 'idle', key: 'cb:' + id })).join('')}</span>
+      <span class="cb-t"><b>${runs.length ? `${runs.length} working` : 'In the room'}</b><span>${icon('headphones', 12)}${esc(c.name)}</span></span></button>
+    <button class="cb-leave" data-act="room-leave" aria-label="Leave ${esc(c.name)}">${icon('close', 18)}</button></div>`;
+}
+function renderCallBars() {
+  renderUserbar();
+  if (!isPhone()) return;
   let el = $('#dcme');
   if (!el) { el = document.createElement('div'); el.id = 'dcme'; el.className = 'dcme'; $('#app').appendChild(el); }
-  const u = D().user;
-  const unreadAct = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
-  const need = S.inbox.find(it => it.status === 'waiting');   // waits for you until answered, read or not
+  const viewingRoom = S.m.inChat && curChannel()?.id === S.inRoom && !S.roomChat?.[S.inRoom];
+  const need = S.m.tab === 'home' && S.inbox.find(it => it.status === 'waiting');   // waits for you until answered, read or not
   const na = need && agentById(need.agentId); const nf = need && chanOfThread(need.threadId);
-  const st = /disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : '';
-  el.innerHTML = `${need ? `<button class="dc-need" data-goto="${need.channelId}" data-goto-thread="${need.threadId}">${bloub(na, 30, { state: 'notify', key: 'need:' + need.threadId })}
-      <span class="dc-need-t"><b>${esc(na?.name || 'A member')} needs your OK</b><span>${esc(whereLabel(nf?.c, nf?.t))}</span></span><span class="dc-need-go">Review</span></button>` : ''}
-    <div class="dc-me-card"><button class="dc-me-id" data-mtab="you" aria-label="You: ${esc(u.name)}, ${esc(u.status)}"><span class="mtb-av dc-me-av">${icon('user', 20)}<em class="st ${st}"></em></span>
-      <span class="dc-me-t"><b>${esc(u.name)}</b><span>${esc(u.status)}</span></span>${icon('chevronDown', 16)}</button>
-      <button class="dc-bell" data-mtab="activity" aria-label="Activity${unreadAct.length ? ', ' + unreadAct.length + ' new' : ''}">${icon('bell', 22)}${unreadAct.length ? `<i class="dc-badge">${unreadAct.length}</i>` : ''}</button></div>`;
+  el.innerHTML = (viewingRoom ? '' : callBarHtml()) + (need ? `<button class="dc-need" data-goto="${need.channelId}" data-goto-thread="${need.threadId}">${bloub(na, 30, { state: 'notify', key: 'need:' + need.threadId })}
+      <span class="dc-need-t"><b>${esc(na?.name || 'A member')} needs your OK</b><span>${esc(whereLabel(nf?.c, nf?.t))}</span></span><span class="dc-need-go">Review</span></button>` : '');
+  el.classList.toggle('empty', !el.innerHTML.trim());
 }
+
 async function renderPhoneTab() {
   let el = $('#mtab');
   if (!el) { el = document.createElement('section'); el.id = 'mtab'; el.className = 'mtab'; $('#app').appendChild(el); }
@@ -3041,7 +3051,7 @@ function connect() {
     D().running = JSON.parse(e.data).running;
     // Who is working changed: redraw the rail tiles and the live sessions under channels.
     const sig = D().running.map(r => r.threadId + ':' + r.agentId).sort().join();
-    if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); drawRoomSoon(); }
+    if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); drawRoomSoon(); renderCallBars(); }
     applyRunning(); renderTyping(); if (isPhone()) renderTabbar();
   });
   es.addEventListener('message', e => {

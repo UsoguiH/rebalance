@@ -61,7 +61,9 @@ A work room is Discord's voice channel, except the members in it work together i
   - one tile per member, with their bloub;
   - the member who is working lights up with Discord's green speaking ring, and their live step is the caption;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
-  - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
+  - few choices (Hick's law): the top has only **Chat** (the room's text chat), and one control bar has three buttons. They are **Invite**, a big **Give a task** that turns into **Stop** while members work, and red **Leave**;
+  - only the latest hand-off shows as a caption.
+- **Staying in a room:** **⌄** minimises the room and you stay in it, as in Discord. A green "In the room / 2 working" bar floats above the phone's tab bar, or above your name on desktop. Tap it to go back, or ✕ to leave.
 - **Join sound:** entering a room plays a join sound, like connecting to a voice channel. Going between the room and its chat doesn't replay it, because you never left. Turn it off under You → **Room sounds**. The sound is `public/sounds/room-join.mp3`, supplied by the owner.
 - **When you give the room a task:**
   - the host splits it and hands a piece to each member with a line that starts `@Name`;
@@ -87,9 +89,9 @@ The phone's Home screen follows Discord's server screen, adapted for agents:
   - each channel keeps its Jiggicons icon;
   - members working in a channel are listed under it, like people in a voice channel, with their moving avatar and current step (tap to open).
 - **Bottom:**
-  - a floating account card: tap it for You, or the bell for Activity;
-  - while a member waits for your OK, a "needs your OK · Review" strip sits above the card, where Discord shows a promo;
-  - the other tabs keep the tab bar.
+  - the tab bar;
+  - while a member waits for your OK, a "needs your OK · Review" card floats above it, where Discord shows a promo.
+- **Categories** keep their coloured pills and side lines.
 
 ## App logos
 
