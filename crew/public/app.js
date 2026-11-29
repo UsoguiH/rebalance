@@ -420,12 +420,18 @@ async function loadThread(tid) {
   const t = curThread(); const c = curChannel();
   // Remember where you left off, so the feed can open at the first new reply.
   S.newSince = { threadId: tid, ts: D().reads[c.id] || 0 };
+  const sig = list => (list || []).map(m => m.id + ':' + m.status + ':' + (m.blocks || []).length).join();
+  // Already have it (prefetched on press, or seen before)? Show it now and refresh quietly.
+  const cached = S.messages[tid] && (!t.forkFrom || S.messages[t.forkFrom]);
+  const before = cached ? sig(S.messages[tid]) : null;
+  if (cached) { for (const m of S.messages[tid]) S.status.set(m.id, m.status); renderFeed('open'); markRead(); }
   const need = [tid];
   if (t.forkFrom && !S.messages[t.forkFrom]) need.push(t.forkFrom);
   await Promise.all(need.map(async id => { if (!S.messages[id] || id === tid) S.messages[id] = await api('GET', `/api/threads/${id}/messages`); }));
   if (feedThread !== tid) return;
   for (const m of S.messages[tid]) S.status.set(m.id, m.status);
-  renderFeed('open');
+  if (cached && sig(S.messages[tid]) === before) return;
+  renderFeed(cached ? 'refresh' : 'open');
   markRead();
 }
 function firstNewIndex(list) {
@@ -460,7 +466,9 @@ function renderFeed(mode) {
     html += msgHtml(m, c); lastTs = m.ts;
   });
   if (!list.length && !t.forkFrom) html = emptyState(c);
+  const wasBottom = mode === 'refresh' && nearBottom();
   feed.innerHTML = html + followupsHtml();
+  if (wasBottom) scrollToBottom();
   if (mode === 'open') {
     feed.classList.remove('fade'); void feed.offsetWidth; feed.classList.add('fade');
     const nd = $('#newdiv');
@@ -1036,50 +1044,59 @@ function drawRoom() {
       <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
     </div>`;
 }
-// Tapping a tile opens that member's own chat: the tile grows from where it sits to fill the screen,
-// its corners straighten, then the chat fades in under it and the tile dissolves.
+// Tapping a tile opens that member's own chat. Everything here is transform, clip and opacity, so the
+// phone's compositor does the work: a full-screen copy of the tile is revealed from the tile's shape
+// (clip-path), the member's bloub (a frozen snapshot, so nothing redraws) rises to the middle, the chat
+// opens underneath, then the bloub glides onto the chat's own bloub while the backdrop fades. ~0.55s.
 let tileOpening = false;
 async function openFromTile(tile) {
   const id = tile.dataset.roomAgent; if (!id || tileOpening) return;
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  if (reduce || !tile.animate) return openDM(id);
+  if (matchMedia('(prefers-reduced-motion: reduce)').matches || !tile.animate) return openDM(id);
   tileOpening = true;
+  const ease = 'cubic-bezier(.2, 0, 0, 1)';
   const from = tile.getBoundingClientRect();
-  const host = $('#main').getBoundingClientRect();
-  const to = { left: host.left, top: host.top, width: host.width, height: host.height };
-  const ghost = tile.cloneNode(true);
-  ghost.classList.add('rm-ghost');
-  ghost.removeAttribute('role'); ghost.removeAttribute('tabindex');
-  Object.assign(ghost.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', margin: 0, zIndex: 300, pointerEvents: 'none' });
+  const to = $('#main').getBoundingClientRect();
+  const cs = getComputedStyle(tile);
+  const ghost = document.createElement('div');
+  ghost.className = 'rm-ghost';
+  Object.assign(ghost.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', backgroundImage: cs.backgroundImage, backgroundColor: cs.backgroundColor || '#1a1a1a' });
+  const src = tile.querySelector('.rm-av crew-bloub');
+  const sb = (src.querySelector('svg') || src).getBoundingClientRect();   // the drawing, not its box
+  const face = document.createElement('div');
+  face.className = 'rm-ghost-av';
+  // A frozen frame of the bloub, with its own mask and gradient ids so it can't point at the hidden tile's.
+  const sfx = '-g' + Date.now().toString(36);
+  face.innerHTML = src.innerHTML.replace(/id="([^"]+)"/g, `id="$1${sfx}"`).replace(/url\(#([^)]+)\)/g, `url(#$1${sfx})`);
+  Object.assign(face.style, { width: sb.width + 'px', height: sb.height + 'px', left: (sb.left - to.left) + 'px', top: (sb.top - to.top) + 'px' });
+  ghost.appendChild(face);
   document.body.appendChild(ghost);
   tile.style.visibility = 'hidden';
-  const ease = 'cubic-bezier(.2, 0, 0, 1)';
-  const grow = ghost.animate([
-    { left: from.left + 'px', top: from.top + 'px', width: from.width + 'px', height: from.height + 'px', borderRadius: '22px' },
-    { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', borderRadius: '0px' },
-  ], { duration: 460, easing: ease, fill: 'forwards' });
-  ghost.querySelector('.rm-name')?.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 160, fill: 'forwards' });
-  ghost.querySelector('.rm-av')?.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35) translateY(-8%)' }], { duration: 460, easing: ease, fill: 'forwards' });
-  // Open the chat underneath while the tile is still growing over it, so nothing waits.
-  const opening = new Promise(r => setTimeout(() => r(openDM(id).catch(() => { })), 260));
-  await grow.finished.catch(() => { });
-  await opening;
-  // The big bloub glides onto the chat's own bloub, then the tile dissolves into the chat.
-  const av = ghost.querySelector('.rm-av crew-bloub');
-  const sel = '#main .g-hero crew-bloub, #main .gi-msg crew-bloub, #main .m-agent crew-bloub';
-  let target = $(sel);
-  for (let i = 0; !target && i < 24; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }   // the chat fills in a moment later
-  if (av && target) {
-    const a = av.getBoundingClientRect(), t = target.getBoundingClientRect();
-    const k = t.width / a.width;
-    const parent = a.width / (av.offsetWidth || a.width);   // .rm-av is already scaled up
-    const dx = ((t.left + t.width / 2) - (a.left + a.width / 2)) / parent, dy = ((t.top + t.height / 2) - (a.top + a.height / 2)) / parent;
-    await av.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${k})` }], { duration: 320, easing: ease, fill: 'forwards' }).finished.catch(() => { });
-  }
-  $('#main .view')?.animate([{ opacity: 0, transform: 'translateY(10px)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: ease });
-  const fade = ghost.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 220, easing: 'ease', fill: 'forwards' });
-  await fade.finished.catch(() => { });
-  ghost.remove(); tileOpening = false;
+  const done = () => { ghost.remove(); tileOpening = false; tile.style.visibility = ''; };
+  const safety = setTimeout(done, 1600);                // never leave it on screen
+  try {
+    const inset = `inset(${from.top - to.top}px ${to.right - from.right}px ${to.bottom - from.bottom}px ${from.left - to.left}px round 22px)`;
+    const reveal = ghost.animate([{ clipPath: inset }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 300, easing: ease, fill: 'forwards' });
+    const cx = to.width / 2 - (sb.left - to.left + sb.width / 2), cy = to.height * 0.36 - (sb.top - to.top + sb.height / 2);
+    const rise = face.animate([{ transform: 'none' }, { transform: `translate(${cx}px, ${cy}px) scale(1.25)` }], { duration: 300, easing: ease, fill: 'forwards' });
+    // Open the chat under the copy while it still covers the screen.
+    const opening = new Promise(r => setTimeout(() => r(openDM(id).catch(() => { })), 150));
+    await Promise.all([reveal.finished, rise.finished, opening]);
+    const sel = '#main .g-hero crew-bloub, #main .gi-msg crew-bloub, #main .m-agent crew-bloub';
+    let target = $(sel);
+    for (let i = 0; !target && i < 8; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }
+    const glide = [];
+    if (target) {
+      const t = (target.querySelector('svg') || target).getBoundingClientRect();
+      const k = t.width / sb.width;
+      const tx = t.left - to.left + t.width / 2 - (sb.left - to.left + sb.width / 2), ty = t.top - to.top + t.height / 2 - (sb.top - to.top + sb.height / 2);
+      glide.push(face.animate([{ transform: `translate(${cx}px, ${cy}px) scale(1.25)` }, { transform: `translate(${tx}px, ${ty}px) scale(${k})` }], { duration: 230, easing: 'cubic-bezier(.3, 0, 0, 1)', fill: 'forwards' }).finished);
+      glide.push(face.animate([{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished);
+    } else glide.push(face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished);
+    ghost.style.backgroundImage = 'none';
+    glide.push(ghost.animate([{ backgroundColor: cs.backgroundColor || '#1a1a1a' }, { backgroundColor: 'rgba(0,0,0,0)' }], { duration: 220, delay: 70, easing: 'ease-out', fill: 'forwards' }).finished);
+    await Promise.all(glide);
+  } catch { }
+  clearTimeout(safety); done();
 }
 document.addEventListener('keydown', e => { const t = e.target.closest?.('[data-room-agent]'); if (t && (e.key === 'Enter' || e.key === ' ')) { e.preventDefault(); openFromTile(t); } });
 function roomTaskSheet(c) {
@@ -2099,6 +2116,19 @@ function rippleEnd(e) {
   setTimeout(() => { const a = rp.dot.animate?.([{ opacity: .1 }, { opacity: 0 }], { duration: RIPPLE_FADE, easing: 'ease', fill: 'forwards' }); if (a) a.onfinish = () => rp.dot.remove(); else rp.dot.remove(); }, wait);
 }
 document.addEventListener('pointerdown', rippleDown, { passive: true, capture: true });
+// Prefetch: start loading a chat's messages on press, before the tap completes.
+document.addEventListener('pointerdown', e => {
+  const row = e.target.closest?.('[data-chan-id], [data-room-agent], [data-goto]'); if (!row || !D()) return;
+  let c = null;
+  if (row.dataset.chanId) c = W().channels.find(x => x.id === row.dataset.chanId);
+  else if (row.dataset.goto) c = W().channels.find(x => x.id === row.dataset.goto);
+  else if (row.dataset.roomAgent) c = W().channels.find(x => x.dmAgentId === row.dataset.roomAgent);
+  const t = c && (c.threads.find(x => x.id === S.thread[c.id]) || c.threads.find(x => x.main) || c.threads[0]);
+  if (t && !S.messages[t.id] && !S.prefetching?.has(t.id)) {
+    (S.prefetching ||= new Set()).add(t.id);
+    api('GET', `/api/threads/${t.id}/messages`).then(list => { if (!S.messages[t.id]) { S.messages[t.id] = list; for (const m of list) S.status.set(m.id, m.status); } }).catch(() => { }).finally(() => S.prefetching.delete(t.id));
+  }
+}, { passive: true, capture: true });
 document.addEventListener('pointermove', rippleMove, { passive: true, capture: true });
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, rippleUp, { passive: true, capture: true });
 document.addEventListener('scroll', () => { for (const [id, p] of pendingTouch) { clearTimeout(p.id); pendingTouch.delete(id); } for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); }, { passive: true, capture: true });
