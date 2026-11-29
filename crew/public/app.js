@@ -1756,9 +1756,41 @@ function modal(html, onMount) {
   }
   bg.addEventListener('mousedown', e => { if (e.target === bg) close(); });
   bg.addEventListener('keydown', e => { if (e.key === 'Escape') close(); });
+  // Inline validation in Gemini's style (Material 3) instead of the browser's bubble: the field turns red,
+  // a short message with an icon appears under it, and it clears as soon as you type.
+  bg.querySelectorAll('form').forEach(f => { f.noValidate = true; });
+  bg.addEventListener('submit', e => {
+    const f = e.target; if (!(f instanceof HTMLFormElement)) return;
+    const bad = [...f.elements].filter(el => el.willValidate && !el.checkValidity());
+    if (!bad.length) return;
+    e.preventDefault(); e.stopImmediatePropagation();
+    bad.forEach(fieldError);
+    bad[0].focus();
+  }, true);
+  bg.addEventListener('input', e => clearFieldError(e.target));
   onMount?.(bg, close);
   setTimeout(() => bg.querySelector('input,textarea')?.focus(), 30);
   return close;
+}
+const FIELD_MSG = { name: 'Give it a name', title: 'Give it a name', task: 'Describe what the room should do', url: 'Enter the server address', command: 'Enter the command', instruction: 'Say what to do', dir: 'Choose a folder' };
+function fieldBox(el) { return el.closest('.rv-field, .field, .bc-folder, .gi-own') || el; }
+function fieldError(el) {
+  const box = fieldBox(el);
+  box.classList.add('f-invalid'); el.setAttribute('aria-invalid', 'true');
+  const msg = el.validity.typeMismatch ? 'That doesn\'t look right' : el.validity.tooShort ? 'That\'s too short' : (FIELD_MSG[el.name] || 'This can\'t be empty');
+  let tip = box.nextElementSibling?.classList.contains('f-err') ? box.nextElementSibling : null;
+  if (!tip) { tip = document.createElement('div'); tip.className = 'f-err'; tip.setAttribute('role', 'alert'); box.after(tip); }
+  tip.id ||= 'ferr-' + Math.random().toString(36).slice(2, 8);
+  el.setAttribute('aria-describedby', tip.id);
+  tip.innerHTML = `${icon('alert', 15)}<span>${esc(msg)}</span>`;
+  box.animate?.([{ transform: 'translateX(0)' }, { transform: 'translateX(-4px)' }, { transform: 'translateX(4px)' }, { transform: 'translateX(0)' }], { duration: 220, easing: 'ease-out' });
+}
+function clearFieldError(el) {
+  if (!el?.closest) return;
+  const box = fieldBox(el);
+  if (!box.classList.contains('f-invalid')) return;
+  box.classList.remove('f-invalid'); el.removeAttribute('aria-invalid');
+  if (box.nextElementSibling?.classList.contains('f-err')) box.nextElementSibling.remove();
 }
 // In-page confirmation (native confirm() is unavailable in some embeds).
 function ask(text, okLabel = 'Delete') {
@@ -1915,7 +1947,7 @@ function workspaceModal(w) {
   // Revolut-style sheet: icon top-left, big left-aligned title, filled fields with floating
   // labels, colour row, full-width white pill. No borders, no shadows.
   modal(`<form class="modal rv-sheet" autocomplete="off">
-    <span class="ws-tile rv-icon" id="ws-prev" style="--c:${color}" aria-hidden="true">${esc(ini(w?.name))}</span>
+    <span class="ws-tile rv-icon" id="ws-prev" style="--c:${color}" aria-hidden="true">${w?.name ? esc(ini(w.name)) : icon('folder', 24)}</span>
     <h2 class="rv-title">${isNew ? 'New workspace' : 'Workspace settings'}</h2>
     <p class="rv-sub">A folder on your computer. Every member works inside it.</p>
     <label class="rv-field"><input name="name" value="${esc(w?.name || '')}" placeholder=" " maxlength="40" required><span>Name</span></label>
@@ -1926,7 +1958,7 @@ function workspaceModal(w) {
     <div class="rv-actions"><button class="rv-btn primary">${isNew ? 'Create workspace' : 'Save'}</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]'), tile = bg.querySelector('#ws-prev');
-    nameIn.addEventListener('input', () => { tile.textContent = ini(nameIn.value); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
+    nameIn.addEventListener('input', () => { if (nameIn.value.trim()) tile.textContent = ini(nameIn.value); else tile.innerHTML = icon('folder', 24); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
     dirIn.addEventListener('input', () => dirIn.dataset.touched = 1);
     bg.addEventListener('click', e => { const o = e.target.closest('[data-pick] > button'); if (!o) return; color = o.dataset.v; o.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === o); b.setAttribute('aria-pressed', b === o); }); tile.style.setProperty('--c', color); });
     f.querySelector('[data-cancel]').onclick = close;

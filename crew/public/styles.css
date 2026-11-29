@@ -1629,3 +1629,12 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
   .app.is-phone .cat-head .add { display: grid; opacity: 1; width: 36px; height: 36px; margin-right: -4px; color: #a8a8a8; border-radius: 50%; }
   .app.is-phone .cat-head .add .ic { width: 18px; height: 18px; }
 }
+
+/* ================================================================== Inline field errors (Gemini / Material 3) */
+.f-invalid.rv-field, .f-invalid.rv-field:focus-within { box-shadow: inset 0 0 0 2px #f2b8b5; }
+.f-invalid.rv-field span { color: #f2b8b5; }
+.f-invalid input, .f-invalid textarea, .f-invalid select, input.f-invalid, textarea.f-invalid { border-color: #f2b8b5 !important; box-shadow: 0 0 0 1px #f2b8b5; }
+.f-invalid.bc-folder, .f-invalid.gi-own { box-shadow: inset 0 0 0 2px #f2b8b5; }
+.f-err { display: flex; align-items: center; gap: 6px; margin: 6px 4px 10px 16px; color: #f2b8b5; font-size: 13px; line-height: 1.3; text-align: left; animation: fadein .18s ease; }
+.f-err .ic { width: 15px; height: 15px; flex: none; }
+.field .f-err { margin-left: 2px; }
