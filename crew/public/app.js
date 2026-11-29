@@ -201,12 +201,20 @@ function renderRail() {
     <button class="rail-btn ${S.view === 'inbox' ? 'active' : ''}" data-view="inbox" title="Inbox">${icon('chat')}${unread ? `<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
     <button class="rail-btn ${S.view === 'agents' ? 'active' : ''}" data-view="agents" title="Members">${icon('grid')}</button>
     <div class="rail-sep"></div>
+    <button class="dc-dm m-only" data-mtab="messages" aria-label="Messages">${icon('message', 26)}${(() => { const n = unreadChannels().filter(c => c.dmAgentId).length; return n ? `<i class="dc-badge">${n}</i>` : ''; })()}</button>
+    <div class="dc-sep m-only"></div>
     <button class="rail-add" data-act="new-ws" title="New workspace">${icon('plus', 22)}</button>
-    ${D().workspaces.map(w => `
-      <div class="ws-wrap ${w.id === W().id ? 'active' : ''}" title="${esc(w.name)}">
+    ${D().workspaces.map(w => {
+      // A workspace where members are working shows one of them, moving, on its tile.
+      const live = D().running.find(r => w.channels.some(c => c.id === r.channelId));
+      const la = live && agentById(live.agentId);
+      const n = w.id === W().id ? unreadChannels().filter(c => !c.dmAgentId).length : 0;
+      return `
+      <div class="ws-wrap ${w.id === W().id ? 'active' : ''} ${la ? 'live' : ''}" title="${esc(w.name)}">
         <span class="ws-pill"></span>
-        <button class="ws-avatar" data-ws="${w.id}" style="background:${w.color}">${esc(w.initials)}</button>
-      </div>`).join('')}
+        <button class="ws-avatar" data-ws="${w.id}" style="background:${w.color}" aria-label="${esc(w.name)}${la ? ', members working' : ''}">${esc(w.initials)}</button>
+        ${la ? `<span class="ws-live" aria-hidden="true">${bloub(la, 22, { state: 'busy', key: 'wslive:' + w.id })}</span>` : n ? `<i class="dc-badge">${n}</i>` : ''}
+      </div>`; }).join('')}
     <div class="rail-spacer"></div>`;
 }
 
@@ -246,7 +254,12 @@ function chanRow(c, opts = {}) {
   const unread = !active && unreadChannels().some(x => x.id === c.id);
   let prev = '';
   let lead = icon(opts.dm ? 'bot' : chanIcon(c), 18);
-  if (working) {
+  let live = '';
+  if (working && !opts.dm) {
+    // Like the people inside a Discord voice channel: who is working here and what they're doing.
+    const rs = D().running.filter(r => r.channelId === c.id);
+    live = `<div class="live-sess">${rs.map(r => { const a = agentById(r.agentId); return `<button class="ls-row" data-goto="${c.id}" data-goto-thread="${r.threadId}">${bloub(a, 22, { state: 'busy', key: 'ls:' + r.threadId })}<span class="ls-name" style="color:${a?.color}">${esc(a?.name || 'Member')}</span><span class="ls-act shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></button>`; }).join('')}</div>`;
+  } else if (working) {
     const r = D().running.find(r => r.channelId === c.id);
     const a = agentById(r?.agentId);
     lead = `<span class="row-spin" style="--c:${a?.color || '#888'}"></span>`;
@@ -257,7 +270,7 @@ function chanRow(c, opts = {}) {
   }
   return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
       ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}<button class="row-more" data-row-more="${c.id}" title="Channel options" aria-label="Options for ${esc(c.name)}">${icon('dots', 16)}</button>
-    </div>`;
+    </div>${live}`;
 }
 function renderSidebar() {
   const w = W();
@@ -294,6 +307,20 @@ function renderSidebar() {
       <button class="icon-btn" data-act="new-cat" title="New category">${icon('folderPlus', 19)}</button>
     </div>
     <button class="new-agent" data-act="new-agent">${icon('code', 17)}<span>new agent</span></button>
+    ${(() => {
+      const rs = D().running.filter(r => w.channels.some(c => c.id === r.channelId));
+      const ids = [...new Set(rs.map(r => r.agentId))];
+      const liveLine = ids.length
+        ? `<button class="dc-live" data-mtab="activity"><span class="dc-stack">${ids.slice(0, 3).map(id => bloub(agentById(id), 20, { state: 'busy', key: 'dch:' + id })).join('')}</span><span class="shimmer">${ids.length === 1 ? esc(agentById(ids[0])?.name) + ' is working' : ids.length + ' members working'}</span></button>`
+        : `<div class="dc-path">${icon('folder', 13)}${esc(tilde(w.dir))}</div>`;
+      return `<div class="dc-head m-only">
+        <button class="dc-title" data-act="ws-menu"><span>${esc(w.name)}</span>${icon('chevronRight', 18)}</button>
+        ${liveLine}
+        <div class="dc-tools"><button class="dc-search" data-act="search">${icon('search', 19)}<span>Search</span></button>
+          <button class="dc-sq" data-act="new-agent" aria-label="New member" title="New member">${icon('bot', 21)}<i class="dc-plus">${icon('plus', 11)}</i></button>
+          <button class="dc-sq" data-act="dc-routines" aria-label="Routines" title="Routines">${icon('calendar', 21)}</button></div>
+      </div>`;
+    })()}
     <div class="tree">
       ${cats}
       ${orphan.length ? `<div class="cat" style="--pill:#a6a6a6;--pill-ink:#222"><div class="cat-head"><span class="cat-pill">Other</span></div><div class="cat-body">${orphan.map(c => chanRow(c)).join('')}</div></div>` : ''}
@@ -1362,8 +1389,8 @@ async function refreshHome() {
 function snackBottom() {
   const vis = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
   const comp = [...document.querySelectorAll('.composer .gbox')].find(vis);
-  const tab = document.querySelector('.mtabbar');
-  const top = comp ? comp.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
+  const tab = document.querySelector('.mtabbar'), me = document.querySelector('#dcme');
+  const top = comp ? comp.getBoundingClientRect().top : vis(me) ? me.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
   return Math.max(12, innerHeight - top + 10);
 }
 const snackQ = [];
@@ -2023,6 +2050,7 @@ document.addEventListener('click', async e => {
     case 'm-back': return phoneBack();
     case 'm-apps': S.m.sub = 'apps'; return renderPhoneTab();
     case 'm-routines': S.m.sub = 'routines'; return renderPhoneTab();
+    case 'dc-routines': S.m.tab = 'you'; S.m.inChat = false; S.m.sub = 'routines'; store.set('mtab', 'you'); return applyPhone();
     case 'new-routine': return routineModal();
     case 'apps': return setView('apps');
     case 'routines': return setView('routines');
@@ -2428,6 +2456,23 @@ function renderTabbar() {
     tab('messages', icon('chat', 24), 'Messages', dmUnread ? `<i class="mbadge">${dmUnread}</i>` : '') +
     tab('activity', icon('bell', 24), 'Activity', S.inbox.some(it => it.ts > (D().reads[it.channelId] || 0)) ? `<i class="mbadge">${S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0)).length}</i>` : working ? '<i class="mlive"></i>' : '') +
     tab('you', `<span class="mtb-av">${icon('user', 16)}<em class="st ${/disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : ''}"></em></span>`, 'You');
+  renderMeCard();
+}
+// Discord's floating account card on the server screen, with Activity behind the bell. Where Discord
+// puts a promo above it, Crew shows the member who is waiting for your OK, only when someone is.
+function renderMeCard() {
+  let el = $('#dcme');
+  if (!el) { el = document.createElement('div'); el.id = 'dcme'; el.className = 'dcme'; $('#app').appendChild(el); }
+  const u = D().user;
+  const unreadAct = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const need = S.inbox.find(it => it.status === 'waiting');   // waits for you until answered, read or not
+  const na = need && agentById(need.agentId); const nf = need && chanOfThread(need.threadId);
+  const st = /disturb/i.test(u.status) ? 'dnd' : /idle/i.test(u.status) ? 'idle' : '';
+  el.innerHTML = `${need ? `<button class="dc-need" data-goto="${need.channelId}" data-goto-thread="${need.threadId}">${bloub(na, 30, { state: 'notify', key: 'need:' + need.threadId })}
+      <span class="dc-need-t"><b>${esc(na?.name || 'A member')} needs your OK</b><span>${esc(whereLabel(nf?.c, nf?.t))}</span></span><span class="dc-need-go">Review</span></button>` : ''}
+    <div class="dc-me-card"><button class="dc-me-id" data-mtab="you" aria-label="You: ${esc(u.name)}, ${esc(u.status)}"><span class="mtb-av dc-me-av">${icon('user', 20)}<em class="st ${st}"></em></span>
+      <span class="dc-me-t"><b>${esc(u.name)}</b><span>${esc(u.status)}</span></span>${icon('chevronDown', 16)}</button>
+      <button class="dc-bell" data-mtab="activity" aria-label="Activity${unreadAct.length ? ', ' + unreadAct.length + ' new' : ''}">${icon('bell', 22)}${unreadAct.length ? `<i class="dc-badge">${unreadAct.length}</i>` : ''}</button></div>`;
 }
 async function renderPhoneTab() {
   let el = $('#mtab');
@@ -2808,6 +2853,9 @@ function connect() {
   });
   es.addEventListener('running', e => {
     D().running = JSON.parse(e.data).running;
+    // Who is working changed: redraw the rail tiles and the live sessions under channels.
+    const sig = D().running.map(r => r.threadId + ':' + r.agentId).sort().join();
+    if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); }
     applyRunning(); renderTyping(); if (isPhone()) renderTabbar();
   });
   es.addEventListener('message', e => {

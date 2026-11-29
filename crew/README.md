@@ -52,6 +52,29 @@ These follow Discord and Claude Code patterns.
 - **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
 - `docs/UI-REFERENCE.md` maps every Discord and Claude Code button this app borrows from.
 
+## Phone server screen
+
+The phone's Home screen follows Discord's server screen, adapted for agents:
+- **Rail:**
+  - a Messages bubble on top;
+  - workspace tiles with Discord's white pill on the selected one and red unread badges;
+  - **+** at the end;
+  - while members work in a workspace, one of them moves on its tile.
+- **Header:**
+  - the workspace name in large type (tap it for the workspace menu);
+  - a live line, like "2 members working", or the folder when nobody is;
+  - **Search**;
+  - **New member** where Discord has Invite;
+  - **Routines** where Discord has Events.
+- **Channels:**
+  - categories read like Discord's "Text Channels ⌄";
+  - each channel keeps its Jiggicons icon;
+  - members working in a channel are listed under it, like people in a voice channel, with their moving avatar and current step (tap to open).
+- **Bottom:**
+  - a floating account card: tap it for You, or the bell for Activity;
+  - while a member waits for your OK, a "needs your OK · Review" strip sits above the card, where Discord shows a promo;
+  - the other tabs keep the tab bar.
+
 ## App logos
 
 Connect apps shows each app's real logo: GitHub, Linear, Slack, Sentry, Notion, Figma, Gmail, Google Calendar, Google Drive, Jira, Stripe, Vercel, Supabase, Postgres, Discord and Docker.
