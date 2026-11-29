@@ -1419,7 +1419,7 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .dc-badge { position: absolute; min-width: 20px; height: 20px; padding: 0 6px; border-radius: 10px; background: #e5484d; color: #fff; font: 700 11.5px/20px var(--sans); font-style: normal; text-align: center; box-shadow: 0 0 0 3px var(--ring, #111); }
 @media (max-width: 640px) {
   .app.is-phone > .rail { --ring: #111; }
-  .app.is-phone .ws-head, .app.is-phone .sidebar > .new-agent { display: none; }
+  .app.is-phone .sidebar > .new-agent { display: none; }
 
   /* rail */
   .app.is-phone .dc-dm { display: grid; order: 0; position: relative; width: 48px; height: 48px; margin: 0 auto; border-radius: 16px; place-items: center; background: #242424; color: #d6d6d6; flex: none; }
@@ -1571,6 +1571,41 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .rm-tile[data-room-agent] { cursor: pointer; }
 .rm-tile[data-room-agent]:focus-visible { outline: 2px solid #8ea6f3; outline-offset: 2px; }
 .rm-tile { gap: 0; }
-.rm-ghost { position: fixed; z-index: 300; pointer-events: none; overflow: hidden; will-change: clip-path, opacity; contain: layout paint; }
-.rm-ghost-av { position: absolute; display: grid; place-items: center; will-change: transform, opacity; }
+.rm-under { z-index: 298; pointer-events: none; }
+.rm-ghost { position: fixed; z-index: 299; pointer-events: none; overflow: hidden; will-change: clip-path, opacity; }
+.rm-ghost-av { position: fixed; z-index: 300; pointer-events: none; display: grid; place-items: center; will-change: transform; transform-origin: 50% 50%; }
 .rm-ghost-av > svg { position: static !important; transform: none !important; overflow: visible; }
+
+/* ================================================================== Sidebar, as in the reference: logo + name ⌃⌄, ⌄ before each pill,
+   rows with the last reply in grey and a status dot (green working, blue unread), no vertical lines */
+.ws-logo { width: 30px; height: 30px; border-radius: 9px; flex: none; background: linear-gradient(135deg, var(--c) 0%, color-mix(in srgb, var(--c) 45%, #3b5bdb) 52%, #2a44c9 100%); box-shadow: inset 0 1px 0 rgba(255,255,255,.18); }
+.ws-head { gap: 10px; padding: 8px 6px 12px 10px; }
+.ws-head .ws-meta { flex: 1; min-width: 0; }
+.ws-name { background: none; padding: 0; font-size: 16px; }
+.ws-name .ic { width: 14px; height: 14px; color: #8a8a8a; }
+.ws-head .ws-path { display: none; }
+.cat-head { gap: 6px; padding: 0 8px 0 6px; }
+.cat-head .chev { order: 0; width: 18px; height: 18px; color: #8a8a8a; transform: none !important; }
+.cat-dot { width: 7px; height: 7px; border-radius: 50%; background: #5b7cfa; flex: none; }
+.cat-body { margin: 2px 0 6px 18px; padding-left: 0; }
+.cat-body::before { display: none; }
+.chan .prev { color: #6b6b6b; font-size: 13px; }
+.chan.active .prev { color: #8a8a8a; }
+.sdot { width: 8px; height: 8px; border-radius: 50%; flex: none; margin-left: auto; }
+.sdot.working { background: #3ba55d; box-shadow: 0 0 0 3px rgba(59,165,93,.18); animation: rm-dot 1.4s ease-in-out infinite; }
+.sdot.unread { background: #5b7cfa; }
+.chan .prev + .sdot, .chan .name + .sdot { margin-left: auto; padding: 0; }
+@media (max-width: 640px) {
+  .app.is-phone .ws-head { display: flex; padding: 4px 4px 12px 6px; margin-bottom: 4px; border-bottom: 0; }
+  .app.is-phone .ws-logo { width: 32px; height: 32px; }
+  .app.is-phone .ws-name { font-size: 18px; }
+  .app.is-phone .ws-head .icon-btn { width: 38px; height: 38px; }
+  .app.is-phone .cat-head { height: 38px; margin-top: 4px; }
+  .app.is-phone .cat-body { margin: 0 0 4px 22px; }
+  .app.is-phone .sidebar .chan { height: 40px; gap: 10px; padding: 0 10px; }
+  .app.is-phone .sidebar .chan .ic { width: 19px; height: 19px; }
+  .app.is-phone .sidebar .chan .name { font-size: 15.5px; }
+  .app.is-phone .sidebar .chan .prev { font-size: 13.5px; }
+  .app.is-phone .sidebar .chan .row-more { display: none; }
+}
+.ws-live { position: absolute; right: 8px; bottom: -4px; width: 26px; height: 26px; border-radius: 50%; background: var(--rail, #111); display: grid; place-items: center; pointer-events: none; }

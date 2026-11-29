@@ -261,18 +261,17 @@ function chanRow(c, opts = {}) {
       const r = rs.find(x => x.agentId === a.id);
       return `<button class="ls-row ${r ? 'on' : ''}" data-chan="${esc(c.name)}" data-room-open="${c.id}">${bloub(a, 22, { state: r ? 'busy' : 'idle', key: 'rs:' + c.id + ':' + a.id })}<span class="ls-name" style="color:${r ? a.color : ''}">${esc(a.name)}</span>${r ? `<span class="ls-act shimmer" data-live-act="${a.id}">${esc(r.activity || 'Working')}</span>` : ''}${a.id === c.agentId ? `<span class="ls-host" title="Hosts the room">host</span>` : ''}</button>`;
     }).join('')}</div>`;
-  } else if (working && !opts.dm) {
-    // Like the people inside a Discord voice channel: who is working here and what they're doing.
-    const rs = D().running.filter(r => r.channelId === c.id);
-    live = `<div class="live-sess">${rs.map(r => { const a = agentById(r.agentId); return `<button class="ls-row" data-goto="${c.id}" data-goto-thread="${r.threadId}">${bloub(a, 22, { state: 'busy', key: 'ls:' + r.threadId })}<span class="ls-name" style="color:${a?.color}">${esc(a?.name || 'Member')}</span><span class="ls-act shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></button>`; }).join('')}</div>`;
   } else if (working) {
+    // "Ops: working…" in the row, with a green dot.
     const r = D().running.find(r => r.channelId === c.id);
     const a = agentById(r?.agentId);
-    if (!opts.av) lead = `<span class="row-spin" style="--c:${a?.color || '#888'}"></span>`;   // members show their moving bloub instead
     prev = `<span class="prev"><span class="shimmer">${esc(a?.name || 'Agent')}: ${esc(r?.activity || 'working…')}</span></span>`;
-  } else if (unread && p) {
+    if (!opts.dot) opts = { ...opts, dot: '<span class="sdot working" title="Working"></span>' };
+  } else if (p && !opts.dm) {
+    // The last reply, "Ops: Frontend. The…"; a blue dot while it's unread.
     const a = agentById(p.agentId);
     prev = `<span class="prev">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
+    if (unread && !opts.dot) opts = { ...opts, dot: '<span class="sdot unread" title="Unread"></span>' };
   }
   return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
       ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}<button class="row-more" data-row-more="${c.id}" title="Channel options" aria-label="Options for ${esc(c.name)}">${icon('dots', 16)}</button>
@@ -286,9 +285,9 @@ function renderSidebar() {
     const chans = w.channels.filter(c => c.catId === cat.id && !c.dmAgentId);
     return `<div class="cat ${cat.collapsed ? 'collapsed' : ''}" data-cat="${cat.id}" style="--pill:${pill};--pill-ink:${ink}">
       <div class="cat-head" data-cat-toggle="${cat.id}">
-        <span class="cat-pill">${esc(cat.name)}</span><span class="grow"></span>
+        <span class="icon-btn chev">${icon(cat.collapsed ? 'chevronRight' : 'chevronDown', 14)}</span>
+        <span class="cat-pill">${esc(cat.name)}</span>${cat.collapsed && chans.some(c => unreadChannels().some(u => u.id === c.id)) ? '<span class="cat-dot"></span>' : ''}<span class="grow"></span>
         <button class="icon-btn add" data-add-chan="${cat.id}" title="New channel">${icon('plus', 15)}</button>
-        <span class="icon-btn chev">${icon('chevronDown', 15)}</span>
       </div>
       ${chans.length ? `<div class="cat-body">${chans.map(c => chanRow(c)).join('')}</div>` : ''}
     </div>`;
@@ -304,29 +303,15 @@ function renderSidebar() {
   }).join('');
   $('#sidebar').innerHTML = `
     <div class="ws-head">
-      <button class="ws-avatar" style="background:${w.color}" data-act="ws-settings">${esc(w.initials)}</button>
+      <button class="ws-logo" style="--c:${w.color}" data-act="ws-settings" aria-label="${esc(w.name)} settings"></button>
       <div class="ws-meta">
-        <div class="ws-name" data-act="ws-menu">${esc(w.name)} ${icon('chevronDown', 15)}</div>
+        <button class="ws-name" data-act="ws-menu">${esc(w.name)} ${icon('chevronUpDown', 15)}</button>
         <div class="ws-path" title="${esc(w.dir)}">${icon('folder', 12)}${esc(tilde(w.dir))}</div>
       </div>
       <button class="icon-btn" data-act="search" title="Search (⌘K)">${icon('search', 19)}</button>
       <button class="icon-btn" data-act="new-cat" title="New category">${icon('folderPlus', 19)}</button>
     </div>
     <button class="new-agent" data-act="new-agent">${icon('code', 17)}<span>new agent</span></button>
-    ${(() => {
-      const rs = D().running.filter(r => w.channels.some(c => c.id === r.channelId));
-      const ids = [...new Set(rs.map(r => r.agentId))];
-      const liveLine = ids.length
-        ? `<button class="dc-live" data-mtab="activity"><span class="dc-stack">${ids.slice(0, 3).map(id => bloub(agentById(id), 20, { state: 'busy', key: 'dch:' + id })).join('')}</span><span class="shimmer">${ids.length === 1 ? esc(agentById(ids[0])?.name) + ' is working' : ids.length + ' members working'}</span></button>`
-        : `<div class="dc-path">${icon('folder', 13)}${esc(tilde(w.dir))}</div>`;
-      return `<div class="dc-head m-only">
-        <button class="dc-title" data-act="ws-menu"><span>${esc(w.name)}</span>${icon('chevronRight', 18)}</button>
-        ${liveLine}
-        <div class="dc-tools"><button class="dc-search" data-act="search">${icon('search', 19)}<span>Search</span></button>
-          <button class="dc-sq" data-act="new-agent" aria-label="New member" title="New member">${icon('bot', 21)}<i class="dc-plus">${icon('plus', 11)}</i></button>
-          <button class="dc-sq" data-act="dc-routines" aria-label="Routines" title="Routines">${icon('calendar', 21)}</button></div>
-      </div>`;
-    })()}
     <div class="tree">
       ${cats}
       ${orphan.length ? `<div class="cat" style="--pill:#a6a6a6;--pill-ink:#222"><div class="cat-head"><span class="cat-pill">Other</span></div><div class="cat-body">${orphan.map(c => chanRow(c)).join('')}</div></div>` : ''}
@@ -1044,57 +1029,64 @@ function drawRoom() {
       <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
     </div>`;
 }
-// Tapping a tile opens that member's own chat. Everything here is transform, clip and opacity, so the
-// phone's compositor does the work: a full-screen copy of the tile is revealed from the tile's shape
-// (clip-path), the member's bloub (a frozen snapshot, so nothing redraws) rises to the middle, the chat
-// opens underneath, then the bloub glides onto the chat's own bloub while the backdrop fades. ~0.55s.
+// Tapping a tile opens that member's own chat in one movement: the member's bloub flies straight from
+// its tile to its place above "What's next?" while the tile opens out to full screen and fades away.
+// The chat is opened underneath first (behind a frozen copy of the room), so the landing spot is known
+// before anything moves. Only transform, clip-path and opacity animate, so it stays smooth.
 let tileOpening = false;
 async function openFromTile(tile) {
   const id = tile.dataset.roomAgent; if (!id || tileOpening) return;
   if (matchMedia('(prefers-reduced-motion: reduce)').matches || !tile.animate) return openDM(id);
   tileOpening = true;
   const ease = 'cubic-bezier(.2, 0, 0, 1)';
+  const main = $('#main');
+  const to = main.getBoundingClientRect();
   const from = tile.getBoundingClientRect();
-  const to = $('#main').getBoundingClientRect();
   const cs = getComputedStyle(tile);
-  const ghost = document.createElement('div');
-  ghost.className = 'rm-ghost';
-  Object.assign(ghost.style, { left: to.left + 'px', top: to.top + 'px', width: to.width + 'px', height: to.height + 'px', backgroundImage: cs.backgroundImage, backgroundColor: cs.backgroundColor || '#1a1a1a' });
   const src = tile.querySelector('.rm-av crew-bloub');
-  const sb = (src.querySelector('svg') || src).getBoundingClientRect();   // the drawing, not its box
-  const face = document.createElement('div');
-  face.className = 'rm-ghost-av';
-  // A frozen frame of the bloub, with its own mask and gradient ids so it can't point at the hidden tile's.
+  const sb = (src.querySelector('svg') || src).getBoundingClientRect();
+  const fix = (el, r) => Object.assign(el.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0 });
+  // 1. Freeze the room on screen so the chat can render underneath.
+  const under = main.querySelector('.view').cloneNode(true);
+  under.classList.add('rm-under'); fix(under, to);
+  under.querySelectorAll('[id]').forEach(x => x.removeAttribute('id')); under.removeAttribute('id');
+  under.querySelector(`[data-room-agent="${id}"]`)?.style.setProperty('visibility', 'hidden');
+  // 2. The tile's copy (backdrop, clipped to the tile) and the flying bloub (a still frame, own ids).
+  const ghost = document.createElement('div');
+  ghost.className = 'rm-ghost'; fix(ghost, to);
+  Object.assign(ghost.style, { backgroundImage: cs.backgroundImage, backgroundColor: cs.backgroundColor || '#1a1a1a' });
   const sfx = '-g' + Date.now().toString(36);
+  const face = document.createElement('div');
+  face.className = 'rm-ghost-av'; fix(face, sb);
   face.innerHTML = src.innerHTML.replace(/id="([^"]+)"/g, `id="$1${sfx}"`).replace(/url\(#([^)]+)\)/g, `url(#$1${sfx})`);
-  Object.assign(face.style, { width: sb.width + 'px', height: sb.height + 'px', left: (sb.left - to.left) + 'px', top: (sb.top - to.top) + 'px' });
-  ghost.appendChild(face);
-  document.body.appendChild(ghost);
-  tile.style.visibility = 'hidden';
-  const done = () => { ghost.remove(); tileOpening = false; tile.style.visibility = ''; };
-  const safety = setTimeout(done, 1600);                // never leave it on screen
+  const inset = `inset(${from.top - to.top}px ${to.right - from.right}px ${to.bottom - from.bottom}px ${from.left - to.left}px round 22px)`;
+  ghost.style.clipPath = inset;
+  document.body.append(under, ghost, face);
+  const done = () => { under.remove(); ghost.remove(); face.remove(); tileOpening = false; };
+  const safety = setTimeout(done, 1500);                // never leave anything on screen
   try {
-    const inset = `inset(${from.top - to.top}px ${to.right - from.right}px ${to.bottom - from.bottom}px ${from.left - to.left}px round 22px)`;
-    const reveal = ghost.animate([{ clipPath: inset }, { clipPath: 'inset(0px 0px 0px 0px round 0px)' }], { duration: 300, easing: ease, fill: 'forwards' });
-    const cx = to.width / 2 - (sb.left - to.left + sb.width / 2), cy = to.height * 0.36 - (sb.top - to.top + sb.height / 2);
-    const rise = face.animate([{ transform: 'none' }, { transform: `translate(${cx}px, ${cy}px) scale(1.25)` }], { duration: 300, easing: ease, fill: 'forwards' });
-    // Open the chat under the copy while it still covers the screen.
-    const opening = new Promise(r => setTimeout(() => r(openDM(id).catch(() => { })), 150));
-    await Promise.all([reveal.finished, rise.finished, opening]);
+    // 3. Open the chat under the frozen room and find where the bloub lands.
+    await openDM(id);
     const sel = '#main .g-hero crew-bloub, #main .gi-msg crew-bloub, #main .m-agent crew-bloub';
     let target = $(sel);
-    for (let i = 0; !target && i < 8; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }
-    const glide = [];
-    if (target) {
-      const t = (target.querySelector('svg') || target).getBoundingClientRect();
-      const k = t.width / sb.width;
-      const tx = t.left - to.left + t.width / 2 - (sb.left - to.left + sb.width / 2), ty = t.top - to.top + t.height / 2 - (sb.top - to.top + sb.height / 2);
-      glide.push(face.animate([{ transform: `translate(${cx}px, ${cy}px) scale(1.25)` }, { transform: `translate(${tx}px, ${ty}px) scale(${k})` }], { duration: 230, easing: 'cubic-bezier(.3, 0, 0, 1)', fill: 'forwards' }).finished);
-      glide.push(face.animate([{ opacity: 1 }, { opacity: 1, offset: .8 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }).finished);
-    } else glide.push(face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 200, fill: 'forwards' }).finished);
-    ghost.style.backgroundImage = 'none';
-    glide.push(ghost.animate([{ backgroundColor: cs.backgroundColor || '#1a1a1a' }, { backgroundColor: 'rgba(0,0,0,0)' }], { duration: 220, delay: 70, easing: 'ease-out', fill: 'forwards' }).finished);
-    await Promise.all(glide);
+    for (let i = 0; !target && i < 20; i++) { await new Promise(r => requestAnimationFrame(r)); target = $(sel); }
+    target?.closest('.enter')?.classList.remove('enter');       // measure it where it will rest
+    const t = target && (target.querySelector('svg') || target).getBoundingClientRect();
+    if (target) target.style.visibility = 'hidden';
+    // 4. One movement: the bloub flies to its place; the tile opens out, then everything fades into the chat.
+    const motion = [];
+    if (t) {
+      const dx = (t.left + t.width / 2) - (sb.left + sb.width / 2), dy = (t.top + t.height / 2) - (sb.top + sb.height / 2);
+      motion.push(face.animate([{ transform: 'none' }, { transform: `translate(${dx}px, ${dy}px) scale(${t.width / sb.width})` }], { duration: 420, easing: ease, fill: 'forwards' }).finished);
+    } else motion.push(face.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 300, fill: 'forwards' }).finished);
+    motion.push(ghost.animate([
+      { clipPath: inset, opacity: 1 },
+      { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 1, offset: .55 },
+      { clipPath: 'inset(0px 0px 0px 0px round 0px)', opacity: 0 },
+    ], { duration: 420, easing: ease, fill: 'forwards' }).finished);
+    motion.push(under.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 230, delay: 120, fill: 'forwards' }).finished);
+    await Promise.all(motion);
+    if (target) target.style.visibility = '';
   } catch { }
   clearTimeout(safety); done();
 }

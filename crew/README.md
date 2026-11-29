@@ -60,7 +60,7 @@ A work room is Discord's voice channel, except the members in it work together i
 - **The room screen** is laid out like a Discord call:
   - one tile per member, with their bloub;
   - the member who is working lights up with Discord's green speaking ring;
-  - tap a tile to open that member's own chat: the tile opens out to full screen (a clip reveal), its bloub rises, then glides onto the chat's bloub as the tile fades. It takes about 0.6s and uses only transforms, clips and opacity, so it stays at 60fps on phones;
+  - tap a tile to open that member's own chat in one movement: the bloub flies straight from the tile to its place above "What's next?" while the room fades into the chat (about 0.5s). The chat opens underneath first, behind a frozen copy of the room, so the landing spot is known before anything moves;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
   - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
 - **Staying in a room:** **⌄** minimises the room and you stay in it, as in Discord. A green "In the room / 2 working" bar floats above the phone's tab bar, or above your name on desktop. Tap it to go back, or ✕ to leave.
@@ -78,16 +78,13 @@ The phone's Home screen follows Discord's server screen, adapted for agents:
   - workspace tiles with Discord's white pill on the selected one and red unread badges;
   - **+** at the end;
   - while members work in a workspace, one of them moves on its tile.
-- **Header:**
-  - the workspace name in large type (tap it for the workspace menu);
-  - a live line, like "2 members working", or the folder when nobody is;
-  - **Search**;
-  - **New member** where Discord has Invite;
-  - **Routines** where Discord has Events.
+- **Header:** a gradient workspace logo, the name with ⌃⌄ (opens the workspace menu), search and new category.
 - **Channels:**
-  - categories read like Discord's "Text Channels ⌄";
-  - each channel keeps its Jiggicons icon;
-  - members working in a channel are listed under it, like people in a voice channel, with their moving avatar and current step (tap to open).
+  - ⌄ (or › when folded) sits before each coloured category pill;
+  - a folded category shows a blue dot when something inside is unread;
+  - each row shows the channel's icon, its name and the last reply in grey ("Ops: Frontend. The…");
+  - a green dot means a member is working there ("Ops: working…"), and a blue dot means it's unread;
+  - work rooms list their members underneath.
 - **Bottom:**
   - the tab bar;
   - while a member waits for your OK, a "needs your OK · Review" card floats above it, where Discord shows a promo.
