@@ -1559,16 +1559,7 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .dc-plus .ic { width: 11px; height: 11px; }
 .rm-btn .dc-plus { right: 13px; bottom: 30px; }
 
-/* ================================================================== Call screen, fewer choices (Hick's law), and Discord's "voice connected" bar */
-.rm-bar { justify-content: center; }
-.rm-bar { display: flex; align-items: center; gap: 10px; margin: 6px auto calc(12px + env(safe-area-inset-bottom, 0px)); padding: 8px; width: min(420px, calc(100% - 24px)); border-radius: 9999px; background: #1e1e1e; }
-.rm-round { position: relative; width: 52px; height: 52px; border-radius: 50%; display: grid; place-items: center; background: #2c2c2c; color: #ececec; flex: none; }
-.rm-round .dc-plus { right: 8px; bottom: 8px; }
-.rm-round.leave { background: #da373c; color: #fff; }
-.rm-main { flex: 1; height: 52px; border-radius: 9999px; display: flex; align-items: center; justify-content: center; gap: 8px; background: #f2f2f2; color: #111; font-size: 16px; font-weight: 600; }
-.rm-main.stop { background: #2c2c2c; color: #fff; }
-.rm-caps { min-height: 40px; padding: 8px 18px 2px; }
-.rc-row:not(:last-child) { opacity: 1; }
+/* ================================================================== Discord's "voice connected" bar */
 .callbar { display: flex; align-items: center; gap: 8px; padding: 8px 8px 8px 12px; border-radius: 20px; background: #17251c; box-shadow: 0 10px 30px rgba(0,0,0,.45); }
 .cb-open { flex: 1; min-width: 0; display: flex; align-items: center; gap: 10px; background: none; text-align: left; border-radius: 14px; padding: 2px; }
 .cb-t { min-width: 0; display: flex; flex-direction: column; line-height: 1.25; }

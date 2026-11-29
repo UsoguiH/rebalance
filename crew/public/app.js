@@ -253,7 +253,7 @@ function chanRow(c, opts = {}) {
   const p = D().previews[c.id];
   const unread = !active && unreadChannels().some(x => x.id === c.id);
   let prev = '';
-  let lead = icon(opts.dm ? 'bot' : chanIcon(c), 18);
+  let lead = opts.av ? bloub(opts.av, 24, { state: liveState(opts.av.id), key: 'sb:' + opts.av.id }) : icon(opts.dm ? 'bot' : chanIcon(c), 18);
   let live = '';
   if (c.kind === 'room') {
     const rs = D().running.filter(r => r.channelId === c.id);
@@ -268,7 +268,7 @@ function chanRow(c, opts = {}) {
   } else if (working) {
     const r = D().running.find(r => r.channelId === c.id);
     const a = agentById(r?.agentId);
-    lead = `<span class="row-spin" style="--c:${a?.color || '#888'}"></span>`;
+    if (!opts.av) lead = `<span class="row-spin" style="--c:${a?.color || '#888'}"></span>`;   // members show their moving bloub instead
     prev = `<span class="prev"><span class="shimmer">${esc(a?.name || 'Agent')}: ${esc(r?.activity || 'working…')}</span></span>`;
   } else if (unread && p) {
     const a = agentById(p.agentId);
@@ -299,8 +299,8 @@ function renderSidebar() {
     const dm = w.channels.find(c => c.dmAgentId === a.id);
     const working = isAgentWorking(a.id);
     const dot = `<span class="dot ${working ? 'working' : 'idle'}"></span>`;
-    if (dm) return chanRow(dm, { dm: true, label: a.name, dot, cls: 'agent-row' });
-    return `<div class="chan agent-row" data-agent-dm="${a.id}">${icon('bot', 17)}<span class="name ${working ? 'shimmer' : ''}">${esc(a.name)}</span>${dot}</div>`;
+    if (dm) return chanRow(dm, { dm: true, label: a.name, dot, cls: 'agent-row', av: a });
+    return `<div class="chan agent-row" data-agent-dm="${a.id}">${bloub(a, 24, { state: liveState(a.id), key: 'sb:' + a.id })}<span class="name ${working ? 'shimmer' : ''}">${esc(a.name)}</span>${dot}</div>`;
   }).join('');
   $('#sidebar').innerHTML = `
     <div class="ws-head">
@@ -1021,22 +1021,21 @@ function drawRoom() {
   const ev = roomEvents(c, list);
   const capRow = e => `<div class="rc-row ${e.done ? 'done' : ''}">${e.from ? bloub(e.from, 20, { key: 'rc:' + e.from.id }) : `<span class="rc-you">${icon('user', 12)}</span>`}
     <b style="color:${e.from?.color || '#e8e8e8'}">${esc(e.from?.name || 'You')}</b>${e.to ? `${icon('forward', 13)}<b style="color:${e.to.color}">${esc(e.to.name)}</b>` : ''}<span>${esc(firstLine(e.text))}</span></div>`;
-  const latest = ev.at(-1);
-  const fresh = latest && (nWorking || Date.now() - latest.ts < 10 * 60000);
   el.innerHTML = `
     <div class="rm-top">
       <button class="rm-ib mobile-only" data-act="room-min" aria-label="Minimise the room">${icon('chevronDown', 22)}</button>
-      <div class="rm-title"><b>${icon('headphones', 17)}${esc(c.name)}</b><span>${nWorking ? `<em>${nWorking} working</em>` : `${members.length} members`}</span></div>
+      <div class="rm-title"><b>${icon('headphones', 17)}${esc(c.name)}</b><span>${members.length} members${nWorking ? ` · <em>${nWorking} working</em>` : ''}</span></div>
+      <button class="rm-ib" data-act="room-members" aria-label="Who's in the room" title="Who's in the room">${icon('users', 20)}</button>
       <button class="rm-ib" data-act="room-chat" aria-label="Room chat" title="Room chat">${icon('message', 20)}</button>
     </div>
     <div class="rm-grid" data-n="${members.length}">${members.map(tile).join('')}</div>
-    <div class="rm-caps" aria-live="polite">${fresh ? capRow(latest) : `<div class="rc-empty">${members.length ? `${esc(agentById(c.agentId)?.name || 'The host')} splits your task between the room.` : ''}</div>`}</div>
+    <div class="rm-caps" aria-live="polite">${ev.length ? ev.map(capRow).join('') : `<div class="rc-empty">Give the room a task. ${esc(agentById(c.agentId)?.name || 'The host')} splits it and hands the pieces out.</div>`}</div>
     <div class="rm-bar">
-      <button class="rm-round" data-act="room-members" aria-label="Who's in the room" title="Who's in the room">${icon('bot', 22)}<i class="dc-plus">${icon('plus', 11)}</i></button>
-      ${nWorking
-        ? `<button class="rm-main stop" data-act="room-stop">${icon('stop', 18)}<span>Stop</span></button>`
-        : `<button class="rm-main" data-act="room-task">${icon('send', 19)}<span>Give a task</span></button>`}
-      <button class="rm-round leave" data-act="room-leave" aria-label="Leave the room" title="Leave">${icon('close', 22)}</button>
+      <button class="rm-btn" data-act="room-task" aria-label="Give the room a task">${icon('send', 22)}<span>Task</span></button>
+      <button class="rm-btn" data-act="room-members" aria-label="Invite a member">${icon('bot', 22)}<i class="dc-plus">${icon('plus', 11)}</i><span>Invite</span></button>
+      <button class="rm-btn" data-act="room-chat" aria-label="Open the room chat">${icon('message', 22)}<span>Chat</span></button>
+      <button class="rm-btn" data-act="room-stop" aria-label="Stop everyone" ${nWorking ? '' : 'disabled'}>${icon('stop', 20)}<span>Stop</span></button>
+      <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
     </div>`;
 }
 function roomTaskSheet(c) {

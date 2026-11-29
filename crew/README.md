@@ -61,8 +61,7 @@ A work room is Discord's voice channel, except the members in it work together i
   - one tile per member, with their bloub;
   - the member who is working lights up with Discord's green speaking ring, and their live step is the caption;
   - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
-  - few choices (Hick's law): the top has only **Chat** (the room's text chat), and one control bar has three buttons. They are **Invite**, a big **Give a task** that turns into **Stop** while members work, and red **Leave**;
-  - only the latest hand-off shows as a caption.
+  - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
 - **Staying in a room:** **⌄** minimises the room and you stay in it, as in Discord. A green "In the room / 2 working" bar floats above the phone's tab bar, or above your name on desktop. Tap it to go back, or ✕ to leave.
 - **Join sound:** entering a room plays a join sound, like connecting to a voice channel. Going between the room and its chat doesn't replay it, because you never left. Turn it off under You → **Room sounds**. The sound is `public/sounds/room-join.mp3`, supplied by the owner.
 - **When you give the room a task:**
@@ -143,7 +142,7 @@ There's no browser tap highlight and no press-shrink.
   | blocked | ! |
   | done | wink |
 
-  Each member has its own shape and expression.
+  Each member has its own shape and expression. The sidebar's member list shows each member's bloub too.
 - **New members** start with a greeting and "What do you mainly want me for?": four lettered choices (A–D on the keyboard) or "Type your own answer". The answer becomes the member's job. In a direct chat, your bubbles take the member's colour.
 - **Approval cards**:
   - When a member's permission mode refuses a tool, Claude Code reports it in `permission_denials`. Crew shows it as a card with **Allow once**, **Always allow** and **Deny**.
