@@ -52,6 +52,21 @@ These follow Discord and Claude Code patterns.
 - **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
 - `docs/UI-REFERENCE.md` maps every Discord and Claude Code button this app borrows from.
 
+## Work rooms
+
+A work room is Discord's voice channel, except the members in it work together instead of talking.
+- **Create one:** in the workspace menu, choose **New work room**. Pick who's in it; the first one you pick hosts it.
+- **In the sidebar:** a room lists its members under it, like people in a voice channel. Members who are working show their current step.
+- **The room screen** is laid out like a Discord call:
+  - one tile per member, with their bloub;
+  - the member who is working lights up with Discord's green speaking ring, and their live step is the caption;
+  - hand-offs scroll by like live captions, for example "Growth → Designer · design the screens for…", along with each member's report;
+  - round controls: **Task**, **Invite**, **Chat** (the room's text chat), **Stop** and **Leave**.
+- **When you give the room a task:**
+  - the host splits it and hands a piece to each member with a line that starts `@Name`;
+  - the members work their pieces in parallel and report back;
+  - the room's members and the host's job are in each member's system prompt.
+
 ## Phone server screen
 
 The phone's Home screen follows Discord's server screen, adapted for agents:

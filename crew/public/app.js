@@ -245,7 +245,7 @@ const CHAN_RULES = [
   [/lunch|food|coffee/, 'food'], [/celebrat|party|birthday/, 'confetti'], [/music|playlist|audio/, 'headphones'], [/setting|config|admin/, 'toggle-left'],
 ];
 function guessChanIcon(name) { const n = String(name || '').toLowerCase(); return (CHAN_RULES.find(([re]) => re.test(n)) || [0, 'tag'])[1]; }
-function chanIcon(c) { return c?.dmAgentId ? 'bot' : (c?.icon || guessChanIcon(c?.name)); }
+function chanIcon(c) { return c?.dmAgentId ? 'bot' : c?.kind === 'room' ? (c.icon || 'headphones') : (c?.icon || guessChanIcon(c?.name)); }
 function chanRow(c, opts = {}) {
   const cur = curChannel();
   const active = S.view === 'chat' && cur && c.id === cur.id;
@@ -255,7 +255,13 @@ function chanRow(c, opts = {}) {
   let prev = '';
   let lead = icon(opts.dm ? 'bot' : chanIcon(c), 18);
   let live = '';
-  if (working && !opts.dm) {
+  if (c.kind === 'room') {
+    const rs = D().running.filter(r => r.channelId === c.id);
+    live = `<div class="live-sess room-sess">${(c.members || []).map(id => agentById(id)).filter(Boolean).map(a => {
+      const r = rs.find(x => x.agentId === a.id);
+      return `<button class="ls-row ${r ? 'on' : ''}" data-chan="${esc(c.name)}" data-room-open="${c.id}">${bloub(a, 22, { state: r ? 'busy' : 'idle', key: 'rs:' + c.id + ':' + a.id })}<span class="ls-name" style="color:${r ? a.color : ''}">${esc(a.name)}</span>${r ? `<span class="ls-act shimmer" data-live-act="${a.id}">${esc(r.activity || 'Working')}</span>` : ''}${a.id === c.agentId ? `<span class="ls-host" title="Hosts the room">host</span>` : ''}</button>`;
+    }).join('')}</div>`;
+  } else if (working && !opts.dm) {
     // Like the people inside a Discord voice channel: who is working here and what they're doing.
     const rs = D().running.filter(r => r.channelId === c.id);
     live = `<div class="live-sess">${rs.map(r => { const a = agentById(r.agentId); return `<button class="ls-row" data-goto="${c.id}" data-goto-thread="${r.threadId}">${bloub(a, 22, { state: 'busy', key: 'ls:' + r.threadId })}<span class="ls-name" style="color:${a?.color}">${esc(a?.name || 'Member')}</span><span class="ls-act shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</span></button>`; }).join('')}</div>`;
@@ -353,6 +359,7 @@ function renderMain() {
   if (S.view === 'routines') return renderRoutinesPage(main);
   const c = curChannel(); const t = curThread();
   if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
+  if (c.kind === 'room' && !S.roomChat?.[c.id]) return renderRoom(main, c);
   main.innerHTML = `
     <div class="tabbar" id="tabbar"></div>
     <div class="view">
@@ -389,6 +396,7 @@ function renderHead() {
     ${(() => { const r = D().running.find(r => r.threadId === t.id) || D().running.find(r => r.channelId === c.id);
       return r ? `<span class="status-pill working"><span class="pdot" style="--c:${agentById(r.agentId)?.color}"></span><span class="shimmer" id="headstatus">${esc(agentById(r.agentId)?.name)}: ${esc(r.activity || 'Working')}</span></span>` : '<span class="status-pill"><span class="pdot idle"></span>Available</span>'; })()}
     <span class="head-grow"></span>
+    ${c.kind === 'room' ? `<button class="round-btn room-back" data-act="room-call" title="Back to the room" aria-label="Back to the room">${icon('headphones')}</button>` : ''}
     <button class="round-btn" data-act="pins" title="Pinned messages">${icon('pin')}${(S.messages[t.id] || []).some(m => m.pinned) ? '<span class="pin-dot"></span>' : ''}</button>
     <button class="round-btn wide-only ${S.panel.changes ? 'on' : ''}" data-panel="changes" title="Changes">${icon('diff')}</button>
     <button class="round-btn wide-only ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
@@ -939,6 +947,155 @@ function applyRunning() {
   if (S.activityMenu?.el.isConnected) S.activityMenu.el.innerHTML = S.activityMenu.draw();
 }
 
+
+// ---------------------------------------------------------------- work rooms
+// A Discord voice channel where members work instead of talk. Each member has a tile with their
+// bloub; a member who is working lights up with the green ring Discord uses for speaking, with their
+// current step as a live caption. Hand-offs between members scroll by like live captions.
+function roomThread(c) { return c.threads.find(t => t.main) || c.threads[0]; }
+function firstLine(s, max = 90) { const t = String(s || '').replace(/\s+/g, ' ').trim(); if (t.length <= max) return t; const cut = t.slice(0, max); return cut.slice(0, Math.max(cut.lastIndexOf(' '), max * .6)).replace(/[\s,.;:]+$/, '') + '…'; }
+function roomEvents(c, list) {
+  const ev = [];
+  const host = agentById(c.agentId);
+  for (const m of list.slice(-40)) {
+    if (m.role === 'user') { ev.push({ from: null, to: host, text: m.text, ts: m.ts }); continue; }
+    if (m.role !== 'agent' || m.status === 'working' || m.status === 'queued') continue;
+    const a = agentById(m.agentId); const txt = plainText(m);
+    const offs = txt.split('\n').map(l => l.match(/^\s*@([\p{L}\p{N}_-]+)[\s,:]+(.+)/u)).filter(Boolean)
+      .map(x => ({ to: agents().find(o => o.name.toLowerCase() === x[1].toLowerCase()), ask: x[2] })).filter(x => x.to);
+    if (offs.length) for (const o of offs) ev.push({ from: a, to: o.to, text: o.ask.replace(/^please\s+/i, ''), ts: m.ts });
+    else if (txt.trim()) ev.push({ from: a, to: null, text: txt, ts: m.ts, done: true });
+  }
+  return ev.slice(-3);
+}
+async function renderRoom(main, c) {
+  const t = roomThread(c);
+  main.innerHTML = `<div class="view room-view" id="room" data-room="${c.id}"></div>`;
+  drawRoom();
+  if (!S.messages[t.id]) {
+    S.messages[t.id] = await api('GET', `/api/threads/${t.id}/messages`).catch(() => []);
+    for (const m of S.messages[t.id]) S.status.set(m.id, m.status);
+  }
+  drawRoom();
+  // Mark it read only when something new is there (the read can trigger a state refresh).
+  const newest = Math.max(0, ...(S.messages[t.id] || []).map(m => m.ts || 0));
+  if (newest > (D().reads[c.id] || 0)) { D().reads[c.id] = Date.now(); api('POST', `/api/channels/${c.id}/read`).catch(() => { }); }
+}
+let roomRaf = 0;
+function drawRoomSoon() { if (!roomRaf) roomRaf = requestAnimationFrame(() => { roomRaf = 0; drawRoom(); }); }
+function drawRoom() {
+  const el = $('#room'); if (!el) return;
+  const c = W().channels.find(x => x.id === el.dataset.room); if (!c) return;
+  const t = roomThread(c); const list = S.messages[t.id] || [];
+  const members = (c.members || []).map(id => agentById(id)).filter(Boolean);
+  const runs = D().running.filter(r => r.channelId === c.id);
+  const nWorking = new Set(runs.map(r => r.agentId)).size;
+  const tile = a => {
+    const r = runs.find(x => x.agentId === a.id);
+    const mine = list.filter(m => m.role === 'agent' && m.agentId === a.id);
+    const queued = mine.some(m => m.status === 'queued');
+    const last = [...mine].reverse().find(m => !['working', 'queued'].includes(m.status));
+    const waiting = last?.status === 'waiting';
+    const state = r ? 'busy' : waiting ? 'notify' : queued ? 'wide' : last && Date.now() - (last.startedAt || last.ts) - (last.durationMs || 0) < 6000 ? 'wink' : 'idle';
+    const cap = r ? `<span class="shimmer" data-live-act="${a.id}">${esc(r.activity || 'Working')}</span>`
+      : queued ? 'Up next' : waiting ? 'Needs your OK' : last ? esc(firstLine(plainText(last))) : 'Ready';
+    return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}">
+      <div class="rm-av">${bloub(a, 92, { state, key: 'room:' + c.id + ':' + a.id })}</div>
+      <div class="rm-cap ${r ? 'on' : ''}">${cap}</div>
+      <div class="rm-name">${r ? '<i class="rm-dot"></i>' : ''}${esc(a.name)}${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}</div>
+    </div>`;
+  };
+  const ev = roomEvents(c, list);
+  const capRow = e => `<div class="rc-row ${e.done ? 'done' : ''}">${e.from ? bloub(e.from, 20, { key: 'rc:' + e.from.id }) : `<span class="rc-you">${icon('user', 12)}</span>`}
+    <b style="color:${e.from?.color || '#e8e8e8'}">${esc(e.from?.name || 'You')}</b>${e.to ? `${icon('forward', 13)}<b style="color:${e.to.color}">${esc(e.to.name)}</b>` : ''}<span>${esc(firstLine(e.text))}</span></div>`;
+  el.innerHTML = `
+    <div class="rm-top">
+      <button class="rm-ib mobile-only" data-act="m-back" aria-label="Leave the room">${icon('chevronDown', 22)}</button>
+      <div class="rm-title"><b>${icon('headphones', 17)}${esc(c.name)}</b><span>${members.length} members${nWorking ? ` · <em>${nWorking} working</em>` : ''}</span></div>
+      <button class="rm-ib" data-act="room-members" aria-label="Who's in the room" title="Who's in the room">${icon('users', 20)}</button>
+      <button class="rm-ib" data-act="room-chat" aria-label="Room chat" title="Room chat">${icon('message', 20)}</button>
+    </div>
+    <div class="rm-grid" data-n="${members.length}">${members.map(tile).join('')}</div>
+    <div class="rm-caps" aria-live="polite">${ev.length ? ev.map(capRow).join('') : `<div class="rc-empty">Give the room a task. ${esc(agentById(c.agentId)?.name || 'The host')} splits it and hands the pieces out.</div>`}</div>
+    <div class="rm-bar">
+      <button class="rm-btn" data-act="room-task" aria-label="Give the room a task">${icon('send', 22)}<span>Task</span></button>
+      <button class="rm-btn" data-act="room-members" aria-label="Invite a member">${icon('bot', 22)}<i class="dc-plus">${icon('plus', 11)}</i><span>Invite</span></button>
+      <button class="rm-btn" data-act="room-chat" aria-label="Open the room chat">${icon('message', 22)}<span>Chat</span></button>
+      <button class="rm-btn" data-act="room-stop" aria-label="Stop everyone" ${nWorking ? '' : 'disabled'}>${icon('stop', 20)}<span>Stop</span></button>
+      <button class="rm-btn leave" data-act="room-leave" aria-label="Leave the room">${icon('close', 22)}<span>Leave</span></button>
+    </div>`;
+}
+function roomTaskSheet(c) {
+  const host = agentById(c.agentId);
+  modal(`<form class="modal rv-sheet" autocomplete="off">
+    <span class="rv-glyph room-g" aria-hidden="true">${icon('headphones', 22)}</span>
+    <h2 class="rv-title">Give #${esc(c.name)} a task</h2>
+    <p class="rv-sub">${esc(host?.name || 'The host')} splits it between ${(c.members || []).length} members, and you watch them work.</p>
+    <label class="rv-field tall"><textarea name="task" placeholder=" " rows="3" required></textarea><span>What should the room do?</span></label>
+    <div class="rv-actions"><button class="rv-btn primary">Start</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    f.querySelector('[data-cancel]').onclick = close;
+    f.onsubmit = async e => {
+      e.preventDefault();
+      const text = f.task.value.trim(); if (!text) return;
+      close();
+      try { await api('POST', `/api/threads/${roomThread(c).id}/messages`, { text, agentId: c.agentId, mode: S.mode }); } catch (err) { toast(err.message); }
+    };
+  });
+}
+function roomMembersSheet(c) {
+  let sel = new Set(c.members || []);
+  modal(`<form class="modal rv-sheet" autocomplete="off">
+    <h2 class="rv-title">Who's in #${esc(c.name)}</h2>
+    <p class="rv-sub">Members in the room take pieces of each task. The host splits the work.</p>
+    <div class="rm-pick">${agents().map(a => `<button type="button" class="rm-pk ${sel.has(a.id) ? 'on' : ''}" data-pk="${a.id}" aria-pressed="${sel.has(a.id)}">${bloub(a, 34, { key: 'pk:' + a.id })}<span><b>${esc(a.name)}</b><small>${esc((a.role || '').split('.')[0])}</small></span>${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}<i class="rm-check">${icon('check', 14)}</i></button>`).join('')}</div>
+    <div class="rv-actions"><button class="rv-btn primary">Save</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form');
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('.rm-pick').addEventListener('click', e => {
+      const b = e.target.closest('[data-pk]'); if (!b) return;
+      const id = b.dataset.pk;
+      if (sel.has(id) && sel.size > 1) sel.delete(id); else sel.add(id);
+      b.classList.toggle('on', sel.has(id)); b.setAttribute('aria-pressed', sel.has(id));
+    });
+    f.onsubmit = async e => {
+      e.preventDefault(); close();
+      await api('PATCH', `/api/channels/${c.id}`, { members: [...sel] }).catch(err => toast(err.message));
+    };
+  });
+}
+function roomModal(catId) {
+  const w = W(); let sel = new Set();
+  modal(`<form class="modal rv-sheet" autocomplete="off">
+    <span class="rv-glyph room-g" aria-hidden="true">${icon('headphones', 22)}</span>
+    <h2 class="rv-title">New work room</h2>
+    <p class="rv-sub">Like a voice channel, but the members in it work together on your tasks.</p>
+    <label class="rv-field"><input name="name" placeholder=" " maxlength="40" required><span>Room name</span></label>
+    <div class="rv-label">Who's in it</div>
+    <div class="rm-pick">${agents().map(a => `<button type="button" class="rm-pk" data-pk="${a.id}" aria-pressed="false">${bloub(a, 34, { key: 'pk:' + a.id })}<span><b>${esc(a.name)}</b><small>${esc((a.role || '').split('.')[0])}</small></span><i class="rm-check">${icon('check', 14)}</i></button>`).join('')}</div>
+    <p class="rv-hint">The first one you pick hosts the room.</p>
+    <div class="form-err" id="ferr"></div>
+    <div class="rv-actions"><button class="rv-btn primary">Create room</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
+    const f = bg.querySelector('form'); const order = [];
+    f.querySelector('[data-cancel]').onclick = close;
+    f.querySelector('.rm-pick').addEventListener('click', e => {
+      const b = e.target.closest('[data-pk]'); if (!b) return;
+      const id = b.dataset.pk;
+      if (sel.has(id)) { sel.delete(id); order.splice(order.indexOf(id), 1); } else { sel.add(id); order.push(id); }
+      b.classList.toggle('on', sel.has(id)); b.setAttribute('aria-pressed', sel.has(id));
+      f.querySelectorAll('.rm-pk .rm-host').forEach(x => x.remove());
+      if (order[0]) f.querySelector(`[data-pk="${order[0]}"] span`).insertAdjacentHTML('afterend', '<span class="rm-host">host</span>');
+    });
+    f.onsubmit = async e => {
+      e.preventDefault();
+      if (order.length < 2) { $('#ferr').textContent = 'Pick at least two members.'; return; }
+      const cat = catId || w.categories.find(k => /room/i.test(k.name))?.id || w.categories[0]?.id;
+      try { const c = await api('POST', '/api/channels', { wsId: w.id, catId: cat, name: f.name.value, kind: 'room', members: order, agentId: order[0] }); close(); S.chan[w.id] = c.id; persist(); setView('chat'); phoneOpenChat(); }
+      catch (err) { $('#ferr').textContent = err.message; }
+    };
+  });
+}
+
 // ---------------------------------------------------------------- composer
 function renderComposer() {
   const el = $('#composer'); if (!el) return;
@@ -1388,7 +1545,7 @@ async function refreshHome() {
 // and can be swiped away.
 function snackBottom() {
   const vis = el => el && el.offsetParent !== null && el.getBoundingClientRect().height > 0;
-  const comp = [...document.querySelectorAll('.composer .gbox')].find(vis);
+  const comp = [...document.querySelectorAll('.composer .gbox, #room .rm-bar')].find(vis);
   const tab = document.querySelector('.mtabbar'), me = document.querySelector('#dcme');
   const top = comp ? comp.getBoundingClientRect().top : vis(me) ? me.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
   return Math.max(12, innerHeight - top + 10);
@@ -1803,6 +1960,7 @@ function setView(v) {
   if (S.panel.members) renderMembers();
 }
 function selectChannel(id) {
+  if (S.roomChat) delete S.roomChat[id];   // a work room opens on the room screen
   S.chan[W().id] = id; S.view = 'chat'; persist();
   setView('chat');
 }
@@ -1918,7 +2076,7 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-routine-open]'))) return routineDetail(el.dataset.routineOpen);
   if ((el = q('[data-view]'))) return setView(el.dataset.view);
   if ((el = q('[data-ws]'))) return switchWs(el.dataset.ws);
-  if ((el = q('[data-add-chan]'))) { e.stopPropagation(); return channelModal(el.dataset.addChan); }
+  if ((el = q('[data-add-chan]'))) { e.stopPropagation(); const cid = el.dataset.addChan; const inCat = W().channels.filter(x => x.catId === cid); return inCat.length && inCat.every(x => x.kind === 'room') ? roomModal(cid) : channelModal(cid); }
   if ((el = q('[data-cat-toggle]'))) {
     const cat = W().categories.find(c => c.id === el.dataset.catToggle);
     cat.collapsed = !cat.collapsed; renderSidebar();
@@ -2013,6 +2171,7 @@ document.addEventListener('click', async e => {
       { text: 'Workspace settings', icon: 'gear', run: () => workspaceModal(W()) },
       { text: 'New category', icon: 'folderPlus', run: () => categoryModal() },
       { text: 'New channel', icon: 'tag', run: () => channelModal(W().categories[0]?.id) },
+      { text: 'New work room', icon: 'headphones', run: () => roomModal() },
       { text: 'New agent', icon: 'code', run: () => agentModal() },
       '-',
       { text: 'Connect apps', icon: 'o-puzzle-piece', run: () => setView('apps') },
@@ -2050,6 +2209,13 @@ document.addEventListener('click', async e => {
     case 'm-back': return phoneBack();
     case 'm-apps': S.m.sub = 'apps'; return renderPhoneTab();
     case 'm-routines': S.m.sub = 'routines'; return renderPhoneTab();
+    case 'room-task': { const c = curChannel(); if (c?.kind === 'room') roomTaskSheet(c); return; }
+    case 'room-members': { const c = curChannel(); if (c?.kind === 'room') roomMembersSheet(c); return; }
+    case 'room-chat': { const c = curChannel(); (S.roomChat ||= {})[c.id] = true; return renderMain(); }
+    case 'room-call': { const c = curChannel(); if (S.roomChat) delete S.roomChat[c.id]; return renderMain(); }
+    case 'room-stop': { const c = curChannel(); await api('POST', `/api/threads/${roomThread(c).id}/stop`).catch(() => { }); return; }
+    case 'room-leave': if (isPhone()) return phoneBack(); { const g = W().channels.find(x => !x.kind && !x.dmAgentId); if (g) selectChannel(g.id); } return;
+    case 'new-room': return roomModal();
     case 'dc-routines': S.m.tab = 'you'; S.m.inChat = false; S.m.sub = 'routines'; store.set('mtab', 'you'); return applyPhone();
     case 'new-routine': return routineModal();
     case 'apps': return setView('apps');
@@ -2837,7 +3003,9 @@ function connect() {
     renderRail(); renderSidebar(); renderUserbar();
     if (S.view === 'chat') {
       const c = curChannel(); const t = curThread();
-      if (!$('#feed') || feedThread !== t?.id) renderMain();
+      const room = $('#room');
+      if (room && c?.kind === 'room' && room.dataset.room === c.id && !S.roomChat?.[c.id]) drawRoomSoon();   // refresh the room in place
+      else if (!$('#feed') || feedThread !== t?.id) renderMain();
       else { renderTabs(); renderHead(); updateSend(); renderTyping(); if (S.panel.changes) renderChanges(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
     } else if (S.view === 'home') refreshHome();
     else if (S.view === 'agents' || S.view === 'apps' || S.view === 'routines') { if (!$('.modal-bg') && document.activeElement?.id !== 'appsq') renderMain(); }
@@ -2855,12 +3023,13 @@ function connect() {
     D().running = JSON.parse(e.data).running;
     // Who is working changed: redraw the rail tiles and the live sessions under channels.
     const sig = D().running.map(r => r.threadId + ':' + r.agentId).sort().join();
-    if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); }
+    if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); drawRoomSoon(); }
     applyRunning(); renderTyping(); if (isPhone()) renderTabbar();
   });
   es.addEventListener('message', e => {
     const { threadId, message } = JSON.parse(e.data);
     upsertMessage(threadId, message);
+    if ($('#room')) drawRoomSoon();
     if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }
     if (S.view === 'home' && message.role === 'agent' && ['done', 'error'].includes(message.status)) refreshHome();
     if (isPhone() && message.role === 'agent' && ['done', 'error'].includes(message.status)) loadInbox().then(() => { renderTabbar(); if (S.m.tab === 'activity' && !S.m.inChat) renderPhoneTab(); });

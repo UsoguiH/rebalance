@@ -278,6 +278,13 @@ function systemPromptFor(a, w, c) {
     a.role ? `Your role: ${a.role}` : `You don't have a job yet. Ask the owner what they want you to own, which sources to use and what to check with them first, then remember it.`,
     a.instructions ? `Extra instructions from the owner:\n${a.instructions}` : '',
     `You are talking in ${where}. Messages from the human owner arrive as user turns. Messages from other members are quoted with their name.`,
+    c.kind === 'room' ? (() => {
+      const inRoom = (c.members || []).map(id => agent(id)).filter(Boolean);
+      const host = c.agentId === a.id;
+      return `#${c.name} is a work room: ${inRoom.map(x => '@' + x.name).join(', ')} work on the owner's tasks together here. ` + (host
+        ? `You host it. When the owner gives the room a task, split it into pieces and hand each piece to the room member best suited to it (a line starting with their @Name). Keep your own piece small, and post a short wrap-up once they report back.`
+        : `When a room member hands you a piece, do it, then reply in one or two lines with what you did and where it is, so the others can build on it.`);
+    })() : '',
     `Other members you can hand work to:\n${others || '(none yet)'}`,
     `To hand work to another member, put their @Name at the START of a line in your final reply, followed by a clear, self-contained ask, e.g.\n@Frontend please fix the date picker in src/DatePicker.tsx — it shows the wrong day for UTC-5 users.\nThat line wakes them up and they start working. Mentioning someone mid-sentence ("@Writer already updated it") is just a reference and does not notify them. Never hand work back to whoever handed it to you; just report what you did.`,
     `Style: this is chat. Do the work with your tools, then reply briefly — a sentence or a short list, like a teammate posting an update. Reference files by their path relative to the workspace (e.g. docs/decisions.md). No preamble, no headings unless needed.`,
@@ -884,6 +891,14 @@ route('POST', '/api/channels', async (req, res) => {
   const name = slug(b.name) || 'new-channel';
   const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
   const c = { id: uid('ch_'), catId: b.catId || w.categories[0]?.id || null, name, agentId: b.agentId || state.agents.find(a => a.wsId === w.id)?.id, threads: [main], createdAt: now() };
+  // Work room: a channel that several members join, like a Discord voice channel. The host splits
+  // each task and hands pieces to the others.
+  if (b.kind === 'room') {
+    c.kind = 'room';
+    c.members = [...new Set((Array.isArray(b.members) ? b.members : []).filter(id => state.agents.some(a => a.id === id && a.wsId === w.id)))];
+    if (!c.members.length && c.agentId) c.members = [c.agentId];
+    if (!c.members.includes(c.agentId)) c.agentId = c.members[0];
+  }
   if (/^[a-z0-9-]{1,32}$/.test(b.icon || '')) c.icon = b.icon;
   w.channels.push(c); state.messages[main.id] = [];
   save(); emitStructure(); send(res, 200, c);
@@ -894,6 +909,10 @@ route('PATCH', '/api/channels/:cid', async (req, res, p) => {
   if (b.name) f.c.name = slug(b.name) || f.c.name;
   if (b.agentId) f.c.agentId = b.agentId;
   if ('catId' in b) f.c.catId = b.catId;
+  if (f.c.kind === 'room' && Array.isArray(b.members)) {
+    const ids = [...new Set(b.members.filter(id => state.agents.some(a => a.id === id && a.wsId === f.w.id)))];
+    if (ids.length) { f.c.members = ids; if (!ids.includes(f.c.agentId)) f.c.agentId = ids[0]; }
+  }
   if ('icon' in b) { if (/^[a-z0-9-]{1,32}$/.test(b.icon || '')) f.c.icon = b.icon; else delete f.c.icon; }
   save(); emitStructure(); send(res, 200, f.c);
 });
