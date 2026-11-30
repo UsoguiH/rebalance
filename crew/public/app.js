@@ -70,6 +70,7 @@ const S = {
   open: new Set(),                        // expanded "Worked for" blocks
   attachments: [],
   cvDevice: store.get('cvDevice', 'desktop'),
+  cvWin: store.get('cvWin', { w: 0, side: 'right', max: false }),
   browser: store.get('browser', { tabs: [{ id: 1, url: '', title: 'New tab' }], active: 1 }),
   term: { lines: [], busy: false, model: null, hist: [], hi: -1 },
   termMode: store.get('termMode', 'auto'),
@@ -380,6 +381,7 @@ function renderHead() {
     <span class="head-grow"></span>
     ${c.kind === 'room' ? `<button class="round-btn room-back" data-act="room-call" title="Back to the room" aria-label="Back to the room">${icon('headphones')}</button>` : ''}
     <button class="round-btn" data-act="pins" title="Pinned messages">${icon('pin')}${(S.messages[t.id] || []).some(m => m.pinned) ? '<span class="pin-dot"></span>' : ''}</button>
+    <button class="round-btn wide-only ${S.panel.canvas ? 'on' : ''}" data-act="canvas-panel" title="Canvas" aria-label="Canvas">${icon('edit')}</button>
     <button class="round-btn wide-only ${S.panel.changes ? 'on' : ''}" data-panel="changes" title="Changes">${icon('diff')}</button>
     <button class="round-btn wide-only ${S.panel.terminal ? 'on' : ''}" data-panel="terminal" title="Terminal">${icon('terminal')}</button>
     <button class="round-btn wide-only ${S.panel.browser ? 'on' : ''}" data-panel="browser" title="Browser">${icon('globe')}</button>
@@ -1298,6 +1300,7 @@ function toggleCanvasMode() { S.canvasMode = !S.canvasMode; renderComposer(); no
 async function openCanvas(path, mid) {
   const m = mid && msgById(mid);
   const t = curThread(); const c = curChannel();
+  S.cvMin = false; renderCvDock();
   S.canvas = { kind: 'doc', path, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, html: null, busy: null };
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
   S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
@@ -1372,7 +1375,7 @@ function renderCanvas() {
         <span class="desk-only cv-fmt">${tb('bold', 'bold', 'Bold')}${tb('italic', 'italic', 'Italic')}${tb('ul', 'list', 'Bulleted list')}${tb('ol', 'listOl', 'Numbered list')}</span><span class="cv-sep desk-only"></span>
         <span class="desk-only cv-fmt">${tb('copy', 'copy', 'Copy')}</span><span class="mobile-only">${tb('more', 'dots', 'Format')}</span>
         <button class="cv-export" data-cv="export">Export</button>
-        ${tb('close', 'close', 'Close Canvas')}
+        ${cvWinTools()}
       </div>
       <div class="cv-scroll"><article class="cv-page" spellcheck="true"></article></div>
       <div class="cv-rail" role="toolbar" aria-label="Edit with ${esc(a?.name || 'the member')}">
@@ -1433,7 +1436,7 @@ function wireCanvas(el) {
     ]);
     if (k === 'copy') return copyText(S.canvas?.md || '');
     if (k === 'export') { const blob = new Blob([S.canvas?.md || ''], { type: 'text/markdown' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = S.canvas.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); return; }
-    if (k === 'close') return closeCanvas();
+    if (cvWinAct(k)) return;
     if (k === 'length') return lengthPop(b);
     if (k === 'tone') return menu(b, [{ label: 'Change tone' }, ...['Casual', 'Formal', 'Confident', 'Friendly'].map(t => ({ text: t, run: () => canvasAsk(`make it more ${t.toLowerCase()}`) }))]);
     if (k === 'suggest') return canvasAsk('suggest edits to improve it, as a short list (don\'t change the file)');
@@ -1492,6 +1495,7 @@ function canvasOnMessage(threadId, message) {
     const showing = S.panel.canvas && S.canvas && ['chrome', 'web'].includes(S.canvas.kind);
     if (live && !showing && !(S.panel.canvas && S.canvas?.kind === 'doc' && S.canvas.busy)) { S.cvAuto.add(message.id); openCanvasItem(live, message.id); }
   }
+  if (S.cvMin) renderCvDock();
   const cv = S.canvas; if (!cv || cv.threadId !== threadId) return;
   if (cv.kind === 'chrome') cvChromeWho();
   if (cv.busy === message.agentId && fin) {
@@ -1536,14 +1540,120 @@ function openCanvasItem(it, mid) {
   const m = mid && msgById(mid);
   const t = curThread(); const c = curChannel();
   if (S.canvas?.kind === 'chrome' && it.kind !== 'chrome') cvStopLive();
+  S.cvMin = false; renderCvDock();
   S.canvas = { kind: it.kind, path: it.path || null, url: it.url || null, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, busy: null };
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
   S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
 }
 function closeCanvas() {
   cvStopLive();
+  if (S.canvas) S.cvLast = S.canvas;   // the Canvas button in the header opens it again
+  S.cvMin = false;
   S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null;
-  $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead();
+  $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); renderCvDock();
+}
+// ---- the Canvas window: minimize, maximize, left or right, drag to resize
+function cvWinTools() {
+  const w = S.cvWin;
+  return `<span class="cv-win">
+    <button class="cv-ib wide-only" data-cv="side" title="${w.side === 'left' ? 'Move to the right' : 'Move to the left'}" aria-label="${w.side === 'left' ? 'Move Canvas to the right' : 'Move Canvas to the left'}">${icon(w.side === 'left' ? 'sidebarRight' : 'sidebarLeft', 18)}</button>
+    <button class="cv-ib" data-cv="min" title="Minimize" aria-label="Minimize Canvas">${icon('minus', 18)}</button>
+    <button class="cv-ib wide-only" data-cv="max" title="${w.max ? 'Restore size' : 'Maximize'}" aria-label="${w.max ? 'Restore Canvas size' : 'Maximize Canvas'}" aria-pressed="${!!w.max}">${icon(w.max ? 'collapse' : 'expand', 17)}</button>
+    <button class="cv-ib" data-cv="close" title="Close" aria-label="Close Canvas">${icon('close', 18)}</button></span>`;
+}
+function cvWinAct(k) {
+  if (k === 'close') { closeCanvas(); return true; }
+  if (k === 'min') { minimizeCanvas(); return true; }
+  if (k !== 'max' && k !== 'side') return false;
+  if (k === 'max') S.cvWin.max = !S.cvWin.max; else S.cvWin.side = S.cvWin.side === 'left' ? 'right' : 'left';
+  store.set('cvWin', S.cvWin);
+  const app = $('#app'); app.classList.add('cv-anim'); setTimeout(() => app.classList.remove('cv-anim'), 360);
+  renderPanel();   // the grip moves to the other edge; the window tools change
+  return true;
+}
+function applyCvWin() {
+  const app = $('#app'); if (!app) return;
+  const on = S.panel.canvas && S.maxCard === 'canvas' && innerWidth > 900;
+  app.classList.toggle('cv-left', on && S.cvWin.side === 'left');
+  app.classList.toggle('cv-max', on && !!S.cvWin.max);
+  if (!on) { app.style.removeProperty('--panel-w'); app.classList.remove('cv-fold'); return; }
+  const cs = getComputedStyle(app);
+  const rail = parseFloat(cs.getPropertyValue('--rail-w')) || 68, side = parseFloat(cs.getPropertyValue('--side-w')) || 260;
+  const most = innerWidth - rail - 380, least = Math.min(360, most);
+  const w = Math.round(Math.max(least, Math.min(most, S.cvWin.w || Math.min(innerWidth * .64, innerWidth - rail - 400))));
+  app.style.setProperty('--panel-w', w + 'px');
+  // Gemini folds its side menu when Canvas needs the room; here it comes back when you make Canvas narrower.
+  app.classList.toggle('cv-fold', innerWidth - rail - w < side + 420);
+  return w;
+}
+function cvGrip() {
+  const panel = $('#panel'); if (!panel || innerWidth <= 900 || S.cvWin.max || !$('#card-canvas')) return;
+  const g = document.createElement('div');
+  g.className = 'cv-grip'; g.tabIndex = 0; g.setAttribute('role', 'separator'); g.setAttribute('aria-orientation', 'vertical');
+  g.setAttribute('aria-label', 'Resize Canvas. Drag, or use the arrow keys. Double-click to reset.'); g.title = 'Drag to resize · double-click to reset';
+  panel.appendChild(g);
+  const app = $('#app');
+  g.addEventListener('pointerdown', e => {
+    e.preventDefault(); g.setPointerCapture(e.pointerId); app.classList.add('cv-dragging');
+    const r = panel.getBoundingClientRect();
+    const move = ev => { S.cvWin.w = S.cvWin.side === 'left' ? ev.clientX - r.left : r.right - ev.clientX; S.cvWin.w = applyCvWin(); };
+    const up = () => { app.classList.remove('cv-dragging'); g.removeEventListener('pointermove', move); g.removeEventListener('pointerup', up); g.removeEventListener('pointercancel', up); store.set('cvWin', S.cvWin); };
+    g.addEventListener('pointermove', move); g.addEventListener('pointerup', up); g.addEventListener('pointercancel', up);
+  });
+  g.addEventListener('dblclick', () => { S.cvWin.w = 0; applyCvWin(); store.set('cvWin', S.cvWin); });
+  g.addEventListener('keydown', e => {
+    if (e.key !== 'ArrowLeft' && e.key !== 'ArrowRight') return;
+    e.preventDefault(); const grow = (e.key === 'ArrowLeft') === (S.cvWin.side === 'right');
+    S.cvWin.w = applyCvWin() + (grow ? 40 : -40); S.cvWin.w = applyCvWin(); store.set('cvWin', S.cvWin);
+  });
+}
+function minimizeCanvas() {
+  if (!S.canvas) return;
+  cvStopLive(); S.cvMin = true;
+  S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null;
+  $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); renderCvDock();
+}
+function restoreCanvas(cv = S.canvas || S.cvLast) {
+  if (!cv) return;
+  S.canvas = cv; S.cvMin = false;
+  if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
+  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead(); renderCvDock();
+  if ((cv.kind || 'doc') === 'doc' && cv.md == null) loadCanvas();
+}
+// A minimized Canvas waits as a small window in the corner: tap it to bring it back.
+function renderCvDock() {
+  let el = $('#cv-dock');
+  const cv = S.cvMin && S.canvas;
+  if (!cv) { el?.remove(); return; }
+  if (!el) { el = document.createElement('div'); el.id = 'cv-dock'; document.body.appendChild(el); }
+  const title = (cv.kind || 'doc') === 'doc' ? docTitle(cv.path, cv.md) : cvTitle(cv);
+  const live = cv.kind === 'chrome' && Object.values(S.messages || {}).some(l => (l || []).some(m => m.status === 'working' && (m.blocks || []).some(b => b.name?.startsWith('mcp__chrome__'))));
+  el.className = 'cv-dock';
+  // On a computer it floats at the top corner of the chat, on the side Canvas was on.
+  const mr = innerWidth > 900 && $('.main')?.getBoundingClientRect();
+  const hb = mr && $('#chanhead')?.getBoundingClientRect();
+  el.style.top = mr ? Math.round((hb?.bottom || mr.top + 100) + 10) + 'px' : '';
+  el.style.left = mr && S.cvWin.side === 'left' ? Math.round(mr.left + 18) + 'px' : '';
+  el.style.right = !mr ? '' : S.cvWin.side === 'left' ? 'auto' : Math.round(innerWidth - mr.right + 18) + 'px';
+  el.innerHTML = `<button class="cv-dock-open" data-cv-restore aria-label="Open Canvas: ${esc(title)}">${live ? '<i class="cv-live-dot"></i>' : icon(CV_KIND[cv.kind || 'doc'][0], 18)}<span><b>${esc(title)}</b><small>${live ? 'Live in Chrome' : 'Canvas · minimized'}</small></span>${icon('expand', 15)}</button><button class="cv-dock-x" data-cv-dock-close aria-label="Close Canvas">${icon('close', 15)}</button>`;
+}
+function canvasRecents() {
+  // Everything this chat made that Canvas can show, newest first.
+  const t = curThread(); const seen = new Set(); const out = [];
+  for (const m of [...(S.messages[t?.id] || [])].reverse()) {
+    if (m.role !== 'agent') continue;
+    for (const it of [...canvasItemsOf(m)].reverse()) { const k = it.kind + ':' + (it.path || it.url || ''); if (!seen.has(k) && CV_KIND[it.kind]) { seen.add(k); out.push({ it, m }); } }
+  }
+  return out.slice(0, 8);
+}
+function canvasMenu(anchor) {
+  if (S.panel.canvas) return closeCanvas();
+  const last = S.canvas || S.cvLast; const recents = canvasRecents();
+  const items = [{ label: 'Canvas' }];
+  if (last) items.push({ text: `Reopen ${(last.kind || 'doc') === 'doc' ? docTitle(last.path, last.md) : cvTitle(last)}`, icon: 'expand', run: () => restoreCanvas(last) });
+  if (recents.length) { if (last) items.push('-'); items.push({ label: 'In this chat' }, ...recents.map(({ it, m }) => ({ text: canvasItemLabel(it, m)[0], sub: CV_KIND[it.kind][1], icon: CV_KIND[it.kind][0], run: () => { S.cvMin = false; renderCvDock(); openCanvasItem(it, m.id); } }))); }
+  if (items.length === 1) items.push({ text: 'Nothing to show yet. Turn on the Canvas chip and ask for a document, a PDF or an app.', icon: 'edit', run: () => { if (!S.canvasMode) toggleCanvasMode(); } });
+  menu(anchor, items, { alignRight: true });
 }
 function cvStopLive() { try { S.cvES?.close(); } catch { } S.cvES = null; }
 const cvSig = cv => cv.kind + ':' + (cv.path || cv.url || '');
@@ -1578,7 +1688,7 @@ function renderCanvasView(el, cv, reload = false) {
       ${canDevice || cv.kind === 'chrome' ? `<span class="cvx-seg" role="group" aria-label="Device">${tb('dev-desktop', 'monitor', 'Desktop', `aria-pressed="${dev === 'desktop'}"`)}${tb('dev-phone', 'device', 'Phone', `aria-pressed="${dev === 'phone'}"`)}</span>` : ''}
       ${isFile ? tb('download', 'download', 'Download') : ''}
       ${tb('ext', 'external', cv.kind === 'chrome' ? 'Open this page in your browser' : 'Open in a new tab')}
-      ${tb('close', 'close', 'Close Canvas')}
+      ${cvWinTools()}
     </div>
     <div class="cvx-body"></div>
     <div class="cv-busy" hidden></div>
@@ -1636,7 +1746,7 @@ function wireCanvasView(root, cv) {
   root.addEventListener('click', async e => {
     const b = e.target.closest('[data-cv]'); if (!b) return;
     const k = b.dataset.cv;
-    if (k === 'close') return closeCanvas();
+    if (cvWinAct(k)) return;
     if (k === 'dev-desktop' || k === 'dev-phone') {
       S.cvDevice = k === 'dev-phone' ? 'phone' : 'desktop'; store.set('cvDevice', S.cvDevice);
       root.classList.toggle('dev-phone', S.cvDevice === 'phone'); root.classList.toggle('dev-desktop', S.cvDevice === 'desktop');
@@ -1908,12 +2018,13 @@ function renderPanel() {
   app.classList.toggle('no-panel', !on.length);
   app.classList.toggle('panel-wide', !!S.maxCard);
   const el = $('#panel');
-  if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); return; }
+  if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); applyCvWin(); return; }
   const order = ['canvas', 'members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
   const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
   el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''} ${S.shownCards.has(k) ? '' : 'enter-side'}" id="card-${k}"></div>`).join('');
   S.shownCards = new Set(show);
   for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges, canvas: renderCanvas })[k]();
+  applyCvWin(); cvGrip();
 }
 function cardTools(k, extra = '') {
   return `${extra}<button class="icon-btn" data-max="${k}" title="${S.maxCard === k ? 'Restore' : 'Expand'}">${icon(S.maxCard === k ? 'collapse' : 'expand', 17)}</button>
@@ -2776,6 +2887,8 @@ document.addEventListener('click', async e => {
   }
   if ((el = q('[data-room-agent]'))) return openFromTile(el);
   if ((el = q('[data-canvas-open]'))) return openCanvas(el.dataset.canvasOpen, el.dataset.mid);
+  if ((el = q('[data-cv-restore]'))) return restoreCanvas();
+  if ((el = q('[data-cv-dock-close]'))) return closeCanvas();
   if ((el = q('[data-canvas-item]'))) return openCanvasItem(JSON.parse(el.dataset.canvasItem), el.dataset.mid);
   if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
@@ -2917,6 +3030,7 @@ document.addEventListener('click', async e => {
     case 'cancel-reply': S.replyTo = null; return renderReplyBar();
     case 'pins': return pinsMenu(btn);
     case 'more': return moreMenu(btn);
+    case 'canvas-panel': return canvasMenu(btn);
     case 'toggle-fork': { const t = curThread(); S.showFork.has(t.id) ? S.showFork.delete(t.id) : S.showFork.add(t.id); return renderFeed(); }
     case 'jump': return scrollToBottom(true);
     case 'activity': return isPhone() ? phoneGo('activity') : activityMenu(btn);
@@ -3222,18 +3336,25 @@ function renderTyping() {
 // ---------------------------------------------------------------- long-press (touch) → same menus as right-click
 let lp = null;
 document.addEventListener('touchstart', e => {
+  if (lp) { clearTimeout(lp.timer); lp = null; }   // a press whose touchend never arrived (its row was redrawn)
   const target = e.target.closest('[data-mid], [data-chan-id], [data-thread], [data-cat-toggle]');
   if (!target || e.target.closest('button:not(.chan):not(.tab), a, input, textarea')) return;
   const t = e.touches[0];
   lp = { x: t.clientX, y: t.clientY, timer: setTimeout(() => {
     lp.fired = true;
+    // The finger lifting must not "click" the menu that just opened. If the row under it was redrawn
+    // meanwhile, its touchend never reaches the document, so swallow that one click here instead.
+    const swallow = ev => { if (Math.hypot(ev.clientX - t.clientX, ev.clientY - t.clientY) < 24) { ev.preventDefault(); ev.stopPropagation(); } };
+    window.addEventListener('click', swallow, { capture: true, once: true });
+    lp.unswallow = () => window.removeEventListener('click', swallow, { capture: true });
+    setTimeout(lp.unswallow, 800);
     navigator.vibrate?.(10);
     if (target.matches('[data-mid]') && target.closest('#feed')) messageMenu({ x: t.clientX, y: t.clientY }, target.dataset.mid);
     else openContext(e.target, { x: t.clientX, y: t.clientY });
   }, 480) };
 }, { passive: true });
 document.addEventListener('touchmove', e => { if (lp && Math.hypot(e.touches[0].clientX - lp.x, e.touches[0].clientY - lp.y) > 10) { clearTimeout(lp.timer); lp = null; } }, { passive: true });
-document.addEventListener('touchend', e => { if (!lp) return; clearTimeout(lp.timer); if (lp.fired) e.preventDefault(); lp = null; });
+document.addEventListener('touchend', e => { if (!lp) return; clearTimeout(lp.timer); if (lp.fired) { e.preventDefault(); lp.unswallow?.(); } lp = null; });
 
 // ---------------------------------------------------------------- welcome + shortcuts
 function welcome() {
@@ -3273,6 +3394,7 @@ function shortcutsSheet() {
 function moreMenu(anchor) {
   menu(anchor, [
     { label: 'Panels' },
+    { text: 'Canvas', icon: 'edit', checked: !!S.panel.canvas, run: () => S.panel.canvas ? closeCanvas() : canvasMenu(anchor) },
     { text: 'Terminal', icon: 'terminal', checked: S.panel.terminal, run: () => togglePanel('terminal') },
     { text: 'Browser', icon: 'globe', checked: S.panel.browser, run: () => togglePanel('browser') },
     { text: 'Files', icon: 'folder', checked: S.panel.files, run: () => togglePanel('files') },
@@ -3552,6 +3674,7 @@ function sheet(items, opts = {}) {
   });
 })();
 phoneMQ.addEventListener('change', () => { applyPhone(); renderMain(); renderPanel(); });
+addEventListener('resize', () => { applyCvWin(); if (S.cvMin) renderCvDock(); });
 
 // ---------------------------------------------------------------- Grok Bot style: Connect apps + Routines
 const SUGGESTED_APPS = [
