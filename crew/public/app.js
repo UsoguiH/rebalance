@@ -562,7 +562,7 @@ function toolbarHtml(m) {
     <button class="mb" data-msg-act="react" data-mid="${m.id}" title="Add reaction">${icon('smilePlus', 17)}</button>
     <button class="mb" data-msg-act="reply" data-mid="${m.id}" title="Reply">${icon('reply', 17)}</button>
     <button class="mb" data-msg-act="handto" data-mid="${m.id}" title="Hand to a member">${icon('forward', 17)}</button>
-    ${agentMsg ? `<button class="mb" data-msg-act="retry" data-mid="${m.id}" title="Retry">${icon('reset', 17)}</button>` : `<button class="mb" data-msg-act="edit" data-mid="${m.id}" title="Edit and resend">${icon('edit', 17)}</button>`}
+    ${agentMsg ? `<button class="mb" data-msg-act="retry" data-mid="${m.id}" title="Retry">${icon('reset', 17)}</button>` : `<button class="mb" data-msg-act="edit" data-mid="${m.id}" title="Edit and resend">${icon('edit', 17)}</button><button class="mb" data-msg-act="rewind" data-mid="${m.id}" title="Rewind to before this">${icon('reload', 17)}</button>`}
     <button class="mb" data-msg-act="more" data-mid="${m.id}" title="More">${icon('dots', 17)}</button>
   </div>`;
 }
@@ -618,6 +618,7 @@ function tickerLines(m) {
   const lines = [];
   if (m.envReadyMs) lines.push({ label: 'Environment ready', detail: `${m.envReadyMs}ms` });
   for (const b of m.blocks || []) {
+    if (b.todo || b.verb === 'planned') continue;
     if (b.kind === 'text') { if (b.text.trim() && b !== (m.blocks || []).at(-1)) lines.push({ label: 'Thought briefly', detail: '' }); continue; }
     let label = b.label || b.name || 'Working';
     if (b.file && label.endsWith(b.file)) label = label.slice(0, label.length - b.file.length) + b.file.split('/').pop();
@@ -639,15 +640,17 @@ function workingHtml(m) {
   const lines = queued ? [] : tickerLines(m);
   const open = S.gwOpen?.has(m.id);
   const since = Math.max(0, Date.now() - (m.startedAt || m.ts || Date.now()));
-  const phrases = queued ? ['Waiting for a turn'] : GW_PHRASES;
+  const doing = (m.todos || []).find(t => t.status === 'in_progress');
+  const phrases = queued ? ['Waiting for a turn'] : doing ? [(doing.activeForm || doing.content) + '…'] : GW_PHRASES;
   const words = phrases.map((w, i) => `<span class="gw-w" style="--i:${i};--n:${phrases.length}">${esc(w)}</span>`).join('');
   const tick = lines.map((l, i) => `<div class="tl ${i === lines.length - 1 ? 'now' : ''} ${l.error ? 'bad' : ''}" style="--d:${lines.length - 1 - i}">${i === lines.length - 1 && /search|browse/.test(l.verb || '') ? icon('search', 15) : ''}<b>${esc(l.label)}</b>${l.detail ? `<span>${esc(l.detail)}</span>` : ''}</div>`).join('');
   return `<div class="m-agent g-working ${open ? 'open' : ''} ${queued ? 'queued' : ''}" data-mid="${m.id}" style="--t:-${since}ms;--step:${GW_STEP}ms">
     <button class="gw-row" data-gw="${m.id}" aria-expanded="${!!open}" aria-label="${esc(a?.name || 'Member')} is working. Show current action">
       ${bloub(a, 32, { state: msgState(m), key: 'm:' + m.id })}
-      <span class="gw-say ${phrases.length > 1 ? 'cycle' : ''}" aria-hidden="${!!open}">${words}</span>
+      <span class="gw-say ${phrases.length > 1 ? 'cycle' : ''} ${doing ? 'todo' : ''}" aria-hidden="${!!open}">${words}</span>
       <span class="gw-tick" data-sig="${lines.length}:${esc(lines.at(-1)?.label || '')}">${tick || `<div class="tl now"><b>${queued ? 'Waiting for a turn' : 'Thinking'}</b></div>`}</span>
     </button>
+    ${(m.todos || []).length ? todosHtml(m, true) : ''}
   </div>`;
 }
 function msgHtml(m, c, forked = false) {
@@ -658,13 +661,16 @@ function msgHtml(m, c, forked = false) {
   }
   const pinned = m.pinned ? `<span class="pinmark" title="Pinned">${icon('pin', 12)}</span>` : '';
   if (m.role === 'user') {
-    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+    const cvm = String(m.text || '').match(/^Canvas edit for (\S+?): ([^\n]+)(?:\n+Only this passage: "([\s\S]+)")?/);
+    if (cvm) return `<div class="m-user cv-req" data-mid="${m.id}"><div class="bubble">${icon('edit', 14)}<span><b>Canvas</b> · ${esc(cvm[2].replace(/\.$/, ''))}${cvm[3] ? `<em>“${esc(firstLine(cvm[3], 80))}”</em>` : ''}</span></div><span class="when">${relTime(m.ts)}</span></div>`;
+    if (CANVAS_ASK.test(m.text || '')) m = { ...m, text: m.text.replace(CANVAS_ASK, ''), canvasAsk: true };
+    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
   let cut = blocks.length;
   while (cut > 0 && blocks[cut - 1].kind === 'text') cut--;
-  const steps = blocks.slice(0, cut);
+  const steps = blocks.slice(0, cut).filter(b => !b.todo && b.verb !== 'planned');   // the task list shows instead
   const tail = blocks.slice(cut).map(b => b.text).join('\n\n');
   const working = m.status === 'working';
   const queued = m.status === 'queued';
@@ -685,6 +691,8 @@ function msgHtml(m, c, forked = false) {
   const progress = working ? '<div class="progress"></div>' : '';
   const stepHtml = (m.envReadyMs ? `<div class="step">${icon('check', 15)}<div class="lbl">Environment ready<span class="sd">${m.envReadyMs}ms</span></div></div>` : '') + steps.map(stepHtml1).join('');
   const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
+  const todos = (m.todos || []).length && !working ? todosHtml(m, false) : '';
+  const canvasCard = canvasCardHtml(m);
   const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
   const connected = m.connect && (D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase());
   // Grok Bot's connect card: the app's logo and what it does; once connected it reads "Added" in place.
@@ -693,7 +701,7 @@ function msgHtml(m, c, forked = false) {
     ${connected ? `<span class="cn-added">${icon('check', 15)}Added</span>` : `<button class="cn-go" data-connect-app="${esc(m.connect)}" data-mid="${m.id}">Connect</button>`}</div>`;
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${todos}${canvasCard}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
 }
 
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
@@ -807,6 +815,8 @@ function upsertMessage(threadId, m) {
     const say = node.querySelector('.gw-say'), freshSay = fresh.querySelector('.gw-say');
     if (say && freshSay && say.textContent !== freshSay.textContent) { say.replaceWith(freshSay); node.style.cssText = fresh.style.cssText; }
     node.classList.toggle('queued', fresh.classList.contains('queued'));
+    const td = node.querySelector('.cc-todos'), ftd = fresh.querySelector('.cc-todos');
+    if (ftd && (!td || td.dataset.sig !== ftd.dataset.sig)) { if (td) td.replaceWith(ftd); else node.appendChild(ftd); }
     const bl = node.querySelector('crew-bloub'), fb = fresh.querySelector('crew-bloub');
     if (bl && fb && bl.getAttribute('state') !== fb.getAttribute('state')) bl.setAttribute('state', fb.getAttribute('state'));
   } else if (node) {
@@ -1000,9 +1010,11 @@ function drawRoom() {
     const waiting = last?.status === 'waiting';
     const state = r ? 'busy' : waiting ? 'notify' : queued ? 'wide' : last && Date.now() - (last.startedAt || last.ts) - (last.durationMs || 0) < 6000 ? 'wink' : 'idle';
     const what = r ? 'working' : queued ? 'up next' : waiting ? 'needs your OK' : 'ready';
+    const wm = mine.find(m => m.status === 'working'); const tl = wm?.todos || [];
+    const prog = tl.length ? `<span class="rm-prog">${tl.filter(x => x.status === 'completed').length}/${tl.length}</span>` : '';
     return `<div class="rm-tile ${r ? 'live' : ''} ${waiting ? 'wait' : ''}" style="--c:${a.color}" data-room-agent="${a.id}" role="button" tabindex="0" aria-label="${esc(a.name)}, ${what}. Open their chat">
       <div class="rm-av">${bloub(a, 92, { state, key: 'room:' + c.id + ':' + a.id })}</div>
-      <div class="rm-name">${r ? '<i class="rm-dot"></i>' : ''}${esc(a.name)}${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}</div>
+      <div class="rm-name">${r ? '<i class="rm-dot"></i>' : ''}${esc(a.name)}${prog}${a.id === c.agentId ? '<span class="rm-host">host</span>' : ''}</div>
     </div>`;
   };
   const ev = roomEvents(c, list);
@@ -1140,6 +1152,309 @@ function roomModal(catId) {
   });
 }
 
+
+// ---------------------------------------------------------------- Claude Code: live task list
+// Drawn the way Claude Code's terminal draws it (studied from a recording of Claude Code 2.1):
+//   ⎿  ✔ Fix add in math.js        green tick, struck-through grey text
+//      ◼ Fix mul in math.js        salmon square, bold text (the task in progress)
+//      ◻ Add line to notes.md      pending
+// and, when the reply is done, "4/4 tasks done" over the same list.
+function todosHtml(m, live) {
+  const t = m.todos || []; if (!t.length) return '';
+  const done = t.filter(x => x.status === 'completed').length;
+  const glyph = s => s === 'completed' ? '✔' : s === 'in_progress' ? '◼' : '◻';
+  const sig = t.map(x => x.status[0] + x.content).join('|');
+  return `<div class="cc-todos ${live ? 'live' : 'sum'}" data-sig="${esc(sig)}" role="list" aria-label="Tasks, ${done} of ${t.length} done">
+    ${live ? '' : `<div class="cct-head"><b>${done}/${t.length}</b> tasks done</div>`}
+    ${t.map((x, i) => `<div class="cct ${x.status}" role="listitem"><span class="cct-l">${live && i === 0 ? '⎿' : ''}</span><span class="cct-g">${glyph(x.status)}</span><span class="cct-t">${esc(x.content)}</span></div>`).join('')}
+  </div>`;
+}
+
+// ---------------------------------------------------------------- Claude Code: Rewind
+// Recreates Claude Code's Esc-Esc Rewind: pick one of your messages, see what will change, then
+// restore the code, the conversation, or both. Also on each of your messages, in the long-press
+// menu, the + menu and /rewind.
+async function openRewind(mid) {
+  const t = curThread(); if (!t) return;
+  let pts = [];
+  try { pts = (await api('GET', `/api/threads/${t.id}/rewind`)).points || []; } catch (e) { return toast(e.message); }
+  if (!pts.length) return toast('Nothing to rewind yet');
+  const ago = ts => { const s = Math.max(1, Math.round((Date.now() - ts) / 1000)); return s < 60 ? `${s}s ago` : s < 3600 ? `${Math.round(s / 60)}m ago` : s < 86400 ? `${Math.round(s / 3600)}h ago` : `${Math.round(s / 86400)}d ago`; };
+  const say = txt => { const c = String(txt || '').replace(CANVAS_ASK, '').match(/^Canvas edit for (\S+?): ([^\n]+?)\.?(?:\n+Only this passage: "([\s\S]+)")?$/); return c ? `Canvas · ${c[2]}${c[3] ? ` · “${firstLine(c[3], 40)}”` : ''}` : String(txt || '').replace(CANVAS_ASK, ''); };
+  const counts = (add, del) => `<i class="ccr-add">+${add}</i> <i class="ccr-del">-${del}</i>`;
+  const fileList = fs => fs.length === 1 ? esc(fs[0].path.split('/').pop()) : fs.length === 2 ? `${esc(fs[0].path.split('/').pop())} and ${esc(fs[1].path.split('/').pop())}` : `${fs.length} files`;
+  let sel = mid ? Math.max(0, pts.findIndex(p => p.mid === mid)) : pts.length;   // Claude Code starts on "(current)"
+  let step = mid ? 2 : 1, opt = 0;
+  const close = modal(`<div class="modal cc-rw" role="dialog" aria-label="Rewind" tabindex="-1"></div>`, (bg, closeFn) => {
+    const box = bg.querySelector('.cc-rw');
+    const draw = () => {
+      if (step === 1) {
+        box.innerHTML = `<h2 class="ccr-title">Rewind</h2><p class="ccr-sub">Restore the code and/or conversation to the point before…</p>
+          <div class="ccr-list" role="listbox">${pts.map((p, i) => `<button class="ccr-item ${i === sel ? 'on' : ''}" data-i="${i}" role="option" aria-selected="${i === sel}"><span class="ccr-ptr">${i === sel ? '❯' : ''}</span><span class="ccr-main"><span class="ccr-t">${esc(firstLine(say(p.text), 110))}</span><span class="ccr-s">${p.files.length ? `${p.files.length} file${p.files.length > 1 ? 's' : ''} changed ${counts(p.add, p.del)}` : 'No code changes'}</span></span></button>`).join('')}
+          <button class="ccr-item cur ${sel === pts.length ? 'on' : ''}" data-i="${pts.length}" role="option"><span class="ccr-ptr">${sel === pts.length ? '❯' : ''}</span><span class="ccr-main"><span class="ccr-t"><em>(current)</em></span></span></button></div>
+          <p class="ccr-hint desk-only"><em>Enter to continue · Esc to cancel</em></p>`;
+      } else {
+        const p = pts[sel]; const back = p.restore || [];
+        const ba = back.reduce((s2, f) => s2 + f.add, 0), bd = back.reduce((s2, f) => s2 + f.del, 0);
+        const opts = [['both', 'Restore code and conversation'], ['conversation', 'Restore conversation'], ['code', 'Restore code'], ['cancel', 'Never mind']];
+        box.innerHTML = `<h2 class="ccr-title">Rewind</h2><p class="ccr-sub">Restore to the point before you sent this message:</p>
+          <blockquote class="ccr-q"><span>${esc(say(p.text))}</span><span class="ccr-ago">(${ago(p.ts)})</span></blockquote>
+          <p class="ccr-note">The conversation goes back to before this message.</p>
+          <p class="ccr-note">${back.length ? `The code will be restored ${counts(ba, bd)} in ${fileList(back)}.` : 'The code has no changes to restore.'}</p>
+          <div class="ccr-opts" role="listbox">${opts.map(([k, l], i) => `<button class="ccr-opt ${i === opt ? 'on' : ''}" data-o="${k}" role="option" aria-selected="${i === opt}"><span class="ccr-ptr">${i === opt ? '❯' : ''}</span><span class="ccr-n">${i + 1}.</span><span>${l}</span></button>`).join('')}</div>
+          <p class="ccr-warn">⚠ Restored files go back whole, losing later changes by anyone. Changes made by shell commands aren't undone.</p>`;
+      }
+    };
+    const pick = async k => {
+      if (k === 'cancel') { if (mid) return closeFn(); step = 1; opt = 0; return draw(); }
+      const p = pts[sel]; closeFn();
+      try {
+        const r = await api('POST', `/api/threads/${t.id}/rewind`, { mid: p.mid, mode: k });
+        if (k !== 'code') {
+          S.messages[t.id] = await api('GET', `/api/threads/${t.id}/messages`);
+          renderFeed('open');
+          const ta = $('#input'); if (ta) { ta.value = (r.text || '').replace(CANVAS_ASK, ''); autosize(ta); updateSend(); ta.focus(); }   // your message comes back, ready to edit
+        }
+        notify({ title: k === 'code' ? 'Code restored' : k === 'conversation' ? 'Conversation restored' : 'Code and conversation restored', body: r.restored?.length ? `${r.restored.length} file${r.restored.length > 1 ? 's' : ''} put back` : '' });
+      } catch (e) { toast(e.message); }
+    };
+    box.addEventListener('click', e => {
+      const it = e.target.closest('[data-i]'), o = e.target.closest('[data-o]');
+      if (it) { sel = +it.dataset.i; if (sel === pts.length) return closeFn(); step = 2; opt = 0; return draw(); }
+      if (o) return pick(o.dataset.o);
+    });
+    box.addEventListener('keydown', e => {
+      const n = step === 1 ? pts.length + 1 : 4;
+      if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); const d = e.key === 'ArrowDown' ? 1 : -1; if (step === 1) sel = (sel + d + n) % n; else opt = (opt + d + n) % n; draw(); }
+      else if (e.key === 'Enter') { e.preventDefault(); if (step === 1) { if (sel === pts.length) return closeFn(); step = 2; opt = 0; draw(); } else pick(['both', 'conversation', 'code', 'cancel'][opt]); }
+      else if (step === 2 && /^[1-4]$/.test(e.key)) pick(['both', 'conversation', 'code', 'cancel'][+e.key - 1]);
+      else if (e.key === 'Escape' && step === 2 && !mid) { e.stopPropagation(); step = 1; draw(); }
+    });
+    draw(); setTimeout(() => box.focus(), 30);
+  });
+  return close;
+}
+
+// ---------------------------------------------------------------- Gemini: Canvas
+// A document opens beside the chat as a live editor (studied from Google's Canvas demo video):
+// a toolbar (title, saved, undo/redo, Normal text ⌄, B I lists, copy, share, Export, ×), the page,
+// and a floating rail of Adjust length · Change tone · Suggest edits. Select text to ask the member
+// about just that passage. Edits you type save to the file; edits you ask for go to the member who
+// wrote it, and the paragraphs that change light up when they're done.
+const CANVAS_ASK_TEXT = '\n\n(Write this as a Markdown document in the workspace, for example docs/<name>.md, so I can open and edit it in Canvas.)';
+const CANVAS_ASK = /\n\n\(Write this as a Markdown document in the workspace[^)]*\)\s*$/;
+const isDoc = f => /\.(md|markdown|txt)$/i.test(f || '');
+function canvasFileOf(m) {
+  const b = [...(m.blocks || [])].reverse().find(x => x.kind === 'tool' && (x.verb === 'wrote' || x.verb === 'edited') && isDoc(x.file) && x.status !== 'error');
+  return b?.file || null;
+}
+function docTitle(path, content) {
+  const h = (content || '').match(/^#\s+(.+)$/m)?.[1];
+  return h || path.split('/').pop().replace(/\.(md|markdown|txt)$/i, '').replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
+}
+function canvasCardHtml(m) {
+  if (m.role !== 'agent' || m.status === 'working') return '';
+  const f = canvasFileOf(m); if (!f) return '';
+  const made = (m.blocks || []).some(x => x.verb === 'wrote' && x.file === f);
+  const when = new Date(m.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  return `<button class="cv-chip" data-canvas-open="${esc(f)}" data-mid="${m.id}">${icon('file', 20)}<span class="cv-chip-t"><b>${esc(docTitle(f, S.canvasCache?.[f]))}</b><span>${made ? 'Created' : 'Edited'} ${esc(when)}</span></span><span class="cv-chip-go">Open</span></button>`;
+}
+function toggleCanvasMode() { S.canvasMode = !S.canvasMode; renderComposer(); notify({ title: S.canvasMode ? 'Canvas is on' : 'Canvas is off', body: S.canvasMode ? 'Answers open as a document you can edit' : '' }); }
+async function openCanvas(path, mid) {
+  const m = mid && msgById(mid);
+  const t = curThread(); const c = curChannel();
+  S.canvas = { path, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, html: null, busy: null };
+  if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
+  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
+  await loadCanvas();
+}
+async function loadCanvas(highlight) {
+  const cv = S.canvas; if (!cv) return;
+  try {
+    const r = await api('GET', `/api/file?wsId=${W().id}&path=${encodeURIComponent(cv.path)}`);
+    const prev = cv.md;
+    cv.md = r.content || ''; (S.canvasCache ||= {})[cv.path] = cv.md;
+    renderCanvas();
+    if (highlight && prev != null) markCanvasChanges(prev, cv.md);
+  } catch (e) { cv.md = ''; cv.error = e.message; renderCanvas(); }
+}
+// Markdown <-> the editable page
+function cvInline(t) {
+  return esc(t).replace(/\*\*(.+?)\*\*/g, '<b>$1</b>').replace(/(^|[^*])\*(?!\s)([^*]+?)\*/g, '$1<i>$2</i>').replace(/`([^`]+)`/g, '<code>$1</code>').replace(/\[([^\]]+)\]\(([^)\s]+)\)/g, '<a href="$2">$1</a>');
+}
+function cvMdToHtml(src) {
+  const L = String(src || '').replace(/\r/g, '').split('\n'); const out = []; let para = [], list = null;
+  const flushP = () => { if (para.length) { out.push(`<p>${para.map(cvInline).join('<br>')}</p>`); para = []; } };
+  const flushL = () => { if (list) { out.push(`<${list.t}>${list.items.map(x => `<li>${cvInline(x)}</li>`).join('')}</${list.t}>`); list = null; } };
+  for (const line of L) {
+    let m;
+    if (!line.trim()) { flushP(); flushL(); continue; }
+    if ((m = line.match(/^(#{1,3})\s+(.*)$/))) { flushP(); flushL(); out.push(`<h${m[1].length}>${cvInline(m[2])}</h${m[1].length}>`); continue; }
+    if ((m = line.match(/^\s*[-*]\s+(.*)$/))) { flushP(); if (!list || list.t !== 'ul') { flushL(); list = { t: 'ul', items: [] }; } list.items.push(m[1]); continue; }
+    if ((m = line.match(/^\s*\d+[.)]\s+(.*)$/))) { flushP(); if (!list || list.t !== 'ol') { flushL(); list = { t: 'ol', items: [] }; } list.items.push(m[1]); continue; }
+    if ((m = line.match(/^>\s?(.*)$/))) { flushP(); flushL(); out.push(`<blockquote>${cvInline(m[1])}</blockquote>`); continue; }
+    flushL(); para.push(line);
+  }
+  flushP(); flushL();
+  return out.join('') || '<p><br></p>';
+}
+function cvHtmlToMd(root) {
+  const inl = n => [...n.childNodes].map(x => {
+    if (x.nodeType === 3) return x.textContent.replace(/ /g, ' ');
+    const tag = x.tagName; const inner = inl(x);
+    if (tag === 'B' || tag === 'STRONG') return inner.trim() ? `**${inner}**` : inner;
+    if (tag === 'I' || tag === 'EM') return inner.trim() ? `*${inner}*` : inner;
+    if (tag === 'CODE') return '`' + inner + '`';
+    if (tag === 'A') return `[${inner}](${x.getAttribute('href') || ''})`;
+    if (tag === 'BR') return '\n';
+    return inner;
+  }).join('');
+  const blocks = [];
+  for (const n of root.childNodes) {
+    if (n.nodeType === 3) { if (n.textContent.trim()) blocks.push(n.textContent.trim()); continue; }
+    const tag = n.tagName; const txt = inl(n).replace(/\n+$/, '');
+    if (/^H[1-3]$/.test(tag)) blocks.push('#'.repeat(+tag[1]) + ' ' + txt.replace(/\n/g, ' '));
+    else if (tag === 'UL' || tag === 'OL') blocks.push([...n.children].map((li, i) => `${tag === 'OL' ? (i + 1) + '.' : '-'} ${inl(li).replace(/\n/g, ' ').trim()}`).join('\n'));
+    else if (tag === 'BLOCKQUOTE') blocks.push('> ' + txt);
+    else if (txt.trim()) blocks.push(txt);
+  }
+  return blocks.join('\n\n') + '\n';
+}
+function renderCanvas() {
+  const el = $('#card-canvas'); const cv = S.canvas; if (!el || !cv) return;
+  const a = agentById(cv.agentId);
+  const busy = cv.busy && agentById(cv.busy);
+  const tb = (act, ic, label, extra = '') => `<button class="cv-ib" data-cv="${act}" title="${label}" aria-label="${label}" ${extra}>${icon(ic, 18)}</button>`;
+  if (!el.querySelector('.cv')) {
+    el.innerHTML = `<div class="cv">
+      <div class="cv-bar">
+        <span class="cv-doc-ic">${icon('file', 18)}</span><b class="cv-title"></b><span class="cv-saved" title="Saved">${icon('check', 14)}</span>
+        <span class="cv-gap"></span>
+        <span class="desk-only cv-fmt">${tb('undo', 'back', 'Undo')}${tb('redo', 'forward', 'Redo')}</span><span class="cv-sep desk-only"></span>
+        <button class="cv-style desk-only" data-cv="style">Normal text ${icon('chevronDown', 14)}</button><span class="cv-sep desk-only"></span>
+        <span class="desk-only cv-fmt">${tb('bold', 'bold', 'Bold')}${tb('italic', 'italic', 'Italic')}${tb('ul', 'list', 'Bulleted list')}${tb('ol', 'listOl', 'Numbered list')}</span><span class="cv-sep desk-only"></span>
+        <span class="desk-only cv-fmt">${tb('copy', 'copy', 'Copy')}</span><span class="mobile-only">${tb('more', 'dots', 'Format')}</span>
+        <button class="cv-export" data-cv="export">Export</button>
+        ${tb('close', 'close', 'Close Canvas')}
+      </div>
+      <div class="cv-scroll"><article class="cv-page" spellcheck="true"></article></div>
+      <div class="cv-rail" role="toolbar" aria-label="Edit with ${esc(a?.name || 'the member')}">
+        <button class="cv-tool" data-cv="length" aria-label="Adjust length">${railIcon('length')}<span class="cv-tip">Adjust length</span></button>
+        <button class="cv-tool" data-cv="tone" aria-label="Change tone">${railIcon('tone')}<span class="cv-tip">Change tone</span></button>
+        <button class="cv-tool" data-cv="suggest" aria-label="Suggest edits">${railIcon('suggest')}<span class="cv-tip">Suggest edits</span></button>
+      </div>
+      <div class="cv-busy" hidden></div>
+      <div class="cv-ask" hidden><button class="cv-ask-btn" data-cv="ask">${icon('sparkle', 15)}<span></span></button><form class="cv-ask-form" hidden><input name="q" autocomplete="off"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form></div>
+    </div>`;
+    wireCanvas(el);
+  }
+  el.querySelector('.cv-title').textContent = cv.md != null ? docTitle(cv.path, cv.md) : 'Loading…';
+  el.querySelector('.cv-ask-btn span').textContent = `Ask ${a?.name || 'the member'}`;
+  const page = el.querySelector('.cv-page');
+  if (cv.md != null && page.dataset.loaded !== cv.md) { page.innerHTML = cvMdToHtml(cv.md); page.dataset.loaded = cv.md; }
+  page.contentEditable = busy ? 'false' : 'true';
+  const bz = el.querySelector('.cv-busy');
+  bz.hidden = !busy;
+  if (busy) bz.innerHTML = `${bloub(busy, 26, { state: 'busy', key: 'cvb:' + busy.id })}<span class="shimmer">${esc(busy.name)} is editing…</span>`;
+  el.querySelector('.cv').classList.toggle('is-busy', !!busy);
+}
+function railIcon(k) {
+  // Google's three Canvas tools, redrawn: adjust length, change tone, suggest edits.
+  const p = {
+    length: '<path d="M5 4h14M5 20h14" stroke-width="1.8"/><path d="M12 7.5v9M9 10l3-3 3 3M9 14l3 3 3-3" stroke-width="1.8"/>',
+    tone: '<path d="M4 7h9M17 7h3M4 17h3M11 17h9M4 12h5M13 12h7" stroke-width="1.8"/><path d="M15 5v4M9 15v4M11 10v4" stroke-width="1.8"/>',
+    suggest: '<path d="M4 5.5A1.5 1.5 0 0 1 5.5 4H14M20 11v6.5a1.5 1.5 0 0 1-1.5 1.5H10l-4 3v-3H5.5A1.5 1.5 0 0 1 4 17.5V5.5" stroke-width="1.8"/><path d="M8 9h5M8 13h8" stroke-width="1.8"/><path d="M18.5 2.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z" fill="currentColor" stroke="none"/>',
+  }[k];
+  return `<svg class="ic" width="22" height="22" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">${p}</svg>`;
+}
+let cvSaveTimer = 0;
+function wireCanvas(el) {
+  const page = el.querySelector('.cv-page');
+  const saved = el.querySelector('.cv-saved');
+  page.addEventListener('focus', () => { try { document.execCommand('defaultParagraphSeparator', false, 'p'); } catch { } });
+  page.addEventListener('input', () => {
+    saved.classList.add('saving'); saved.title = 'Saving…';
+    clearTimeout(cvSaveTimer);
+    cvSaveTimer = setTimeout(async () => {
+      const cv = S.canvas; if (!cv) return;
+      const mdText = cvHtmlToMd(page);
+      cv.md = mdText; page.dataset.loaded = mdText; (S.canvasCache ||= {})[cv.path] = mdText;
+      try { await api('PUT', `/api/file?wsId=${W().id}`, { path: cv.path, content: mdText }); saved.classList.remove('saving'); saved.title = 'Saved'; el.querySelector('.cv-title').textContent = docTitle(cv.path, mdText); }
+      catch (e) { saved.title = 'Not saved: ' + e.message; }
+    }, 700);
+  });
+  el.addEventListener('click', e => {
+    const b = e.target.closest('[data-cv]'); if (!b) return;
+    const k = b.dataset.cv;
+    const exec = (c2, v) => { page.focus(); document.execCommand(c2, false, v); };
+    if (k === 'undo') return exec('undo'); if (k === 'redo') return exec('redo');
+    if (k === 'bold') return exec('bold'); if (k === 'italic') return exec('italic');
+    if (k === 'ul') return exec('insertUnorderedList'); if (k === 'ol') return exec('insertOrderedList');
+    if (k === 'style' || k === 'more') return menu(b, [
+      { label: 'Text' }, ...[['p', 'Normal text'], ['h1', 'Title'], ['h2', 'Heading'], ['h3', 'Subheading']].map(([v, l]) => ({ text: l, run: () => exec('formatBlock', v) })),
+      ...(k === 'more' ? ['-', { text: 'Undo', icon: 'back', run: () => exec('undo') }, { text: 'Redo', icon: 'forward', run: () => exec('redo') }, { text: 'Copy', icon: 'copy', run: () => copyText(S.canvas?.md || '') }, '-', { text: 'Bold', icon: 'bold', run: () => exec('bold') }, { text: 'Italic', icon: 'italic', run: () => exec('italic') }, { text: 'Bulleted list', icon: 'list', run: () => exec('insertUnorderedList') }, { text: 'Numbered list', icon: 'listOl', run: () => exec('insertOrderedList') }] : []),
+    ]);
+    if (k === 'copy') return copyText(S.canvas?.md || '');
+    if (k === 'export') { const blob = new Blob([S.canvas?.md || ''], { type: 'text/markdown' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = S.canvas.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); return; }
+    if (k === 'close') { S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null; $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); return; }
+    if (k === 'length') return lengthPop(b);
+    if (k === 'tone') return menu(b, [{ label: 'Change tone' }, ...['Casual', 'Formal', 'Confident', 'Friendly'].map(t => ({ text: t, run: () => canvasAsk(`make it more ${t.toLowerCase()}`) }))]);
+    if (k === 'suggest') return canvasAsk('suggest edits to improve it, as a short list (don\'t change the file)');
+    if (k === 'ask') { const f = el.querySelector('.cv-ask-form'); f.hidden = false; el.querySelector('.cv-ask-btn').hidden = true; f.q.placeholder = `Ask ${agentById(S.canvas?.agentId)?.name || 'the member'} about this`; f.q.focus(); }
+  });
+  el.querySelector('.cv-ask-form').addEventListener('submit', e => { e.preventDefault(); const q2 = e.target.q.value.trim(); if (q2) canvasAsk(q2, S.cvSel); });
+  document.addEventListener('selectionchange', () => {
+    const ask = el.querySelector('.cv-ask'); if (!ask || !el.isConnected) return;
+    const sel = getSelection(); const inPage = sel.rangeCount && page.contains(sel.anchorNode) && !sel.isCollapsed;
+    if (!inPage) { if (!ask.contains(document.activeElement)) { ask.hidden = true; } return; }
+    S.cvSel = sel.toString().trim();
+    const r = sel.getRangeAt(0).getBoundingClientRect(), box = el.querySelector('.cv').getBoundingClientRect();
+    ask.hidden = false; ask.querySelector('.cv-ask-form').hidden = true; ask.querySelector('.cv-ask-btn').hidden = false;
+    ask.style.left = Math.max(8, Math.min(box.width - 180, r.left - box.left)) + 'px';
+    ask.style.top = Math.max(60, r.top - box.top - 44) + 'px';
+  });
+}
+function lengthPop(anchor) {
+  // Gemini's length slider: Shortest · Shorter · (current) · Longer · Longest
+  closeMenus();
+  const stops = [['longest', 'Longest'], ['longer', 'Longer'], ['', 'Current length'], ['shorter', 'Shorter'], ['shortest', 'Shortest']];
+  const m = document.createElement('div');
+  m.className = 'menu pop cv-len';
+  m.innerHTML = `<div class="cv-len-track">${stops.map(([v, l]) => `<button class="cv-stop ${v ? '' : 'cur'}" data-len="${v}" aria-label="${l}"><i></i><span>${l}</span></button>`).join('')}</div>`;
+  document.body.appendChild(m);
+  const r = anchor.getBoundingClientRect();
+  if (innerWidth <= 640) { m.style.left = Math.min(innerWidth - m.offsetWidth - 8, Math.max(8, r.left + r.width / 2 - m.offsetWidth / 2)) + 'px'; m.style.top = Math.max(8, r.top - m.offsetHeight - 14) + 'px'; }   // rail sits at the bottom on phones: open above it
+  else { m.style.left = Math.max(8, r.left - m.offsetWidth - 10) + 'px'; m.style.top = Math.max(8, r.top + r.height / 2 - m.offsetHeight / 2) + 'px'; }
+  m.addEventListener('click', e => { const b = e.target.closest('[data-len]'); if (!b) return; closeMenus(); if (b.dataset.len) canvasAsk(`make it ${b.dataset.len}`); });
+  setTimeout(() => document.addEventListener('mousedown', function off(ev) { if (!m.contains(ev.target)) { m.remove(); document.removeEventListener('mousedown', off); } }), 0);
+}
+async function canvasAsk(instruction, passage = S.cvSel) {
+  const cv = S.canvas; if (!cv || cv.busy) return;
+  const sel = getSelection(); const page = $('#card-canvas .cv-page');
+  const usePassage = passage && page && sel.rangeCount && page.contains(sel.anchorNode) && !sel.isCollapsed ? passage : (instruction.startsWith('suggest') ? null : (passage && $('#card-canvas .cv-ask:not([hidden])') ? passage : null));
+  const text = `Canvas edit for ${cv.path}: ${instruction}.` + (usePassage ? `\n\nOnly this passage: "${usePassage}"` : '');
+  cv.busy = cv.agentId; cv.before = cv.md; S.cvSel = '';
+  const ask = $('#card-canvas .cv-ask'); if (ask) ask.hidden = true;
+  renderCanvas();
+  try { await api('POST', `/api/threads/${cv.threadId}/messages`, { text, agentId: cv.agentId, mode: S.mode }); }
+  catch (e) { cv.busy = null; renderCanvas(); toast(e.message); }
+}
+function canvasOnMessage(threadId, message) {
+  // Canvas mode: open the document as soon as the reply that wrote it is done.
+  if (S.canvasPending === threadId && message.role === 'agent' && ['done', 'waiting'].includes(message.status)) {
+    const f = canvasFileOf(message); if (f) { S.canvasPending = null; openCanvas(f, message.id); return; }
+  }
+  const cv = S.canvas; if (!cv || cv.threadId !== threadId || message.role !== 'agent') return;
+  if (cv.busy === message.agentId && ['done', 'error', 'stopped', 'waiting'].includes(message.status)) { cv.busy = null; loadCanvas(true); }
+}
+function markCanvasChanges(before, after) {
+  // The paragraphs that came back different glow for a moment, as in Gemini.
+  const old = new Set(String(before).split(/\n{2,}/).map(x => x.trim()));
+  const page = $('#card-canvas .cv-page'); if (!page) return;
+  const blocks = String(after).split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
+  [...page.children].forEach((n, i) => { if (blocks[i] && !old.has(blocks[i])) { n.classList.remove('cv-new'); void n.offsetWidth; n.classList.add('cv-new'); } });
+}
+
 // ---------------------------------------------------------------- composer
 function renderComposer() {
   const el = $('#composer'); if (!el) return;
@@ -1157,6 +1472,7 @@ function renderComposer() {
         <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+          <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
           <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
           <span id="sendslot" class="sendslot"></span>
         </div>
@@ -1174,6 +1490,8 @@ function renderComposer() {
     if (slash.open && handleSlashKey(e)) return;
     if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); send(); }
     if (e.key === 'Escape' && S.replyTo) { S.replyTo = null; renderReplyBar(); return; }
+    // Esc Esc on an empty box opens Rewind, as in Claude Code.
+    if (e.key === 'Escape' && !ta.value && !isThreadWorking(curThread().id)) { if (Date.now() - (S.lastEsc || 0) < 600) { S.lastEsc = 0; openRewind(); return; } S.lastEsc = Date.now(); }
     if (e.key === 'Escape' && isThreadWorking(curThread().id)) stop();
     if (e.key === 'ArrowUp' && !ta.value) {
       const last = [...(S.messages[curThread().id] || [])].reverse().find(m => m.role === 'user');
@@ -1226,6 +1544,7 @@ async function send(textOverride, agentOverride) {
     return routineModal(null, { ...sched, channelId: c.id, agentId: S.asker[c.id] || c.agentId });
   }
   if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
+  if (S.canvasMode && textOverride == null) { text += CANVAS_ASK_TEXT; S.canvasPending = t.id; }
   const atts = S.attachments; S.attachments = [];
   const replyTo = S.replyTo; S.replyTo = null; renderReplyBar();
   if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); }
@@ -1293,11 +1612,11 @@ function renderPanel() {
   app.classList.toggle('panel-wide', !!S.maxCard);
   const el = $('#panel');
   if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); return; }
-  const order = ['members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
+  const order = ['canvas', 'members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
   const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
   el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''} ${S.shownCards.has(k) ? '' : 'enter-side'}" id="card-${k}"></div>`).join('');
   S.shownCards = new Set(show);
-  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges })[k]();
+  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges, canvas: renderCanvas })[k]();
 }
 function cardTools(k, extra = '') {
   return `${extra}<button class="icon-btn" data-max="${k}" title="${S.maxCard === k ? 'Restore' : 'Expand'}">${icon(S.maxCard === k ? 'collapse' : 'expand', 17)}</button>
@@ -1647,6 +1966,7 @@ const COMMANDS = [
   { cmd: 'handoff', icon: 'bot', label: 'Ask another member', sub: 'Pick who should do it', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
   { cmd: 'routine', icon: 'o-clock', label: 'New routine', sub: 'Run something on a schedule', run: () => routineModal() },
   { cmd: 'thread', icon: 'branch', label: 'New thread', sub: 'Branch off this conversation', run: () => newThread() },
+  { cmd: 'rewind', icon: 'reload', label: 'Rewind', sub: 'Restore the code and/or conversation to an earlier point', run: () => openRewind() },
 ];
 const slash = { open: false, items: [], sel: 0 };
 function slashPopup(ta) {
@@ -2158,6 +2478,7 @@ document.addEventListener('click', async e => {
     return api('POST', `/api/messages/${card.dataset.mid}/approve`, { aid: card.dataset.apv, decision: el.dataset.approve, mode: S.mode }).catch(err => { toast(err.message); card.querySelectorAll('button').forEach(b => b.disabled = false); });
   }
   if ((el = q('[data-room-agent]'))) return openFromTile(el);
+  if ((el = q('[data-canvas-open]'))) return openCanvas(el.dataset.canvasOpen, el.dataset.mid);
   if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
   if ((el = q('[data-conn-toggle]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connToggle); return api('PATCH', `/api/connectors/${c.id}`, { enabled: c.enabled === false }); }
@@ -2213,6 +2534,7 @@ document.addEventListener('click', async e => {
     if (act2 === 'retry') return retry(mid);
     if (act2 === 'edit') return editResend(msgById(mid));
     if (act2 === 'more') return messageMenu(el, mid);
+    if (act2 === 'rewind') return openRewind(mid);
   }
   if ((el = q('[data-file]'))) return openFile(el.dataset.file);
   if ((el = q('[data-url]'))) { e.preventDefault(); S.panel.browser = true; persist(); renderPanel(); renderHead(); return navigate(el.dataset.url); }
@@ -2304,6 +2626,7 @@ document.addEventListener('click', async e => {
     case 'm-apps': S.m.sub = 'apps'; return renderPhoneTab();
     case 'm-routines': S.m.sub = 'routines'; return renderPhoneTab();
     case 'm-sounds': store.set('sounds', store.get('sounds') === 'off' ? 'on' : 'off'); if (store.get('sounds') !== 'off') playRoomJoin(); return renderPhoneTab();
+    case 'canvas-mode': return toggleCanvasMode();
     case 'room-task': { const c = curChannel(); if (c?.kind === 'room') roomTaskSheet(c); return; }
     case 'room-members': { const c = curChannel(); if (c?.kind === 'room') roomMembersSheet(c); return; }
     case 'room-chat': { const c = curChannel(); (S.roomChat ||= {})[c.id] = true; return renderMain(); }
@@ -2330,6 +2653,8 @@ document.addEventListener('click', async e => {
       { text: 'Hand to a member', icon: 'bot', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
       { text: 'Start a thread', icon: 'branch', run: () => newThread() },
       { text: 'Plan first', icon: 'shield', sub: 'Members propose a plan and change nothing', run: () => runSlash('plan') },
+      { text: S.canvasMode ? 'Canvas is on' : 'Canvas', icon: 'edit', sub: 'Write the answer as a document you can edit', checked: !!S.canvasMode, run: () => toggleCanvasMode() },
+      { text: 'Rewind', icon: 'reload', sub: 'Go back to before an earlier message', run: () => openRewind() },
     ], { title: 'Add to your message', above: true });
     case 'm-composer-settings': {
       const c = curChannel(); const cur = S.asker[c.id] || c.agentId;
@@ -2491,6 +2816,7 @@ async function messageMenu(anchor, mid) {
     '-',
     { text: 'Copy text', icon: 'copy', run: () => copyText(plainText(m)) },
     agentMsg ? { text: 'Retry', icon: 'reset', run: () => retry(mid) } : { text: 'Edit and resend', icon: 'edit', run: () => editResend(m) },
+    ...(agentMsg ? [] : [{ text: 'Rewind to before this', icon: 'reload', run: () => openRewind(mid) }]),
     { text: m.pinned ? 'Unpin' : 'Pin message', icon: 'pin', run: () => api('POST', `/api/messages/${mid}/pin`) },
     { text: 'Mark unread from here', icon: 'bell', run: () => { D().reads[c.id] = m.ts - 1; api('POST', `/api/channels/${c.id}/read`, { ts: m.ts - 1 }); renderRail(); renderSidebar(); toast('Marked unread'); } },
     '-',
@@ -3121,6 +3447,11 @@ function connect() {
     if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && !['msearch', 'appsq'].includes(document.activeElement?.id)) renderPhoneTab(); }
     if (S.panel.members) renderMembers();
   });
+  es.addEventListener('threadReset', async e => {
+    const { threadId } = JSON.parse(e.data);
+    S.messages[threadId] = await api('GET', `/api/threads/${threadId}/messages`).catch(() => S.messages[threadId] || []);
+    if (curThread()?.id === threadId && $('#feed')) renderFeed('open');
+  });
   es.addEventListener('messageDeleted', e => {
     const { threadId, id } = JSON.parse(e.data);
     S.messages[threadId] = (S.messages[threadId] || []).filter(m => m.id !== id);
@@ -3138,6 +3469,7 @@ function connect() {
     const { threadId, message } = JSON.parse(e.data);
     upsertMessage(threadId, message);
     if ($('#room')) drawRoomSoon();
+    canvasOnMessage(threadId, message);
     if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }
     if (S.view === 'home' && message.role === 'agent' && ['done', 'error'].includes(message.status)) refreshHome();
     if (isPhone() && message.role === 'agent' && ['done', 'error'].includes(message.status)) loadInbox().then(() => { renderTabbar(); if (S.m.tab === 'activity' && !S.m.inChat) renderPhoneTab(); });

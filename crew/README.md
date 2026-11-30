@@ -120,6 +120,14 @@ Taps and clicks use Gemini's ripple, measured on gemini.google.com with Playwrig
 
 There's no browser tap highlight and no press-shrink.
 
+## Task list, Rewind and Canvas
+
+**Live task list (from Claude Code).** Crew turns on Claude Code's task tools (`CLAUDE_CODE_ENABLE_TASKS=1`). While a member works, its row shows the current task in salmon ("Searching the support inbox…"), with the list underneath: `⎿` then ✔ done (struck through), ◼ in progress (bold) and ◻ to do. When the member finishes, the list folds into "3/3 tasks done". Work-room tiles show the count ("2/4").
+
+**Rewind (from Claude Code's Esc Esc).** Press Esc twice in an empty composer, type `/rewind`, or pick "Rewind to before this" on one of your messages. The picker lists your messages with "N files changed +A -D", then asks: restore code and conversation, the conversation only, the code only, or never mind. Before a member edits or writes a file, Crew keeps a copy of it, so a rewind puts files back whole; new files are removed. Changes made by shell commands aren't undone. Rewinding the conversation puts your message back in the composer.
+
+**Canvas (from Gemini).** Turn on the Canvas chip in the composer and the member writes its answer as a Markdown file. The file opens beside the chat as a live editor. The Canvas has a toolbar (title, saved, undo/redo, text style, bold/italic/lists, copy, Export, close) and a glowing rail with three tools: Adjust length (five stops), Change tone, and Suggest edits. Select text to ask the member about just that passage. Your typing saves to the file; changes the member makes light up when they're done. Document cards in the chat ("Created …", Open) reopen it. On desktop the channel list folds away while Canvas is open. On a phone, Canvas fills the screen and the rail sits along the bottom.
+
 ## Using it
 
 - Type in the composer to ask the member shown under it. Change who you're asking from **To ⌄**. Set a channel's default member in **⋯ → Edit channel**.

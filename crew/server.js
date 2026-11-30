@@ -209,6 +209,8 @@ function emitMessage(threadId, msg, immediate = false) {
 }
 function emitStructure() { broadcast('state', publicState()); }
 function currentActivity(m) {
+  const doing = (m.todos || []).find(t => t.status === 'in_progress');
+  if (doing) return doing.activeForm || doing.content;
   const b = (m.blocks || [])[m.blocks.length - 1];
   if (b?.kind === 'tool' && b.status === 'running') return (b.label || b.name || 'Working').replace(/^Ran /, 'Running ');
   if (b?.kind === 'text') return 'Writing a reply';
@@ -406,6 +408,8 @@ function childEnv() {
   // Agents are independent sessions, not children of whatever launched the server.
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_CHILD_SESSION;
+  // Claude Code's task list (TaskCreate / TaskUpdate), shown live in Crew.
+  if (env.CLAUDE_CODE_ENABLE_TASKS == null) env.CLAUDE_CODE_ENABLE_TASKS = '1';
   return env;
 }
 
@@ -505,6 +509,9 @@ function makeStreamParser(entry, threadId, key, cwd) {
             b.input = cb.input || {};
             delete b.partial;
             Object.assign(b, summarizeTool(cb.name, b.input, rel));
+            if (applyTodos(msg, cb.name, b.input, cb.id)) b.todo = true;
+            // Rewind: keep each file as it was before this turn first touches it.
+            if (['Edit', 'Write', 'MultiEdit', 'NotebookEdit'].includes(cb.name)) checkpointFile(threadId, msg, b.input.file_path || b.input.notebook_path, cwd);
           }
         }
         ping();
@@ -520,6 +527,7 @@ function makeStreamParser(entry, threadId, key, cwd) {
           const content = typeof cb.content === 'string' ? cb.content
             : Array.isArray(cb.content) ? cb.content.map(x => x.text || '').join('\n') : '';
           b.result = content.slice(0, 4000);
+          if (b.name === 'TaskCreate') { const t = (msg.todos || []).find(x => x.toolUseId === cb.tool_use_id); const id = content.match(/Task #(\S+?)[: ]/)?.[1]; if (t && id) t.id = id; }
         }
         ping();
         break;
@@ -689,6 +697,87 @@ function demoRun(entry, prompt, allow = []) {
   })();
 }
 
+
+// ---------------------------------------------------------------- live to-do list
+// Claude Code's task list: TaskCreate / TaskUpdate (or the older TodoWrite). Kept on the reply as
+// msg.todos = [{ id, content, activeForm, status: pending | in_progress | completed }].
+function applyTodos(msg, name, input = {}, toolUseId) {
+  if (name === 'TodoWrite' && Array.isArray(input.todos)) {
+    msg.todos = input.todos.map((t, i) => ({ id: String(i + 1), content: String(t.content || ''), activeForm: String(t.activeForm || t.content || ''), status: t.status || 'pending' }));
+    return true;
+  }
+  if (name === 'TaskCreate') {
+    msg.todos ||= [];
+    msg.todos.push({ id: null, toolUseId, content: String(input.subject || input.content || input.description || 'Task'), activeForm: String(input.activeForm || input.subject || ''), status: 'pending' });
+    return true;
+  }
+  if (name === 'TaskUpdate') {
+    msg.todos ||= [];
+    const id = String(input.taskId ?? '');
+    const t = msg.todos.find(x => x.id === id) || (/^\d+$/.test(id) && !msg.todos.some(x => x.id) ? msg.todos[Number(id) - 1] : null);
+    if (!t) return true;
+    if (input.status === 'deleted') msg.todos.splice(msg.todos.indexOf(t), 1);
+    else { if (input.status) t.status = input.status; if (input.subject) t.content = input.subject; if (input.activeForm) t.activeForm = input.activeForm; }
+    return true;
+  }
+  return false;
+}
+
+// ---------------------------------------------------------------- rewind (checkpoints)
+// Like Claude Code: before a turn first edits or creates a file, its content is saved against the
+// owner's message that started the turn. Rewinding to a message puts every file touched since back
+// the way it was (created files are removed). Changes made by shell commands aren't tracked.
+const CP_FILE = path.join(DATA_DIR, 'checkpoints.json');
+let checkpoints = {};
+try { checkpoints = JSON.parse(fs.readFileSync(CP_FILE, 'utf8')); } catch { }
+let cpTimer = null;
+function saveCheckpoints() { clearTimeout(cpTimer); cpTimer = setTimeout(() => { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(CP_FILE + '.tmp', JSON.stringify(checkpoints)); fs.renameSync(CP_FILE + '.tmp', CP_FILE); } catch { } }, 300); }
+function turnOwnerMessage(threadId, msg) {
+  const list = state.messages[threadId] || [];
+  const i = list.indexOf(msg);
+  for (let k = (i < 0 ? list.length : i) - 1; k >= 0; k--) if (list[k].role === 'user') return list[k];
+  return null;
+}
+function checkpointFile(threadId, msg, file, cwd) {
+  if (!file) return;
+  const abs = path.isAbsolute(file) ? file : path.join(cwd, file);
+  const owner = turnOwnerMessage(threadId, msg); if (!owner) return;
+  const cp = checkpoints[owner.id] ||= { threadId, ts: owner.ts, files: {} };
+  if (abs in cp.files) return;
+  try { const st = fs.statSync(abs); cp.files[abs] = st.size <= 2 * 1024 * 1024 ? fs.readFileSync(abs, 'utf8') : { tooLarge: true }; }
+  catch { cp.files[abs] = null; }   // didn't exist: rewinding removes it
+  saveCheckpoints();
+}
+function lineDiff(a, b) {
+  const A = a == null ? [] : String(a).split('\n'), B = b == null ? [] : String(b).split('\n');
+  if (a != null && A.at(-1) === '') A.pop(); if (b != null && B.at(-1) === '') B.pop();
+  if (A.length * B.length > 4e6) { const m = new Map(); for (const x of A) m.set(x, (m.get(x) || 0) + 1); let common = 0; for (const x of B) if (m.get(x) > 0) { common++; m.set(x, m.get(x) - 1); } return { add: B.length - common, del: A.length - common }; }
+  const prev = new Array(B.length + 1).fill(0), cur = new Array(B.length + 1).fill(0);
+  for (let i = 1; i <= A.length; i++) { for (let j = 1; j <= B.length; j++) cur[j] = A[i - 1] === B[j - 1] ? prev[j - 1] + 1 : Math.max(prev[j], cur[j - 1]); prev.splice(0, prev.length, ...cur); }
+  const lcs = prev[B.length];
+  return { add: B.length - lcs, del: A.length - lcs };
+}
+const readNow = abs => { try { return fs.readFileSync(abs, 'utf8'); } catch { return null; } };
+function rewindPoints(threadId, cwd) {
+  const list = (state.messages[threadId] || []).filter(m => m.role === 'user');
+  const rel = p => p.startsWith(cwd + '/') ? p.slice(cwd.length + 1) : p;
+  return list.map((m, i) => {
+    const cp = checkpoints[m.id];
+    const files = [];
+    if (cp) for (const [abs, before] of Object.entries(cp.files)) {
+      if (before && before.tooLarge) continue;
+      // after = this file as the next owner message found it, or as it is now
+      let after; for (const n of list.slice(i + 1)) { const c2 = checkpoints[n.id]; if (c2 && abs in c2.files) { after = c2.files[abs]; break; } }
+      if (after === undefined) after = readNow(abs);
+      const d = lineDiff(before, after); if (d.add || d.del) files.push({ path: rel(abs), ...d });
+    }
+    // what restoring to before this message changes (everything from here on, back to the earliest copy)
+    const restore = {}; for (const n of list.slice(i)) { const c2 = checkpoints[n.id]; if (c2) for (const [abs, before] of Object.entries(c2.files)) if (!(abs in restore) && !(before && before.tooLarge)) restore[abs] = before; }
+    const back = []; for (const [abs, before] of Object.entries(restore)) { const d = lineDiff(readNow(abs), before); if (d.add || d.del) back.push({ path: rel(abs), ...d }); }
+    return { mid: m.id, text: m.text, ts: m.ts, files, add: files.reduce((s, f) => s + f.add, 0), del: files.reduce((s, f) => s + f.del, 0), restore: back };
+  });
+}
+
 function stopThread(threadId) {
   let n = 0;
   for (const [k, r] of running) if (r.threadId === threadId) {
@@ -855,6 +944,38 @@ route('GET', '/api/inbox', (req, res, p, q) => {
 });
 
 route('POST', '/api/threads/:tid/stop', (req, res, p) => { const n = stopThread(p.tid); emitStructure(); send(res, 200, { stopped: n }); });
+route('GET', '/api/threads/:tid/rewind', (req, res, p) => {
+  const f = findThread(p.tid); if (!f) return send(res, 404, {});
+  send(res, 200, { points: rewindPoints(p.tid, f.w.dir) });
+});
+route('POST', '/api/threads/:tid/rewind', async (req, res, p) => {
+  const b = await json(req); const f = findThread(p.tid); if (!f) return send(res, 404, {});
+  const list = state.messages[p.tid] || [];
+  const at = list.findIndex(m => m.id === b.mid && m.role === 'user'); if (at < 0) return send(res, 400, { error: 'That message is gone' });
+  stopThread(p.tid);
+  const mode = ['both', 'code', 'conversation'].includes(b.mode) ? b.mode : 'both';
+  const owners = list.slice(at).filter(m => m.role === 'user');
+  const restored = [];
+  if (mode !== 'conversation') {
+    const target = {};
+    for (const m of owners) { const cp = checkpoints[m.id]; if (cp) for (const [abs, before] of Object.entries(cp.files)) if (!(abs in target) && !(before && before.tooLarge)) target[abs] = before; }
+    for (const [abs, before] of Object.entries(target)) {
+      if (!abs.startsWith(f.w.dir + path.sep)) continue;   // only inside the workspace
+      try { if (before == null) { if (fs.existsSync(abs)) fs.unlinkSync(abs); } else { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, before); } restored.push(path.relative(f.w.dir, abs)); } catch { }
+    }
+  }
+  const text = list[at].text;
+  if (mode !== 'code') {
+    // The conversation goes back to before this message; members start fresh sessions with what's left as context.
+    state.messages[p.tid] = list.slice(0, at);
+    for (const m of owners) delete checkpoints[m.id];
+    for (const k of Object.keys(state.sessions)) if (k.startsWith(p.tid + ':')) delete state.sessions[k];
+    for (const k of Object.keys(state.seen)) if (k.startsWith(p.tid + ':')) state.seen[k] = 0;
+    saveCheckpoints();
+  }
+  save(); emitStructure(); broadcast('threadReset', { threadId: p.tid });
+  send(res, 200, { ok: true, text, restored, mode });
+});
 
 route('POST', '/api/channels/:cid/threads', async (req, res, p) => {
   const body = await json(req);
@@ -1165,6 +1286,17 @@ route('GET', '/api/file', async (req, res, p, q) => {
     if (st.size > 512 * 1024) return send(res, 200, { path: q.get('path'), tooLarge: true, size: st.size });
     send(res, 200, { path: q.get('path'), content: await fsp.readFile(full, 'utf8'), size: st.size });
   } catch (e) { send(res, 404, { error: e.message }); }
+});
+route('PUT', '/api/file', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  const b = await json(req);
+  try {
+    const full = safeJoin(w.dir, b.path);
+    if (typeof b.content !== 'string' || b.content.length > 2 * 1024 * 1024) return send(res, 400, { error: 'Too large' });
+    await fsp.mkdir(path.dirname(full), { recursive: true });
+    await fsp.writeFile(full, b.content);
+    send(res, 200, { ok: true, path: b.path, size: Buffer.byteLength(b.content) });
+  } catch (e) { send(res, 400, { error: e.message }); }
 });
 route('POST', '/api/upload', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
