@@ -20,7 +20,7 @@ cd crew
 npm start            # http://127.0.0.1:4545
 ```
 
-It needs Node 18+ and the [Claude Code CLI](https://code.claude.com/docs) (`claude`), logged in. There are no npm dependencies.
+It needs Node 18+ (Node 22+ for the live Chrome) and the [Claude Code CLI](https://code.claude.com/docs) (`claude`), logged in. There are no npm dependencies.
 
 If `claude` isn't on your PATH, the app starts in **demo mode** and members are simulated. You can also force demo mode with `npm run demo`.
 
@@ -128,6 +128,24 @@ There's no browser tap highlight and no press-shrink.
 
 **Canvas (from Gemini).** Turn on the Canvas chip in the composer and the member writes its answer as a Markdown file. The file opens beside the chat as a live editor. The Canvas has a toolbar (title, saved, undo/redo, text style, bold/italic/lists, copy, Export, close) and a glowing rail with three tools: Adjust length (five stops), Change tone, and Suggest edits. Select text to ask the member about just that passage. Your typing saves to the file; changes the member makes light up when they're done. Document cards in the chat ("Created …", Open) reopen it. On desktop the channel list folds away while Canvas is open. On a phone, Canvas fills the screen and the rail sits along the bottom.
 
+**Canvas shows anything a member makes.** Not just documents. The chat shows a card for each thing a reply produced; Open puts it beside the chat (full screen on a phone):
+
+| What | How a member makes it | What Canvas shows |
+| --- | --- | --- |
+| Document (.md, .txt) | Writes the file | The editor above |
+| PDF | Writes HTML and prints it with Chrome (`"$CREW_CHROME" --headless --print-to-pdf=…`), or any other tool | The PDF, with pdf.js on phones |
+| Word (.docx) | python-docx, pandoc, … | The document as a page (headings, bold, lists, tables) |
+| Web page (.html) | Writes the file | The page, sandboxed, with its CSS and images |
+| Image (.png, .jpg, .svg…) | A screenshot, a chart, a simulator capture (`xcrun simctl io booted screenshot`) | The image; click to zoom |
+| Website or app on localhost | Starts its dev server in the background and gives the address | The app live, in a desktop window or a phone frame for mobile apps (Expo: `npx expo start --web`). It reloads after the member's changes |
+| Chrome | The `mcp__chrome__*` browser tools | The real Chrome, live, with "Writer is browsing". You can click, scroll and type in it too, or switch it to a phone screen |
+
+Crew finds these from the turn itself: files a member writes, files a shell command creates (a printed PDF, a screenshot), and `localhost` addresses in a tool's output or the reply. Members are told about Canvas in their system prompt, so they put things where it can show them. The box under each view asks the member about what's open ("which plan is closest to ours?").
+
+**Chrome.** Crew starts its own Chrome (its own profile in `data/chrome`, headless) the first time a member works, and gives every member Crew's browser tools (`browser-mcp.js`, an MCP server with no dependencies that talks to Chrome over the DevTools Protocol): navigate, snapshot (the page as text, with refs for each control), click, type, select, press key, scroll, screenshot, wait, back, reload, evaluate, tabs. Canvas streams the same page live (`/api/chrome/stream`), so you watch what the member does and can take over. The browser tools go through your permission mode like any other tool. Settings: `CREW_BROWSER=0` turns it off, `CREW_CHROME` points at a Chrome or Edge binary, `CREW_CDP_PORT` (default 9333) sets the port it listens on (only on 127.0.0.1), and `CREW_CHROME_HEADLESS=0` shows the window.
+
+**From your phone.** A dev server listens on the computer Crew runs on. When you open Crew from another device (`HOST=0.0.0.0`), Canvas reaches it through a port Crew mirrors to it (plain TCP, so assets and hot reload work). Crew never mirrors its own port or Chrome's.
+
 ## Using it
 
 - Type in the composer to ask the member shown under it. Change who you're asking from **To ⌄**. Set a channel's default member in **⋯ → Edit channel**.
@@ -187,4 +205,6 @@ They're used under the Jiggicons terms: free in personal and commercial projects
 ## Files
 
 - `server.js`: HTTP API, Server-Sent Events, and the agent runner. It spawns `claude -p --output-format stream-json`, parses the stream, and handles sessions, hand-offs and the terminal.
+- `canvas-server.js`: Canvas on the server: workspace files served raw (`/raw/<workspace>/<path>`, pages sandboxed), .docx to HTML, what each turn produced, the dev-server mirror, and the Chrome that members drive (launch, live stream, your clicks and typing).
+- `browser-mcp.js`: Crew's browser tools, an MCP server over stdio that drives that Chrome through the DevTools Protocol.
 - `public/index.html`, `public/styles.css`, `public/app.js`, `public/icons.js`: the UI, in plain ES modules with no build step.

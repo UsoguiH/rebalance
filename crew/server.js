@@ -11,6 +11,7 @@ import os from 'node:os';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
+import { serveRaw, docxToHtml, canvasItems, mirrorPort, createChrome } from './canvas-server.js';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const PORT = Number(process.env.PORT || 4545);
@@ -30,6 +31,9 @@ try {
     .trim().split(' ')[0];
 } catch { /* not installed */ }
 const DEMO = process.env.CREW_DEMO === '1' || !claudeVersion;
+// A real Chrome the members drive with Crew's browser tools (browser-mcp.js); Canvas shows it live. CREW_BROWSER=0 turns it off.
+const chrome = createChrome({ dataDir: DATA_DIR, log: m => console.log('  ' + m) });
+const BROWSER_ON = process.env.CREW_BROWSER !== '0' && chrome.available;
 
 // ---------------------------------------------------------------------------
 // State
@@ -243,7 +247,7 @@ function publicState() {
     connectors: Object.fromEntries(Object.entries(state.connectors || {}).map(([k, list]) => [k, list.map(({ headers, ...c }) => ({ ...c, headers: Object.keys(headers || {}) }))])),
     rules: state.rules || {},
     running: runningList(),
-    meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform },
+    meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform, chrome: BROWSER_ON },
   };
 }
 function previewOf(m) {
@@ -289,8 +293,20 @@ function systemPromptFor(a, w, c) {
     })() : '',
     `Other members you can hand work to:\n${others || '(none yet)'}`,
     `To hand work to another member, put their @Name at the START of a line in your final reply, followed by a clear, self-contained ask, e.g.\n@Frontend please fix the date picker in src/DatePicker.tsx — it shows the wrong day for UTC-5 users.\nThat line wakes them up and they start working. Mentioning someone mid-sentence ("@Writer already updated it") is just a reference and does not notify them. Never hand work back to whoever handed it to you; just report what you did.`,
+    canvasPrompt(),
     `Style: this is chat. Do the work with your tools, then reply briefly — a sentence or a short list, like a teammate posting an update. Reference files by their path relative to the workspace (e.g. docs/decisions.md). No preamble, no headings unless needed.`,
   ].filter(Boolean).join('\n\n');
+}
+
+// Crew's Canvas opens what members make beside the chat, so tell them what it can show.
+function canvasPrompt() {
+  return [
+    `Crew shows your work in Canvas, beside the chat, for the owner to read and use:`,
+    `- Markdown or text files you write open as editable documents. PDF, Word (.docx), HTML and image files you create open as previews. Put them in the workspace and mention their path.`,
+    `- To make a PDF, write it as HTML and print it${BROWSER_ON ? ` with Chrome: "$CREW_CHROME" --headless --no-pdf-header-footer --print-to-pdf=out.pdf page.html` : ' (for example with a headless browser)'}.`,
+    `- A website or web app: start its dev server in the background and say its http://localhost:PORT address; Canvas opens it live and reloads it after your changes. The owner can switch the preview to a phone frame, so for a mobile app run its web target (for example \`npx expo start --web\`) and give that address. For a native simulator, save a screenshot (for example \`xcrun simctl io booted screenshot shot.png\`) and it opens in Canvas.`,
+    BROWSER_ON ? `- The browser tools (mcp__chrome__*) drive a real Chrome window that the owner watches live in Canvas. Use them to browse websites, test the app you built, fill in forms and take screenshots. Ask before submitting anything that buys, sends or deletes.` : '',
+  ].filter(Boolean).join('\n');
 }
 
 function buildPrompt(threadId, a, text, fromLabel) {
@@ -355,6 +371,7 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, all
   } finally {
     running.delete(runKey);
     if (msg.status === 'working') msg.status = 'done';
+    try { msg.canvas = canvasItems(msg, w.dir, PORT); } catch { }
     if (msg.status === 'done' && (msg.approvals || []).some(x => x.status === 'pending')) msg.status = 'waiting';
     msg.durationMs = now() - msg.startedAt;
     if (msg.routineId) noteRoutineRun(msg);
@@ -410,6 +427,7 @@ function childEnv() {
   delete env.CLAUDE_CODE_CHILD_SESSION;
   // Claude Code's task list (TaskCreate / TaskUpdate), shown live in Crew.
   if (env.CLAUDE_CODE_ENABLE_TASKS == null) env.CLAUDE_CODE_ENABLE_TASKS = '1';
+  if (chrome.bin) env.CREW_CHROME = chrome.bin;
   return env;
 }
 
@@ -423,6 +441,7 @@ function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
     if (a.model) args.push('--model', a.model);
     // Custom rules (saved with "Always allow") plus anything approved for this one turn.
     const allowed = [...new Set([...(state.rules?.[w.id] || []).map(r => r.rule), ...allow])];
+    if (BROWSER_ON) chrome.ensure().catch(() => { });   // the browser tools connect to it on first use
     if (allowed.length) args.push('--allowedTools', ...allowed);
     const mcp = mcpConfigFor(w);
     if (mcp) args.push('--mcp-config', mcp);
@@ -529,6 +548,7 @@ function makeStreamParser(entry, threadId, key, cwd) {
           b.result = content.slice(0, 4000);
           if (b.name === 'TaskCreate') { const t = (msg.todos || []).find(x => x.toolUseId === cb.tool_use_id); const id = content.match(/Task #(\S+?)[: ]/)?.[1]; if (t && id) t.id = id; }
         }
+        msg.canvas = canvasItems(msg, cwd, PORT);   // files and previews so far, for Canvas
         ping();
         break;
       }
@@ -575,8 +595,9 @@ function approvalFrom(tool, input, toolUseId, cwd, routineId) {
 }
 function mcpConfigFor(w) {
   const list = (state.connectors?.[w.id] || []).filter(c => c.enabled !== false);
-  if (!list.length) return null;
-  const mcpServers = {};
+  const browser = BROWSER_ON && !list.some(c => c.key === 'chrome') ? chrome.mcpServer() : null;
+  if (!list.length && !browser) return null;
+  const mcpServers = browser ? { chrome: browser } : {};
   for (const c of list) mcpServers[c.key] = c.kind === 'command' ? { command: c.command, args: c.args || [] } : { type: 'http', url: c.url, headers: c.headers || {} };
   const file = path.join(DATA_DIR, `mcp-${w.id}.json`);
   fs.mkdirSync(DATA_DIR, { recursive: true });
@@ -652,7 +673,17 @@ function summarizeTool(name, input = {}, rel = x => x) {
     case 'Task': case 'Agent': return { verb: 'delegated', label: `Ran a subagent: ${short(input.description || input.prompt, 60)}` };
     case 'TodoWrite': case 'TaskCreate': case 'TaskUpdate': return { verb: 'planned', label: 'Updated the plan' };
     case 'Skill': return { verb: 'used', label: `Used skill ${input.skill || ''}` };
-    default: return { verb: 'used', label: name.startsWith('mcp__') ? `Used ${name.split('__').slice(1).join(' › ')}` : `Used ${name}` };
+    default: {
+      if (name.startsWith('mcp__chrome__')) {   // Crew's browser tools, said the way a person would
+        const t = name.slice(13); const host = u => { try { return new URL(/^[a-z]+:/i.test(u) ? u : 'https://' + u).host; } catch { return short(u, 40); } };
+        const label = { browser_navigate: `Opened ${host(input.url || '')} in Chrome`, browser_snapshot: 'Read the page', browser_click: `Clicked ${input.text ? '"' + short(input.text, 40) + '"' : 'on the page'}`,
+          browser_type: `Typed "${short(input.text, 40)}"`, browser_select: `Chose "${short(input.option, 40)}"`, browser_press_key: `Pressed ${input.key || 'a key'}`, browser_scroll: 'Scrolled the page',
+          browser_screenshot: 'Looked at the page', browser_wait: input.text ? `Waited for "${short(input.text, 40)}"` : 'Waited', browser_navigate_back: 'Went back', browser_reload: 'Reloaded the page',
+          browser_evaluate: 'Ran a script on the page', browser_tabs: input.url ? `Opened a tab: ${host(input.url)}` : 'Checked the tabs' }[t] || `Used Chrome (${t})`;
+        return { verb: 'browsed', label, url: input.url };
+      }
+      return { verb: 'used', label: name.startsWith('mcp__') ? `Used ${name.split('__').slice(1).join(' › ')}` : `Used ${name}` };
+    }
   }
 }
 
@@ -1324,6 +1355,26 @@ route('POST', '/api/terminal/stop', async (req, res) => {
   try { t.proc?.kill('SIGINT'); } catch { }
   send(res, 200, { ok: true });
 });
+route('GET', '/api/docx', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  try { send(res, 200, { html: await docxToHtml(safeJoin(w.dir, q.get('path'))) }); } catch (e) { send(res, 400, { error: e.message }); }
+});
+// A member's dev server, reachable from the device Crew is open on.
+route('GET', '/api/preview', async (req, res, p, q) => {
+  const port = Number(q.get('port'));
+  if (!(port >= 1024 && port <= 65535) || port === PORT || port === chrome.port) return send(res, 400, { error: 'That port can\'t be previewed' });
+  if (/^(127\.|localhost$|::1$)/.test(HOST)) return send(res, 200, { direct: true });
+  // Only ports a member's dev server reported: never open some other local service to the network.
+  const seen = Object.values(state.messages).some(list => list.some(m => (m.canvas || []).some(it => it.kind === 'web' && Number(new URL(it.url).port || 80) === port)));
+  if (!seen) return send(res, 403, { error: 'Only a dev server a member started can be previewed from another device' });
+  try { send(res, 200, { port: await mirrorPort(port, HOST) }); } catch (e) { send(res, 500, { error: e.message }); }
+});
+route('GET', '/api/chrome', (req, res) => send(res, 200, { ...chrome.info(), enabled: BROWSER_ON }));
+route('GET', '/api/chrome/stream', (req, res) => BROWSER_ON ? chrome.watch(req, res) : (res.writeHead(200, { 'Content-Type': 'text/event-stream' }), res.write(`event: info\ndata: ${JSON.stringify({ running: false, reason: chrome.available ? 'The browser is turned off (CREW_BROWSER=0).' : 'Chrome was not found on this computer. Install Google Chrome, or set CREW_CHROME to its path.' })}\n\n`)));
+route('POST', '/api/chrome/input', async (req, res) => {
+  if (!BROWSER_ON) return send(res, 400, { error: 'The browser is off' });
+  try { send(res, 200, await chrome.input(await json(req))); } catch (e) { send(res, 400, { error: e.message }); }
+});
 route('POST', '/api/browser/history', async (req, res) => {
   const b = await json(req);
   if (b.url) {
@@ -1336,6 +1387,12 @@ route('POST', '/api/browser/history', async (req, res) => {
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    // Workspace files, served as-is for Canvas (PDFs, HTML pages with their assets, images).
+    if (url.pathname.startsWith('/raw/')) {
+      const [, , wsId, ...rest] = url.pathname.split('/');
+      const w = ws(wsId); if (!w) return send(res, 404, { error: 'not found' });
+      return await serveRaw(res, w.dir, decodeURIComponent(rest.join('/')));
+    }
     if (url.pathname.startsWith('/api/')) {
       for (const r of routes) {
         if (r.method !== req.method) continue;
@@ -1361,5 +1418,6 @@ server.listen(PORT, HOST, () => {
 });
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
   for (const r of running.values()) { try { r.proc?.kill('SIGINT'); } catch { } }
+  chrome.shutdown();
   saveNow(); process.exit(0);
 });

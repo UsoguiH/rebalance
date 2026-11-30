@@ -69,6 +69,7 @@ const S = {
   messages: {},                           // threadId -> []
   open: new Set(),                        // expanded "Worked for" blocks
   attachments: [],
+  cvDevice: store.get('cvDevice', 'desktop'),
   browser: store.get('browser', { tabs: [{ id: 1, url: '', title: 'New tab' }], active: 1 }),
   term: { lines: [], busy: false, model: null, hist: [], hi: -1 },
   termMode: store.get('termMode', 'auto'),
@@ -651,7 +652,14 @@ function workingHtml(m) {
       <span class="gw-tick" data-sig="${lines.length}:${esc(lines.at(-1)?.label || '')}">${tick || `<div class="tl now"><b>${queued ? 'Waiting for a turn' : 'Thinking'}</b></div>`}</span>
     </button>
     ${(m.todos || []).length ? todosHtml(m, true) : ''}
+    ${liveCanvasChip(m)}
   </div>`;
+}
+function liveCanvasChip(m) {
+  const it = (m.canvas || []).filter(x => x.kind === 'chrome' || x.kind === 'web').at(-1);
+  if (!it) return '';
+  const a = agentById(m.agentId);
+  return `<button class="cv-live" data-canvas-item="${esc(JSON.stringify(it))}" data-mid="${m.id}" data-sig="${esc(it.kind + (it.url || ''))}"><i class="cv-live-dot"></i>${it.kind === 'chrome' ? `Watch ${esc(a?.name || 'them')} in Chrome` : `Open ${esc(hostOf(it.url))}`}${icon('chevronRight', 14)}</button>`;
 }
 function msgHtml(m, c, forked = false) {
   if (!forked && (m.status === 'working' || m.status === 'queued') && m.role === 'agent') return workingHtml(m);
@@ -663,6 +671,8 @@ function msgHtml(m, c, forked = false) {
   if (m.role === 'user') {
     const cvm = String(m.text || '').match(/^Canvas edit for (\S+?): ([^\n]+)(?:\n+Only this passage: "([\s\S]+)")?/);
     if (cvm) return `<div class="m-user cv-req" data-mid="${m.id}"><div class="bubble">${icon('edit', 14)}<span><b>Canvas</b> · ${esc(cvm[2].replace(/\.$/, ''))}${cvm[3] ? `<em>“${esc(firstLine(cvm[3], 80))}”</em>` : ''}</span></div><span class="when">${relTime(m.ts)}</span></div>`;
+    const cvq = String(m.text || '').match(/^In Canvas \((.+?)\): ([\s\S]+)$/);
+    if (cvq) return `<div class="m-user cv-req" data-mid="${m.id}"><div class="bubble">${icon('sparkle', 14)}<span><b>${esc(cvq[1])}</b> · ${esc(firstLine(cvq[2], 140))}</span></div><span class="when">${relTime(m.ts)}</span></div>`;
     if (CANVAS_ASK.test(m.text || '')) m = { ...m, text: m.text.replace(CANVAS_ASK, ''), canvasAsk: true };
     return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
@@ -817,6 +827,8 @@ function upsertMessage(threadId, m) {
     node.classList.toggle('queued', fresh.classList.contains('queued'));
     const td = node.querySelector('.cc-todos'), ftd = fresh.querySelector('.cc-todos');
     if (ftd && (!td || td.dataset.sig !== ftd.dataset.sig)) { if (td) td.replaceWith(ftd); else node.appendChild(ftd); }
+    const lv = node.querySelector('.cv-live'), flv = fresh.querySelector('.cv-live');
+    if (flv && (!lv || lv.dataset.sig !== flv.dataset.sig)) { if (lv) lv.replaceWith(flv); else node.appendChild(flv); }
     const bl = node.querySelector('crew-bloub'), fb = fresh.querySelector('crew-bloub');
     if (bl && fb && bl.getAttribute('state') !== fb.getAttribute('state')) bl.setAttribute('state', fb.getAttribute('state'));
   } else if (node) {
@@ -1241,8 +1253,8 @@ async function openRewind(mid) {
 // and a floating rail of Adjust length · Change tone · Suggest edits. Select text to ask the member
 // about just that passage. Edits you type save to the file; edits you ask for go to the member who
 // wrote it, and the paragraphs that change light up when they're done.
-const CANVAS_ASK_TEXT = '\n\n(Write this as a Markdown document in the workspace, for example docs/<name>.md, so I can open and edit it in Canvas.)';
-const CANVAS_ASK = /\n\n\(Write this as a Markdown document in the workspace[^)]*\)\s*$/;
+const CANVAS_ASK_TEXT = '\n\n(Show this in Canvas: put it in a workspace file, Markdown for writing or the format I asked for like PDF, Word, HTML or an image; for a website or app, run it and give me its localhost address.)';
+const CANVAS_ASK = /\n\n\((?:Write this as a Markdown document in the workspace|Show this in Canvas)[^)]*\)\s*$/;
 const isDoc = f => /\.(md|markdown|txt)$/i.test(f || '');
 function canvasFileOf(m) {
   const b = [...(m.blocks || [])].reverse().find(x => x.kind === 'tool' && (x.verb === 'wrote' || x.verb === 'edited') && isDoc(x.file) && x.status !== 'error');
@@ -1252,18 +1264,41 @@ function docTitle(path, content) {
   const h = (content || '').match(/^#\s+(.+)$/m)?.[1];
   return h || path.split('/').pop().replace(/\.(md|markdown|txt)$/i, '').replace(/[-_]+/g, ' ').replace(/^./, c => c.toUpperCase());
 }
+const CV_KIND = {   // icon, what it is
+  doc: ['file', 'Document'], pdf: ['file', 'PDF'], docx: ['file', 'Word document'], html: ['browser', 'Web page'],
+  image: ['image', 'Image'], web: ['browser', 'Live preview'], chrome: ['globe', 'Chrome'],
+};
+const kindOfFile = f => { const e = (String(f || '').match(/\.([a-z0-9]+)$/i)?.[1] || '').toLowerCase(); return ({ md: 'doc', markdown: 'doc', txt: 'doc', pdf: 'pdf', docx: 'docx', html: 'html', htm: 'html', png: 'image', jpg: 'image', jpeg: 'image', gif: 'image', webp: 'image', svg: 'image' })[e] || null; };
+// What a reply made that Canvas can show: the server lists files, previews and Chrome use;
+// older replies fall back to the documents their steps wrote.
+function canvasItemsOf(m) {
+  if (m.canvas?.length) return m.canvas;
+  const f = canvasFileOf(m); return f ? [{ kind: 'doc', path: f }] : [];
+}
+const hostOf = u => { try { const x = new URL(u); return x.host + (x.pathname !== '/' ? x.pathname : ''); } catch { return u || ''; } };
+function canvasItemLabel(it, m) {
+  const when = new Date(m.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
+  const made = (m.blocks || []).some(x => x.verb === 'wrote' && x.file === it.path);
+  if (it.kind === 'web') return [hostOf(it.url), 'Live preview · opens beside the chat'];
+  if (it.kind === 'chrome') return ['Chrome', it.url ? `Browsed ${hostOf(it.url)}` : 'Watch the browser live'];
+  if (it.kind === 'doc') return [docTitle(it.path, S.canvasCache?.[it.path]), `${made ? 'Created' : 'Edited'} ${when}`];
+  return [it.path.split('/').pop(), `${CV_KIND[it.kind][1]} · ${when}`];
+}
+function canvasChip(it, m) {
+  const [title, sub] = canvasItemLabel(it, m);
+  return `<button class="cv-chip k-${it.kind}" data-canvas-item="${esc(JSON.stringify(it))}" data-mid="${m.id}">${icon(CV_KIND[it.kind][0], 20)}<span class="cv-chip-t"><b>${esc(title)}</b><span>${esc(sub)}</span></span><span class="cv-chip-go">Open</span></button>`;
+}
 function canvasCardHtml(m) {
   if (m.role !== 'agent' || m.status === 'working') return '';
-  const f = canvasFileOf(m); if (!f) return '';
-  const made = (m.blocks || []).some(x => x.verb === 'wrote' && x.file === f);
-  const when = new Date(m.ts).toLocaleString([], { month: 'short', day: 'numeric', hour: 'numeric', minute: '2-digit' });
-  return `<button class="cv-chip" data-canvas-open="${esc(f)}" data-mid="${m.id}">${icon('file', 20)}<span class="cv-chip-t"><b>${esc(docTitle(f, S.canvasCache?.[f]))}</b><span>${made ? 'Created' : 'Edited'} ${esc(when)}</span></span><span class="cv-chip-go">Open</span></button>`;
+  const items = canvasItemsOf(m).filter(it => CV_KIND[it.kind]);
+  // One chip per thing, newest last; the same preview shows once.
+  return items.slice(-3).map(it => canvasChip(it, m)).join('');
 }
-function toggleCanvasMode() { S.canvasMode = !S.canvasMode; renderComposer(); notify({ title: S.canvasMode ? 'Canvas is on' : 'Canvas is off', body: S.canvasMode ? 'Answers open as a document you can edit' : '' }); }
+function toggleCanvasMode() { S.canvasMode = !S.canvasMode; renderComposer(); notify({ title: S.canvasMode ? 'Canvas is on' : 'Canvas is off', body: S.canvasMode ? 'What members make opens beside the chat: documents, PDFs, pages, apps' : '' }); }
 async function openCanvas(path, mid) {
   const m = mid && msgById(mid);
   const t = curThread(); const c = curChannel();
-  S.canvas = { path, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, html: null, busy: null };
+  S.canvas = { kind: 'doc', path, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, html: null, busy: null };
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
   S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
   await loadCanvas();
@@ -1322,11 +1357,13 @@ function cvHtmlToMd(root) {
 }
 function renderCanvas() {
   const el = $('#card-canvas'); const cv = S.canvas; if (!el || !cv) return;
+  if ((cv.kind || 'doc') !== 'doc') return renderCanvasView(el, cv);
+  if (el.querySelector('.cv') && !el.querySelector('.cv[data-kind="doc"]')) { cvStopLive(); el.innerHTML = ''; }
   const a = agentById(cv.agentId);
   const busy = cv.busy && agentById(cv.busy);
   const tb = (act, ic, label, extra = '') => `<button class="cv-ib" data-cv="${act}" title="${label}" aria-label="${label}" ${extra}>${icon(ic, 18)}</button>`;
   if (!el.querySelector('.cv')) {
-    el.innerHTML = `<div class="cv">
+    el.innerHTML = `<div class="cv" data-kind="doc">
       <div class="cv-bar">
         <span class="cv-doc-ic">${icon('file', 18)}</span><b class="cv-title"></b><span class="cv-saved" title="Saved">${icon('check', 14)}</span>
         <span class="cv-gap"></span>
@@ -1396,7 +1433,7 @@ function wireCanvas(el) {
     ]);
     if (k === 'copy') return copyText(S.canvas?.md || '');
     if (k === 'export') { const blob = new Blob([S.canvas?.md || ''], { type: 'text/markdown' }); const a = document.createElement('a'); a.href = URL.createObjectURL(blob); a.download = S.canvas.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); return; }
-    if (k === 'close') { S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null; $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); return; }
+    if (k === 'close') return closeCanvas();
     if (k === 'length') return lengthPop(b);
     if (k === 'tone') return menu(b, [{ label: 'Change tone' }, ...['Casual', 'Formal', 'Confident', 'Friendly'].map(t => ({ text: t, run: () => canvasAsk(`make it more ${t.toLowerCase()}`) }))]);
     if (k === 'suggest') return canvasAsk('suggest edits to improve it, as a short list (don\'t change the file)');
@@ -1441,11 +1478,32 @@ async function canvasAsk(instruction, passage = S.cvSel) {
 }
 function canvasOnMessage(threadId, message) {
   // Canvas mode: open the document as soon as the reply that wrote it is done.
-  if (S.canvasPending === threadId && message.role === 'agent' && ['done', 'waiting'].includes(message.status)) {
-    const f = canvasFileOf(message); if (f) { S.canvasPending = null; openCanvas(f, message.id); return; }
+  if (message.role !== 'agent') return;
+  const fin = ['done', 'error', 'stopped', 'waiting'].includes(message.status);
+  if (S.canvasPending === threadId && ['done', 'waiting'].includes(message.status)) {
+    const items = canvasItemsOf(message);
+    const best = items.find(x => x.kind === 'web') || [...items].reverse().find(x => x.kind !== 'chrome') || items.at(-1);
+    if (best) { S.canvasPending = null; openCanvasItem(best, message.id); return; }
   }
-  const cv = S.canvas; if (!cv || cv.threadId !== threadId || message.role !== 'agent') return;
-  if (cv.busy === message.agentId && ['done', 'error', 'stopped', 'waiting'].includes(message.status)) { cv.busy = null; loadCanvas(true); }
+  // A member starts using Chrome or a dev server in the thread you're looking at: on a computer
+  // it opens beside the chat by itself, once per reply (on a phone, the chip in the reply opens it).
+  if (message.status === 'working' && threadId === curThread()?.id && innerWidth > 900 && !(S.cvAuto ||= new Set()).has(message.id)) {
+    const live = (message.canvas || []).find(x => x.kind === 'chrome') || (message.canvas || []).find(x => x.kind === 'web');
+    const showing = S.panel.canvas && S.canvas && ['chrome', 'web'].includes(S.canvas.kind);
+    if (live && !showing && !(S.panel.canvas && S.canvas?.kind === 'doc' && S.canvas.busy)) { S.cvAuto.add(message.id); openCanvasItem(live, message.id); }
+  }
+  const cv = S.canvas; if (!cv || cv.threadId !== threadId) return;
+  if (cv.kind === 'chrome') cvChromeWho();
+  if (cv.busy === message.agentId && fin) {
+    cv.busy = null;
+    if ((cv.kind || 'doc') === 'doc') loadCanvas(true); else renderCanvasView($('#card-canvas'), cv, true);
+    return;
+  }
+  // Something the open preview shows changed: reload it once the member is done.
+  if (fin && cv.kind && cv.kind !== 'doc' && cv.kind !== 'chrome') {
+    const touched = (message.blocks || []).some(b => b.kind === 'tool' && (b.verb === 'edited' || b.verb === 'wrote' || b.name === 'Bash'));
+    if (touched) renderCanvasView($('#card-canvas'), cv, true);
+  }
 }
 function markCanvasChanges(before, after) {
   // The paragraphs that came back different glow for a moment, as in Gemini.
@@ -1453,6 +1511,245 @@ function markCanvasChanges(before, after) {
   const page = $('#card-canvas .cv-page'); if (!page) return;
   const blocks = String(after).split(/\n{2,}/).map(x => x.trim()).filter(Boolean);
   [...page.children].forEach((n, i) => { if (blocks[i] && !old.has(blocks[i])) { n.classList.remove('cv-new'); void n.offsetWidth; n.classList.add('cv-new'); } });
+}
+
+// ---------------------------------------------------------------- Canvas: anything a member makes
+// Besides documents, Canvas opens PDFs, Word files, HTML pages and images from the workspace,
+// a member's dev server live (in a desktop window or a phone frame, for mobile apps), and the
+// real Chrome the members drive, streamed live, which you can click and type into yourself.
+const rawUrl = p => `/raw/${W().id}/${String(p).split('/').map(encodeURIComponent).join('/')}`;
+async function rawSrc(p, bust) {
+  // The preview has no server behind it: files come through the mock as data: URLs.
+  if (D().meta.preview) { const b = await (await fetch(rawUrl(p))).blob(); return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
+  return rawUrl(p) + (bust ? `?v=${Date.now()}` : '');
+}
+async function previewUrl(u) {
+  // A dev server listens on the computer Crew runs on. From another device, go through Crew's mirror.
+  if (D().meta.preview || ['localhost', '127.0.0.1', '[::1]'].includes(location.hostname)) return u;
+  const x = new URL(u);
+  const r = await api('GET', `/api/preview?port=${x.port || 80}`);
+  return r.direct ? u : `${location.protocol}//${location.hostname}:${r.port}${x.pathname}${x.search}${x.hash}`;
+}
+function openCanvasItem(it, mid) {
+  if (!it) return;
+  if (it.kind === 'doc') return openCanvas(it.path, mid);
+  const m = mid && msgById(mid);
+  const t = curThread(); const c = curChannel();
+  if (S.canvas?.kind === 'chrome' && it.kind !== 'chrome') cvStopLive();
+  S.canvas = { kind: it.kind, path: it.path || null, url: it.url || null, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, busy: null };
+  if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
+  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
+}
+function closeCanvas() {
+  cvStopLive();
+  S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null;
+  $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead();
+}
+function cvStopLive() { try { S.cvES?.close(); } catch { } S.cvES = null; }
+const cvSig = cv => cv.kind + ':' + (cv.path || cv.url || '');
+function cvTitle(cv) {
+  if (cv.kind === 'web') return hostOf(cv.url);
+  if (cv.kind === 'chrome') return S.chromeInfo?.title || 'Chrome';
+  return cv.path.split('/').pop();
+}
+function renderCanvasView(el, cv, reload = false) {
+  if (!el) return;
+  const a = agentById(cv.agentId);
+  const tb = (act, ic, label, extra = '') => `<button class="cv-ib" data-cv="${act}" title="${label}" aria-label="${label}" ${extra}>${icon(ic, 18)}</button>`;
+  const box = el.querySelector('.cv');
+  if (box && box.dataset.sig === cvSig(cv)) {
+    // Same thing on screen: just refresh what changed.
+    box.classList.toggle('is-busy', !!cv.busy);
+    const bz = box.querySelector('.cv-busy'); const who = cv.busy && agentById(cv.busy);
+    if (bz) { bz.hidden = !who; if (who) bz.innerHTML = `${bloub(who, 26, { state: 'busy', key: 'cvb:' + who.id })}<span class="shimmer">${esc(who.name)} is on it…</span>`; }
+    if (reload) cvLoadBody(box, cv, true);
+    return;
+  }
+  if (box && box.dataset.kind === 'chrome') cvStopLive();
+  const dev = S.cvDevice || 'desktop';
+  const canDevice = cv.kind === 'web' || cv.kind === 'html';
+  const isFile = !!cv.path;
+  const omni = cv.kind === 'web' || cv.kind === 'chrome';
+  el.innerHTML = `<div class="cv cvx kind-${cv.kind} dev-${dev}" data-kind="${cv.kind}" data-sig="${esc(cvSig(cv))}">
+    <div class="cv-bar">
+      ${omni ? `${tb('back', 'back', 'Back')}${cv.kind === 'chrome' ? tb('fwd', 'forward', 'Forward') : ''}${tb('reload', 'reload', 'Reload')}
+        <form class="cvx-omni">${cv.kind === 'chrome' ? `<span class="cvx-live" hidden><i></i><span></span></span>` : `<span class="cvx-port">${icon('browser', 14)}</span>`}<input name="u" value="${esc(cv.kind === 'web' ? cv.url : (S.chromeInfo?.url || ''))}" spellcheck="false" autocomplete="off" aria-label="Address"></form>`
+        : `<span class="cv-doc-ic">${icon(CV_KIND[cv.kind][0], 18)}</span><b class="cv-title">${esc(cvTitle(cv))}</b><span class="cvx-kind">${esc(CV_KIND[cv.kind][1])}</span><span class="cv-gap"></span>${cv.kind === 'html' ? tb('reload', 'reload', 'Reload') : ''}`}
+      ${canDevice || cv.kind === 'chrome' ? `<span class="cvx-seg" role="group" aria-label="Device">${tb('dev-desktop', 'monitor', 'Desktop', `aria-pressed="${dev === 'desktop'}"`)}${tb('dev-phone', 'device', 'Phone', `aria-pressed="${dev === 'phone'}"`)}</span>` : ''}
+      ${isFile ? tb('download', 'download', 'Download') : ''}
+      ${tb('ext', 'external', cv.kind === 'chrome' ? 'Open this page in your browser' : 'Open in a new tab')}
+      ${tb('close', 'close', 'Close Canvas')}
+    </div>
+    <div class="cvx-body"></div>
+    <div class="cv-busy" hidden></div>
+    <form class="cvx-ask"><span class="cvx-ask-av">${bloub(a, 22, { key: 'cva:' + (a?.id || '') })}</span><input name="q" autocomplete="off" placeholder="${esc(cv.kind === 'chrome' ? `Tell ${a?.name || 'the member'} what to do in Chrome…` : `Ask ${a?.name || 'the member'} about this ${CV_KIND[cv.kind][1].toLowerCase()}…`)}"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form>
+  </div>`;
+  const root = el.querySelector('.cv');
+  wireCanvasView(root, cv);
+  cvLoadBody(root, cv);
+}
+async function cvLoadBody(root, cv, reload) {
+  const body = root.querySelector('.cvx-body'); if (!body) return;
+  const keepScroll = body.querySelector('.cvx-scroll')?.scrollTop || 0;
+  try {
+    if (cv.kind === 'image') {
+      body.innerHTML = `<div class="cvx-scroll cvx-img"><img alt="${esc(cv.path)}" src="${esc(await rawSrc(cv.path, reload))}"></div>`;
+      body.querySelector('img').addEventListener('click', e => e.currentTarget.parentElement.classList.toggle('zoom'));
+    } else if (cv.kind === 'pdf') {
+      if (navigator.pdfViewerEnabled && !D().meta.preview) body.innerHTML = `<iframe class="cvx-frame" title="${esc(cv.path)}" src="${esc(await rawSrc(cv.path, reload))}#view=FitH"></iframe>`;
+      else await cvPdf(body, cv);   // phones and browsers without a built-in PDF viewer
+    } else if (cv.kind === 'docx') {
+      const r = await api('GET', `/api/docx?wsId=${W().id}&path=${encodeURIComponent(cv.path)}`);
+      body.innerHTML = `<div class="cvx-scroll"><article class="cv-page cvx-doc">${r.html || '<p><em>This document is empty.</em></p>'}</article></div>`;
+    } else if (cv.kind === 'html') {
+      const sb = 'allow-scripts allow-forms allow-popups allow-modals';
+      const src = D().meta.preview ? null : await rawSrc(cv.path, true);
+      body.innerHTML = cvDeviceWrap(`<iframe class="cvx-frame" title="${esc(cv.path)}" sandbox="${sb}" ${src ? `src="${esc(src)}"` : ''}></iframe>`);
+      if (!src) body.querySelector('iframe').srcdoc = await (await fetch(rawUrl(cv.path))).text();
+    } else if (cv.kind === 'web') {
+      const prev = D().meta.preview;
+      const src = prev ? null : await previewUrl(cv.url);
+      body.innerHTML = cvDeviceWrap(`<iframe class="cvx-frame" title="${esc(hostOf(cv.url))}" ${src ? `src="${esc(src)}"` : ''}></iframe>`);
+      if (prev) body.querySelector('iframe').srcdoc = (await api('GET', `/api/mockpage?url=${encodeURIComponent(cv.url)}`)).html;
+    } else if (cv.kind === 'chrome') {
+      cvChrome(root, cv, body);
+    }
+    const sc = body.querySelector('.cvx-scroll'); if (sc && keepScroll) sc.scrollTop = keepScroll;
+    cvFitDevice(root);
+  } catch (e) {
+    body.innerHTML = `<div class="cvx-empty">${icon('alert', 26)}<b>Can't show this here</b><span>${esc(e.message)}</span></div>`;
+  }
+}
+// Desktop shows the page at full size; Phone puts it in a 390×844 frame scaled to fit.
+function cvDeviceWrap(inner) { return `<div class="cvx-stage"><div class="cvx-device"><div class="cvx-status"><b>9:41</b><span>${icon('device', 12)}</span></div>${inner}</div></div>`; }
+function cvFitDevice(root) {
+  const stage = root.querySelector('.cvx-stage'); if (!stage) return;
+  const fit = () => {
+    const dev = stage.querySelector('.cvx-device'); if (!dev) return;
+    if (!root.classList.contains('dev-phone')) { dev.style.transform = ''; return; }
+    const s = Math.min(1, (stage.clientHeight - 28) / 868, (stage.clientWidth - 28) / 414);
+    dev.style.transform = `scale(${Math.max(.3, s)})`;
+  };
+  fit(); (root._ro ||= new ResizeObserver(fit)).observe(stage);
+}
+function wireCanvasView(root, cv) {
+  root.addEventListener('click', async e => {
+    const b = e.target.closest('[data-cv]'); if (!b) return;
+    const k = b.dataset.cv;
+    if (k === 'close') return closeCanvas();
+    if (k === 'dev-desktop' || k === 'dev-phone') {
+      S.cvDevice = k === 'dev-phone' ? 'phone' : 'desktop'; store.set('cvDevice', S.cvDevice);
+      root.classList.toggle('dev-phone', S.cvDevice === 'phone'); root.classList.toggle('dev-desktop', S.cvDevice === 'desktop');
+      root.querySelectorAll('.cvx-seg [data-cv]').forEach(x => x.setAttribute('aria-pressed', String(x.dataset.cv === k)));
+      if (cv.kind === 'chrome') return cvChromeInput({ type: 'mobile', on: S.cvDevice === 'phone' });
+      return cvFitDevice(root);
+    }
+    if (k === 'download') { const a = document.createElement('a'); a.href = rawUrl(cv.path); a.download = cv.path.split('/').pop(); document.body.appendChild(a); a.click(); a.remove(); return; }
+    if (k === 'ext') return openExternal(cv.kind === 'web' ? await previewUrl(cv.url) : cv.kind === 'chrome' ? (S.chromeInfo?.url || 'about:blank') : rawUrl(cv.path));
+    if (cv.kind === 'chrome' && ['back', 'fwd', 'reload'].includes(k)) return cvChromeInput({ type: k === 'fwd' ? 'forward' : k });
+    const fr = root.querySelector('iframe');
+    if (k === 'reload') return cv.kind === 'web' || cv.kind === 'html' ? cvLoadBody(root, cv, true) : null;
+    if (k === 'back') { try { fr?.contentWindow.history.back(); } catch { } }
+  });
+  root.querySelector('.cvx-omni')?.addEventListener('submit', async e => {
+    e.preventDefault(); const u = e.target.u.value.trim(); if (!u) return;
+    if (cv.kind === 'chrome') { e.target.u.blur(); return cvChromeInput({ type: 'navigate', url: u }); }
+    cv.url = /^https?:\/\//.test(u) ? u : 'http://' + u; root.dataset.sig = cvSig(cv); cvLoadBody(root, cv, true);
+  });
+  root.querySelector('.cvx-ask').addEventListener('submit', e => {
+    e.preventDefault(); const q2 = e.target.q.value.trim(); if (!q2) return;
+    e.target.q.value = ''; cvAskAbout(cv, q2);
+  });
+}
+async function cvAskAbout(cv, q2) {
+  const what = cv.kind === 'web' ? hostOf(cv.url) : cv.kind === 'chrome' ? `Chrome, ${hostOf(S.chromeInfo?.url || '') || 'the open page'}` : cv.path;
+  const text = `In Canvas (${what}): ${q2}`;
+  cv.busy = cv.agentId; renderCanvasView($('#card-canvas'), cv);
+  try { await api('POST', `/api/threads/${cv.threadId}/messages`, { text, agentId: cv.agentId, mode: S.mode }); }
+  catch (e) { cv.busy = null; renderCanvasView($('#card-canvas'), cv); toast(e.message); }
+}
+// PDF pages drawn with pdf.js where the browser has no PDF viewer of its own (phones).
+async function cvPdf(body, cv) {
+  body.innerHTML = `<div class="cvx-scroll cvx-pdf"><div class="cvx-empty"><span class="shimmer">Opening ${esc(cv.path.split('/').pop())}…</span></div></div>`;
+  if (!window.pdfjsLib) await new Promise((res, rej) => { const sc = document.createElement('script'); sc.src = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.min.js'; sc.onload = res; sc.onerror = () => rej(new Error('Could not load the PDF viewer')); document.head.appendChild(sc); });
+  pdfjsLib.GlobalWorkerOptions.workerSrc = 'https://cdnjs.cloudflare.com/ajax/libs/pdf.js/3.11.174/pdf.worker.min.js';
+  const data = await (await fetch(rawUrl(cv.path))).arrayBuffer();
+  const doc = await pdfjsLib.getDocument({ data }).promise;
+  const wrap = body.querySelector('.cvx-pdf'); wrap.innerHTML = '';
+  const width = Math.min(860, wrap.clientWidth - 32);
+  for (let i = 1; i <= Math.min(doc.numPages, 60); i++) {
+    const pg = await doc.getPage(i);
+    const v0 = pg.getViewport({ scale: 1 }); const scale = width / v0.width; const dpr = devicePixelRatio || 1;
+    const vp = pg.getViewport({ scale: scale * dpr });
+    const c = document.createElement('canvas'); c.width = vp.width; c.height = vp.height; c.style.width = width + 'px'; c.className = 'cvx-pdfpage';
+    wrap.appendChild(c);
+    await pg.render({ canvasContext: c.getContext('2d'), viewport: vp }).promise;
+  }
+  if (doc.numPages > 60) wrap.insertAdjacentHTML('beforeend', `<p class="cvx-more">Showing 60 of ${doc.numPages} pages. Download it to see the rest.</p>`);
+}
+// Chrome, live: frames stream from Crew's Chrome; clicks, scrolls and typing go back to it.
+function cvChrome(root, cv, body) {
+  body.innerHTML = `<div class="cvx-chrome"><div class="cvx-screen" tabindex="0" aria-label="Chrome, live. Click to interact"><img class="cvx-shot" alt=""><div class="cvx-empty"><span class="shimmer">Starting Chrome…</span></div></div></div>`;
+  const img = body.querySelector('.cvx-shot'), screen = body.querySelector('.cvx-screen');
+  cvStopLive();
+  if (D().meta.preview) return cvChromeMock(root, cv, body);
+  const es = new EventSource('/api/chrome/stream'); S.cvES = es;
+  es.addEventListener('frame', e => { const f = JSON.parse(e.data); img.src = 'data:image/jpeg;base64,' + f.data; S.chromeFrame = f; body.querySelector('.cvx-empty')?.remove(); });
+  es.addEventListener('info', e => {
+    const i = JSON.parse(e.data); S.chromeInfo = { ...(S.chromeInfo || {}), ...i };
+    if (i.running === false) { es.close(); body.innerHTML = `<div class="cvx-empty">${icon('globe', 26)}<b>Chrome isn't available</b><span>${esc(i.reason || '')}</span></div>`; return; }
+    const inp = root.querySelector('.cvx-omni input'); if (inp && document.activeElement !== inp) inp.value = i.url && i.url !== 'about:blank' ? i.url : '';
+    root.classList.toggle('dev-phone', !!i.mobile); root.classList.toggle('dev-desktop', !i.mobile);
+    root.querySelectorAll('.cvx-seg [data-cv]').forEach(x => x.setAttribute('aria-pressed', String((x.dataset.cv === 'dev-phone') === !!i.mobile)));
+    cvChromeWho();
+  });
+  const pos = ev => { const r = img.getBoundingClientRect(); return { x: (ev.clientX - r.left) / r.width, y: (ev.clientY - r.top) / r.height }; };
+  img.addEventListener('click', ev => { screen.focus(); cvChromeInput({ type: 'click', ...pos(ev) }); });
+  let wheel = 0, wt = null;
+  screen.addEventListener('wheel', ev => { ev.preventDefault(); wheel += ev.deltaY; const p = pos(ev); clearTimeout(wt); wt = setTimeout(() => { cvChromeInput({ type: 'scroll', dy: wheel, ...p }); wheel = 0; }, 60); }, { passive: false });
+  let ty = '', tt = null;
+  screen.addEventListener('keydown', ev => {
+    if (ev.metaKey || ev.ctrlKey || ev.altKey) return;
+    if (ev.key.length === 1) { ev.preventDefault(); ty += ev.key; clearTimeout(tt); tt = setTimeout(() => { cvChromeInput({ type: 'text', text: ty }); ty = ''; }, 80); }
+    else if (['Enter', 'Backspace', 'Tab', 'Escape', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Delete', 'PageUp', 'PageDown', 'Home', 'End'].includes(ev.key)) { ev.preventDefault(); const k = ev.key; setTimeout(() => cvChromeInput({ type: 'key', key: k }), ty ? 100 : 0); }
+  });
+  // Touch: tap to click, drag to scroll.
+  let ts = null;
+  screen.addEventListener('touchstart', ev => { ts = { y: ev.touches[0].clientY, x: ev.touches[0].clientX, t: Date.now() }; }, { passive: true });
+  screen.addEventListener('touchend', ev => {
+    if (!ts) return; const t = ev.changedTouches[0]; const dy = ts.y - t.clientY;
+    if (Math.abs(dy) > 12) { const r = img.getBoundingClientRect(); cvChromeInput({ type: 'scroll', dy: dy * (S.chromeFrame?.h || 800) / r.height, x: .5, y: .5 }); ev.preventDefault(); }
+    ts = null;
+  });
+}
+async function cvChromeInput(b) {
+  if (D().meta.preview) return cvChromeMockInput(b);
+  try { const i = await api('POST', '/api/chrome/input', b); S.chromeInfo = { ...(S.chromeInfo || {}), ...i }; }
+  catch (e) { toast(e.message); }
+}
+// The web preview has no Chrome behind it: pages come from the mock, in a frame.
+async function cvChromeMock(root, cv, body) {
+  const u = S.chromeInfo?.url || cv.url || 'https://acme.example/pricing';
+  S.chromeInfo = { url: u, title: hostOf(u) };
+  const screen = body.querySelector('.cvx-screen');
+  screen.innerHTML = `<iframe class="cvx-frame" title="Chrome" sandbox="allow-scripts"></iframe>`;
+  screen.querySelector('iframe').srcdoc = (await api('GET', `/api/mockpage?url=${encodeURIComponent(u)}`)).html;
+  const inp = root.querySelector('.cvx-omni input'); if (inp) inp.value = u;
+  cvChromeWho();
+}
+async function cvChromeMockInput(b) {
+  if (b.type === 'navigate') { S.chromeInfo = { url: /^https?:/.test(b.url) ? b.url : 'https://' + b.url }; const root = $('#card-canvas .cv'); if (root) cvChromeMock(root, S.canvas, root.querySelector('.cvx-body')); }
+  if (b.type === 'mobile') { const root = $('#card-canvas .cv'); root?.classList.toggle('dev-phone', !!b.on); root?.classList.toggle('dev-desktop', !b.on); }
+}
+// Who is driving: the member whose running reply is using the browser tools right now.
+function cvChromeWho() {
+  const pill = $('#card-canvas .cvx-live'); if (!pill) return;
+  let who = null;
+  for (const list of Object.values(S.messages || {})) for (const m of list || []) {
+    if (m.role === 'agent' && m.status === 'working' && (m.blocks || []).some(b => b.name?.startsWith('mcp__chrome__'))) who = agentById(m.agentId);
+  }
+  pill.hidden = !who;
+  if (who) pill.querySelector('span').textContent = `${who.name} is browsing`;
 }
 
 // ---------------------------------------------------------------- composer
@@ -2479,6 +2776,7 @@ document.addEventListener('click', async e => {
   }
   if ((el = q('[data-room-agent]'))) return openFromTile(el);
   if ((el = q('[data-canvas-open]'))) return openCanvas(el.dataset.canvasOpen, el.dataset.mid);
+  if ((el = q('[data-canvas-item]'))) return openCanvasItem(JSON.parse(el.dataset.canvasItem), el.dataset.mid);
   if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
   if ((el = q('[data-conn-toggle]'))) { const c = connectorsOf().find(x => x.id === el.dataset.connToggle); return api('PATCH', `/api/connectors/${c.id}`, { enabled: c.enabled === false }); }
