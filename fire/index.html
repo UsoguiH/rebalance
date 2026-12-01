@@ -31,6 +31,7 @@
   .bar .seg button { padding: 6px 12px; background: transparent; }
   .bar .seg button:hover { background: var(--ui-hover); }
   .bar .seg button[aria-pressed="true"] { background: rgba(255, 150, 0, 0.9); color: #1a0d00; }
+  .only-burst #ignite, .only-burst .seg { display: none; }
   .frame { position: fixed; top: 12px; right: 16px; font-variant-numeric: tabular-nums; opacity: 0.35; }
 </style>
 </head>
@@ -555,9 +556,14 @@ function renderRelight(ctx, f, style) {
 }
 
 // ---------- the sequence from the recording ----------
-const DEMO = [{ t: 0, type: "ignite" }, { t: 141, type: "relight" }, { t: 353, type: "relight" }];
-const DEMO_END = 579;   // where the widget closes in the recording
-const DEMO_LOOP = 640;
+// ?only=burst skips the first-light animation and just loops the Burst relight
+const ONLY_BURST = new URLSearchParams(location.search).get("only") === "burst";
+const DEMO = ONLY_BURST
+  ? [{ t: 0, type: "relight", style: "burst" }]
+  : [{ t: 0, type: "ignite" }, { t: 141, type: "relight" }, { t: 353, type: "relight" }];
+const DEMO_END = ONLY_BURST ? Infinity : 579;   // where the widget closes in the recording
+const DEMO_LOOP = ONLY_BURST ? 190 : 640;       // burst-only: loop once the flame has settled
+if (ONLY_BURST) document.documentElement.classList.add("only-burst");
 
 // ---------- view / loop ----------
 const canvas = document.getElementById("c");
@@ -614,7 +620,7 @@ function tick(now) {
 
 function trigger(type) {
   if (mode === "demo") { mode = "free"; seqs = []; frame = 0; }
-  seqs.push({ t: frame, type, style: type === "relight" ? relightStyle : undefined });
+  seqs.push({ t: frame, type, style: type === "relight" ? (ONLY_BURST ? "burst" : relightStyle) : undefined });
 }
 // relight style toggle: remembers the choice and plays a relight so you can see it
 const styleBtns = { star: document.getElementById("style-star"), burst: document.getElementById("style-burst") };
