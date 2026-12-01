@@ -163,201 +163,16 @@ const L = {
 // whole stack slides up 285 px (tracked from the number's centre)
 const OFF = t1([[0, 285], [168, 285], [170, 283], [172, 281], [174, 278], [176, 275], [178, 270], [180, 263], [182, 254], [184, 242], [186, 224], [188, 194], [190, 146], [192, 104], [194, 78], [196, 61], [198, 48], [200, 38], [202, 30], [204, 24], [206, 19], [208, 15], [210, 11], [212, 8], [214, 6], [216, 4], [218, 2], [220, 1], [222, 0]]);
 
-// ---------- flame performance ----------
-const MORPH = t1([[58, 0], [60, 0.25], [62, 0.6], [64, 0.9], [66, 1]]);
-const MORPH_SY = t1([[58, 1], [60, 0.93], [64, 1], [66, 1.03], [68, 1]]);
-const TINT = t1([[66, 0], [68, 0.15], [70, 0.4], [72, 0.65], [74, 0.85], [76, 1]]);
-const COIN_TILT = track([[80, 0, 0, 1], [81, 0, 0, 1], [82, -0.22, -14, 1.03], [83, -0.4, -26, 1.08], [83.9, -0.5, -34, 1.1]]);
-// small flame riding the vortex (centre path)
-const SMALL = spline([[84, 525, 1015], [86, 532, 815], [88, 480, 752], [90, 485, 690], [92, 480, 665], [94, 478, 630], [96, 474, 612], [98, 490, 598], [100, 507, 580], [102, 519, 563], [104, 530, 555], [106, 538, 556], [108, 544, 563], [110, 546, 575], [112, 548, 588], [114, 545, 613], [116, 540, 642], [118, 534, 677], [120, 528, 716], [121, 522, 790]]);
-const SMALL_SCALE = t1([[84, 0.4], [86, 0.66], [88, 0.58]]);
-// after landing: stretch (sx, sy, lean px)
-const POP = track([
-  [121, 0.38, 1.0, 0], [122, 0.40, 1.10, 0], [123, 0.44, 1.0, 0], [126, 0.44, 0.95, 0],
-  [127, 0.9, 0.75, 0], [128, 1.1, 0.62, 0], [129, 1.3, 0.55, 0], [131, 1.36, 0.53, 0], [135, 1.38, 0.52, 0], [140, 1.37, 0.53, 0], [142, 1.32, 0.6, 0],
-  [143, 1.05, 1.05, 0], [144, 0.88, 1.52, 0], [146, 0.96, 1.86, 0], [148, 1.09, 2.0, 0], [150, 1.07, 2.02, 0], [152, 0.93, 2.04, 0], [154, 1.02, 1.9, 0],
-  [156, 0.92, 1.72, 0], [158, 0.92, 1.72, 0], [160, 1.0, 1.72, 0], [162, 0.97, 1.93, 0], [164, 0.97, 1.95, 0], [166, 0.96, 1.97, 0], [168, 0.95, 1.99, 0],
-  [170, 0.93, 1.98, 0], [172, 0.96, 1.94, 21], [174, 0.94, 1.85, 35], [176, 1.0, 1.73, 27], [178, 1.02, 1.42, 33], [180, 1.07, 0.91, 26],
-  [182, 1.13, 0.94, -13], [184, 1.17, 0.975, -24], [186, 1.1, 0.99, -23], [188, 1.02, 0.95, -8], [190, 0.96, 1.02, -4], [192, 0.94, 1.06, 0],
-  [196, 0.94, 1.07, 1], [200, 0.96, 1.02, -1], [202, 0.98, 0.99, -2], [204, 1, 0.98, 0], [208, 1, 1.01, 0], [212, 1, 1, 0],
-]);
-const HOP = t1([[178, 0], [180, -9], [184, -8], [188, -8], [190, -6], [194, -4], [200, -2], [210, 0]]);
-
-function flameBottomY(f) { return L.flameBottom + OFF(f) * 0.975 + HOP(f); }
 
 function drawFlame(ctx, f) {
-  if (f < 84) {
-    const by = flameBottomY(f);
-    const [rot, lift, sc] = COIN_TILT(f);
-    drawFlameAt(ctx, { x: CX - 3 * MORPH(f), by: by + lift, sy: MORPH_SY(f), rot, scale: sc, morph: MORPH(f), tint: TINT(f), grey: 1 });
-    return;
-  }
-  if (f < 121) {
-    const [x, y] = SMALL(f);
-    const s = SMALL_SCALE(f);
-    const [x2] = SMALL(f + 1);
-    drawFlameAt(ctx, { x, by: y + 22.5 * K * s * 0.55, scale: s, rot: clamp((x2 - x) * 0.025, -0.35, 0.35) });
-    return;
-  }
-  let [sx, sy, lean] = POP(f);
-  let by = flameBottomY(f);
-  if (f < 123) { const [x, y] = SMALL(Math.min(f, 121)); by = lerp(y + 60, by, clamp((f - 121) / 2)); }
-  if (f >= 212) {
-    sy *= 1 + 0.03 * Math.sin((f - 212) * Math.PI * 2 / 9.5);
-    lean += 6 * Math.sin((f - 212) * Math.PI * 2 / 23);
-  }
-  drawFlameAt(ctx, { x: CX, by, sx, sy, lean: lean * 1.3 });
-}
-
-function drawShadow(ctx, f) {
-  const by = flameBottomY(f) - HOP(f);
-  ctx.fillStyle = rgb(C.shadow);
-  ctx.beginPath(); ctx.ellipse(CX, by + 10, 100, 30, 0, 0, Math.PI * 2); ctx.fill();
-}
-
-// ---------- vortex ribbons while the small flame rides up ----------
-// ribbons orbit the small flame clockwise (left -> top -> right -> down) as comma-shaped swooshes
-const RIBBONS = [
-  { t0: 85, t1: 104, th0: 3.9, th1: 5.4, r: 170, span: 1.6, w: 109 },
-  { t0: 88, t1: 108, th0: 3.0, th1: 4.5, r: 235, span: 1.0, w: 58 },
-  { t0: 89, t1: 112, th0: 0.8, th1: 2.3, r: 185, span: 1.4, w: 65 },
-  { t0: 96, t1: 116, th0: 4.9, th1: 6.4, r: 125, span: 1.3, w: 88 },
-  { t0: 98, t1: 110, th0: 1.2, th1: 2.4, r: 95, span: 1.8, w: 41 },
-  { t0: 106, t1: 122, th0: 5.6, th1: 7.4, r: 165, span: 1.2, w: 92 },
-  { t0: 112, t1: 123, th0: 6.6, th1: 7.95, r: 235, span: 0.9, w: 78 },
-  // thin dashes flung off the orbit
-  { t0: 90, t1: 102, th0: 3.3, th1: 3.9, r: 265, span: 0.28, w: 20 },
-  { t0: 93, t1: 106, th0: 3.7, th1: 4.3, r: 250, span: 0.22, w: 17 },
-  { t0: 100, t1: 114, th0: 4.0, th1: 4.6, r: 215, span: 0.25, w: 19 },
-  { t0: 104, t1: 118, th0: 5.9, th1: 6.6, r: 245, span: 0.3, w: 20 },
-  { t0: 112, t1: 124, th0: 6.3, th1: 6.9, r: 270, span: 0.25, w: 19 },
-];
-// the swoosh that bursts out of the coin and whips up into the vortex
-const BURST_RIBBON = [
-  [84, [470, 1100], [560, 1120], [760, 1000], [720, 880], 110],
-  [86, [640, 960], [560, 820], [300, 820], [330, 610], 120],
-  [88, [630, 860], [480, 820], [300, 760], [380, 620], 85],
-  [90, [600, 800], [470, 780], [330, 720], [400, 640], 0],
-];
-function ribbonStrip(ctx, pts) {
-  // pts: [x, y, w, nx, ny], tapered strip with a round head at ~86 %
-  const N = pts.length - 1;
-  ctx.beginPath();
-  pts.forEach(([x, y, w, nx, ny], i) => i ? ctx.lineTo(x + nx * w / 2, y + ny * w / 2) : ctx.moveTo(x + nx * w / 2, y + ny * w / 2));
-  for (let i = N; i >= 0; i--) { const [x, y, w, nx, ny] = pts[i]; ctx.lineTo(x - nx * w / 2, y - ny * w / 2); }
-  ctx.closePath(); ctx.fill();
-  const [hx, hy, hw] = pts[Math.round(N * 0.86)];
-  if (hw > 1) { ctx.beginPath(); ctx.arc(hx, hy, hw * 0.55, 0, Math.PI * 2); ctx.fill(); }
-}
-const commaW = u => Math.pow(u, 1.6) * (u > 0.82 ? Math.sqrt(Math.max(0, 1 - Math.pow((u - 0.82) / 0.18, 2))) * 0.9 + 0.1 : 1);
-function drawOrbitRibbon(ctx, cx, cy, r, head, span, wmax) {
-  const N = 26, pts = [];
-  for (let i = 0; i <= N; i++) {
-    const u = i / N, ang = head - span * (1 - u);
-    const x = cx + Math.cos(ang) * r, y = cy + Math.sin(ang) * r * 1.2;
-    const nx = Math.cos(ang), ny = Math.sin(ang);
-    pts.push([x, y, wmax * commaW(u), nx, ny]);
-  }
-  ribbonStrip(ctx, pts);
-}
-function drawBurstRibbon(ctx, f) {
-  if (f < 84 || f >= 90) return;
-  let i = 0;
-  while (BURST_RIBBON[i + 1][0] <= f) i++;
-  const A = BURST_RIBBON[i], B = BURST_RIBBON[i + 1], t = (f - A[0]) / (B[0] - A[0]);
-  const P = [1, 2, 3, 4].map(k => [lerp(A[k][0], B[k][0], t), lerp(A[k][1], B[k][1], t)]);
-  const wmax = lerp(A[5], B[5], t);
-  const N = 30, pts = [];
-  for (let j = 0; j <= N; j++) {
-    const u = j / N, v = 1 - u;
-    const x = v * v * v * P[0][0] + 3 * v * v * u * P[1][0] + 3 * v * u * u * P[2][0] + u * u * u * P[3][0];
-    const y = v * v * v * P[0][1] + 3 * v * v * u * P[1][1] + 3 * v * u * u * P[2][1] + u * u * u * P[3][1];
-    const dx = 3 * v * v * (P[1][0] - P[0][0]) + 6 * v * u * (P[2][0] - P[1][0]) + 3 * u * u * (P[3][0] - P[2][0]);
-    const dy = 3 * v * v * (P[1][1] - P[0][1]) + 6 * v * u * (P[2][1] - P[1][1]) + 3 * u * u * (P[3][1] - P[2][1]);
-    const l = Math.hypot(dx, dy) || 1;
-    pts.push([x, y, wmax * commaW(u), -dy / l, dx / l]);
-  }
-  ribbonStrip(ctx, pts);
-}
-const DROPS = [[90, 470, 960, 11], [91, 560, 985, 9], [92, 610, 965, 12], [94, 420, 975, 9], [95, 520, 1000, 8], [96, 650, 955, 10], [98, 450, 995, 8], [100, 590, 990, 9]];
-function drawVortex(ctx, f) {
-  if (f < 84 || f > 124) return;
-  ctx.fillStyle = rgb(C.ribbon);
-  drawBurstRibbon(ctx, f);
-  for (const r of RIBBONS) {
-    if (f < r.t0 || f > r.t1) continue;
-    const u = (f - r.t0) / (r.t1 - r.t0);
-    const env = Math.sin(Math.PI * clamp(u));
-    const [cx, cy] = SMALL(clamp(f - 2, 84, 121));
-    drawOrbitRibbon(ctx, cx, cy, r.r * (0.85 + 0.15 * env), lerp(r.th0, r.th1, u), r.span * (0.55 + 0.45 * env), r.w * Math.pow(env, 0.6));
-  }
-  // small diamond sparks falling from the burst
-  for (const [t0, x, y, d] of DROPS) {
-    const t = f - t0;
-    if (t < 0 || t > 16) continue;
-    ctx.save();
-    ctx.globalAlpha = clamp((16 - t) / 5);
-    ctx.fillStyle = t0 % 2 ? "rgb(255,160,40)" : rgb(C.ribbon);
-    ctx.translate(x + t * 0.4, y + t * 1.6); ctx.rotate(Math.PI / 4);
-    ctx.fillRect(-d / 2, -d / 2, d, d);
-    ctx.restore();
-  }
-}
-
-// ---------- shockwave arc on landing ----------
-const RING = track([[126.5, 215, 100, 1080], [127, 253, 95, 1058], [129, 317, 55, 1030], [131, 328, 40, 1021], [133, 332, 32, 1009], [135, 334, 24, 991], [137, 336, 14, 971], [139, 338, 0, 960]]);
-function drawRing(ctx, f) {
-  if (f < 126.5 || f >= 139) return;
-  const [r, th, cy] = RING(f);
-  const ground = flameBottomY(f);
+  const by = L.flameBottom + OFF(f) * 0.975;
+  if (f < RELIGHT_AT) { drawFlameAt(ctx, { x: CX, by, grey: 1 }); return; }
   ctx.save();
-  ctx.beginPath(); ctx.rect(0, 0, 2000, ground); ctx.clip();
-  ctx.strokeStyle = rgb(C.ring);
-  ctx.lineWidth = th;
-  ctx.beginPath(); ctx.arc(CX, cy, r, 0, Math.PI * 2); ctx.stroke();
+  ctx.translate(CX, by - FLAME_BOTTOM * K);
+  ctx.scale(K, K);
+  Fire.view.k = view.s * K;
+  Fire.renderRelightBurst(ctx, f - RELIGHT_AT);
   ctx.restore();
-}
-
-// ---------- sparks after the pop + idle embers ----------
-const SPARKS = [
-  { k: [[182, 575, 830], [184, 577, 790], [188, 589, 694], [192, 607, 509], [196, 624, 402], [200, 627, 352], [202, 628, 340]], c: "y", streak: 1 },
-  { k: [[183, 517, 640], [184, 519, 583], [188, 523, 452], [192, 515, 349], [194, 514, 320]], c: "y", streak: 1 },
-  { k: [[178, 350, 860], [180, 356, 818], [184, 384, 669], [188, 404, 559], [192, 413, 436], [196, 416, 378], [199, 417, 360]], c: "y", streak: 1 },
-  { k: [[182, 440, 800], [184, 428, 772], [188, 399, 709], [192, 378, 614], [196, 364, 568], [200, 354, 543], [204, 350, 532]], c: "r" },
-  { k: [[182, 560, 790], [184, 569, 760], [188, 620, 700], [192, 637, 561], [196, 661, 506], [200, 677, 476], [204, 684, 466]], c: "r" },
-  { k: [[186, 445, 740], [188, 440, 712], [192, 423, 618], [196, 416, 573], [200, 412, 549], [203, 411, 540]], c: "y" },
-  { k: [[190, 600, 660], [192, 604, 634], [196, 618, 582], [200, 632, 548], [203, 637, 538]], c: "y" },
-  { k: [[174, 455, 760], [176, 453, 711], [180, 449, 636], [186, 446, 590]], c: "y" },
-  { k: [[178, 335, 820], [180, 329, 781], [184, 296, 707], [188, 285, 690]], c: "y" },
-  // idle embers drifting off the tip
-  { k: [[210, 370, 545], [212, 383, 509], [216, 432, 429], [218, 440, 410]], c: "y" },
-  { k: [[218, 458, 505], [220, 463, 470], [224, 493, 398], [228, 475, 354], [231, 470, 340]], c: "y" },
-  { k: [[258, 592, 500], [260, 585, 466], [264, 560, 428], [267, 552, 410]], c: "y" },
-  { k: [[278, 414, 510], [280, 416, 474], [284, 423, 398], [287, 425, 380]], c: "y" },
-  { k: [[302, 380, 488], [304, 384, 451], [308, 409, 418], [311, 415, 405]], c: "y" },
-  { k: [[318, 448, 505], [320, 447, 466], [324, 445, 392], [328, 468, 349], [331, 472, 335]], c: "y" },
-  { k: [[326, 310, 530], [328, 306, 495], [332, 292, 435], [335, 290, 420]], c: "y" },
-  { k: [[330, 590, 555], [332, 587, 517], [336, 582, 461], [340, 554, 404], [343, 550, 390]], c: "y" },
-].map(s => ({ ...s, p: spline(s.k), t0: s.k[0][0], t1: s.k[s.k.length - 1][0] }));
-function drawSparks(ctx, f) {
-  for (const s of SPARKS) {
-    if (f < s.t0 || f > s.t1) continue;
-    const u = (f - s.t0) / (s.t1 - s.t0);
-    const [x, y] = s.p(f), [x2, y2] = s.p(Math.min(s.t1, f + 1));
-    const a = Math.min(1, u * 6, (1 - u) * 4);
-    ctx.save();
-    ctx.globalAlpha = a;
-    ctx.fillStyle = s.c === "r" ? rgb(C.red) : rgb(C.ribbon);
-    ctx.translate(x, y);
-    if (s.streak) {
-      ctx.rotate(Math.atan2(y2 - y, x2 - x));
-      const len = clamp(Math.hypot(x2 - x, y2 - y) * 0.9, 18, 70);
-      ctx.beginPath(); ctx.ellipse(0, 0, len / 2, 8, 0, 0, Math.PI * 2); ctx.fill();
-    } else {
-      ctx.beginPath(); ctx.arc(0, 0, 12.5 * (1 - 0.2 * u), 0, Math.PI * 2); ctx.fill();
-    }
-    ctx.restore();
-  }
 }
 
 // ---------- number with odometer roll 889 -> 890 ----------
@@ -584,6 +399,508 @@ function drawDayStreak(ctx, f) {
   ctx.restore();
 }
 
+// ---------- the previous streak fire, unchanged (copied from fire/index.html) ----------
+// Drawn in flame units around the flame centre; `Fire.view.k` = device px per unit.
+const Fire = (() => {
+const view = { k: 1 };
+// ---------- helpers ----------
+const clamp = (v, a = 0, b = 1) => Math.max(a, Math.min(b, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const mixC = (c1, c2, t) => [lerp(c1[0], c2[0], t), lerp(c1[1], c2[1], t), lerp(c1[2], c2[2], t)];
+const rgba = (c, a) => `rgba(${c[0] | 0},${c[1] | 0},${c[2] | 0},${a})`;
+
+// piecewise-linear track: keys = [[frame, v0, v1, ...], ...]
+function track(keys) {
+  const n = keys.length;
+  return f => {
+    if (f <= keys[0][0]) return keys[0].slice(1);
+    if (f >= keys[n - 1][0]) return keys[n - 1].slice(1);
+    let i = 0;
+    while (keys[i + 1][0] < f) i++;
+    const a = keys[i], b = keys[i + 1], t = (f - a[0]) / (b[0] - a[0]);
+    const out = [];
+    for (let j = 1; j < a.length; j++) out.push(lerp(a[j], b[j], t));
+    return out;
+  };
+}
+// Catmull-Rom path through [frame, x, y] keys
+function spline(keys) {
+  const n = keys.length;
+  return f => {
+    if (n === 1 || f <= keys[0][0]) return [keys[0][1], keys[0][2]];
+    if (f >= keys[n - 1][0]) return [keys[n - 1][1], keys[n - 1][2]];
+    let i = 0;
+    while (keys[i + 1][0] < f) i++;
+    const p0 = keys[Math.max(0, i - 1)], p1 = keys[i], p2 = keys[i + 1], p3 = keys[Math.min(n - 1, i + 2)];
+    const t = (f - p1[0]) / (p2[0] - p1[0]);
+    const cr = (a, b, c, d) => 0.5 * (2 * b + (-a + c) * t + (2 * a - 5 * b + 4 * c - d) * t * t + (-a + 3 * b - 3 * c + d) * t * t * t);
+    return [cr(p0[1], p1[1], p2[1], p3[1]), cr(p0[2], p1[2], p2[2], p3[2])];
+  };
+}
+function roundedPoly(ctx, pts) { // pts: [x, y, r]
+  const n = pts.length;
+  const a = pts[n - 1], b = pts[0];
+  ctx.beginPath();
+  ctx.moveTo((a[0] + b[0]) / 2, (a[1] + b[1]) / 2);
+  for (let i = 0; i < n; i++) {
+    const p = pts[i], q = pts[(i + 1) % n];
+    ctx.arcTo(p[0], p[1], q[0], q[1], p[2]);
+  }
+  ctx.closePath();
+}
+
+// ---------- palette (sampled from the recording) ----------
+const ORANGE = [255, 107, 11];
+const FLAME_TOP = "#ff6b0c";
+const FLAME_BOTTOM = "#ffae6f";
+const CORE = "#ffe4d3";
+const CREAM = [245, 200, 152];
+const ASH = [96, 88, 92];
+
+// ---------- shapes ----------
+// Flame silhouette: rounded polygon fitted to the recording (vertex x, y, corner radius)
+const FLAME = [
+  [-1.05, 23.0, 6.5],   // bottom point
+  [-18.95, 12.0, 1.75], // lower-left corner
+  [-11.75, -16.0, 2.75],// left tip
+  [-3.25, -9.94, 0.6],  // notch
+  [7.45, -28.0, 3.56],  // right tip
+  [19.95, 13.19, 4.88], // lower-right corner
+];
+// Inner gem
+const GEM = [[0.55, -2.7, 1.5], [7.35, 8.0, 2.0], [0.25, 14.5, 2.0], [-6.65, 8.0, 2.0]];
+
+function drawFlame(ctx, sx, sy, dy, alpha = 1) {
+  if (sx <= 0.01 || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(0, dy);
+  ctx.scale(sx, sy);
+  const g = ctx.createLinearGradient(0, 1, 0, 23);
+  g.addColorStop(0, FLAME_TOP);
+  g.addColorStop(1, FLAME_BOTTOM);
+  ctx.fillStyle = g;
+  roundedPoly(ctx, FLAME);
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawGem(ctx, s, alpha, ax = 0.9, ay = 4.5, sy = s) {
+  if (s <= 0.01 || alpha <= 0) return;
+  ctx.save();
+  ctx.globalAlpha = alpha;
+  ctx.translate(ax, ay);
+  ctx.scale(s, sy);
+  ctx.translate(-ax, -ay);
+  ctx.shadowColor = "rgba(255,178,120,0.95)";
+  ctx.shadowBlur = 2.2 * view.k * s;
+  ctx.fillStyle = CORE;
+  roundedPoly(ctx, GEM);
+  ctx.fill();
+  ctx.restore();
+}
+
+// Four-point sparkle: cubic arcs fitted to the recording (ratios of R)
+function drawStar(ctx, x, y, R, alpha = 1) {
+  if (R <= 0.05) return;
+  const u = 0.1007 * R, v = 0.151 * R, m = 0.3317 * R, s = 0.0915 * R;
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = "#fff";
+  ctx.beginPath();
+  ctx.moveTo(R, 0);
+  for (let q = 0; q < 4; q++) {
+    const rot = (px, py) => {
+      const a = -q * Math.PI / 2, c = Math.cos(a), sn = Math.sin(a);
+      return [px * c - py * sn, px * sn + py * c];
+    };
+    // canvas y is down: mirror the fitted (y-up) curve
+    const P = (px, py) => rot(px, -py);
+    ctx.bezierCurveTo(...P(R - u, v), ...P(m + s, m - s), ...P(m, m));
+    ctx.bezierCurveTo(...P(m - s, m + s), ...P(v, R - u), ...P(0, R));
+  }
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+function drawRhomb(ctx, x, y, hw, hh, r, col, alpha, blur = 0) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.globalAlpha = alpha;
+  if (blur > 0.05) ctx.filter = `blur(${(blur * view.k).toFixed(2)}px)`;
+  ctx.fillStyle = typeof col === "string" ? col : rgba(col, 1);
+  roundedPoly(ctx, [[0, -hh, r], [hw, 0, r], [0, hh, r], [-hw, 0, r]]);
+  ctx.fill();
+  ctx.restore();
+}
+
+const COAL = [[8.6, 0], [7.6, 1.3], [8.3, 2.5], [7.4, 3.8], [8.1, 5.0]].map(([r, a]) => [r, a]);
+function drawCoal(ctx, x, y, d, rot, col, alpha, stretch, ang) {
+  ctx.save();
+  ctx.translate(x, y);
+  ctx.rotate(ang);
+  ctx.scale(stretch, 1 / Math.sqrt(stretch));
+  ctx.rotate(rot - ang);
+  ctx.globalAlpha = alpha;
+  ctx.fillStyle = rgba(col, 1);
+  const k = d / 16;
+  roundedPoly(ctx, COAL.map(([r, a]) => [Math.cos(a) * r * k, Math.sin(a) * r * k, 2.6 * k]));
+  ctx.fill();
+  ctx.restore();
+}
+
+// ---------- particles ----------
+// o: { path: [[f,x,y]...], d: number | [[f,d]], col: [r,g,b] | [[f,r,g,b]], a: [[f,a]], shape, stretch, die }
+function Part(o) {
+  const pos = spline(o.path);
+  const t0 = o.path[0][0], t1 = o.path[o.path.length - 1][0];
+  const dT = typeof o.d === "number" ? () => [o.d] : track(o.d);
+  const cT = Array.isArray(o.col[0]) ? track(o.col) : () => o.col;
+  const aT = o.a ? track(o.a) : track([[t0, 0], [t0 + 1, 1], [t1 - 2, 1], [t1, 0]]);
+  const stretchK = o.stretch ?? 0.1;
+  const die = o.die ?? 2;
+  return {
+    t0, t1,
+    draw(ctx, f) {
+      if (f < t0 || f > t1) return;
+      const [x, y] = pos(f);
+      const [x2, y2] = pos(Math.min(t1, f + 0.5)), [x1, y1] = pos(Math.max(t0, f - 0.5));
+      const vx = (x2 - x1) / Math.max(0.001, Math.min(t1, f + 0.5) - Math.max(t0, f - 0.5));
+      const vy = (y2 - y1) / Math.max(0.001, Math.min(t1, f + 0.5) - Math.max(t0, f - 0.5));
+      const sp = Math.hypot(vx, vy);
+      const st = 1 + Math.min(sp * stretchK, 1.0);
+      const ang = Math.atan2(vy, vx);
+      let col = cT(f), a = aT(f)[0];
+      const d = dT(f)[0];
+      // embers die by cooling to grey ash
+      const k = clamp((f - (t1 - die)) / die);
+      if (k > 0) col = mixC(col, ASH, k);
+      if (a <= 0.003 || d <= 0.05) return;
+      if (o.shape === "coal") return drawCoal(ctx, x, y, d, (o.spin ?? 0) * f, col, a, st, ang);
+      ctx.save();
+      ctx.translate(x, y);
+      ctx.globalAlpha = a;
+      ctx.fillStyle = rgba(col, 1);
+      if (o.shape === "diamond") {
+        ctx.rotate(o.rot ?? 0);
+        const h = d / 2;
+        roundedPoly(ctx, [[0, -h, h * 0.35], [h, 0, h * 0.35], [0, h, h * 0.35], [-h, 0, h * 0.35]]);
+      } else {
+        ctx.rotate(ang);
+        ctx.beginPath();
+        ctx.ellipse(0, 0, (d / 2) * st, (d / 2) / Math.sqrt(st), 0, 0, Math.PI * 2);
+      }
+      ctx.fill();
+      ctx.restore();
+    },
+  };
+}
+
+// ---------- idle ember cycle (60 frames, phase 0 = left-tip ember buds) ----------
+const IDLE = [
+  // E1: orange bud off the left tip, drifts up and right
+  Part({ path: [[0, -15.25, -12], [2, -15.25, -14], [4, -15.25, -17], [6, -14.25, -20], [7, -14.25, -22], [8, -13.25, -24], [9, -12.25, -26], [10, -11.25, -29], [11, -10.25, -31], [12, -9.9, -32.3], [13, -9.25, -34], [14, -9, -35]],
+    d: [[0, 3.5], [2, 6], [4, 7.6]], col: ORANGE, a: [[0, 1], [12, 1], [13, 0.55], [14, 0.18], [14.5, 0]], stretch: 0 }),
+  // E2: cream spark crosses the body, exits the right flank, curls to the top
+  Part({ path: [[10, 0.5, -8], [12, 5, -11], [14, 16.75, -12], [15, 18.75, -15], [16, 18.75, -18], [17, 18.75, -20], [18, 16.75, -23], [19, 15.75, -25], [20, 13.75, -26], [21, 10.75, -28], [22, 4.75, -33], [23, 1.75, -36], [24, 1, -37]],
+    d: 4.5, col: CREAM, a: [[10, 0.28], [12, 0.45], [13.5, 1], [22, 1], [23, 0.55], [24, 0]], stretch: 0 }),
+  // E3: orange ember leaves the right flank, arcs over the top
+  Part({ path: [[33, 10, -6], [35, 16.75, -8], [36, 18.75, -11], [37, 23.75, -13], [38.5, 25.75, -15], [40, 24.75, -19], [41, 23.75, -21], [42, 21.75, -23], [43, 18.75, -25], [44.5, 14.25, -27], [46, 9.75, -29], [47, 3.75, -32], [48, -0.25, -34], [49, -4.25, -36], [50, -6, -37]],
+    d: 7.6, col: ORANGE, a: [[33, 1], [48, 1], [49, 0.55], [50, 0]], stretch: 0 }),
+  // E4: cream spark exits the left side, loops up and over to the right
+  Part({ path: [[37, -6, -8], [39, -10, -11], [41, -14.25, -15], [42, -17.25, -17], [43, -20.25, -20], [44, -21.25, -25], [45, -21.25, -26.5], [46, -21.25, -28], [47, -19.25, -30], [48, -17.25, -31], [49, -12.25, -34], [50, -7.25, -36], [51, -4.25, -36], [52, -5.25, -36.5], [53, -6, -37]],
+    d: 4.5, col: CREAM, a: [[37, 0.28], [39, 0.45], [40.5, 1], [51, 1], [52, 0.5], [53, 0]], stretch: 0 }),
+];
+function drawIdle(ctx, f, phase0, minSpawn) {
+  const p = f - phase0;
+  const k0 = Math.floor(p / 60) - 1;
+  for (let k = Math.max(0, k0); k <= k0 + 2; k++) {
+    for (const e of IDLE) {
+      const start = phase0 + 60 * k + e.t0;
+      if (start < minSpawn) continue;
+      const local = f - phase0 - 60 * k;
+      if (local >= e.t0 && local <= e.t1) e.draw(ctx, local);
+    }
+  }
+}
+
+// ---------- IGNITE (frame 0 = spark first visible) ----------
+const IG = {
+  spark: {
+    a: track([[0, 0.1], [4, 0.2], [8, 0.35], [12, 0.5], [16, 0.65], [20, 0.8], [24, 0.95], [26, 1]]),
+    blur: track([[0, 3], [6, 1.6], [10, 0.4], [12, 0]]),
+    pos: spline([[0, -3.85, -2.9], [2, -3.85, -2.9], [4, -6.45, -2.6], [7, -5.75, -1.7], [8, -5.05, -0.9], [10, -3.95, 0.4], [11, -3.05, 1.6], [13, -2.05, 2.7], [14, -1.05, 4.5], [15, -0.65, 5.8], [17, -0.15, 6.9], [18, 0.25, 8.3], [20, 0.15, 9.9], [22, 0.05, 10.7], [24, -0.25, 11.3], [28, -0.25, 11.3], [39, 0.5, 9], [55, 1, 7.5], [59, 0.5, 6.3], [62, 1.6, 2.8], [66, 1, 0.5]]),
+    s: track([[0, 1], [29, 1], [37, 0.9], [47, 0.82], [51, 0.8], [55, 0.84], [57, 0.82], [59, 0.6], [60, 0.55], [62, 0.42], [64, 0.3], [65, 0.24], [66, 0.13], [67, 0]]),
+  },
+  gem: track([[69, 0, 0], [70, 0.25, 0.55], [71, 0.45, 0.7], [72, 0.7, 0.85], [73, 0.9, 1], [74, 1, 1]]),
+  flame: track([[73.5, 0.2, 0.2, 2], [74, 0.45, 0.45, 2], [75, 0.6, 0.6, 2], [76, 1, 0.98, 1.5], [77, 1.2, 1.14, 1], [78, 1.23, 1.2, 0.5], [79, 1.23, 1.2, 0.5], [80, 1.2, 1.18, 0], [81, 1.2, 1.16, -0.5], [82, 1.165, 1.14, -1], [83, 1.137, 1.11, -1.5], [84, 1.1, 1.09, -0.5], [85, 1.074, 1.074, 0], [86, 1.06, 1.06, 0], [87, 1.043, 1.043, 0], [88, 1.028, 1.028, 0], [89, 1.02, 1.02, 0], [90, 1.014, 1.014, 0], [94, 1, 1, 0]]),
+  parts: [
+    // embers drifting in to feed the spark
+    Part({ path: [[20, 33.55, 29], [22, 31.35, 28], [24, 28.65, 25.6], [26, 24.25, 22.3], [28, 19.25, 18.5], [30, 14.45, 14.5], [31, 11, 13]], d: 3.4, col: [110, 70, 86], die: 1 }),
+    Part({ path: [[24, -31.95, 3], [26, -26.75, 4], [27, -24, 4.3]], d: 2, col: [58, 52, 60], die: 1 }),
+    Part({ path: [[28, -29.65, 29.5], [30, -27.75, 28.7], [32, -25.65, 25.7], [34, -21.95, 21.7], [36, -18.75, 18.3], [37, -15.75, 14.5], [38, -14.65, 13.2], [39, -12.45, 11.5], [40, -9, 10]], d: 4.4, col: [140, 116, 116], die: 1 }),
+    Part({ path: [[30, -14, 5.7], [32, -9.65, 5.9], [33, -8.25, 6], [34, -7, 6]], d: 2, col: [62, 54, 64], die: 1 }),
+    Part({ path: [[34, 32.75, 0], [36, 30, 0.8], [38, 24.35, 0.5], [40, 17.5, 0.5], [42, 13.15, 0.5], [44, 8.5, 0.3]], d: 5.9, col: [140, 70, 52], die: 1 }),
+    Part({ path: [[43, -31.25, -20.6], [44, -29.85, -19.3], [46, -27.75, -17.9], [47, -25.35, -15.7], [48, -22.95, -13.5], [49, -20.65, -11.4], [50, -18.05, -9], [51, -15.65, -6.6], [52, -13.55, -4.8], [53, -11.45, -3.1], [54, -9.85, -1.8], [55, -9.25, -1.5], [57, -7.25, 1.3]],
+      d: 6.4, col: [[43, 120, 60, 50], [47, 190, 90, 55]], die: 1, stretch: 0.12 }),
+    Part({ path: [[44, 29.45, 27.7], [46, 27.55, 26.2], [47, 25.35, 24.2], [48, 23.25, 22.7], [49, 20.15, 20.4], [50, 17.75, 18.8], [51, 15.35, 16.6], [52, 13.15, 14.7], [53, 10, 12]], d: 3.9, col: [95, 55, 68], die: 1 }),
+    Part({ path: [[49, 15.65, -8.9], [50, 14.85, -8.1], [51, 14.25, -7.8], [52, 13.25, -6.6], [53, 11.45, -5.1], [54, 9.65, -3.6], [55, 8.45, -2.7], [56, 6, -1]],
+      d: 7.9, col: [[49, 70, 66, 72], [51, 140, 115, 100], [53, 200, 145, 115]], a: [[49, 0.5], [50, 0.75], [51, 1], [55, 1], [56, 0]], die: 1 }),
+    Part({ path: [[51, -30.15, 29.8], [53, -28.35, 27.8], [54, -27.05, 26], [55, -26.25, 24.9], [56, -24.25, 22.9], [57, -21.35, 19.9], [58, -19.75, 18.2], [59, -16.65, 14.4], [60, -14.45, 12.5], [62, -8.15, 9.5], [64, -8.35, 9.6], [65, -8.55, 7.5], [66, -8.5, 6.8]],
+      d: [[51, 5.5], [60, 6], [62, 11], [64, 9], [66, 6]], col: [[51, 110, 80, 92], [58, 130, 112, 104], [62, 170, 140, 100]], a: [[51, 0.6], [53, 1], [63, 1], [65, 0.5], [66, 0]], die: 1 }),
+    // burst flung out as the flame catches
+    Part({ path: [[72, -3, 0], [75, -12, -6], [78, -18, -11], [84, -21, -14], [87, -25, -17], [90, -29, -21]], d: 6.4, col: [255, 125, 64], stretch: 0.12 }),
+    Part({ path: [[72, -3, 6], [76, -18, 5], [83, -26, 4], [86, -33, 3]], d: 2, col: [130, 112, 118], stretch: 0.12 }),
+    Part({ path: [[72, -2, 9], [76, -14, 15], [83, -22, 21], [89, -29, 29]], d: 3.9, col: [240, 205, 165], stretch: 0.12 }),
+    Part({ path: [[72, 4, 9], [76, 15, 15], [83, 23, 22], [86, 29, 26]], d: 2.9, col: [110, 82, 88], stretch: 0.12 }),
+    Part({ path: [[72, 5, 4], [76, 18, 2], [83, 29, 0], [86, 33, 0]], d: 4.4, col: [215, 130, 100], stretch: 0.12 }),
+    Part({ path: [[80, 14, -2], [86, 17, -5], [90, 18, -9]], d: 4.4, col: [255, 137, 45], stretch: 0.12 }),
+    Part({ path: [[72, 0, -2], [76, -6, -12], [82, -10, -17], [84, -9, -17]], d: 3.4, col: [235, 140, 90], stretch: 0.12 }),
+    Part({ path: [[72, 2, -3], [77, 7, -16], [84, 9, -24], [87, 6, -24]], d: 3.4, col: [230, 110, 75], stretch: 0.12 }),
+    Part({ path: [[72, 0, 10], [77, -1, 20], [82, -1, 24], [84, -1, 26]], d: 3.4, col: [235, 160, 90], stretch: 0.12 }),
+  ],
+  phase0: 82, minSpawn: 82,
+};
+
+function renderIgnite(ctx, f) {
+  const S = IG.spark;
+  if (f >= 0 && f < 67) {
+    const [x, y] = S.pos(f), s = S.s(f)[0], a = S.a(f)[0];
+    if (s > 0) drawRhomb(ctx, x, y, 10.5 * s, 9.5 * s, 3 * s, "#fff", a, S.blur(f)[0]);
+  }
+  // burst particles sit behind the flame and only show once they clear its edge
+  for (const p of IG.parts) p.draw(ctx, f);
+  if (f >= 73.5) { const [sx, sy, dy] = IG.flame(f); drawFlame(ctx, sx, sy, dy); }
+  if (f >= 69) { const [s, a] = IG.gem(f); drawGem(ctx, s, a, 1.2, 4); }
+  if (f >= 74) drawIdle(ctx, f, IG.phase0, IG.minSpawn);
+}
+
+// ---------- RELIGHT (frame 0 = flame snuffed) ----------
+const RL = {
+  coal: Part({
+    shape: "coal", spin: 0.07, stretch: 0.09,
+    path: [[3, 3.05, 2.5], [4, 3.35, 3.4], [5, 3.45, 4.4], [6, 3.55, 4.8], [7, 3.55, 6.0], [8, 3.45, 8.1], [9, 3.95, 9.7], [10, 3.95, 10.1], [11, 3.85, 12.1], [12, 3.55, 13.7], [13, 2.45, 15.2], [14, 2.15, 16.0], [15, 1.15, 17.4], [16, -0.25, 18.8], [17, -2.65, 20.2], [18, -4.45, 21.1], [19, -5.45, 21.3], [20, -7.65, 21.4], [21, -10.65, 20.7], [22, -12.95, 19.7], [23, -15.35, 18.7], [24, -18.85, 15.6], [25, -19.95, 14.8], [26, -22.15, 10.7], [27, -22.65, 7.7], [28, -23.35, 4.7], [29, -23.55, 2.9], [30.5, -22.6, -0.6], [32, -19.35, -6.6], [33, -17.65, -8.5], [34, -15.05, -10.1], [35, -12.95, -11.3], [36, -11.85, -11.6], [37, -9.65, -11.7], [39, -4, -8.5], [41, -0.35, -6.1], [42, 0.05, -5.3], [43, 1.25, -4.8], [44, 1.35, -4.2], [45, 1.5, -3.5], [47, 1.8, -1.5], [49, 2.1, 0.5], [50, 2.15, 1]],
+    d: [[3, 14], [31, 14], [33, 12], [35, 11], [37, 10], [41, 8.8], [45, 8.7], [47, 7.6], [50, 7.5]],
+    col: ORANGE,
+    a: [[3, 0.15], [6, 0.3], [9, 0.5], [11, 0.59], [13, 0.7], [15, 0.76], [17, 0.82], [19, 0.96], [21, 1], [49.5, 1], [50, 0]],
+    die: 0.001,
+  }),
+  parts: [
+    // faint grey wisp
+    Part({ path: [[14, 0.25, 1.5], [17, 2.75, -1.2], [21, 2.85, -2.7], [24, 2.45, -4], [26, 1.65, -5.4], [29, 0.25, -7.5], [30, -0.2, -8]], d: 2, col: [62, 54, 62] }),
+    // ember trailing the coal
+    Part({ path: [[25, -3.75, 20.5], [26, -6.75, 21.3], [27, -8.55, 21.1], [28, -11.45, 20.3], [30, -14.95, 19.2], [32, -19.55, 13.8], [33, -21.45, 10.8], [34, -22.55, 8], [35, -23.05, 4.7], [36, -23.05, 3.2], [37, -22.85, 0], [38, -20.55, -4.2], [39, -19.05, -6.1], [40, -17.35, -8.1], [41, -15.25, -9.4], [42, -13.05, -10.3], [43, -10.85, -10.8], [44, -8.55, -10.9], [45, -4, -7]],
+      d: 5.4, col: [[25, 70, 36, 44], [28, 110, 52, 40], [40, 120, 55, 45]], die: 1 }),
+    // ash drawn in from the corners
+    Part({ path: [[24, 31.75, 28.2], [25, 31.25, 28.1], [26, 29.15, 26], [27, 27.25, 25], [28, 25.25, 23], [29, 24.05, 22.3], [30, 21.25, 20], [32, 15.45, 15.3], [33, 13.25, 13.5], [34, 11.45, 12.1], [35, 9.35, 10.6], [36, 9.15, 10.4], [37, 8.35, 9.6], [38, 7.75, 9], [39, 7, 8.4]], d: 2.9, col: [72, 58, 56], die: 1 }),
+    Part({ path: [[32, -28.95, 29.2], [33, -28.05, 28], [34, -26.65, 26.5], [35, -25.05, 24.7], [36, -24.05, 23.7], [37, -22.25, 21.8], [38, -18.95, 18.3], [39, -16.85, 15.8], [40, -14.65, 13.1], [41, -12.95, 11.1], [42, -11.25, 9.4], [43, -9.95, 8.1], [44, -8.95, 7.1], [45, -8.35, 6.5], [46, -8.35, 6.2], [47, -8.3, 6]], d: 3.9, col: [86, 74, 78], die: 1 }),
+    Part({ path: [[38, 30.55, 0.1], [39, 28.05, -0.1], [40, 24.45, 0], [41, 20.55, 0], [42, 18.15, 0], [43, 15.05, 0], [44, 12.55, 0.2], [45, 6, -3]], d: 4.4, col: [74, 60, 58], stretch: 0.3, die: 1 }),
+  ],
+  // particles timed to the flame pop (relight clock, see POP_SHIFT)
+  post: [
+    // ash flung out as the flame catches
+    Part({ path: [[72, -5, 3], [74, -8, 4], [78, -17, 8], [82, -20.25, 10], [83, -21.25, 10], [85, -21.5, 10]], d: 3.4, col: [[74, 120, 110, 112], [80, 205, 156, 136]], stretch: 0.12 }),
+    Part({ path: [[72, -6, -2], [76, -9, -3], [83, -17.25, -6], [91, -17.25, -6], [92, -17.3, -6]], d: 2, col: [105, 72, 66], stretch: 0.12 }),
+    Part({ path: [[76, 1, 14], [82, 2.75, 23], [84, 3, 24]], d: 4.4, col: [215, 155, 112], stretch: 0.12 }),
+    Part({ path: [[72, -6, 6], [76, -10, 10], [83, -22, 22], [88, -28, 28], [90, -29, 29]], d: 2, col: [72, 52, 50], stretch: 0.12 }),
+    Part({ path: [[72, -7, -5], [77, -12, -8], [84, -24, -16], [86, -27, -19], [88, -27.5, -19.5]], d: 2, col: [54, 52, 58], stretch: 0.12 }),
+    Part({ path: [[72, 6, 0], [78, 10, 0], [86, 18.75, 1], [88, 19, 1]], d: 3.4, col: [153, 35, 0], stretch: 0.12 }),
+  ],
+  // style-specific pieces
+  burstAsh: Part({ shape: "diamond", path: [[45, -0.5, -7], [48, -1.5, -9], [50, -2.15, -10.1], [51, -2.85, -10.9], [53, -5.75, -14.8], [56, -8, -13.5], [61, -9.5, -12], [62, -10, -12.5], [64, -15, -17.5], [66, -19, -21.5], [69, -22, -24.5]],
+      d: 7.4, col: [92, 47, 32], a: [[45, 0.5], [50, 0.7], [52, 1], [63, 1], [69, 0]], die: 0.001 }),
+  starHot: Part({ path: [[49.5, 2.1, 0.6], [50, 2.15, 1], [51, 2.65, 2.7], [52, 1.8, 2.6]], d: [[49.5, 5.5], [51, 7], [52, 9]], col: [[49.5, 255, 115, 30], [50.5, 255, 125, 45], [51, 255, 205, 165], [52, 255, 255, 255]], a: [[49.5, 1], [52, 1]], die: 0.001 }),
+  starAsh: Part({ shape: "diamond", path: [[45, -0.5, -7], [48, -1.5, -9], [50, -2.15, -10.1], [51, -2.85, -10.9], [53, -5.75, -14.8], [56, -8, -13.5], [62, -10, -11.5], [70, -10.95, -10.8], [71, -11.15, -12.4], [72, -10.65, -13.4], [73, -10.15, -14.7], [74, -9.95, -16.3], [75, -9.45, -16.7], [78, -8, -22], [80, -7.25, -26], [81, -8.25, -28], [82, -9.25, -30], [83, -9.25, -29], [84, -10.25, -28], [85, -10.5, -27.5]],
+      d: 7.4, col: [92, 47, 32], a: [[45, 0.5], [50, 0.7], [52, 1], [83, 1], [85, 0]], die: 0.001 }),
+  star: track([[51.5, 0, 1.3, 3], [52, 10.5, 1.25, 2.5], [53, 18, 1.4, 3.9], [54, 23.5, 1.2, 2.1], [55, 26, 1.25, 1.9], [56, 27, 1.15, 1.4], [57, 27, 1.35, 1.5], [58, 27, 1.45, 1.2], [59, 26.5, 1.45, 0.6], [60, 26, 1.5, 0.1], [61, 25.5, 1.45, -0.5], [62, 24.5, 1.5, -1.6], [63, 23.5, 1.45, -2.1], [64, 21.5, 1.35, -2.7], [65, 20, 1.3, -3.1], [66, 17.5, 1.2, -3.5], [67, 15.5, 1.2, -4.1], [68, 14, 1.2, -4.5], [69, 11, 1.3, -4.7], [70, 7, 1.45, -4.7], [71, 4.5, 1.15, -3.7], [72, 3, 1.2, -3.5], [73, 2.6, 1.2, -3.6], [74, 0, 1.2, -3.8]]),
+  gem: track([[71.5, 0, 0, 0], [72, 0.12, 0.6, 0.9], [73, 0.45, 1, 1.15], [74, 0.85, 1, 1.05], [75, 1, 1, 1]]),
+  flame: track([[73.2, 0.12, 0.15, 2], [73.6, 0.3, 0.36, 1.5], [74, 0.57, 0.7, 0.5], [75, 0.74, 0.72, 2], [76, 0.97, 0.98, 1.5], [77, 1.2, 1.16, 0.5], [78, 1.23, 1.2, 0.5], [79, 1.23, 1.2, 0.5], [80, 1.23, 1.2, -0.5], [81, 1.2, 1.2, -1.5], [82, 1.2, 1.23, -3], [83, 1.14, 1.23, -4], [84, 1.11, 1.23, -5], [85, 1.09, 1.23, -6], [86, 1.06, 1.25, -6.5], [88, 1, 1.25, -6.5], [91, 1, 1.25, -5.5], [94, 1, 1.18, -4], [97, 1, 1.07, -1.5], [100, 1, 1.02, -1.5], [103, 1, 0.955, -1], [107, 1, 1, 0]]),
+  phase0: 64, minSpawn: 83,
+};
+
+// ---------- relight pop (Duolingo-style charge → burst → bouncy flame) ----------
+const BURST = 62;              // frame the core releases
+const POP_SHIFT = 11;          // flame/gem tracks were authored 11 frames later
+const YELLOW = [255, 200, 0];
+const AMBER = [255, 150, 0];
+const HOT = [255, 243, 217];
+const easeOut = t => 1 - Math.pow(1 - clamp(t), 3);
+const easeInOut = t => { t = clamp(t); return t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2; };
+
+function capsule(ctx, x1, y1, x2, y2, w, col, a) {
+  if (a <= 0.003 || w <= 0.05) return;
+  ctx.save();
+  ctx.globalAlpha = a;
+  ctx.strokeStyle = rgba(col, 1);
+  ctx.lineWidth = w;
+  ctx.lineCap = "round";
+  ctx.beginPath();
+  ctx.moveTo(x1, y1);
+  ctx.lineTo(x2, y2);
+  ctx.stroke();
+  ctx.restore();
+}
+
+// the coal becomes a hot core that gathers energy, squashes down, then lets go
+const CORE_POS = spline([[50, 2.15, 1], [53, 1.2, 3.2], [56, 0.6, 4.2], [62, 0.5, 4.5], [64, 0.5, 2.5]]);
+const CORE_SQ = track([[50, 1, 1, 0], [55, 1.08, 1.08, 0], [57, 1, 1, 0], [61, 1.42, 0.62, 1.6], [62, 0.7, 1.5, -1.5], [63.5, 0.4, 1.9, -3]]);
+const CORE_R = track([[50, 3.6], [53, 4.6], [55, 5.0], [61, 5.2], [62, 5.0], [63.5, 3]]);
+const CORE_COL = track([[50, 255, 125, 45], [52, 255, 205, 150], [54, ...HOT], [64, ...HOT]]);
+function drawCore(ctx, f) {
+  if (f < 50 || f > 63.5) return;
+  const [x, y] = CORE_POS(f);
+  const [sx, sy, dy] = CORE_SQ(f);
+  const r = CORE_R(f)[0];
+  const pulse = 1 + 0.12 * Math.sin((f - 50) * 0.9) * clamp((f - 52) / 3) * (1 - clamp((f - 59) / 2));
+  ctx.save();
+  ctx.translate(x, y + dy);
+  // warm halo that swells as it charges
+  const hr = r * (2.2 + 0.9 * clamp((f - 52) / 9)) * pulse;
+  const g = ctx.createRadialGradient(0, 0, r * 0.4, 0, 0, hr);
+  g.addColorStop(0, "rgba(255,200,0,0.55)");
+  g.addColorStop(0.5, "rgba(255,150,0,0.22)");
+  g.addColorStop(1, "rgba(255,120,0,0)");
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(0, 0, hr, 0, Math.PI * 2); ctx.fill();
+  ctx.scale(sx * pulse, sy * pulse);
+  ctx.fillStyle = rgba(CORE_COL(f), 1);
+  ctx.shadowColor = "rgba(255,190,60,0.9)";
+  ctx.shadowBlur = 3 * view.k;
+  ctx.beginPath(); ctx.arc(0, 0, r, 0, Math.PI * 2); ctx.fill();
+  ctx.restore();
+}
+
+// sparks sucked into the core while it charges
+const SUCK = [0, 1, 2, 3, 4, 5, 6].map(i => ({
+  ang: -Math.PI / 2 + i * (Math.PI * 2 / 7) + 0.35,
+  t0: 50.5 + (i * 3) % 7 * 0.9,
+  col: i % 2 ? AMBER : YELLOW,
+}));
+function drawSuck(ctx, f) {
+  const [cx, cy] = CORE_POS(Math.min(f, 61));
+  for (const s of SUCK) {
+    const t = (f - s.t0) / 6.5;
+    if (t < 0 || t > 1) continue;
+    const head = lerp(24, 6, easeInOut(t)), tail = head + lerp(2, 6, Math.sin(t * Math.PI));
+    const c = Math.cos(s.ang), sn = Math.sin(s.ang);
+    capsule(ctx, cx + c * head, cy + sn * head, cx + c * tail, cy + sn * tail, 1.7, s.col, Math.min(1, t * 4, (1 - t) * 4));
+  }
+}
+
+// burst: flash, shockwave ring, chunky rays, confetti sparks
+const RAYS = [0, 1, 2, 3, 4, 5, 6, 7].map(i => ({
+  ang: -Math.PI / 2 + Math.PI / 8 + i * Math.PI / 4,
+  long: i % 2 === 0,
+}));
+const SPARKS = [
+  [-80, 2.3, 3.2, YELLOW], [-40, 1.9, 2.4, HOT], [-5, 2.1, 3.0, AMBER], [30, 1.7, 2.2, YELLOW],
+  [70, 1.6, 2.6, HOT], [110, 1.8, 2.8, AMBER], [150, 2.0, 2.4, YELLOW], [190, 2.2, 3.2, HOT],
+  [225, 1.7, 2.2, AMBER], [255, 2.4, 2.8, YELLOW], [-120, 2.0, 2.6, ORANGE], [-150, 1.6, 2.0, AMBER],
+].map(([deg, v, d, col], i) => ({ ang: deg * Math.PI / 180, v, d, col, life: 20 + (i * 7) % 9 }));
+function drawBurst(ctx, f, front) {
+  const t = f - BURST;
+  if (t < 0 || t > 32) return;
+  const [cx, cy] = [0.5, 3.5];
+  if (!front) {
+    // soft flash
+    if (t < 7) {
+      const R = 10 + 12 * easeOut(t / 7), a = 0.6 * (1 - clamp(t / 7));
+      const g = ctx.createRadialGradient(cx, cy, 0, cx, cy, R);
+      g.addColorStop(0, `rgba(255,246,220,${a})`);
+      g.addColorStop(0.45, `rgba(255,200,0,${a * 0.55})`);
+      g.addColorStop(1, "rgba(255,150,0,0)");
+      ctx.fillStyle = g;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.fill();
+    }
+    // shockwave ring
+    if (t < 12) {
+      const k = t / 12, R = 9 + 27 * easeOut(k), w = 3.2 * Math.pow(1 - k, 1.4);
+      ctx.save();
+      ctx.globalAlpha = 1 - k;
+      ctx.strokeStyle = rgba(mixC(YELLOW, AMBER, k), 1);
+      ctx.lineWidth = w;
+      ctx.beginPath(); ctx.arc(cx, cy, R, 0, Math.PI * 2); ctx.stroke();
+      ctx.restore();
+    }
+    // rays: head shoots out, tail chases it
+    for (const r of RAYS) {
+      const L = r.long ? 19 : 12, r0 = 15;
+      const head = r0 + L * easeOut(t / 8), tail = r0 + L * easeOut((t - 2.5) / 8);
+      if (tail >= head - 0.2) continue;
+      const c = Math.cos(r.ang), sn = Math.sin(r.ang);
+      capsule(ctx, cx + c * tail, cy + sn * tail, cx + c * head, cy + sn * head, r.long ? 3.2 : 2.4, r.long ? YELLOW : AMBER, 1);
+    }
+  }
+  if (front) return;
+  // confetti sparks (behind the flame, so they burst out from its edge) fly out, slow down, drift and twinkle out
+  for (const s of SPARKS) {
+    if (t > s.life) continue;
+    const drag = 0.88, dist = s.v * (1 - Math.pow(drag, t)) / (1 - drag);
+    const x = cx + Math.cos(s.ang) * (14 + dist);
+    const y = cy + Math.sin(s.ang) * (14 + dist) + 0.012 * t * t;
+    const fade = clamp((s.life - t) / 7);
+    const d = s.d * (0.6 + 0.4 * fade) * Math.min(1, t / 1.5 + 0.3);
+    ctx.save();
+    ctx.globalAlpha = fade;
+    ctx.fillStyle = rgba(s.col, 1);
+    ctx.beginPath(); ctx.arc(x, y, d / 2, 0, Math.PI * 2); ctx.fill();
+    ctx.restore();
+  }
+}
+
+// bouncy wobble after the pop, pivoting on the flame's base
+function popWobble(f) {
+  const t = f - (BURST + 1);
+  if (t <= 0) return 0;
+  return 0.11 * Math.sin(t * Math.PI * 2 / 14) * Math.exp(-t / 13);
+}
+
+function renderRelightBurst(ctx, f) {
+  const g = f + POP_SHIFT;     // clock for the flame / gem / idle tracks
+  RL.coal.draw(ctx, f);
+  for (const p of RL.parts) p.draw(ctx, f);
+  RL.burstAsh.draw(ctx, f);
+  for (const p of RL.post) p.draw(ctx, g);
+  drawSuck(ctx, f);
+  drawBurst(ctx, f, false);
+  const rot = popWobble(f);
+  if (g >= 73.2 || g >= 71.5) {
+    ctx.save();
+    ctx.translate(0, 23); ctx.rotate(rot); ctx.translate(0, -23);
+    if (g >= 73.2) { const [sx, sy, dy] = RL.flame(g); drawFlame(ctx, sx, sy, dy); }
+    if (g >= 71.5) { const [s, a, sy] = RL.gem(g); drawGem(ctx, s, a, 0.6, 2, sy); }
+    ctx.restore();
+  }
+  drawCore(ctx, f);
+  drawBurst(ctx, f, true);
+  if (g >= 74) drawIdle(ctx, g, RL.phase0, RL.minSpawn);
+}
+
+
+// original relight from the recording: white-hot point flashes into a four-point sparkle
+function renderRelightStar(ctx, f) {
+  RL.coal.draw(ctx, f);
+  for (const p of RL.parts) p.draw(ctx, f);
+  RL.starHot.draw(ctx, f);
+  RL.starAsh.draw(ctx, f);
+  for (const p of RL.post) p.draw(ctx, f);
+  if (f >= 73.2) { const [sx, sy, dy] = RL.flame(f); drawFlame(ctx, sx, sy, dy); }
+  if (f >= 71.5) { const [s, a, sy] = RL.gem(f); drawGem(ctx, s, a, 0.6, 2, sy); }
+  if (f >= 51.5 && f <= 74) { const [R, x, y] = RL.star(f); drawStar(ctx, x, y, R); }
+  if (f >= 74) drawIdle(ctx, f, RL.phase0, RL.minSpawn);
+}
+
+let relightStyle = "burst";
+function renderRelight(ctx, f, style) {
+  if ((style || relightStyle) === "star") renderRelightStar(ctx, f); else renderRelightBurst(ctx, f);
+}
+
+return { view, renderRelightBurst, drawFlame };
+})();
+const RELIGHT_AT = 65;   // grey flame snuffs here; the burst pops at frame 127 with the 889 -> 890 roll
+
 // ---------- frame ----------
 const canvas = document.getElementById("c");
 const ctx = canvas.getContext("2d");
@@ -607,11 +924,7 @@ function render(f) {
   ctx.fillStyle = bg;
   ctx.fillRect(0, 0, canvas.width, canvas.height);
   ctx.setTransform(view.s, 0, 0, view.s, view.ox, view.oy);
-  drawShadow(ctx, f);
-  drawRing(ctx, f);
   drawFlame(ctx, f);
-  drawVortex(ctx, f);
-  drawSparks(ctx, f);
   drawNumber(ctx, f);
   drawDayStreak(ctx, f);
   drawWeek(ctx, f);
