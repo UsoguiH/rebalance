@@ -556,8 +556,9 @@ function renderRelight(ctx, f, style) {
 }
 
 // ---------- the sequence from the recording ----------
-// ?only=burst skips the first-light animation and just loops the Burst relight
-const ONLY_BURST = new URLSearchParams(location.search).get("only") === "burst";
+// default: skip the first-light animation and just loop the Burst relight.
+// ?full plays the whole sequence from the recording (ignite + relights, Star/Burst toggle).
+const ONLY_BURST = !new URLSearchParams(location.search).has("full");
 const DEMO = ONLY_BURST
   ? [{ t: 0, type: "relight", style: "burst" }]
   : [{ t: 0, type: "ignite" }, { t: 141, type: "relight" }, { t: 353, type: "relight" }];
