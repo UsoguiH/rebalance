@@ -6,7 +6,7 @@
 <title>Day Streak</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter+Tight:wght@200;300;500;600&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Nunito:wght@700;800;900&display=swap">
 <style>
   :root {
     color-scheme: dark;
@@ -16,7 +16,7 @@
     --ui-text: rgba(255, 255, 255, 0.6);
   }
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
-  body { font: 13px/1.2 "Inter Tight", system-ui, sans-serif; color: var(--ui-text); }
+  body { font: 13px/1.2 Nunito, system-ui, sans-serif; color: var(--ui-text); }
   canvas { position: fixed; inset: 0; width: 100%; height: 100%; display: block; cursor: default; }
   .bar {
     position: fixed; top: max(12px, env(safe-area-inset-top)); left: 50%; transform: translateX(-50%);
@@ -557,7 +557,7 @@ function renderRelight(ctx, f, style) {
   if ((style || relightStyle) === "star") renderRelightStar(ctx, f); else renderRelightBurst(ctx, f);
 }
 
-return { view, renderRelightBurst, drawFlame };
+return { view, renderRelightBurst, drawFlame, drawGem };
 })();
 
 // ---------- design ----------
@@ -570,7 +570,7 @@ const C = {
 };
 const FLAME_K = 6.4;                 // px per flame unit
 const FLAME_Y = 470;                 // flame centre
-const NUM_BASE = 990, LABEL_Y = 1068, WEEK_Y = 1222, DAYS_Y = 1282, MSG_Y = 1392, BTN_Y = 1510;
+const NUM_BASE = 990, LABEL_Y = 1068, DAYS_Y = 1172, WEEK_Y = 1250, MSG_Y = 1392, BTN_Y = 1510;
 const DAYS = ["S", "S", "M", "T", "W", "T", "F"];
 const TODAY = 3, STEP = 100;
 const POP = 62;                      // burst frame (the flame relight starts at frame 0)
@@ -600,14 +600,15 @@ function drawFlame(ctx, f) {
 }
 
 // ---------- count: thin numerals, changed digits slide up with a soft blur ----------
-let numFont = "200 300px 'Inter Tight'", digitW = 160, labelFont = "600 30px 'Inter Tight'", msgFont = "300 40px 'Inter Tight'", btnFont = "600 38px 'Inter Tight'";
+let numFont = "900 290px Nunito", digitW = 160, labelFont = "800 30px Nunito", dayFont = "800 34px Nunito", msgFont = "700 40px Nunito", btnFont = "800 38px Nunito";
 function calibrateFonts(ctx) {
-  const size = (weight, text, target) => { ctx.font = `${weight} 100px 'Inter Tight'`; return 100 * target / ctx.measureText(text).actualBoundingBoxAscent; };
-  numFont = `200 ${size(200, "8", 200).toFixed(1)}px 'Inter Tight'`;
+  const size = (weight, text, target) => { ctx.font = `${weight} 100px Nunito`; return 100 * target / ctx.measureText(text).actualBoundingBoxAscent; };
+  numFont = `900 ${size(900, "8", 200).toFixed(1)}px Nunito`;
   ctx.font = numFont; digitW = ctx.measureText("0").width;
-  labelFont = `600 ${size(600, "D", 24).toFixed(1)}px 'Inter Tight'`;
-  msgFont = `300 ${size(300, "K", 28).toFixed(1)}px 'Inter Tight'`;
-  btnFont = `600 ${size(600, "C", 26).toFixed(1)}px 'Inter Tight'`;
+  labelFont = `800 ${size(800, "D", 24).toFixed(1)}px Nunito`;
+  dayFont = `800 ${size(800, "S", 28).toFixed(1)}px Nunito`;
+  msgFont = `700 ${size(700, "K", 28).toFixed(1)}px Nunito`;
+  btnFont = `800 ${size(800, "C", 27).toFixed(1)}px Nunito`;
 }
 const FROM = "889", TO = "890";
 function drawCount(ctx, f) {
@@ -655,11 +656,12 @@ function drawLabel(ctx, f) {
   ctx.save();
   ctx.globalAlpha = t;
   ctx.font = labelFont; ctx.fillStyle = rgb(C.dim); ctx.textBaseline = "middle";
-  spacedText(ctx, "DAY STREAK", CX, LABEL_Y + (1 - t) * 14, 9);
+  spacedText(ctx, "DAY STREAK", CX, LABEL_Y + (1 - t) * 14, 6);
   ctx.restore();
 }
 
 // ---------- week line ----------
+const DOT_R = 37;                      // 74 px circles, as in the reference streak screen
 const nodeX = i => CX + (i - 3) * STEP;
 function drawWeek(ctx, f) {
   const show = easeOut(prog(f, POP + 24, POP + 46));
@@ -669,7 +671,7 @@ function drawWeek(ctx, f) {
   const y = WEEK_Y + (1 - show) * 16;
   // track
   ctx.lineCap = "round";
-  ctx.strokeStyle = rgb(C.track); ctx.lineWidth = 4;
+  ctx.strokeStyle = rgb(C.track); ctx.lineWidth = 10;
   ctx.beginPath(); ctx.moveTo(nodeX(0), y); ctx.lineTo(nodeX(6), y); ctx.stroke();
   // progress line draws in across the kept days, then into today
   const pDone = easeInOut(prog(f, POP + 34, POP + 58));
@@ -678,64 +680,75 @@ function drawWeek(ctx, f) {
   if (pDone > 0) {
     const g = ctx.createLinearGradient(nodeX(0), 0, nodeX(TODAY), 0);
     g.addColorStop(0, rgb(C.ember2)); g.addColorStop(1, rgb(C.emberHi));
-    ctx.strokeStyle = g; ctx.lineWidth = 4;
+    ctx.strokeStyle = g; ctx.lineWidth = 10;
     ctx.beginPath(); ctx.moveTo(nodeX(0), y); ctx.lineTo(reach, y); ctx.stroke();
   }
   for (let i = 0; i < 7; i++) {
     const x = nodeX(i);
     if (i < TODAY) {
       const pop = easeBack(prog(f, POP + 36 + i * 7, POP + 50 + i * 7));
-      if (pop <= 0) { drawFuture(ctx, x, y); continue; }
-      ctx.fillStyle = rgb(mixC(C.ember2, C.ember, i / TODAY));
-      ctx.beginPath(); ctx.arc(x, y, 13 * pop, 0, Math.PI * 2); ctx.fill();
+      drawFuture(ctx, x, y);
+      if (pop > 0) drawDone(ctx, x, y, pop, i);
     } else if (i === TODAY) {
       drawToday(ctx, f, x, y);
     } else drawFuture(ctx, x, y);
   }
-  // day letters
-  ctx.font = labelFont; ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  // day letters above the circles
+  ctx.font = dayFont; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   DAYS.forEach((d, i) => {
     const lit = i === TODAY ? easeOut(prog(f, POP + 84, POP + 96)) : 0;
-    ctx.fillStyle = rgb(i <= TODAY ? mixC(C.dim, C.emberHi, lit) : C.faint);
+    ctx.fillStyle = rgb(i < TODAY ? C.dim : i === TODAY ? mixC(C.dim, C.emberHi, lit) : C.faint);
     ctx.fillText(d, nodeX(i), DAYS_Y + (1 - show) * 16);
   });
   ctx.restore();
 }
 function drawFuture(ctx, x, y) {
-  ctx.strokeStyle = rgb(C.future); ctx.lineWidth = 3;
-  ctx.fillStyle = rgb(C.bg);
-  ctx.beginPath(); ctx.arc(x, y, 11, 0, Math.PI * 2); ctx.fill(); ctx.stroke();
+  ctx.fillStyle = rgb(C.future);
+  ctx.beginPath(); ctx.arc(x, y, DOT_R, 0, Math.PI * 2); ctx.fill();
 }
-// today: a ring sweeps round, then fills with a soft bounce and a halo pulse
+function drawDone(ctx, x, y, pop, i) {
+  const r = DOT_R * pop;
+  const g = ctx.createLinearGradient(0, y - r, 0, y + r);
+  g.addColorStop(0, rgb(mixC(C.ember2, C.ember, i / TODAY)));
+  g.addColorStop(1, rgb(C.emberHi));
+  ctx.fillStyle = g;
+  ctx.beginPath(); ctx.arc(x, y, r, 0, Math.PI * 2); ctx.fill();
+  if (pop > 0.7) {
+    ctx.save();
+    ctx.globalAlpha *= clamp((pop - 0.7) / 0.3);
+    ctx.strokeStyle = rgb(C.bg, 0.9); ctx.lineWidth = 7; ctx.lineCap = "round"; ctx.lineJoin = "round";
+    ctx.beginPath(); ctx.moveTo(x - 13, y + 1); ctx.lineTo(x - 4, y + 10); ctx.lineTo(x + 14, y - 10); ctx.stroke();
+    ctx.restore();
+  }
+}
+// today: a ring sweeps round, then our flame pops into the circle with a halo pulse
 function drawToday(ctx, f, x, y) {
   const sweep = easeInOut(prog(f, POP + 58, POP + 76));
-  const fill = easeBack(prog(f, POP + 78, POP + 92));
+  const fill = easeOut(prog(f, POP + 74, POP + 86));
+  const flame = easeBack(prog(f, POP + 78, POP + 94));
   const halo = prog(f, POP + 80, POP + 116);
-  ctx.fillStyle = rgb(C.bg);
-  ctx.beginPath(); ctx.arc(x, y, 21, 0, Math.PI * 2); ctx.fill();
-  ctx.strokeStyle = rgb(C.future); ctx.lineWidth = 3;
-  ctx.beginPath(); ctx.arc(x, y, 20, 0, Math.PI * 2); ctx.stroke();
+  const R = DOT_R;
+  ctx.fillStyle = rgb(mixC(C.future, [64, 34, 20], fill));
+  ctx.beginPath(); ctx.arc(x, y, R, 0, Math.PI * 2); ctx.fill();
   if (sweep > 0) {
-    ctx.strokeStyle = rgb(C.emberHi); ctx.lineWidth = 3.5; ctx.lineCap = "round";
-    ctx.beginPath(); ctx.arc(x, y, 20, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweep); ctx.stroke();
+    ctx.strokeStyle = rgb(C.ember); ctx.lineWidth = 6; ctx.lineCap = "round";
+    ctx.beginPath(); ctx.arc(x, y, R - 3, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * sweep); ctx.stroke();
   }
   if (halo > 0 && halo < 1) {
-    ctx.strokeStyle = rgb(C.ember, 0.55 * (1 - halo)); ctx.lineWidth = 2.5;
-    ctx.beginPath(); ctx.arc(x, y, 20 + 34 * easeOut(halo), 0, Math.PI * 2); ctx.stroke();
+    ctx.strokeStyle = rgb(C.ember, 0.5 * (1 - halo)); ctx.lineWidth = 4;
+    ctx.beginPath(); ctx.arc(x, y, R + 34 * easeOut(halo), 0, Math.PI * 2); ctx.stroke();
   }
-  if (fill > 0) {
-    const g = ctx.createRadialGradient(x - 4, y - 5, 1, x, y, 21);
-    g.addColorStop(0, rgb([255, 214, 160])); g.addColorStop(1, rgb(C.ember));
-    ctx.fillStyle = g;
-    ctx.beginPath(); ctx.arc(x, y, 20 * fill, 0, Math.PI * 2); ctx.fill();
-    // tiny flame mark in the dot
-    if (fill > 0.6) {
-      ctx.save();
-      ctx.translate(x, y + 0.5); ctx.scale(0.52 * fill, 0.52 * fill);
-      ctx.fillStyle = rgb(C.bg, 0.85);
-      ctx.beginPath(); ctx.moveTo(0, -18); ctx.quadraticCurveTo(15, -2, 10, 9); ctx.quadraticCurveTo(0, 18, -10, 9); ctx.quadraticCurveTo(-13, -2, -4, -8); ctx.quadraticCurveTo(-2, -2, 0, -18); ctx.fill();
-      ctx.restore();
-    }
+  if (flame > 0) {
+    // the streak flame itself, scaled to sit inside the circle (flame units: 45 tall, centred)
+    ctx.save();
+    ctx.translate(x, y + 1);
+    const k = 1.32 * flame;
+    ctx.scale(k, k);
+    const sway = f > POP + 100 ? 1 + 0.025 * Math.sin((f - POP) * 0.66) : 1;
+    Fire.drawFlame(ctx, 1, sway, 0);
+    Fire.view.k = view.s * k;
+    Fire.drawGem(ctx, 1, 1);
+    ctx.restore();
   }
 }
 
@@ -837,7 +850,7 @@ const q = new URLSearchParams(location.search);
 if (q.has("f")) { setPaused(true); frame = +q.get("f"); }
 const start = () => { calibrateFonts(ctx); requestAnimationFrame(tick); };
 (document.fonts && document.fonts.load) ? Promise.all([
-  document.fonts.load("200 100px 'Inter Tight'"), document.fonts.load("300 100px 'Inter Tight'"), document.fonts.load("600 100px 'Inter Tight'"),
+  document.fonts.load("900 100px Nunito"), document.fonts.load("800 100px Nunito"), document.fonts.load("700 100px Nunito"),
 ]).then(start, start) : start();
 })();
 </script>
