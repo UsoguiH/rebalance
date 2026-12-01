@@ -11,11 +11,11 @@
 </style>
 <style>
   :root {
-    color-scheme: dark;
-    --bg: #0d0e11;
-    --ui: rgba(255, 255, 255, 0.07);
-    --ui-hover: rgba(255, 255, 255, 0.14);
-    --ui-text: rgba(255, 255, 255, 0.6);
+    color-scheme: light;
+    --bg: #fffffc;
+    --ui: rgba(0, 0, 0, 0.06);
+    --ui-hover: rgba(0, 0, 0, 0.11);
+    --ui-text: rgba(0, 0, 0, 0.55);
   }
   html, body { height: 100%; margin: 0; background: var(--bg); overflow: hidden; }
   body { font: 13px/1.2 Fredoka, system-ui, sans-serif; color: var(--ui-text); }
@@ -29,7 +29,7 @@
     background: var(--ui); color: var(--ui-text); font: inherit; font-weight: 500; cursor: pointer;
   }
   .bar button:hover, .bar select:hover { background: var(--ui-hover); }
-  .bar select option { background: #111; }
+  .bar select option { background: #fff; }
   .frame { position: fixed; bottom: 10px; right: 14px; font-variant-numeric: tabular-nums; opacity: 0.25; }
 </style>
 </head>
@@ -586,12 +586,12 @@ return { view, renderRelightBurst, drawFlame, drawGem };
 // ---------- design ----------
 const W = 852, H = 1620, CX = W / 2;
 const C = {
-  bg: [13, 14, 17], bg2: [20, 21, 26],
-  text: [244, 240, 236], dim: [128, 126, 134], faint: [62, 63, 72],
+  bg: [255, 255, 252], bg2: [255, 255, 252],
+  text: [229, 229, 226], dim: [133, 133, 131], faint: [205, 205, 202],
   ember: [255, 122, 36], emberHi: [255, 176, 92], ember2: [255, 92, 48],
-  track: [36, 37, 44], future: [44, 46, 55],
+  track: [236, 236, 233], future: [229, 229, 229],
   // reference streak-screen colours
-  num1: [251, 183, 40], num2: [252, 160, 18], dayStreak: [245, 166, 35], label: [128, 130, 140], today: [255, 150, 0],
+  num1: [251, 183, 40], num2: [252, 160, 18], dayStreak: [245, 166, 35], label: [175, 175, 172], today: [255, 150, 0],
   done: [255, 150, 0], freeze: [28, 176, 246], freezeHi: [110, 206, 252], gem: [28, 176, 246], spark: [255, 200, 0], spark2: [255, 150, 0],
 };
 const FLAME_K = 6.4;                 // px per flame unit
@@ -604,17 +604,10 @@ const POP = 62;                      // burst frame (the flame relight starts at
 
 // ---------- glow behind the flame ----------
 function drawGlow(ctx, f) {
-  const k = easeOut(prog(f, POP - 6, POP + 10));
-  const breathe = f > POP + 30 ? 0.04 * Math.sin((f - POP) * 0.07) : 0;
-  const a = 0.2 * k + 0.12 * Math.exp(-Math.max(0, f - POP) / 14) * k + breathe * k;
-  if (a <= 0.002) return;
-  const r = 380 + 40 * k;
-  const g = ctx.createRadialGradient(CX, FLAME_Y + 30, 0, CX, FLAME_Y + 30, r);
-  g.addColorStop(0, `rgba(255,110,30,${a})`);
-  g.addColorStop(0.45, `rgba(255,80,20,${a * 0.35})`);
-  g.addColorStop(1, "rgba(255,60,10,0)");
-  ctx.fillStyle = g;
-  ctx.fillRect(CX - r, FLAME_Y + 30 - r, r * 2, r * 2);
+  // pale disc under the flame, grey before the burst, warm after (as in the reference)
+  const k = easeOut(prog(f, POP - 4, POP + 10));
+  ctx.fillStyle = rgb(mixC([240, 240, 238], [254, 237, 172], k));
+  ctx.beginPath(); ctx.ellipse(CX, FLAME_Y + 150, 92, 22, 0, 0, Math.PI * 2); ctx.fill();
 }
 
 function drawFlame(ctx, f) {
@@ -666,7 +659,7 @@ function drawCount(ctx, f) {
   for (let i = 0; i < n; i++) {
     const x = x0 + i * digitW;
     if (FROM[i] === TO[i]) {
-      ctx.globalAlpha = appear * lerp(0.32, 1, lit);
+      ctx.globalAlpha = appear;
       chunky(ctx, TO[i], x, base, g, lit);
       continue;
     }
@@ -677,8 +670,8 @@ function drawCount(ctx, f) {
     ctx.beginPath(); ctx.rect(x - digitW / 2, base - 230, digitW, 260); ctx.clip();
     const blur = Math.sin(Math.PI * t) * 6;
     ctx.filter = blur > 0.3 ? `blur(${(blur * view.s).toFixed(2)}px)` : "none";
-    if (t < 1) { ctx.globalAlpha = appear * 0.32 * (1 - t); ctx.fillStyle = rgb(C.text); ctx.fillText(FROM[i], x, base - t * dist); }
-    if (t > 0) { ctx.globalAlpha = appear * lerp(0.32, 1, lit) * t; chunky(ctx, TO[i], x, base + (1 - t) * dist, g, lit); }
+    if (t < 1) { ctx.globalAlpha = appear * (1 - t); ctx.fillStyle = rgb(C.text); ctx.fillText(FROM[i], x, base - t * dist); }
+    if (t > 0) { ctx.globalAlpha = appear * t; chunky(ctx, TO[i], x, base + (1 - t) * dist, g, lit); }
     ctx.restore();
   }
   ctx.restore();
@@ -774,7 +767,7 @@ function drawToday(ctx, f, x, y) {
   const s = TODAY_POP(f);
   ctx.save();
   ctx.translate(x, y); ctx.scale(s, 1 / Math.sqrt(Math.max(0.5, s)));
-  ctx.fillStyle = rgb([64, 34, 20]); ctx.beginPath(); ctx.arc(0, 0, DOT_R, 0, Math.PI * 2); ctx.fill();
+  ctx.fillStyle = rgb([255, 238, 214]); ctx.beginPath(); ctx.arc(0, 0, DOT_R, 0, Math.PI * 2); ctx.fill();
   ctx.strokeStyle = rgb(C.done); ctx.lineWidth = 6;
   ctx.beginPath(); ctx.arc(0, 0, DOT_R - 3, 0, Math.PI * 2); ctx.stroke();
   ctx.translate(0, 1);
@@ -884,9 +877,9 @@ function drawButton(ctx, f) {
   ctx.beginPath();
   ctx.moveTo(-BTN.w / 2 + r, -r); ctx.lineTo(BTN.w / 2 - r, -r); ctx.arc(BTN.w / 2 - r, 0, r, -Math.PI / 2, Math.PI / 2);
   ctx.lineTo(-BTN.w / 2 + r, r); ctx.arc(-BTN.w / 2 + r, 0, r, Math.PI / 2, Math.PI * 1.5); ctx.closePath();
-  ctx.fillStyle = btnHover ? "rgb(255,248,240)" : rgb(C.text);
+  ctx.fillStyle = btnHover ? "rgb(255,166,40)" : rgb(C.done);
   ctx.fill();
-  ctx.font = btnFont; ctx.fillStyle = rgb(C.bg); ctx.textAlign = "center"; ctx.textBaseline = "middle";
+  ctx.font = btnFont; ctx.fillStyle = "#fff"; ctx.textAlign = "center"; ctx.textBaseline = "middle";
   ctx.fillText("Continue", 0, 2);
   ctx.restore();
 }
