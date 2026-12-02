@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1">
+<title>شجرة العائلة</title>
+<link rel="stylesheet" href="css/app.css">
+<link rel="stylesheet" href="css/exact.css">
+</head>
+<body>
+<header class="bar">
+  <h1 id="title" contenteditable="true" spellcheck="false">شجرة العائلة</h1>
+  <div class="search">
+    <input id="search" type="search" placeholder="ابحث عن اسم…" autocomplete="off">
+    <span id="searchCount"></span>
+  </div>
+  <div class="tools">
+    <button id="exportPng" title="حفظ الشجرة كصورة">🖼 صورة</button>
+    <button id="printBtn" title="طباعة">🖨 طباعة</button>
+    <button id="exportJson" title="حفظ البيانات في ملف">⬇ حفظ ملف</button>
+    <label class="btn" title="فتح ملف بيانات">⬆ فتح ملف<input id="importJson" type="file" accept=".json,application/json" hidden></label>
+    <button id="resetAll" class="danger" title="مسح كل الأسماء والأغصان الجديدة">مسح الكل</button>
+  </div>
+</header>
+<main>
+  <div id="stage">
+    <svg id="tree" xmlns="http://www.w3.org/2000/svg" preserveAspectRatio="xMidYMid meet">
+      <defs id="defs">
+        <radialGradient id="pulse"><stop offset="0" stop-color="#ffe27a" stop-opacity=".9"/><stop offset="1" stop-color="#ffe27a" stop-opacity="0"/></radialGradient>
+      </defs>
+      <g id="gGlow"></g>
+      <g id="gBark"></g>
+      <g id="gNewBark"></g>
+      <g id="gLeaves"></g>
+      <g id="gNewLeaves"></g>
+      <g id="gPlaques"></g>
+      <g id="gLine"></g>
+      <g id="gBeads"></g>
+    </svg>
+    <div class="zoom">
+      <button id="zoomIn" aria-label="تكبير">+</button>
+      <button id="zoomOut" aria-label="تصغير">−</button>
+      <button id="zoomFit" aria-label="ملاءمة">⤢</button>
+    </div>
+    <div id="legend"></div>
+    <div id="hint" hidden></div>
+    <div id="stats"></div>
+  </div>
+  <aside id="panel" hidden>
+    <button id="closePanel" class="close" aria-label="إغلاق">×</button>
+    <div id="panelBody"></div>
+  </aside>
+</main>
+<script src="js/grow-parts.js"></script>
+<script src="js/tree-exact.js"></script>
+<script src="js/exact-app.js"></script>
+</body>
+</html>

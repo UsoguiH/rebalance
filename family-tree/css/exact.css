@@ -1,0 +1,42 @@
+/* exact tree: medallions, names, growth animation */
+#stage { background: #fff; }
+.bead { cursor: pointer; }
+.bead .ring { transition: stroke .2s, stroke-width .2s; }
+.bead:hover .ring { stroke: #b8860b; }
+.bead.sel .ring { stroke: #e0a82e; stroke-width: 7; }
+.bead.line .ring { stroke: #e0a82e; stroke-width: 5.5; }
+.bead.kid .ring { stroke: #fff; stroke-dasharray: 6 4; stroke-width: 4.5; }
+.bead.match .ring { stroke: #d6336c; stroke-width: 7; }
+.bead.dim { opacity: .4; }
+.bead text, .plaque text {
+  font-family: var(--font); font-weight: 700; fill: #2b1d10; pointer-events: none;
+  text-anchor: middle; dominant-baseline: central;
+}
+.plaque { cursor: pointer; }
+.plaque .hit { fill: transparent; }
+.plaque:hover .hit, .plaque.sel .hit, .plaque.line .hit { stroke: #e0a82e; stroke-width: 5; }
+#gLine path { fill: none; stroke: #e0a82e; stroke-width: 6; stroke-linecap: round; stroke-linejoin: round;
+  stroke-dasharray: 12 10; opacity: .95; pointer-events: none; }
+.leaf { transition: opacity .35s ease; }
+.leaf.gone { opacity: 0; }
+
+/* growing a new branch */
+.grow-mask { transition: stroke-dashoffset .9s cubic-bezier(.35,.1,.25,1); }
+.pop { transform-box: fill-box; transform-origin: center; animation: pop .55s cubic-bezier(.2,1.6,.4,1) both; }
+@keyframes pop { 0% { transform: scale(0); } 100% { transform: scale(1); } }
+.unfold { animation: unfold .5s cubic-bezier(.2,1.4,.4,1) both; }
+@keyframes unfold { 0% { transform: rotate(-28deg) scale(0); opacity: 0; } 60% { opacity: 1; } 100% { transform: rotate(0) scale(1); opacity: 1; } }
+.halo { pointer-events: none; animation: halo 1.4s ease-out both; transform-box: fill-box; transform-origin: center; }
+@keyframes halo { 0% { opacity: .95; transform: scale(.6); } 100% { opacity: 0; transform: scale(2.6); } }
+.ready .ring { animation: ready 1.2s ease-in-out 2; }
+@keyframes ready { 50% { stroke: #ffd43b; stroke-width: 9; } }
+
+#panel .grow { margin-top: 6px; display: flex; gap: 8px; flex-wrap: wrap; }
+#panel .grow button.primary { background: #6b8e23; color: #fff; border-color: #6b8e23; }
+#panel .grow button.primary:hover { background: #567317; }
+#panel .sub { font-size: 12px; color: var(--muted); margin-top: 4px; }
+
+@media print {
+  .bead .ring { stroke-width: 3.4 !important; }
+  #gLine { display: none; }
+}

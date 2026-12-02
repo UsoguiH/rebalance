@@ -16,3 +16,11 @@ html = html.replace('<script src="js/slots.js"></script>',
 html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
 (root / "family-tree.html").write_text(html, encoding="utf-8")
 print("wrote family-tree.html", round(len(html) / 1e6, 2), "MB")
+
+# the exact traced tree with growing branches: everything is vector, no picture needed
+html = (root / "exact.html").read_text(encoding="utf-8")
+for css_file in ["css/app.css", "css/exact.css"]:
+    html = html.replace(f'<link rel="stylesheet" href="{css_file}">', "<style>\n" + (root / css_file).read_text(encoding="utf-8") + "</style>")
+html = re.sub(r'<script src="([^"]+)"></script>', inline, html)
+(root / "family-tree-exact.html").write_text(html, encoding="utf-8")
+print("wrote family-tree-exact.html", round(len(html) / 1e6, 2), "MB")
