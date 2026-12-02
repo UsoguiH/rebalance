@@ -1,0 +1,122 @@
+:root {
+  --bg: #fbf6ec;
+  --paper: #fffdf8;
+  --ink: #3b2a1a;
+  --muted: #8a7560;
+  --line: #e6dccb;
+  --accent: #7a4a22;
+  --gold: #e0a82e;
+  --danger: #b4442f;
+  --font: "Noto Naskh Arabic", "Amiri", "Traditional Arabic", Tahoma, "Segoe UI", sans-serif;
+}
+* { box-sizing: border-box; }
+html, body { margin: 0; height: 100%; }
+body {
+  background: var(--bg); color: var(--ink); font-family: var(--font);
+  display: flex; flex-direction: column; overflow: hidden;
+}
+button, .btn, input, textarea { font: inherit; }
+button, .btn {
+  background: var(--paper); color: var(--ink); border: 1px solid var(--line);
+  border-radius: 8px; padding: 6px 10px; cursor: pointer; font-size: 14px; white-space: nowrap;
+}
+button:hover, .btn:hover { border-color: var(--accent); }
+button.on { background: var(--accent); color: #fff; border-color: var(--accent); }
+button.danger { color: var(--danger); }
+
+.bar {
+  display: flex; flex-wrap: wrap; align-items: center; gap: 8px 16px;
+  padding: 8px 16px; background: var(--paper); border-bottom: 1px solid var(--line);
+}
+.bar h1 { margin: 0; font-size: 20px; color: var(--accent); outline: none; min-width: 6em; }
+.search { flex: 1; min-width: 160px; display: flex; align-items: center; gap: 6px; }
+.search input {
+  width: 100%; max-width: 320px; padding: 6px 10px; border: 1px solid var(--line);
+  border-radius: 8px; background: #fff;
+}
+#searchCount { color: var(--muted); font-size: 13px; }
+.tools { display: flex; flex-wrap: wrap; gap: 6px; }
+
+main { flex: 1; display: flex; min-height: 0; position: relative; }
+#stage { flex: 1; position: relative; overflow: hidden; touch-action: none; background: #fff; }
+#tree { width: 100%; height: 100%; display: block; cursor: grab; user-select: none; }
+#tree.panning { cursor: grabbing; }
+body.editing #tree { cursor: crosshair; }
+
+/* slots */
+.slot .hit { fill: transparent; stroke: transparent; stroke-width: 2; cursor: pointer; }
+.slot:hover .hit { stroke: var(--accent); }
+.slot.filled .hit { stroke: rgba(59, 42, 26, .35); stroke-width: 1; }
+.slot text, .plaque text {
+  font-family: var(--font); font-weight: 700; fill: #2b1d10; pointer-events: none;
+  text-anchor: middle; dominant-baseline: central;
+}
+.slot.sel .hit { stroke: var(--gold); stroke-width: 3.5; }
+.slot.line .hit { stroke: var(--gold); stroke-width: 2.5; }
+.slot.kid .hit { stroke: #fff; stroke-width: 2.5; stroke-dasharray: 3 2; }
+.slot.match .hit { stroke: #d6336c; stroke-width: 3.5; }
+.slot.dim, .plaque.dim { opacity: .35; }
+body.editing .slot .hit { stroke: #1c7ed6; stroke-dasharray: 3 2; stroke-width: 1.5; }
+body.editing .slot.sel .hit { stroke: #d6336c; stroke-width: 3; stroke-dasharray: none; }
+body.picking .slot .hit { stroke: #1c7ed6; stroke-width: 1.5; }
+.plaque .hit { fill: transparent; cursor: pointer; }
+.plaque:hover .hit, .plaque.sel .hit, .plaque.line .hit { stroke: var(--gold); stroke-width: 2.5; }
+#lineage path { fill: none; stroke: var(--gold); stroke-width: 3; stroke-linecap: round;
+  stroke-linejoin: round; stroke-dasharray: 6 5; opacity: .9; pointer-events: none; }
+
+.zoom { position: absolute; left: 12px; bottom: 12px; display: flex; flex-direction: column; gap: 6px; }
+.zoom button { width: 38px; height: 38px; font-size: 20px; padding: 0; box-shadow: 0 1px 4px rgba(0,0,0,.12); }
+#legend {
+  position: absolute; right: 12px; bottom: 12px; background: rgba(255,253,248,.92);
+  border: 1px solid var(--line); border-radius: 10px; padding: 8px 10px; font-size: 13px;
+  display: grid; gap: 4px;
+}
+#legend span { display: flex; align-items: center; gap: 6px; }
+#legend i { width: 14px; height: 14px; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); display: inline-block; }
+#stats { position: absolute; top: 10px; left: 12px; font-size: 13px; color: var(--muted);
+  background: rgba(255,253,248,.9); padding: 3px 8px; border-radius: 6px; }
+#hint { position: absolute; top: 10px; left: 50%; transform: translateX(-50%); background: #1c7ed6; color: #fff;
+  padding: 6px 14px; border-radius: 20px; font-size: 14px; box-shadow: 0 2px 8px rgba(0,0,0,.2); }
+
+/* side panel */
+#panel {
+  width: 340px; max-width: 100%; background: var(--paper); border-inline-start: 1px solid var(--line);
+  overflow-y: auto; padding: 16px; position: relative;
+}
+#panel h2 { margin: 0 0 4px; font-size: 18px; }
+#panel .tone { display: inline-flex; align-items: center; gap: 6px; color: var(--muted); font-size: 13px; margin-bottom: 12px; }
+#panel .tone i { width: 12px; height: 12px; border-radius: 50%; border: 1px solid rgba(0,0,0,.35); }
+#panel label { display: block; font-size: 13px; color: var(--muted); margin: 10px 0 4px; }
+#panel input[type=text], #panel textarea {
+  width: 100%; padding: 7px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink);
+}
+#panel textarea { min-height: 70px; resize: vertical; }
+#panel .row { display: flex; gap: 8px; }
+#panel .row > div { flex: 1; }
+#panel .father { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+#panel .father b { font-size: 15px; }
+#panel .nasab { background: #fff7e3; border: 1px solid #f1dfb4; border-radius: 8px; padding: 8px 10px;
+  margin-top: 14px; font-size: 15px; line-height: 1.8; }
+#panel .kids { display: flex; flex-wrap: wrap; gap: 6px; }
+#panel .kids button { font-size: 13px; padding: 3px 8px; }
+#panel .actions { margin-top: 18px; display: flex; gap: 8px; flex-wrap: wrap; }
+#panel .close { position: absolute; left: 10px; top: 10px; width: 30px; height: 30px; padding: 0; font-size: 18px; }
+#panel select { font: inherit; padding: 5px; border-radius: 8px; border: 1px solid var(--line); }
+
+@media (max-width: 760px) {
+  .bar { padding: 8px 12px; }
+  .bar h1 { font-size: 17px; }
+  .tools button, .tools .btn { font-size: 12px; padding: 5px 8px; }
+  main { flex-direction: column; }
+  #panel { position: absolute; inset: auto 0 0 0; width: auto; max-height: 60%;
+    border-inline-start: none; border-top: 1px solid var(--line); box-shadow: 0 -4px 16px rgba(0,0,0,.15);
+    border-radius: 14px 14px 0 0; z-index: 5; }
+  #legend { font-size: 11px; padding: 6px 8px; }
+}
+
+@media print {
+  .bar, .zoom, #panel, #hint, #stats { display: none !important; }
+  body, #stage { background: #fff; overflow: visible; }
+  .slot .hit, .plaque .hit { stroke: transparent !important; }
+  #lineage { display: none; }
+}
