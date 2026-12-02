@@ -53,11 +53,14 @@ window.TreeParts = (() => {
   // Leaf stems 4-5 px. Bark: centre #6c360d, edge #60340d, median #61330c.
   const BRANCH = { tip: 6.5, perPx: 0.047, stem: 4.5, fill: "#6a360d", edge: "#4e2a0a", light: "#86522a" };
   const branchWidth = (reach) => BRANCH.tip + BRANCH.perPx * reach;
+  // Thickness mix of every branch pixel in the picture (9,384 skeleton px, stems excluded):
+  // the width at each 5% step, thinnest to thickest. The tree's branches are mapped onto this.
+  const BRANCH_QUANTILES = [5.6, 5.6, 6.0, 6.0, 6.0, 6.4, 7.2, 8.0, 8.0, 8.8, 10.0, 10.4, 11.6, 12.4, 14.0, 15.6, 18.0, 22.0, 27.2, 33.6, 50];
   // Heading (degrees outward from vertical) along limbs, every 80 px from the trunk:
   //   centre limbs  6, 1, 3, 10, 14  then forks of 25-40°
   //   side limbs   10, 24, 41, 73, 84  (a steady arc, +15-20° per 80 px)
   const CURVE = { forkDeg: [25, 40], sideTurnPer80: [15, 20] };
 
   const f = (v) => Math.round(v * 10) / 10;
-  return { LEAF, LEAF_PROFILE, LEAF_COLORS, leafD, leafColor, BEAD, BEAD_TONES, BRANCH, branchWidth, CURVE };
+  return { LEAF, LEAF_PROFILE, LEAF_COLORS, leafD, leafColor, BEAD, BEAD_TONES, BRANCH, branchWidth, BRANCH_QUANTILES, CURVE };
 })();
