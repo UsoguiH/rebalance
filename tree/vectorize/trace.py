@@ -92,5 +92,50 @@ for j,(c,full,g) in enumerate(pieces):
   layers.append(('leaf%d'%j,c,path_of(full,0.8,0.4,8))); grads.append(g)
 # ---------- banners ----------
 bpath=path_of(banner,1.2,0.5)
+# ---------- interaction metadata ----------
+woodfar=cv2.distanceTransform((wood==0).astype(np.uint8),cv2.DIST_L2,5)
+can=((leaf>0)|(M['cmask']>0)|(wood>0)).astype(np.uint8); can[1950:]=0
+can=cv2.morphologyEx(can,cv2.MORPH_CLOSE,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(81,81)))
+cs_,_=cv2.findContours(can,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE); hull=max(cs_,key=cv2.contourArea)
+hullfill=np.zeros_like(can); cv2.drawContours(hullfill,[hull],-1,1,-1)
+edgedist=cv2.distanceTransform(hullfill,cv2.DIST_L2,5)
+allowed=cv2.erode(hullfill,cv2.getStructuringElement(cv2.MORPH_ELLIPSE,(31,31)))
+ac,_=cv2.findContours(allowed,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE); ac=max(ac,key=cv2.contourArea)
+ap=cv2.approxPolyDP(ac,1.0,True).reshape(-1,2)
+leafmeta=[]
+for j,(c,full,g) in enumerate(pieces):
+  ys,xs=np.nonzero(full)
+  P=np.stack([xs,ys],1).astype(np.float64); mu=P.mean(0)
+  w,v=np.linalg.eigh(np.cov((P-mu).T)); u=v[:,1]
+  pr=(P-mu)@u; e1=mu+u*pr.min(); e2=mu+u*pr.max()
+  d1=woodfar[int(np.clip(e1[1],0,Hh-1)),int(np.clip(e1[0],0,Ww-1))]; d2=woodfar[int(np.clip(e2[1],0,Hh-1)),int(np.clip(e2[0],0,Ww-1))]
+  base,tip=(e1,e2) if d1<=d2 else (e2,e1)
+  edge=bool(edgedist[ys,xs].min()<14)
+  leafmeta.append(dict(b=[round(base[0],1),round(base[1],1)],t=[round(tip[0],1),round(tip[1],1)],c=[round(mu[0],1),round(mu[1],1)],
+     len=round(float(pr.max()-pr.min()),1),wid=round(float(4*np.sqrt(w[0])),1),edge=edge,area=int(len(xs)),bw=round(float(min(d1,d2)),1)))
+# templates: isolated typical leaves, normalised base->origin, tip on +x
+areas=np.array([m['area'] for m in leafmeta]); med=np.median(areas)
+cands=[j for j,m in enumerate(leafmeta) if abs(m['area']-med)<0.15*med and m['bw']<6]
+templates=[]
+rng=np.random.default_rng(3)
+for j in rng.choice(cands,min(8,len(cands)),replace=False):
+  m=leafmeta[j]; full=pieces[j][1]
+  cs2,_=cv2.findContours(full,cv2.RETR_EXTERNAL,cv2.CHAIN_APPROX_NONE); cc=max(cs2,key=cv2.contourArea).reshape(-1,2).astype(np.float64)
+  b=np.array(m['b']); t=np.array(m['t']); ax=(t-b)/np.linalg.norm(t-b); nx=np.array([-ax[1],ax[0]])
+  loc=np.stack([(cc-b)@ax,(cc-b)@nx],1)
+  sm=cv2.approxPolyDP(loc.astype(np.float32).reshape(-1,1,2),0.6,True).reshape(-1,2)
+  g=pieces[j][2]
+  if g:
+    g0=(np.array(g[:2])-b); g1=(np.array(g[2:4])-b)
+    gg=[round(float(g0@ax),1),round(float(g0@nx),1),round(float(g1@ax),1),round(float(g1@nx),1),g[4],g[5]]
+  else: gg=None
+  templates.append(dict(pts=[[round(float(x),1),round(float(y),1)] for x,y in sm],grad=gg,fill=pieces[j][0]))
+# plaque boxes
+nb,lb,stb,_=cv2.connectedComponentsWithStats(banner,8)
+plaques=[dict(x=int(s[0]),y=int(s[1]),w=int(s[2]),h=int(s[3])) for s in stb[1:] if s[4]>3000]
+plaques.sort(key=lambda p:p['y'])
+json.dump(dict(leaves=leafmeta,templates=templates,allowed=ap.tolist(),plaques=plaques),open('meta.json','w'))
+print('edge leaves',sum(m['edge'] for m in leafmeta),'templates',len(templates),'plaques',plaques,file=sys.stderr)
+
 json.dump(dict(grads=grads,layers=layers,circles=circles,banner=bpath,W=Ww,H=Hh),open('vec.json','w'))
 print('total chars',sum(len(l[2]) for l in layers),file=sys.stderr)
