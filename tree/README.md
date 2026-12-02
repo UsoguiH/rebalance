@@ -6,20 +6,34 @@ now editable. Everything is saved in the browser automatically.
 | Tool | What it does |
 |---|---|
 | الأسماء / Names | Tap any circle or trunk plaque and type. Arabic and English both work. |
-| دائرة / Circle | Glowing rings show every place a new circle fits: on an existing branch, or in place of an inner leaf (the leaf turns yellow and falls, the circle grows on its twig). |
-| غصن / Branch | Grows a new twig out of a branch into open space, with a circle on the end. |
-| ورقة / Leaf | Grows a new leaf on a short stem from any branch that has room. |
+| دائرة / Circle | Tap anywhere: inside the canopy, on a branch, or out in the open (a twig grows out to reach it). |
+| غصن / Branch | Tap anywhere: a new branch grows there with leaves along it and a circle at its tip. |
+| ورقة / Leaf | Tap anywhere: a leaf grows on a short stem, or on a thin twig if the spot is in the open. |
 
-Undo / redo (Ctrl+Z, Ctrl+Shift+Z), pinch or scroll to zoom, drag to pan. The menu
-downloads a PNG, saves or imports a JSON copy, switches language, or starts over.
+There is no limit. With a mouse, hovering shows a ghost of where the item will go and whether
+the tree needs to grow. Undo / redo (Ctrl+Z, Ctrl+Shift+Z), pinch or scroll to zoom, drag to pan.
 
-## How the outline stays the same
+## How the tree grows instead of colliding
 
-`app.js` keeps a half-resolution occupancy grid of every leaf, circle, branch and plaque,
-plus the canopy outline. A spot is only offered when distance fields prove the new item
-clears everything by a fixed gap (6 px for circles, 5 px for twigs, 3.5 px for leaves) and
-stays inside the canopy. The outer ring of leaves is never moved or replaced, so the
-silhouette cannot change. New leaves reuse real leaf shapes cut from the drawing, and take
-their colours from the nearest original leaf or circle, so additions look hand-drawn too.
+All geometry is stored at the original size. The tree has one growth factor `g`, scaled
+around the foot of the trunk:
+
+- wood (branches and plaques) scales by `g`, so branches get longer and thicker;
+- leaves scale by `g^0.62`;
+- circles scale by `g^0.42`.
+
+Because things grow more slowly than the space between them, every gap in the tree widens
+as `g` rises, while the silhouette keeps its shape.
+
+For each tap, `app.js` looks for a placement in rings of up to 80 screen pixels around the
+finger. It tries every way to attach the item: on the wood, or via a new twig routed so it
+never crosses other wood. A twig may also replace up to three fringe leaves, which fall away.
+For each option it bisects for the smallest `g` at which a disc model of the new pieces
+clears every leaf, circle, plaque and branch by 5 px. It then checks the result pixel by
+pixel and picks the cheapest option, weighing growth against distance from the tap. The
+whole tree then grows to that size with a rustle, keeping the tapped spot under the finger,
+and the new item sprouts.
+
+Undo shrinks the tree back.
 
 `tree.svg` is the static recreation; `data.js` is the same drawing as structured data.

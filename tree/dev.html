@@ -13,15 +13,16 @@
 <div id="stage" aria-label="Family tree canvas"><div id="world"></div></div>
 
 <div id="hint" role="status" aria-live="polite"></div>
+<div id="size" aria-live="polite"></div>
 
 <nav id="dock" aria-label="Tools">
   <button class="tool" data-mode="name" aria-pressed="true">
     <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
     <span data-t="mode_name"></span>
   </button>
-  <button class="tool" data-mode="person" aria-pressed="false">
+  <button class="tool" data-mode="circle" aria-pressed="false">
     <svg viewBox="0 0 24 24"><circle cx="10" cy="13" r="6"/><path d="M19 3v6M16 6h6"/></svg>
-    <span data-t="mode_person"></span>
+    <span data-t="mode_circle"></span>
   </button>
   <button class="tool" data-mode="branch" aria-pressed="false">
     <svg viewBox="0 0 24 24"><path d="M3 21c5-3 8-6 10-11"/><path d="M9 16c3 0 6-1 8-3"/><circle cx="14.5" cy="6.5" r="3"/></svg>
