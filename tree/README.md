@@ -1,6 +1,6 @@
 # Family tree
 
-Open `index.html` in a browser (or serve this folder). It is the traced illustration,
+Open `index.html` in a browser. It is fully self-contained (one file). Edit `dev.html` + `app.js` + `style.css` + `data.js`, then run `python3 bundle.py` to rebuild it. It is the traced illustration,
 now editable. Everything is saved in the browser automatically.
 
 | Tool | What it does |

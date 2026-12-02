@@ -1,0 +1,77 @@
+<!doctype html>
+<html lang="ar" dir="rtl">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Family Tree</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Aref+Ruqaa:wght@400;700&family=Caveat:wght@500;700&family=IBM+Plex+Sans+Arabic:wght@400;500;600&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<div id="stage" aria-label="Family tree canvas"><div id="world"></div></div>
+
+<div id="hint" role="status" aria-live="polite"></div>
+
+<nav id="dock" aria-label="Tools">
+  <button class="tool" data-mode="name" aria-pressed="true">
+    <svg viewBox="0 0 24 24"><path d="M4 20h4L19 9l-4-4L4 16z"/><path d="M13.5 6.5l4 4"/></svg>
+    <span data-t="mode_name"></span>
+  </button>
+  <button class="tool" data-mode="person" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><circle cx="10" cy="13" r="6"/><path d="M19 3v6M16 6h6"/></svg>
+    <span data-t="mode_person"></span>
+  </button>
+  <button class="tool" data-mode="branch" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M3 21c5-3 8-6 10-11"/><path d="M9 16c3 0 6-1 8-3"/><circle cx="14.5" cy="6.5" r="3"/></svg>
+    <span data-t="mode_branch"></span>
+  </button>
+  <button class="tool" data-mode="leaf" aria-pressed="false">
+    <svg viewBox="0 0 24 24"><path d="M5 19C5 10 10 5 20 4c0 10-5 15-15 15z"/><path d="M5 19l8-8"/></svg>
+    <span data-t="mode_leaf"></span>
+  </button>
+  <i class="sep"></i>
+  <button class="tool icon" id="undo" disabled data-tt="undo">
+    <svg viewBox="0 0 24 24"><path d="M9 14L4 9l5-5"/><path d="M4 9h10.5a5.5 5.5 0 010 11H11"/></svg>
+  </button>
+  <button class="tool icon" id="redo" disabled data-tt="redo">
+    <svg viewBox="0 0 24 24"><path d="M15 14l5-5-5-5"/><path d="M20 9H9.5a5.5 5.5 0 000 11H13"/></svg>
+  </button>
+</nav>
+
+<div id="zoom">
+  <button id="zin" data-tt="zoom_in"><svg viewBox="0 0 24 24"><path d="M12 5v14M5 12h14"/></svg></button>
+  <button id="zout" data-tt="zoom_out"><svg viewBox="0 0 24 24"><path d="M5 12h14"/></svg></button>
+  <button id="zfit" data-tt="fit"><svg viewBox="0 0 24 24"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg></button>
+</div>
+
+<button id="menuBtn" data-tt="menu"><svg viewBox="0 0 24 24"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+<div id="menu" hidden>
+  <button data-act="png" data-t="m_png"></button>
+  <button data-act="json" data-t="m_json"></button>
+  <button data-act="import" data-t="m_import"></button>
+  <button data-act="lang" data-t="m_lang"></button>
+  <hr>
+  <button data-act="reset" class="danger" data-t="m_reset"></button>
+</div>
+<input type="file" id="file" accept="application/json" hidden>
+
+<div id="pop" role="dialog" hidden>
+  <div class="pop-h" id="popTitle"></div>
+  <input id="popIn" dir="auto" maxlength="48" autocomplete="off" spellcheck="false">
+  <div id="popSw" class="sw"></div>
+  <div class="pop-b">
+    <button id="popRm" class="danger"></button>
+    <span class="grow"></span>
+    <button id="popClr"></button>
+    <button id="popOk" class="pri"></button>
+  </div>
+</div>
+<div id="tip" hidden></div>
+<div id="toast" hidden></div>
+
+<script src="data.js"></script>
+<script src="app.js"></script>
+</body>
+</html>

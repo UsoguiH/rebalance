@@ -1047,6 +1047,7 @@ async function exportPNG() {
 }
 
 /* ---------------- boot ---------------- */
+if (window.claude) menu.querySelectorAll('[data-act=png],[data-act=json]').forEach(b => { b.hidden = true; });
 try { const l = localStorage.getItem(STORE + '.lang'); if (l === 'en' || l === 'ar') lang = l; } catch (_) { }
 initGrids();
 fitView(false);
