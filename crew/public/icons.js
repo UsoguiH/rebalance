@@ -135,6 +135,7 @@ const C = {
   image: { l: '<rect x="3.5" y="4.5" width="17" height="15" rx="2.6"/><path d="m4 17 4.6-4.6a1.6 1.6 0 0 1 2.3 0L16 17.5M14 15l1.4-1.4a1.6 1.6 0 0 1 2.3 0l2.3 2.3"/>', s: '<circle cx="15.5" cy="8.8" r="1.6"/>' },
   download: { l: '<path d="M12 4v11M7 10.5l5 5 5-5M5 19.5h14"/>' },
   rotate: { l: '<path d="M4.5 12a7.5 7.5 0 0 1 13-5.1M19.5 12a7.5 7.5 0 0 1-13 5.1M17.5 3.5v3.6h-3.6M6.5 20.5v-3.6h3.6"/>' },
+  panes: { l: '<rect x="3" y="3.5" width="18" height="17" rx="3"/><path d="M9.5 3.5v17M9.5 12H21"/>' },
   minus: { l: '<path d="M6 12h12"/>' },
   sidebarLeft: { s: '<rect x="2.5" y="3.5" width="19" height="17" rx="4"/>', k: '<path d="M9.5 3.5v17"/>' },
   drag: { s: '<circle cx="9" cy="6" r="1.6"/><circle cx="15" cy="6" r="1.6"/><circle cx="9" cy="12" r="1.6"/><circle cx="15" cy="12" r="1.6"/><circle cx="9" cy="18" r="1.6"/><circle cx="15" cy="18" r="1.6"/>' },

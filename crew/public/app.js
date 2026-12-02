@@ -202,6 +202,7 @@ function renderRail() {
     <button class="rail-btn ${S.view === 'chat' ? 'active' : ''}" data-view="chat" title="Channels">${icon(S.view === 'chat' ? 'folderFill' : 'folder')}</button>
     <button class="rail-btn ${S.view === 'inbox' ? 'active' : ''}" data-view="inbox" title="Inbox">${icon('chat')}${unread ? `<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
     <button class="rail-btn ${S.view === 'agents' ? 'active' : ''}" data-view="agents" title="Members">${icon('grid')}</button>
+    <button class="rail-btn ${S.view === 'grid' ? 'active' : ''}" data-view="grid" title="Grid: sessions side by side">${icon('panes')}${(() => { const n = (S.grid?.[W().id] || store.get('grid:' + W().id, { panes: [] })).panes.filter(p => D().running.some(r => r.threadId === p.threadId)).length; return n ? `<span class="badge live">${n}</span>` : ''; })()}</button>
     <div class="rail-sep"></div>
     <button class="dc-dm m-only" data-mtab="messages" aria-label="Messages">${icon('message', 26)}${(() => { const n = unreadChannels().filter(c => c.dmAgentId).length; return n ? `<i class="dc-badge">${n}</i>` : ''; })()}</button>
     <div class="dc-sep m-only"></div>
@@ -335,11 +336,13 @@ function renderUserbar() {
 // ---------------------------------------------------------------- render: main
 function renderMain() {
   const main = $('#main');
+  $('#app').classList.toggle('v-grid', S.view === 'grid');
   if (S.view === 'home') return renderHome(main);
   if (S.view === 'inbox') return renderInbox(main);
   if (S.view === 'agents') return renderAgentsPage(main);
   if (S.view === 'apps') return renderAppsPage(main);
   if (S.view === 'routines') return renderRoutinesPage(main);
+  if (S.view === 'grid') return renderGrid(main);
   const c = curChannel(); const t = curThread();
   if (!c) { main.innerHTML = `<div class="view"><div class="empty"><h3>No channels yet</h3><p>Create a category and a channel from the sidebar.</p></div></div>`; return; }
   if (c.kind === 'room' && !S.roomChat?.[c.id]) return renderRoom(main, c);
@@ -806,7 +809,7 @@ function upsertMessage(threadId, m) {
   if (i >= 0) list[i] = m; else list.push(m);
   S.status.set(m.id, m.status);
   const finished = m.role === 'agent' && (prevStatus === 'working' || prevStatus === 'queued') && ['done', 'error'].includes(m.status);
-  const here = S.view === 'chat' && curThread()?.id === threadId && document.visibilityState === 'visible';
+  const here = ((S.view === 'chat' && curThread()?.id === threadId) || (S.view === 'grid' && G().panes.some(p => p.threadId === threadId))) && document.visibilityState === 'visible';
   if (finished && !here) notifyFinished(threadId, m);
   if (finished) bump(threadId);
   if (S.view !== 'chat') return;
@@ -814,12 +817,21 @@ function upsertMessage(threadId, m) {
   if (!t || t.id !== threadId) return;
   const feed = $('#feed'); if (!feed) return;
   const stick = nearBottom();
+  paintMsg(feed, m, curChannel(), { finished, prev: list[list.length - 2], onEmpty: () => renderFeed(), beforeInsert: () => $('#followups')?.remove() });
+  if (finished || i < 0) refreshFollowups();
+  if (stick || (m.role === 'user' && i < 0)) scrollToBottom(i < 0);
+  else if (i < 0 || finished) showJump();
+  if (m.role === 'agent' && m.status === 'done') markRead();
+}
+// Draw one message into a feed: patch a working row in place, swap a finished one, or append a new one.
+// The channel view and every Grid pane use it.
+function paintMsg(feed, m, c, { finished = false, prev, onEmpty, beforeInsert } = {}) {
   const node = feed.querySelector(`[data-mid="${m.id}"]`);
   if (node && node.classList.contains('g-working') && (m.status === 'working' || m.status === 'queued')) {
     // Patch the working row in place so the avatar keeps moving, the phrase keeps cycling
     // and a tap on it never lands on a node that was just swapped out.
     const tmp = document.createElement('div');
-    tmp.innerHTML = msgHtml(m, curChannel());
+    tmp.innerHTML = msgHtml(m, c);
     const fresh = tmp.firstElementChild;
     const oldTick = node.querySelector('.gw-tick'), newTick = fresh.querySelector('.gw-tick');
     if (oldTick && newTick && oldTick.dataset.sig !== newTick.dataset.sig) { oldTick.replaceWith(newTick); node.classList.remove('still'); }
@@ -838,7 +850,7 @@ function upsertMessage(threadId, m) {
     const hadBody = !!node.querySelector('.body');
     const tmp = document.createElement('div');
     const wasOpen = node.classList.contains('open');
-    tmp.innerHTML = msgHtml(m, curChannel());
+    tmp.innerHTML = msgHtml(m, c);
     const fresh = tmp.firstElementChild;
     if (finished && wasOpen && !S.open.has(m.id)) {
       // Let the finished steps sit for a moment, then fold them away.
@@ -853,18 +865,14 @@ function upsertMessage(threadId, m) {
     if (!hadBody) fresh.querySelector('.body')?.classList.add('enter');
     node.replaceWith(fresh);
   } else {
-    if (feed.querySelector('.empty, .g-empty, .g-intro')) { renderFeed(); }
+    if (onEmpty && feed.querySelector('.empty, .g-empty, .g-intro, .gp-empty')) { onEmpty(); }
     else {
-      $('#followups')?.remove();
-      const prev = list[list.length - 2];
-      feed.insertAdjacentHTML('beforeend', daySep(m.ts, prev?.ts) + msgHtml(m, curChannel()));
+      feed.querySelector('.gp-empty')?.remove();
+      beforeInsert?.();
+      feed.insertAdjacentHTML('beforeend', (prev !== undefined ? daySep(m.ts, prev?.ts) : '') + msgHtml(m, c));
       feed.lastElementChild.classList.add('enter');
     }
   }
-  if (finished || i < 0) refreshFollowups();
-  if (stick || (m.role === 'user' && i < 0)) scrollToBottom(i < 0);
-  else if (i < 0 || finished) showJump();
-  if (m.role === 'agent' && m.status === 'done') markRead();
 }
 let readTimer = null;
 function markRead() {
@@ -1861,6 +1869,432 @@ function cvChromeWho() {
   pill.hidden = !who;
   if (who) pill.querySelector('span').textContent = `${who.name} is browsing`;
 }
+
+// ---------------------------------------------------------------- Grid: many sessions side by side
+// Put any members or sessions next to each other and work with all of them at once: each pane is a
+// live chat with its own box; panes tile by themselves (3 + 2 for five), and you can drag the gaps
+// to resize, drag a header to swap, maximize one, or message every pane from the bar at the bottom.
+// On a phone the panes become cards you swipe through.
+const gridNarrow = () => innerWidth <= 900;   // panes become swipeable cards
+const gridKey = () => 'grid:' + W().id;
+function G() { const all = (S.grid ||= {}); return all[W().id] ||= store.get(gridKey(), { panes: [], rowW: [], max: null }); }
+function saveGrid() { store.set(gridKey(), G()); }
+const paneById = id => G().panes.find(p => p.id === id);
+function paneCtx(p) {
+  const f = chanOfThread(p.threadId); if (!f) return null;
+  const a = agentById(p.agentId) || agentById(f.c.dmAgentId) || agentById(f.c.agentId) || agents()[0];
+  return { ...f, a };
+}
+function gridRows(n) {
+  // How many panes per row: 1 · 2 · 3 · 2×2 · 3+2 · 3×2 · 4+3 · 4×2 · 3×3 …
+  if (n <= 3) return n ? [n] : [];
+  const cols = n === 4 ? 2 : n <= 6 ? 3 : n <= 8 ? 4 : n === 9 ? 3 : 4;
+  const rows = Math.ceil(n / cols), base = Math.floor(n / rows), extra = n % rows;
+  return Array.from({ length: rows }, (_, i) => base + (i < extra ? 1 : 0));
+}
+function paneState(p) {
+  const r = D().running.find(x => x.threadId === p.threadId && x.agentId === p.agentId) || D().running.find(x => x.threadId === p.threadId);
+  if (r) return { k: 'working', r };
+  const last = [...(S.messages[p.threadId] || [])].reverse().find(m => m.role === 'agent');
+  if (last?.status === 'waiting') return { k: 'waiting' };
+  if (last?.status === 'error') return { k: 'error' };
+  return { k: 'idle' };
+}
+async function gridAdd(threadId, agentId, { open = true } = {}) {
+  const g = G();
+  const have = g.panes.find(p => p.threadId === threadId && p.agentId === agentId);
+  if (have) { S.gridFocus = have.id; if (open && S.view !== 'grid') setView('grid'); else gridFocusPane(have.id, true); return have; }
+  const p = { id: uid(), threadId, agentId, w: 1 };
+  g.panes.push(p); g.max = null; saveGrid(); S.gridFocus = p.id;
+  if (!S.messages[threadId]) S.messages[threadId] = await api('GET', `/api/threads/${threadId}/messages`).catch(() => []);
+  if (open && S.view !== 'grid') setView('grid');
+  else if (S.view === 'grid') {
+    if (g.panes.length === 1) return renderMain();   // the first pane replaces the welcome
+    gridMountPane(p); gridLayout(true); gridChrome(); gridFocusPane(p.id, true);
+  }
+  return p;
+}
+function uid() { return Math.random().toString(36).slice(2, 9); }
+function gridRemove(id) {
+  const g = G(); const el = S.gridEls?.get(id);
+  g.panes = g.panes.filter(p => p.id !== id); if (g.max === id) g.max = null; saveGrid();
+  const done = () => { el?.remove(); S.gridEls?.delete(id); if (!g.panes.length) renderMain(); else { gridLayout(true); gridChrome(); } };
+  if (el && !matchMedia('(prefers-reduced-motion: reduce)').matches) el.animate([{ opacity: 1, transform: 'none' }, { opacity: 0, transform: 'scale(.94)' }], { duration: 170, easing: 'ease-in' }).onfinish = done;
+  else done();
+}
+function renderGrid(main) {
+  const g = G();
+  g.panes = g.panes.filter(p => chanOfThread(p.threadId));   // a session that was deleted drops out
+  S.gridEls = new Map();
+  const working = g.panes.filter(p => paneState(p).k === 'working').length;
+  main.innerHTML = `<div class="gd ${g.panes.length ? '' : 'empty'}" id="grid">
+    <div class="gd-top">${gridTopHtml(working)}</div>
+    <div class="gd-stage" id="gd-stage"></div>
+    ${g.panes.length > 1 ? gridAllBar() : ''}
+  </div>`;
+  if (!g.panes.length) { $('#gd-stage').innerHTML = gridEmptyHtml(); return; }
+  for (const p of g.panes) gridMountPane(p);
+  gridLayout(false);
+  gridWireStage();
+  // Open each pane at its newest message.
+  requestAnimationFrame(() => { for (const el of S.gridEls.values()) { const sc = el.querySelector('.gp-scroll'); sc.scrollTop = sc.scrollHeight; } if (S.gridFocus) gridFocusPane(S.gridFocus); });
+}
+function gridTopHtml(working = G().panes.filter(p => paneState(p).k === 'working').length) {
+  const n = G().panes.length;
+  return `<button class="icon-btn mobile-only navbtn" data-act="m-back" aria-label="Back">${icon('back', 22)}</button>
+      <span class="gd-title">${icon('panes', 20)}<b>Grid</b><span class="gd-count" id="gd-count">${gridCountText(n, working)}</span></span>
+      <span class="gd-dots mobile-only" id="gd-dots"></span>
+      <span class="head-grow"></span>
+      ${n > 1 ? `<button class="gd-btn wide-only" data-gd="even" title="Make every pane the same size">${icon('panes', 16)}<span>Even out</span></button>` : ''}
+      <button class="gd-btn primary" data-gd="add">${icon('plus', 16)}<span>Add</span></button>`;
+}
+// The toolbar and the bar for every pane follow the number of panes.
+function gridChrome() {
+  const top = $('.gd-top'); if (!top) return;
+  top.innerHTML = gridTopHtml();
+  const n = G().panes.length; const bar = $('#gd-all');
+  if (n > 1) { const v = bar?.q.value || ''; if (bar) bar.outerHTML = gridAllBar(); else $('#gd-stage').insertAdjacentHTML('afterend', gridAllBar()); const nb = $('#gd-all'); if (nb && v) nb.q.value = v; }
+  else bar?.remove();
+  $('#grid')?.classList.toggle('empty', !n);
+  gridDots();
+}
+const gridCountText = (n, w) => n ? `${n} session${n > 1 ? 's' : ''}${w ? ` · <em>${w} working</em>` : ''}` : '';
+function gridEmptyHtml() {
+  const list = agents().slice(0, 8);
+  return `<div class="gd-empty">
+    <div class="gd-hero" aria-hidden="true">${list.slice(0, 3).map((a, i) => `<span class="gd-hero-p" style="--i:${i};--ac:${a.color}">${bloub(a, 34, { key: 'gh:' + a.id })}<i></i><i></i><i></i></span>`).join('')}</div>
+    <h2>Work with many at once</h2>
+    <p>Put members or sessions side by side. Each one keeps working in its own pane while you talk to the others.</p>
+    <div class="gd-quick">${list.map(a => `<button class="gd-q" data-gd-agent="${a.id}">${bloub(a, 26, { key: 'gq:' + a.id })}<span>${esc(a.name)}</span></button>`).join('')}</div>
+    <button class="gd-btn" data-gd="add">${icon('plus', 16)}<span>Add a channel or session</span></button>
+  </div>`;
+}
+function gridAllBar() {
+  const g = G(); const off = S.gridOff ||= new Set();
+  const seen = new Set();
+  const chips = g.panes.map(p => { const x = paneCtx(p); if (!x || seen.has(x.a.id + p.threadId)) return ''; seen.add(x.a.id + p.threadId);
+    return `<button type="button" class="gd-to ${off.has(p.id) ? 'off' : ''}" data-gd-to="${p.id}" title="${off.has(p.id) ? 'Include' : 'Leave out'} ${esc(x.a.name)}" aria-pressed="${!off.has(p.id)}">${bloub(x.a, 22, { key: 'gt:' + p.id })}</button>`; }).join('');
+  const n = g.panes.filter(p => !off.has(p.id)).length;
+  return `<form class="gd-all" id="gd-all"><span class="gd-tos">${chips}</span><input name="q" autocomplete="off" placeholder="Message ${n === g.panes.length ? 'all ' + n : n + ' of ' + g.panes.length}…" aria-label="Message every pane"><button class="gd-all-go" aria-label="Send to every pane">${icon('arrowUpThin', 18)}</button></form>`;
+}
+function paneHeadHtml(p) {
+  const x = paneCtx(p); if (!x) return '';
+  const { a, c, t } = x; const st = paneState(p);
+  const model = (MODELS.find(m => m[0] === a.model) || [0, a.model || 'Default'])[1];
+  const where = c.dmAgentId ? (t.main ? '' : t.title) : `#${c.name}${t.main ? '' : ' · ' + t.title}`;
+  const state = st.k === 'working' ? `<span class="gp-st on"><i></i><span class="shimmer">${esc(st.r.activity || 'Working')}</span><span class="gp-t" data-start="${st.r.startedAt || Date.now()}">${fmtDur(Date.now() - (st.r.startedAt || Date.now()))}</span></span>`
+    : st.k === 'waiting' ? `<span class="gp-st wait">${icon('alert', 13)}Needs you</span>` : st.k === 'error' ? `<span class="gp-st bad">Blocked</span>` : '';
+  return `${bloub(a, 22, { state: st.k === 'working' ? 'busy' : 'idle', key: 'gp:' + p.id })}
+    <b class="gp-name" style="color:${a.color}">${esc(a.name)}</b><span class="gp-where">${esc(where)}</span>${state}
+    <span class="gp-grow"></span>
+    <button class="gp-model" data-gp="model" title="Model">${esc(model)}${icon('chevronDown', 12)}</button>
+    <button class="gp-ib" data-gp="more" title="More" aria-label="More for ${esc(a.name)}">${icon('dots', 16)}</button>
+    <button class="gp-ib wide-only" data-gp="max" title="${G().max === p.id ? 'Back to the grid' : 'Maximize'}" aria-label="${G().max === p.id ? 'Back to the grid' : 'Maximize'}">${icon(G().max === p.id ? 'collapse' : 'expand', 15)}</button>
+    <button class="gp-ib" data-gp="close" title="Remove from Grid" aria-label="Remove ${esc(a.name)} from Grid">${icon('close', 15)}</button>`;
+}
+function gridMountPane(p) {
+  const x = paneCtx(p); if (!x) return;
+  const el = document.createElement('section');
+  el.className = 'gp'; el.dataset.pane = p.id; el.style.setProperty('--ac', x.a.color);
+  el.setAttribute('aria-label', `${x.a.name}, ${x.c.dmAgentId ? 'direct' : '#' + x.c.name}`);
+  el.innerHTML = `<header class="gp-head" data-gp-drag>${paneHeadHtml(p)}</header>
+    <div class="gp-scroll"><div class="feed gp-feed"></div></div>
+    <form class="gp-comp"><textarea rows="1" placeholder="Message ${esc(x.a.name)}…" aria-label="Message ${esc(x.a.name)}"></textarea><span class="gp-esc" hidden><kbd>Esc</kbd> stops</span><button class="gp-send" aria-label="Send">${icon('arrowUpThin', 17)}</button></form>`;
+  S.gridEls.set(p.id, el);
+  gridFillPane(p);
+  gridPaneSend(p);
+  const ta = el.querySelector('textarea');
+  ta.addEventListener('input', () => { ta.style.height = 'auto'; ta.style.height = Math.min(140, ta.scrollHeight) + 'px'; gridPaneSend(p); });
+  ta.addEventListener('keydown', e => {
+    if (e.key === 'Enter' && !e.shiftKey && !e.isComposing) { e.preventDefault(); gridSend(p); }
+    if (e.key === 'Escape' && paneState(p).k === 'working') { e.preventDefault(); e.stopPropagation(); gridStop(p); }
+  });
+  el.querySelector('.gp-comp').addEventListener('submit', e => { e.preventDefault(); paneState(p).k === 'working' && !ta.value.trim() ? gridStop(p) : gridSend(p); });
+  el.addEventListener('pointerdown', () => gridFocusPane(p.id));
+  return el;
+}
+function gridFillPane(p) {
+  const el = S.gridEls.get(p.id); const x = paneCtx(p); if (!el || !x) return;
+  const feed = el.querySelector('.gp-feed');
+  const list = (S.messages[p.threadId] || []).slice(-60);
+  feed.innerHTML = list.length ? list.map(m => msgHtml(m, x.c)).join('')
+    : `<div class="gp-empty">${bloub(x.a, 54, { key: 'gpe:' + p.id })}<b>${esc(x.a.name)} is ready</b><span>${esc(firstLine(x.a.role || 'Ask anything.', 90))}</span></div>`;
+}
+function gridPaneSend(p) {
+  const el = S.gridEls?.get(p.id); if (!el) return;
+  const busy = paneState(p).k === 'working'; const typed = !!el.querySelector('textarea').value.trim();
+  const b = el.querySelector('.gp-send');
+  const stop = busy && !typed;
+  b.classList.toggle('stop', stop); b.classList.toggle('ready', typed);
+  b.innerHTML = stop ? icon('stop', 14) : icon('arrowUpThin', 17);
+  b.setAttribute('aria-label', stop ? 'Stop' : 'Send');
+  el.querySelector('.gp-esc').hidden = !busy;
+  el.classList.toggle('working', busy);
+}
+async function gridSend(p, text) {
+  const el = S.gridEls?.get(p.id); const ta = el?.querySelector('textarea');
+  text = text ?? ta?.value.trim(); if (!text) return;
+  if (ta && text === ta.value.trim()) { ta.value = ''; ta.style.height = ''; gridPaneSend(p); }
+  try { await api('POST', `/api/threads/${p.threadId}/messages`, { text, agentId: p.agentId, mode: S.mode }); }
+  catch (e) { toast(e.message); if (ta && !ta.value) ta.value = text; }
+}
+async function gridStop(p) { try { await api('POST', `/api/threads/${p.threadId}/stop`); } catch (e) { toast(e.message); } }
+function gridFocusPane(id, scroll) {
+  S.gridFocus = id;
+  for (const [k, el] of S.gridEls || []) el.classList.toggle('focus', k === id);
+  const el = S.gridEls?.get(id); if (!el) return;
+  if (scroll && gridNarrow()) el.scrollIntoView({ behavior: 'smooth', inline: 'center', block: 'nearest' });
+  gridDots();
+}
+// Lay the panes out in rows; with FLIP, panes glide to their new places instead of jumping.
+function gridLayout(animate) {
+  const stage = $('#gd-stage'); if (!stage) return;
+  const g = G(); const els = g.panes.map(p => S.gridEls.get(p.id)).filter(Boolean);
+  const first = new Map(animate ? els.map(el => [el, el.isConnected ? el.getBoundingClientRect() : null]) : []);
+  for (const el of els) el.remove();
+  stage.innerHTML = ''; stage.classList.toggle('maxed', !!g.max);
+  const phone = gridNarrow();
+  if (g.max && !phone && paneById(g.max)) {
+    const row = document.createElement('div'); row.className = 'gd-row'; row.appendChild(S.gridEls.get(g.max)); S.gridEls.get(g.max).style.flex = '1 1 0';
+    const strip = document.createElement('div'); strip.className = 'gd-strip';
+    strip.innerHTML = g.panes.filter(p => p.id !== g.max).map(p => { const x = paneCtx(p); const st = paneState(p); return x ? `<button class="gd-mini ${st.k}" data-gd-mini="${p.id}" title="${esc(x.a.name)}">${bloub(x.a, 30, { state: st.k === 'working' ? 'busy' : 'idle', key: 'gm:' + p.id })}<span>${esc(x.a.name)}</span></button>` : ''; }).join('');
+    row.appendChild(strip); stage.appendChild(row);
+    for (const el of els) if (el !== S.gridEls.get(g.max)) { el.style.flex = ''; }
+  } else {
+    const rows = phone ? [els.length] : gridRows(els.length);
+    let k = 0;
+    rows.forEach((n, ri) => {
+      if (ri) { const gr = document.createElement('div'); gr.className = 'gd-gut-r'; gr.dataset.row = ri; gr.setAttribute('role', 'separator'); gr.setAttribute('aria-orientation', 'horizontal'); stage.appendChild(gr); }
+      const row = document.createElement('div'); row.className = 'gd-row';
+      row.style.flex = `${g.rowW[ri] || 1} 1 0`;
+      for (let j = 0; j < n; j++, k++) {
+        if (j) { const gc = document.createElement('div'); gc.className = 'gd-gut-c'; gc.setAttribute('role', 'separator'); gc.setAttribute('aria-orientation', 'vertical'); row.appendChild(gc); }
+        const el = els[k]; el.style.flex = phone ? '' : `${g.panes[k].w || 1} 1 0`; row.appendChild(el);
+      }
+      stage.appendChild(row);
+    });
+  }
+  for (const p of g.panes) { const h = S.gridEls.get(p.id)?.querySelector('.gp-head'); if (h) h.innerHTML = paneHeadHtml(p); }
+  if (!animate || matchMedia('(prefers-reduced-motion: reduce)').matches) return gridDots();
+  for (const el of els) {
+    if (!el.isConnected) continue;
+    const a = first.get(el); const b = el.getBoundingClientRect();
+    if (!a) { el.animate([{ opacity: 0, transform: 'translateY(10px) scale(.97)' }, { opacity: 1, transform: 'none' }], { duration: 300, easing: 'cubic-bezier(.22,1,.36,1)' }); continue; }
+    const dx = a.left - b.left, dy = a.top - b.top, sx = a.width / b.width, sy = a.height / b.height;
+    if (Math.abs(dx) + Math.abs(dy) < 1 && Math.abs(sx - 1) + Math.abs(sy - 1) < .01) continue;
+    el.animate([{ transformOrigin: '0 0', transform: `translate(${dx}px, ${dy}px) scale(${sx}, ${sy})` }, { transformOrigin: '0 0', transform: 'none' }], { duration: 360, easing: 'cubic-bezier(.22,1,.36,1)' });
+  }
+  gridDots();
+}
+function gridDots() {
+  const d = $('#gd-dots'); if (!d) return;
+  d.innerHTML = G().panes.map(p => { const x = paneCtx(p); return x ? `<button class="gd-dot ${p.id === S.gridFocus ? 'on' : ''} ${paneState(p).k}" data-gd-mini="${p.id}" aria-label="${esc(x.a.name)}">${bloub(x.a, 22, { key: 'gd:' + p.id })}</button>` : ''; }).join('');
+}
+// Gaps between panes drag to resize; a pane's header drags to swap it with another.
+function gridWireStage() {
+  const stage = $('#gd-stage'); if (!stage || stage.dataset.wired) return; stage.dataset.wired = 1;
+  stage.addEventListener('pointerdown', e => {
+    const gc = e.target.closest('.gd-gut-c'), gr = e.target.closest('.gd-gut-r');
+    if (gc || gr) return gridDragGutter(e, gc, gr);
+    const h = e.target.closest('[data-gp-drag]');
+    if (h && !e.target.closest('button') && !gridNarrow() && !G().max) gridDragPane(e, h.closest('.gp'));
+  });
+  stage.addEventListener('dblclick', e => { if (e.target.closest('.gd-gut-c, .gd-gut-r')) gridEven(); });
+  if (gridNarrow()) stage.addEventListener('scroll', () => {
+    clearTimeout(S.gdScrollT); S.gdScrollT = setTimeout(() => {
+      const r = stage.getBoundingClientRect(); let best = null, bd = 1e9;
+      for (const [id, el] of S.gridEls) { const d = Math.abs(el.getBoundingClientRect().left - r.left); if (d < bd) { bd = d; best = id; } }
+      if (best && best !== S.gridFocus) gridFocusPane(best);
+    }, 80);
+  }, { passive: true });
+}
+function gridDragGutter(e, gc, gr) {
+  e.preventDefault();
+  const g = G(); const t = e.target; t.setPointerCapture(e.pointerId); $('#grid').classList.add('dragging', gc ? 'col' : 'row');
+  const x0 = e.clientX, y0 = e.clientY;
+  if (gc) {
+    const L = gc.previousElementSibling, R = gc.nextElementSibling;
+    const pl = paneById(L.dataset.pane), pr = paneById(R.dataset.pane);
+    const wl = L.getBoundingClientRect().width, wr = R.getBoundingClientRect().width, tot = (pl.w || 1) + (pr.w || 1);
+    const move = ev => { const nl = Math.max(240, Math.min(wl + wr - 240, wl + ev.clientX - x0)); pl.w = tot * nl / (wl + wr); pr.w = tot - pl.w; L.style.flex = `${pl.w} 1 0`; R.style.flex = `${pr.w} 1 0`; };
+    return gridDragEnd(t, move);
+  }
+  const ri = +gr.dataset.row; const T = gr.previousElementSibling, B = gr.nextElementSibling;
+  const ht = T.getBoundingClientRect().height, hb = B.getBoundingClientRect().height, tot = (g.rowW[ri - 1] || 1) + (g.rowW[ri] || 1);
+  const move = ev => { const nt = Math.max(180, Math.min(ht + hb - 180, ht + ev.clientY - y0)); g.rowW[ri - 1] = tot * nt / (ht + hb); g.rowW[ri] = tot - g.rowW[ri - 1]; T.style.flex = `${g.rowW[ri - 1]} 1 0`; B.style.flex = `${g.rowW[ri]} 1 0`; };
+  gridDragEnd(t, move);
+}
+function gridDragEnd(t, move) {
+  const up = () => { t.removeEventListener('pointermove', move); t.removeEventListener('pointerup', up); t.removeEventListener('pointercancel', up); $('#grid')?.classList.remove('dragging', 'col', 'row'); saveGrid(); };
+  t.addEventListener('pointermove', move); t.addEventListener('pointerup', up); t.addEventListener('pointercancel', up);
+}
+function gridDragPane(e, el) {
+  const x0 = e.clientX, y0 = e.clientY; let on = false, over = null;
+  const h = e.target.closest('[data-gp-drag]'); h.setPointerCapture(e.pointerId);
+  const move = ev => {
+    const dx = ev.clientX - x0, dy = ev.clientY - y0;
+    if (!on && Math.hypot(dx, dy) < 6) return;
+    if (!on) { on = true; el.classList.add('lifted'); $('#grid').classList.add('swapping'); }
+    el.style.transform = `translate(${dx}px, ${dy}px) rotate(${Math.max(-2, Math.min(2, dx / 120))}deg)`;
+    el.style.pointerEvents = 'none';
+    const under = document.elementFromPoint(ev.clientX, ev.clientY)?.closest('.gp');
+    el.style.pointerEvents = '';
+    if (under !== over) { over?.classList.remove('drop'); over = under && under !== el ? under : null; over?.classList.add('drop'); }
+  };
+  const up = () => {
+    h.removeEventListener('pointermove', move); h.removeEventListener('pointerup', up); h.removeEventListener('pointercancel', up);
+    $('#grid')?.classList.remove('swapping');
+    if (!on) return;
+    over?.classList.remove('drop');
+    if (over) {
+      // Swap the two panes, keeping each spot's size.
+      const g = G(); const i = g.panes.findIndex(p => p.id === el.dataset.pane), j = g.panes.findIndex(p => p.id === over.dataset.pane);
+      const wi = g.panes[i].w, wj = g.panes[j].w;
+      [g.panes[i], g.panes[j]] = [g.panes[j], g.panes[i]]; g.panes[i].w = wi; g.panes[j].w = wj; saveGrid();
+    }
+    const r0 = el.getBoundingClientRect(); el.style.transform = ''; el.classList.remove('lifted');
+    // Glide from where it was dropped.
+    gridLayout(true);
+    if (!over) el.animate([{ transform: `translate(${r0.left - el.getBoundingClientRect().left}px, ${r0.top - el.getBoundingClientRect().top}px)` }, { transform: 'none' }], { duration: 320, easing: 'cubic-bezier(.22,1,.36,1)' });
+  };
+  h.addEventListener('pointermove', move); h.addEventListener('pointerup', up); h.addEventListener('pointercancel', up);
+}
+function gridEven() { const g = G(); g.panes.forEach(p => p.w = 1); g.rowW = []; saveGrid(); gridLayout(true); }
+function gridToggleMax(id) { const g = G(); g.max = g.max === id ? null : id; saveGrid(); gridLayout(true); gridFocusPane(id); }
+// What happens in a pane's thread shows up in the pane.
+function gridOnMessage(threadId, m) {
+  if (S.view !== 'grid' || !S.gridEls) return;
+  for (const p of G().panes) {
+    if (p.threadId !== threadId) continue;
+    const el = S.gridEls.get(p.id); const x = paneCtx(p); if (!el || !x) continue;
+    const sc = el.querySelector('.gp-scroll'); const stick = sc.scrollHeight - sc.scrollTop - sc.clientHeight < 140;
+    const prevStatus = el.dataset['st' + m.id];
+    paintMsg(el.querySelector('.gp-feed'), m, x.c, { finished: m.role === 'agent' && ['working', 'queued'].includes(prevStatus) && ['done', 'error'].includes(m.status) });
+    el.dataset['st' + m.id] = m.status;
+    if (stick || m.role === 'user') { sc.scrollTo({ top: sc.scrollHeight, behavior: m.role === 'user' ? 'smooth' : 'auto' }); setTimeout(() => sc.scrollTo({ top: sc.scrollHeight, behavior: 'smooth' }), 360); }   // again once the new text has grown in
+  }
+  gridHeads();
+}
+function gridHeads() {
+  if (S.view !== 'grid' || !S.gridEls) return;
+  const g = G(); let w = 0;
+  for (const p of g.panes) {
+    const el = S.gridEls.get(p.id); if (!el) continue;
+    const st = paneState(p); if (st.k === 'working') w++;
+    const h = el.querySelector('.gp-head'); const sig = st.k + (st.r?.activity || '');
+    if (h.dataset.sig !== sig) {
+      const bl = h.querySelector('crew-bloub'); const fresh = document.createElement('div'); fresh.innerHTML = paneHeadHtml(p);
+      // keep the moving avatar; swap the rest
+      [...h.children].forEach(n => { if (n !== bl) n.remove(); });
+      [...fresh.children].forEach(n => { if (n.tagName !== 'CREW-BLOUB') h.appendChild(n); });
+      if (bl) bl.setAttribute('state', st.k === 'working' ? 'busy' : 'idle');
+      h.dataset.sig = sig;
+    }
+    gridPaneSend(p);
+  }
+  const cnt = $('#gd-count'); if (cnt) cnt.innerHTML = gridCountText(g.panes.length, w);
+  if (g.max) $$('.gd-mini').forEach(b => { const p = paneById(b.dataset.gdMini); if (p) b.classList.toggle('working', paneState(p).k === 'working'); });
+}
+function gridOpenChat(p) {
+  const x = paneCtx(p); if (!x) return;
+  S.chan[W().id] = x.c.id; S.thread[x.c.id] = x.t.id; if (!x.c.dmAgentId) S.asker[x.c.id] = x.a.id; persist();
+  setView('chat');
+}
+// Add a member or a session.
+function gridPicker(replace) {
+  const g = G();
+  const inGrid = (tid, aid) => g.panes.some(p => p.threadId === tid && p.agentId === aid);
+  const chans = W().channels.filter(c => !c.dmAgentId);
+  const close = modal(`<div class="modal gd-pick" role="dialog" aria-label="${replace ? 'Show another session' : 'Add to Grid'}">
+    <h2>${replace ? 'Show another session' : 'Add to Grid'}</h2>
+    <div class="gd-pick-q">${icon('search', 16)}<input id="gdq" placeholder="Search members and channels" autocomplete="off"></div>
+    <div class="gd-pick-list" id="gdpl"></div></div>`, (bg, closeFn) => {
+    const draw = () => {
+      const q = ($('#gdq')?.value || '').trim().toLowerCase();
+      const mem = agents().filter(a => !q || a.name.toLowerCase().includes(q) || (a.role || '').toLowerCase().includes(q));
+      const ch = chans.filter(c => !q || c.name.toLowerCase().includes(q));
+      $('#gdpl').innerHTML = `${mem.length ? `<div class="gd-pick-l">Members</div>${mem.map(a => { const dm = W().channels.find(c => c.dmAgentId === a.id); const on = dm && inGrid(dm.threads.find(t => t.main)?.id, a.id);
+        return `<div class="gd-pick-row"><button class="gd-pick-main" data-pk-agent="${a.id}">${bloub(a, 30, { key: 'pk:' + a.id })}<span><b style="color:${a.color}">${esc(a.name)}</b><small>${esc(firstLine(a.role || 'Member', 70))}</small></span>${on ? `<em>${icon('check', 15)}In Grid</em>` : ''}</button><button class="gd-pick-new" data-pk-new="${a.id}" title="A fresh session with ${esc(a.name)}">${icon('plus', 15)}<span>New session</span></button></div>`; }).join('')}` : ''}
+        ${ch.length ? `<div class="gd-pick-l">Channels</div>${ch.map(c => { const ag = agentById(c.agentId);
+          return c.threads.map(t => `<button class="gd-pick-main ${t.main ? '' : 'sub'}" data-pk-thread="${t.id}" data-pk-a="${c.agentId}">${t.main ? `<span class="gd-pick-ic">${icon(chanIcon(c), 18)}</span>` : `<span class="gd-pick-ic">${icon('branch', 15)}</span>`}<span><b>${t.main ? '#' + esc(c.name) : esc(t.title)}</b><small>${esc(ag?.name || '')}${t.main ? '' : ' · #' + esc(c.name)}</small></span>${inGrid(t.id, c.agentId) ? `<em>${icon('check', 15)}In Grid</em>` : ''}</button>`).join(''); }).join('')}` : ''}
+        ${!mem.length && !ch.length ? '<p class="muted gd-pick-none">Nothing matches.</p>' : ''}`;
+    };
+    draw();
+    $('#gdq').addEventListener('input', draw);
+    setTimeout(() => !gridNarrow() && $('#gdq')?.focus(), 40);
+    bg.addEventListener('click', async e => {
+      const ag = e.target.closest('[data-pk-agent]'), nw = e.target.closest('[data-pk-new]'), th = e.target.closest('[data-pk-thread]');
+      if (!ag && !nw && !th) return;
+      closeFn();
+      let tid, aid;
+      try {
+        if (th) { tid = th.dataset.pkThread; aid = th.dataset.pkA; }
+        else {
+          aid = (ag || nw).dataset.pkAgent || nw.dataset.pkNew;
+          const c = await api('POST', '/api/dm', { agentId: aid }); await refreshState();
+          tid = c.threads?.find(t => t.main)?.id || W().channels.find(x => x.id === c.id)?.threads.find(t => t.main)?.id;
+          if (nw) { const n = (W().channels.find(x => x.id === c.id)?.threads || []).filter(t => !t.main).length; const t = await api('POST', `/api/channels/${c.id}/threads`, { title: `Session ${n + 2}` }); await refreshState(); tid = t.id; }
+        }
+        if (replace) {
+          const p = paneById(replace); if (!p) return;
+          p.threadId = tid; p.agentId = aid; saveGrid();
+          if (!S.messages[tid]) S.messages[tid] = await api('GET', `/api/threads/${tid}/messages`).catch(() => []);
+          const old = S.gridEls.get(p.id); const fresh = gridMountPane(p); old?.replaceWith(fresh); gridLayout(false); gridFocusPane(p.id);
+          const sc = fresh.querySelector('.gp-scroll'); sc.scrollTop = sc.scrollHeight;
+        } else await gridAdd(tid, aid);
+      } catch (err) { toast(err.message); }
+    });
+  });
+  return close;
+}
+function gridPaneMenu(btn, p) {
+  const x = paneCtx(p); if (!x) return;
+  menu(btn, [
+    { text: 'Open in chat', icon: 'chat', run: () => gridOpenChat(p) },
+    { text: 'Show another session here', icon: 'reload', run: () => gridPicker(p.id) },
+    ...(x.c.dmAgentId ? [] : [{ label: 'Who answers here' }, ...agents().map(a => ({ text: a.name, av: a, checked: a.id === p.agentId, run: () => { p.agentId = a.id; saveGrid(); const old = S.gridEls.get(p.id); const fresh = gridMountPane(p); old.replaceWith(fresh); gridLayout(false); } }))]),
+    '-',
+    { text: 'Remove from Grid', icon: 'close', danger: true, run: () => gridRemove(p.id) },
+  ], { alignRight: true });
+}
+function gridModelMenu(btn, p) {
+  const a = paneCtx(p)?.a; if (!a) return;
+  menu(btn, [{ label: `${a.name}'s model` }, ...MODELS.map(([v, l]) => ({ text: l, checked: a.model === v, run: async () => { try { await api('PATCH', `/api/agents/${a.id}`, { model: v }); a.model = v; for (const q of G().panes) if (q.agentId === a.id) { const h = S.gridEls.get(q.id)?.querySelector('.gp-head'); if (h) { h.dataset.sig = ''; } } gridHeads(); } catch (e) { toast(e.message); } } }))]);
+}
+async function gridSendAll(text) {
+  const off = S.gridOff || new Set();
+  const targets = G().panes.filter(p => !off.has(p.id));
+  if (!targets.length) return toast('Pick at least one pane');
+  const seen = new Set();
+  await Promise.all(targets.filter(p => { const k = p.threadId + ':' + p.agentId; if (seen.has(k)) return false; seen.add(k); return true; }).map(p => gridSend(p, text)));
+}
+// Clicks inside the Grid.
+document.addEventListener('click', e => {
+  if (S.view !== 'grid') return;
+  const t = e.target;
+  const gd = t.closest('[data-gd]'); if (gd) { const k = gd.dataset.gd; if (k === 'add') return gridPicker(); if (k === 'even') return gridEven(); }
+  const qa = t.closest('[data-gd-agent]'); if (qa) { const id = qa.dataset.gdAgent; return (async () => { const c = await api('POST', '/api/dm', { agentId: id }); await refreshState(); const ch = W().channels.find(x => x.id === c.id); await gridAdd(ch.threads.find(x => x.main).id, id); })().catch(err => toast(err.message)); }
+  const mini = t.closest('[data-gd-mini]'); if (mini) { const id = mini.dataset.gdMini; if (G().max) { G().max = id; saveGrid(); gridLayout(true); } return gridFocusPane(id, true); }
+  const to = t.closest('[data-gd-to]'); if (to) { const off = S.gridOff ||= new Set(); const id = to.dataset.gdTo; off.has(id) ? off.delete(id) : off.add(id); gridChrome(); $('#gd-all')?.q.focus(); return; }
+  const gp = t.closest('[data-gp]'); if (gp) {
+    const p = paneById(gp.closest('.gp')?.dataset.pane); if (!p) return;
+    const k = gp.dataset.gp;
+    if (k === 'close') return gridRemove(p.id);
+    if (k === 'max') return gridToggleMax(p.id);
+    if (k === 'more') return gridPaneMenu(gp, p);
+    if (k === 'model') return gridModelMenu(gp, p);
+  }
+});
+document.addEventListener('submit', e => {
+  if (e.target.id !== 'gd-all') return;
+  e.preventDefault(); const v = e.target.q.value.trim(); if (!v) return;
+  e.target.q.value = ''; gridSendAll(v);
+});
+document.addEventListener('keydown', e => {
+  if (S.view !== 'grid' || !(e.metaKey || e.ctrlKey) || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
+  const p = G().panes[+e.key - 1]; if (!p) return;
+  e.preventDefault(); gridFocusPane(p.id, true); S.gridEls.get(p.id)?.querySelector('textarea')?.focus();
+});
 
 // ---------------------------------------------------------------- composer
 function renderComposer() {
@@ -2889,6 +3323,7 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-canvas-open]'))) return openCanvas(el.dataset.canvasOpen, el.dataset.mid);
   if ((el = q('[data-cv-restore]'))) return restoreCanvas();
   if ((el = q('[data-cv-dock-close]'))) return closeCanvas();
+  if ((el = q('[data-canvas-item]')) && S.view === 'grid') { const p = paneById(el.closest('.gp')?.dataset.pane); if (p) { gridOpenChat(p); return openCanvasItem(JSON.parse(el.dataset.canvasItem), el.dataset.mid); } }
   if ((el = q('[data-canvas-item]'))) return openCanvasItem(JSON.parse(el.dataset.canvasItem), el.dataset.mid);
   if ((el = q('[data-connect-app]'))) return connectorModal(el.dataset.connectApp, { retryMid: el.dataset.mid });
   if ((el = q('[data-conn-add]'))) return connectorModal(el.dataset.connAdd);
@@ -2995,6 +3430,7 @@ document.addEventListener('click', async e => {
       ...D().workspaces.map(x => ({ text: x.name, icon: 'folder', checked: x.id === W().id, sub: tilde(x.dir), run: () => { if (x.id !== W().id) switchWs(x.id); } })),
       '-',
       { text: 'Search', icon: 'search', run: () => switcher() },
+      { text: 'Grid', icon: 'panes', sub: 'Sessions side by side', run: () => setView('grid') },
       { text: 'Workspace settings', icon: 'gear', run: () => workspaceModal(W()) },
       { text: 'New category', icon: 'folderPlus', run: () => categoryModal() },
       { text: 'New channel', icon: 'tag', run: () => channelModal(W().categories[0]?.id) },
@@ -3113,8 +3549,9 @@ function openContext(target, pos) {
   if (ch) {
     e.preventDefault();
     const c = W().channels.find(x => x.id === ch.dataset.chanId);
-    if (c.dmAgentId) return !menu(pos, [{ text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: async () => (await ask('Delete this conversation?')) && api('DELETE', `/api/channels/${c.id}`) }]);
+    if (c.dmAgentId) return !menu(pos, [{ text: 'Open in Grid', icon: 'panes', run: () => gridAdd(c.threads.find(t => t.main).id, c.dmAgentId) }, { text: 'Edit member', icon: 'edit', run: () => agentModal(agentById(c.dmAgentId)) }, { text: 'Delete conversation', icon: 'trash', danger: true, run: async () => (await ask('Delete this conversation?')) && api('DELETE', `/api/channels/${c.id}`) }]);
     return !menu(pos, [
+      { text: 'Open in Grid', icon: 'panes', run: () => gridAdd(c.threads.find(t => t.main).id, c.agentId) },
       { text: 'Edit channel', icon: 'edit', run: () => channelModal(c.catId, c) },
       { text: 'Mark as read', icon: 'check', run: () => { D().reads[c.id] = Date.now(); api('POST', `/api/channels/${c.id}/read`); renderRail(); renderSidebar(); } },
       '-',
@@ -3393,6 +3830,8 @@ function shortcutsSheet() {
 }
 function moreMenu(anchor) {
   menu(anchor, [
+    { text: 'Add to Grid', icon: 'panes', run: () => { const c = curChannel(); gridAdd(curThread().id, c.dmAgentId || S.asker[c.id] || c.agentId); } },
+    '-',
     { label: 'Panels' },
     { text: 'Canvas', icon: 'edit', checked: !!S.panel.canvas, run: () => S.panel.canvas ? closeCanvas() : canvasMenu(anchor) },
     { text: 'Terminal', icon: 'terminal', checked: S.panel.terminal, run: () => togglePanel('terminal') },
@@ -3863,6 +4302,7 @@ function connect() {
       else if (!$('#feed') || feedThread !== t?.id) renderMain();
       else { renderTabs(); renderHead(); updateSend(); renderTyping(); if (S.panel.changes) renderChanges(); if (!isThreadWorking(t.id) && !$('#followups')) refreshFollowups(); }
     } else if (S.view === 'home') refreshHome();
+    else if (S.view === 'grid') gridHeads();
     else if (S.view === 'agents' || S.view === 'apps' || S.view === 'routines') { if (!$('.modal-bg') && document.activeElement?.id !== 'appsq') renderMain(); }
     renderActivity();
     if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && !['msearch', 'appsq'].includes(document.activeElement?.id)) renderPhoneTab(); }
@@ -3884,11 +4324,12 @@ function connect() {
     // Who is working changed: redraw the rail tiles and the live sessions under channels.
     const sig = D().running.map(r => r.threadId + ':' + r.agentId).sort().join();
     if (sig !== S.runSig) { S.runSig = sig; renderRail(); renderSidebar(); drawRoomSoon(); renderCallBars(); }
-    applyRunning(); renderTyping(); if (isPhone()) renderTabbar();
+    applyRunning(); renderTyping(); gridHeads(); if (isPhone()) renderTabbar();
   });
   es.addEventListener('message', e => {
     const { threadId, message } = JSON.parse(e.data);
     upsertMessage(threadId, message);
+    gridOnMessage(threadId, message);
     if ($('#room')) drawRoomSoon();
     canvasOnMessage(threadId, message);
     if (message.role === 'agent' && message.status !== 'working') { if (S.view === 'inbox') renderMain(); }

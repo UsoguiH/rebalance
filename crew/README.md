@@ -148,6 +148,18 @@ Crew finds these from the turn itself: files a member writes, files a shell comm
 
 **From your phone.** A dev server listens on the computer Crew runs on. When you open Crew from another device (`HOST=0.0.0.0`), Canvas reaches it through a port Crew mirrors to it (plain TCP, so assets and hot reload work). Crew never mirrors its own port or Chrome's.
 
+## Grid
+
+Work with many members at once. The Grid button in the rail (or ⌃⌄ › Grid, ⋯ › Add to Grid in a chat, right-click a channel › Open in Grid) puts sessions side by side. Each pane is a live chat with its own message box: Enter sends, Esc stops a member that's working, and a thin line runs along the top of a pane while its member works.
+
+- **Add** a member (their direct chat, or **New session** for a fresh one), a channel, or one of its threads. The same member can be in several panes, one per session.
+- Panes tile by themselves: 1, 2, 3 across, then 2×2, 3+2, 3×2, 4+3 and so on. Drag the gaps between panes to resize (double-click a gap, or **Even out**, to reset), and drag a pane by its header onto another to swap them.
+- **Maximize** one pane; the others wait in a strip beside it, and a click brings any of them up.
+- The bar at the bottom messages every pane at once. Tap a face in it to leave that pane out.
+- Each pane's header has the member's model (change it there), what they're doing and for how long, and ⋯ for Open in chat, Show another session here, Who answers here (in a channel), and Remove.
+- ⌘/Ctrl+1…9 jumps to a pane's message box. The Grid is remembered per workspace.
+- On a phone the panes are cards you swipe through, with their faces at the top to jump between them.
+
 ## Using it
 
 - Type in the composer to ask the member shown under it. Change who you're asking from **To ⌄**. Set a channel's default member in **⋯ → Edit channel**.
