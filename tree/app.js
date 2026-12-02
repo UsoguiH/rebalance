@@ -165,7 +165,29 @@ async function rasterShade() {
     const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
     const im = el('image', { href: data, x: 0, y: 0, width: W, height: H });
     $('#shade').replaceWith(im); im.id = 'shade';
+    await paintHoles(cv);
   } catch (e) { /* keep the vector version */ }
+}
+/* fill the circle holes with wood whose grain is borrowed from next door, with soft edges */
+async function paintHoles(shadeCv) {
+  if (!HOLES.length) return;
+  const P = document.createElement('canvas'); P.width = W; P.height = H;
+  const M = document.createElement('canvas'); M.width = W; M.height = H;
+  const pc = P.getContext('2d'), mc = M.getContext('2d');
+  const K = document.createElement('canvas'); K.width = W; K.height = H;
+  const kc = K.getContext('2d'); kc.fill(new Path2D(T.wood.d));   // never paint outside the wood or its holes
+  mc.filter = 'blur(3px)'; mc.fillStyle = '#000';
+  for (const h of HOLES) {
+    const path = new Path2D(h.d);
+    pc.save(); pc.clip(path); pc.fillStyle = WOOD; pc.fillRect(h.bb[0], h.bb[1], h.bb[2], h.bb[3]);
+    pc.drawImage(shadeCv, h.bb[0] + h.dx, h.bb[1] + h.dy, h.bb[2], h.bb[3], h.bb[0], h.bb[1], h.bb[2], h.bb[3]); pc.restore();
+    mc.fill(path); kc.fill(new Path2D(h.hd));
+  }
+  mc.filter = 'none'; for (const h of HOLES) mc.fill(new Path2D(h.hd));   // the hole itself: solid, crisp edges
+  pc.globalCompositeOperation = 'destination-in'; pc.drawImage(M, 0, 0); pc.drawImage(K, 0, 0);
+  const blob = await new Promise(r => P.toBlob(r, 'image/png'));
+  const data = await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(blob); });
+  el('image', { id: 'holes', href: data, x: 0, y: 0, width: W, height: H, opacity: f3(clamp((gNow - 1) / .12, 0, 1)) }, $('#wood'));
 }
 
 /* ---------------- things that move when the tree grows ---------------- */
@@ -183,6 +205,7 @@ function placeCirc(n, g) {
 }
 function setG(g) {
   gNow = g;
+  const hi = document.getElementById('holes'); if (hi) hi.setAttribute('opacity', f3(clamp((g - 1) / .12, 0, 1)));
   woodT.setAttribute('transform', woodM(g));
   for (const n of leafNodes.values()) placeLeaf(n, g);
   for (const n of circNodes.values()) placeCirc(n, g);
@@ -263,6 +286,37 @@ function stamp(draw, bb, grid, val, clear) {
   }
 }
 stamp(c => c.fill(new Path2D(T.wood.d)), [0, 0, W, H], woodG, 1);
+
+/* Circles sit in holes cut into the wood, with a thin white ring. The wood grows faster than the
+   circles, so a hole would open up into a wide white halo. Instead, as soon as the tree grows, each
+   hole is filled with wood (grain borrowed from the wood next to it). At 100% nothing changes. */
+const HOLES = [];
+(function fillHoles() {
+  const cv = document.createElement('canvas'); cv.width = W; cv.height = H;
+  const cx = cv.getContext('2d', { willReadFrequently: true }); cx.fill(new Path2D(T.wood.d));
+  const px = cx.getImageData(0, 0, W, H).data, wd = (x, y) => { x |= 0; y |= 0; return x >= 0 && y >= 0 && x < W && y < H && px[(y * W + x) * 4 + 3] > 127; };
+  T.circles.forEach((c, j) => {
+    const K = 120, rho = [], ds = []; let vx = 0, vy = 0;
+    for (let k = 0; k < K; k++) {
+      const a = k / K * Math.PI * 2, ux = Math.cos(a), uy = Math.sin(a); let d = null;
+      for (let t = c.r - 3; t <= c.r + 4.5; t += .5) if (wd(c.x + ux * t, c.y + uy * t)) { d = t; break; }   // only wood that hugs the circle (the cut-out hole)
+      if (d != null) { ds.push(d); vx += ux; vy += uy; rho.push(d); } else rho.push(null);
+    }
+    ds.sort((a, b) => a - b);
+    if (ds.length < 3) return;
+    // the hole itself, and a wider patch that also covers the drawn shadow ring around the hole
+    const ring = add => rho.map((r, k) => { const a = k / K * Math.PI * 2, rr = r != null ? r + add : c.r * .55; return [c.x + Math.cos(a) * rr, c.y + Math.sin(a) * rr]; });
+    const P = ring(10), Hh = ring(1.2);
+    // borrow grain from the nearby spot with the most solid wood (no other holes)
+    const sz = c.r + 26; let best = null;
+    for (let k = 0; k < 16; k++) for (const dist of [2.2, 3]) {
+      const a = k / 16 * Math.PI * 2, ox = Math.cos(a) * sz * dist, oy = Math.sin(a) * sz * dist; let n = 0;
+      for (let yy = -sz; yy <= sz; yy += 4) for (let xx = -sz; xx <= sz; xx += 4) if (xx * xx + yy * yy <= sz * sz && wd(c.x + ox + xx, c.y + oy + yy)) n++;
+      if (!best || n > best[0]) best = [n, ox, oy];
+    }
+    HOLES.push({ d: polyD(P), hd: polyD(Hh), dx: best[1], dy: best[2], bb: [Math.floor(c.x - sz - 4), Math.floor(c.y - sz - 4), Math.ceil(2 * sz + 8), Math.ceil(2 * sz + 8)] });
+  });
+})();
 
 const ftmp = new Float64Array(Math.max(GW, GH)), dtmp = new Float64Array(Math.max(GW, GH));
 const vtmp = new Int32Array(Math.max(GW, GH)), ztmp = new Float64Array(Math.max(GW, GH) + 1);
@@ -990,7 +1044,7 @@ function setColor(id, col, silent) {
   const d = circleData(id); if (!d || !d.added) return;
   const [g, k] = id.slice(1).split('_').map(Number), c = GR.get(g).g.circles[k];
   const from = { f: c.f, s: c.s }; c.f = col.f; c.s = col.s;
-  const n = nodeEls[id]; n.querySelector('circle').setAttribute('fill', col.f); n.querySelector('circle').setAttribute('stroke', col.s); n.querySelector('.nm').setAttribute('fill', col.s);
+  const n = nodeEls[id]; n.querySelector('circle:not(.ring)').setAttribute('fill', col.f); n.querySelector('circle:not(.ring)').setAttribute('stroke', col.s); n.querySelector('.nm').setAttribute('fill', col.s);
   if (!silent && from.f !== col.f) { undoS.push({ type: 'color', id, from, to: { ...col } }); redoS.length = 0; syncUndo(); }
   save();
 }
@@ -1006,7 +1060,7 @@ function openPop(ctx) {
   if (ctx.kind === 'node') {
     const d = circleData(ctx.id); if (!d) return;
     $('#popTitle').textContent = tr('pop_node'); popIn.placeholder = tr('ph_name');
-    val = state.names[ctx.id] || ''; rect = nodeEls[ctx.id].querySelector('circle').getBoundingClientRect();
+    val = state.names[ctx.id] || ''; rect = nodeEls[ctx.id].querySelector('circle:not(.ring)').getBoundingClientRect();
     popSw.textContent = '';
     if (d.added) FAM.forEach(c => {
       const b = document.createElement('button'); b.style.background = c.f; b.style.borderColor = c.s;
@@ -1064,7 +1118,7 @@ function hideTip() { tip.hidden = true; }
 svg.addEventListener('pointerover', e => {
   if (e.pointerType !== 'mouse' || gest || mode !== 'name') return;
   const n = e.target.closest('.node');
-  if (n && !popCtx) { const nm = state.names[n.dataset.id]; showTip(nm || tr('t_edit'), n.querySelector('circle').getBoundingClientRect()); }
+  if (n && !popCtx) { const nm = state.names[n.dataset.id]; showTip(nm || tr('t_edit'), n.querySelector('circle:not(.ring)').getBoundingClientRect()); }
 });
 svg.addEventListener('pointerout', e => {
   if (mode !== 'name') return;
