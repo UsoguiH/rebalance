@@ -25,14 +25,21 @@ around the foot of the trunk:
 Because things grow more slowly than the space between them, every gap in the tree widens
 as `g` rises, while the silhouette keeps its shape.
 
+Nothing already on the tree is ever removed or hidden: no leaf, circle or branch, since
+every person and every leaf will keep getting children. When a new twig has to cross leaves,
+those leaves turn aside on their stems (up to 40°). If there is no room for that, a leaf moves
+onto the new twig and keeps its own shape and colour. Deleting that twig puts the leaf back.
+
 For each tap, `app.js` looks for a placement in rings of up to 80 screen pixels around the
 finger. It tries every way to attach the item: on the wood, or via a new twig routed so it
-never crosses other wood. A twig may also replace up to three fringe leaves, which fall away.
-For each option it bisects for the smallest `g` at which a disc model of the new pieces
-clears every leaf, circle, plaque and branch by 5 px. It then checks the result pixel by
-pixel and picks the cheapest option, weighing growth against distance from the tap. The
-whole tree then grows to that size with a rustle, keeping the tapped spot under the finger,
-and the new item sprouts.
+never crosses other wood. For each option it bisects for the smallest `g` at which a disc
+model of the new pieces clears every leaf, circle, plaque and branch, then checks the result
+pixel by pixel. It picks the cheapest option, weighing growth against distance from the tap.
+The whole tree then grows to that size with a rustle, keeping the tapped spot under the
+finger, and the new item sprouts.
+
+Trees saved by an earlier version, in which a twig could replace fringe leaves, are repaired
+on load: those leaves come back, and the twig is grown again around them.
 
 Undo shrinks the tree back.
 

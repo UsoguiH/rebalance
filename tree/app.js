@@ -6,7 +6,7 @@
    - tap anywhere: the circle / branch / leaf goes right there
    - if it would touch anything, the whole tree grows just enough:
      wood stretches (×g, so branches lengthen and thicken), leaves grow
-     slower (×g^0.55) and circles slower still (×g^0.3), so gaps open
+     slower (×g^0.62) and circles slower still (×g^0.42), so gaps open
      everywhere while the silhouette keeps its exact shape
    - all geometry is stored in "base" coordinates (the drawing at g=1);
      world position = O + g·(p − O), O = foot of the trunk
@@ -16,7 +16,7 @@ const T = window.TREE, W = T.W, H = T.H, NS = 'http://www.w3.org/2000/svg';
 const S = 0.5, GW = Math.ceil(W * S), GH = Math.ceil(H * S), N = GW * GH;   // wood grid (half resolution, base coords)
 const R = 21.9, RO = R + 1.7;                                                 // circle radius / outer radius (unit)
 const TW0 = 5, TW1 = 3.4;                                                     // twig half-widths (unit)
-const GAP = 5;                                                                // world clearance between things
+const GAP = 5, GAP_T = 3;                                                     // world clearance between things / for a twig passing by
 const OX = 808, OY = 2562, GROUND = 2548;                                     // trunk foot (growth origin)
 const AL = 0.62, AC = 0.42;                                                    // leaf / circle growth exponents
 const STEP_MAX = 1.7;                                                         // most one addition may grow the tree
@@ -138,7 +138,7 @@ function buildSVG() {
       `<text class="pt" x="${p.x + p.w / 2}" y="${p.y + p.h / 2 + 1}"></text><text class="pt plq-empty" x="${p.x + p.w / 2}" y="${p.y + p.h / 2 + 1}" font-size="22"></text></g>`;
   });
   s += `</g></g><g id="leaves">`;
-  T.leaves.forEach((l, i) => { s += `<g class="lw"><path data-i="${i}" fill="${l.g ? `url(#g${i})` : l.f}" d="${l.d}"/></g>`; });
+  T.leaves.forEach((l, i) => { s += `<g class="lw"><g><path data-i="${i}" fill="${l.g ? `url(#g${i})` : l.f}" d="${l.d}"/></g></g>`; });
   s += `</g><g id="nleaves"></g><g id="fxb"></g><g id="nodes">`;
   T.circles.forEach((c, j) => {
     s += `<g class="node" data-id="o${j}"><g class="sz"><g class="in"><circle r="${c.r}" fill="${c.f}" stroke="${c.s}" stroke-width="3.4"/><text class="nm" fill="${c.s}"></text></g></g></g>`;
@@ -202,14 +202,36 @@ function hQuery(x0, y0, x1, y1) {
   }
   return out;
 }
+const turn = (c, b, rot) => { if (rot) { c.translate(b[0], b[1]); c.rotate(rot); c.translate(-b[0], -b[1]); } };
+const rotDiscs = (D, a) => { const c = Math.cos(a), s = Math.sin(a); return D.map(([x, y, r]) => [x * c - y * s, x * s + y * c, r]); };
+/* A leaf's pose: where its stem end sits (b) and how far it is turned (rot), relative to how it was
+   drawn (b0). Leaves in the way of a new twig turn aside or move onto the new twig; they are never removed. */
+function poseLeaf(n, b, rot) {
+  n.b = b; n.rot = rot;
+  n.rg.setAttribute('transform', `translate(${f1(b[0] - n.b0[0])} ${f1(b[1] - n.b0[1])})` + (rot ? ` rotate(${f1(rot * 180 / Math.PI)} ${f1(n.b0[0])} ${f1(n.b0[1])})` : ''));
+  placeLeaf(n, gNow);
+}
+function setLeafPose(key, b, rot, anim, delay = 0) {
+  const n = leafNodes.get(key); if (!n || !n.reg) return;
+  const e = n.reg; unregEl(e); e.a = b; e.rot = rot; e.discs = rot ? rotDiscs(e.discs0, rot) : e.discs0; regEl(e);
+  const fb = n.b, fr = n.rot || 0;
+  if (anim && !REDUCED) tween(700, delay, u => { const k = easeIO(u); poseLeaf(n, [fb[0] + (b[0] - fb[0]) * k, fb[1] + (b[1] - fb[1]) * k], fr + (rot - fr) * k); });
+  else poseLeaf(n, b, rot);
+}
+const leafDraw = (n, p2d, pre) => (c, g, pose) => {
+  const b = pose ? pose[0] : n.b, rot = pose ? pose[1] : (n.rot || 0), s = sL(g), w = toW(b, g);
+  c.save(); c.transform(s, 0, 0, s, w[0] - s * b[0], w[1] - s * b[1]); c.translate(b[0] - n.b0[0], b[1] - n.b0[1]); turn(c, n.b0, rot);
+  if (pre) pre(c); c.fill(p2d); c.restore();
+};
 const leafEl0 = [...document.querySelectorAll('#leaves .lw')];
 const hiddenLeaves = new Set();
 T.leaves.forEach((l, i) => {
   const ux = l.t[0] - l.b[0], uy = l.t[1] - l.b[1], m = hypot(ux, uy) || 1, p2d = new Path2D(l.d);
-  const path = leafEl0[i].firstChild;
+  const path = leafEl0[i].firstChild.firstChild;
   path.style.transformBox = 'view-box'; path.style.transformOrigin = `${l.b[0]}px ${l.b[1]}px`;
-  const n = { el: leafEl0[i], b: l.b, rp: path }; leafNodes.set('o' + i, n);
-  n.reg = regEl({ k: 'L', code: i + 1, a: l.b, discs: axisDiscs(m, l.wid, ux / m, uy / m), draw: (c, g) => { const s = sL(g), w = toW(l.b, g); c.save(); c.transform(s, 0, 0, s, w[0] - s * l.b[0], w[1] - s * l.b[1]); c.fill(p2d); c.restore(); } });
+  const n = { el: leafEl0[i], b0: l.b, b: l.b, rp: path, rg: leafEl0[i].firstChild, rot: 0, ang: Math.atan2(uy, ux) }; leafNodes.set('o' + i, n);
+  const d0 = axisDiscs(m, l.wid, ux / m, uy / m);
+  n.reg = regEl({ k: 'L', code: i + 1, key: 'o' + i, a: l.b, discs0: d0, discs: d0, rot: 0, draw: leafDraw(n, p2d) });
 });
 document.querySelectorAll('#nodes .node').forEach((nd, j) => {
   const c = T.circles[j], id = 'o' + j;
@@ -414,7 +436,7 @@ function leafInner(L, parent) {   // template leaf in base coords at unit size
   return { g, p, defs };
 }
 function leafDiscs(L) { const t = TPL[L.tp]; return axisDiscs(t.len * L.sc, t.wid * L.sc, Math.cos(L.a), Math.sin(L.a)); }
-function leafDrawW(L) {
+function leafDrawW(L) {   // used for previews and plan checks (leaf in its drawn pose)
   const t = TPL[L.tp], b = [L.x, L.y];
   return (c, g) => { const s = sL(g), w = toW(b, g); c.save(); c.transform(s, 0, 0, s, w[0] - s * b[0], w[1] - s * b[1]); c.translate(L.x, L.y); c.rotate(L.a); c.scale(L.sc, L.sc); c.fill(t.p2d); c.restore(); };
 }
@@ -478,7 +500,7 @@ function growthGlow(g) {
 function applyGroup(g, anim, delay = 0) {
   const E = { twigs: [], leaves: [], nodes: [], defs: [] }, regs = [];
   GR.set(g.id, { g, E, regs });
-  for (const code of g.remove || []) if (code >= 1 && code <= T.leaves.length) hideOrigLeaf(code - 1, true, anim);
+  for (const code of g.remove || []) if (code >= 1 && code <= T.leaves.length) hideOrigLeaf(code - 1, true);
   g.twigs.forEach(tw => {
     const t = twigEl(tw, nwood); E.twigs.push(t); E.defs.push(...t.defs);
     stamp(c => c.fill(new Path2D(twigD(tw, 1))), bbTw(tw, 14), woodG, 10 + g.id);
@@ -486,13 +508,15 @@ function applyGroup(g, anim, delay = 0) {
   });
   const twigDur = g.twigs.some(t => !t.stem) ? Math.min(950, 420 + Math.max(...g.twigs.map(t => t.L)) * 2.2) : 220;
   g.leaves.forEach((L, k) => {
-    const wrap = el('g', { class: 'lw' }, nleaves), inner = leafInner(L, wrap);
+    const wrap = el('g', { class: 'lw' }, nleaves), rg = el('g', {}, wrap), inner = leafInner(L, rg), key = `n${g.id}_${k}`;
     E.leaves.push({ g: wrap, p: inner.p }); E.defs.push(...inner.defs);
-    const n = { el: wrap, b: [L.x, L.y], rp: inner.p }; leafNodes.set(`n${g.id}_${k}`, n); placeLeaf(n, gNow);
-    regs.push(regEl({ k: 'L', a: [L.x, L.y], discs: leafDiscs(L), draw: leafDrawW(L), gid: g.id }));
+    const n = { el: wrap, b0: [L.x, L.y], b: [L.x, L.y], rp: inner.p, rg, rot: 0, ang: L.a }; leafNodes.set(key, n); placeLeaf(n, gNow);
+    const d0 = leafDiscs(L), t = TPL[L.tp];
+    n.reg = regEl({ k: 'L', key, a: [L.x, L.y], discs0: d0, discs: d0, rot: 0, gid: g.id, draw: leafDraw(n, t.p2d, c => { c.translate(L.x, L.y); c.rotate(L.a); c.scale(L.sc, L.sc); }) }); regs.push(n.reg);
     if (anim) growLeaf(inner.p, delay + (L.s != null ? 120 + L.s * twigDur : 160));
     growBox(L.x - 70, L.y - 70, L.x + 70, L.y + 70);
   });
+  for (const [key, , , b1, r1] of g.poses || []) setLeafPose(key, b1, r1, anim, delay + 80);
   g.circles.forEach((c, k) => {
     const id = `n${g.id}_${k}`, n = nodeEl(c, id); nodeEls[id] = n.g; E.nodes.push(n.g);
     const cn = { el: n.g, sz: n.sz, c: [c.x, c.y] }; circNodes.set(id, cn); placeCirc(cn, gNow);
@@ -505,15 +529,8 @@ function applyGroup(g, anim, delay = 0) {
   gridDirty = true;
 }
 const bbTw = (tw, m) => { const xs = [tw.p[0], tw.k[0], tw.q[0]], ys = [tw.p[1], tw.k[1], tw.q[1]]; return [Math.min(...xs) - m, Math.min(...ys) - m, Math.max(...xs) + m, Math.max(...ys) + m]; };
-function hideOrigLeaf(i, hide, anim) {
+function hideOrigLeaf(i, hide) {   // only for trees saved by an older version (see restoreFallen)
   const n = leafNodes.get('o' + i); if (!n) return;
-  if (hide && anim && !REDUCED) {
-    const c = n.el.cloneNode(true); fx.appendChild(c);
-    const inner = c.firstChild, l = T.leaves[i], dir = hash(i, 7) > .5 ? 1 : -1;
-    inner.style.transformBox = 'fill-box'; inner.style.transformOrigin = 'center';
-    inner.animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: `translate(${dir * 30}px,90px) rotate(${dir * 80}deg)`, opacity: .8, offset: .55 }, { transform: `translate(${-dir * 10}px,200px) rotate(${dir * 150}deg)`, opacity: 0 }],
-      { duration: 1300, easing: 'cubic-bezier(.4,.1,.6,1)' }).onfinish = () => c.remove();
-  }
   if (hide) { hiddenLeaves.add(i); n.el.style.display = 'none'; unregEl(n.reg); }
   else { hiddenLeaves.delete(i); n.el.style.display = ''; regEl(n.reg); }
 }
@@ -522,6 +539,7 @@ function unapplyGroup(g, anim) {
   const E = rec.E;
   const kill = () => { E.twigs.forEach(t => t.g.remove()); E.leaves.forEach(l => l.g.remove()); E.nodes.forEach(n => n.remove()); E.defs.forEach(d => d.remove()); };
   g.twigs.forEach(tw => stamp(c => c.fill(new Path2D(twigD(tw, 1))), bbTw(tw, 16), woodG, 10 + g.id, true));
+  for (const [key, b0, r0] of [...(g.poses || [])].reverse()) setLeafPose(key, b0, r0, anim, 0);
   rec.regs.forEach(unregEl);
   g.leaves.forEach((_, k) => leafNodes.delete(`n${g.id}_${k}`));
   g.circles.forEach((_, k) => { circNodes.delete(`n${g.id}_${k}`); delete nodeEls[`n${g.id}_${k}`]; });
@@ -578,26 +596,22 @@ function newDiscs(plan) {
   const nd = [];
   plan.circles.forEach(c => nd.push({ k: 'C', a: [c.x, c.y], dx: 0, dy: 0, r: RO, own: 'c' }));
   plan.leaves.forEach((L, li) => leafDiscs(L).forEach(([dx, dy, r], j) => nd.push({ k: 'L', a: [L.x, L.y], dx, dy, r, own: 'l' + li, near: j === 0 })));
+  for (const [key, , , b1, r1] of plan.poses || []) {
+    const e = leafNodes.get(key).reg;
+    rotDiscs(e.discs0, r1).forEach(([dx, dy, r], j) => nd.push({ k: 'L', a: b1, dx, dy, r, own: key, near: j === 0, posed: true }));
+  }
   plan.twigs.forEach(tw => {
     const n = Math.max(2, Math.ceil(tw.L / Math.max(2.5, tw.w1 * 1.1)));
     for (let i = 0; i <= n; i++) { const s = i / n; nd.push({ k: 'W', a: bez(tw, s), dx: 0, dy: 0, r: hwAt(tw, s), own: 't' }); }
   });
   return nd;
 }
-function neighbours(nd, rm) {
+function neighbours(nd, plan) {
   let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9;
   for (const d of nd) { x0 = Math.min(x0, d.a[0]); y0 = Math.min(y0, d.a[1]); x1 = Math.max(x1, d.a[0]); y1 = Math.max(y1, d.a[1]); }
   const out = hQuery(x0 - 120, y0 - 120, x1 + 120, y1 + 120);
-  return rm && rm.length ? out.filter(e => !rm.includes(e.code)) : out;
-}
-function blockers(plan, g, gMax) {   // original leaves a new twig would have to pass through
-  const nd = newDiscs({ twigs: plan.twigs.filter(t => !t.stem), leaves: [], circles: [] }); if (!nd.length) return [];
-  const hit = new Set();
-  for (const e of neighbours(nd)) {
-    if (!e.code) continue;
-    for (const gg of [g, gMax]) if (!feasible(nd, [e], gg)) { hit.add(e.code); break; }
-  }
-  return [...hit];
+  const skip = plan && plan.poses && plan.poses.length ? new Set(plan.poses.map(p => p[0])) : null;
+  return skip ? out.filter(e => !skip.has(e.key)) : out;
 }
 function feasible(nd, nb, g) {
   const sl = g ** AL, sc = g ** AC, sv = { L: sl, C: sc, W: g };
@@ -605,8 +619,8 @@ function feasible(nd, nb, g) {
   for (const e of nb) {
     const se = sv[e.k], ex = OX + g * (e.a[0] - OX), ey = OY + g * (e.a[1] - OY);
     for (const q of e.discs) {
-      const cx = ex + se * q[0], cy = ey + se * q[1], cr = se * q[2] + GAP;
-      for (const d of nd) { const m = d.wr + cr, dx = cx - d.wx, dy = cy - d.wy; if (dx * dx + dy * dy < m * m) return false; }
+      const cx = ex + se * q[0], cy = ey + se * q[1], cr = se * q[2];
+      for (const d of nd) { const m = d.wr + cr + (d.k === 'W' ? GAP_T : GAP), dx = cx - d.wx, dy = cy - d.wy; if (dx * dx + dy * dy < m * m) return false; }
     }
   }
   for (const d of nd) {   // new leaves must clear existing wood (except where they are attached)
@@ -623,7 +637,7 @@ function feasible(nd, nb, g) {
   return true;
 }
 function solveG(plan, g) {
-  const nd = newDiscs(plan), nb = neighbours(nd, plan.remove);
+  const nd = newDiscs(plan), nb = neighbours(nd, plan);
   if (feasible(nd, nb, g)) return { g, nd, nb };
   let lo = g, hi = g, ok = false;
   while (hi < g * STEP_MAX) { lo = hi; hi = Math.min(g * STEP_MAX, hi * 1.035); if (feasible(nd, nb, hi)) { ok = true; break; } if (hi >= g * STEP_MAX) break; }
@@ -644,7 +658,7 @@ function rasterOK(plan, sol, g) {
   vx.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc); vx.fillStyle = '#000';
   for (const e of sol.nb) e.draw(vx, g);
   fxc.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc); fxc.fillStyle = '#000'; fxc.strokeStyle = '#000'; fxc.lineJoin = 'round';
-  for (const tw of plan.twigs) { fxc.save(); fxc.transform(g, 0, 0, g, OX * (1 - g), OY * (1 - g)); const p = new Path2D(twigD(tw, 1)); fxc.fill(p); fxc.lineWidth = 2 * (GAP - 1) / g; fxc.stroke(p); fxc.restore(); }
+  for (const tw of plan.twigs) { fxc.save(); fxc.transform(g, 0, 0, g, OX * (1 - g), OY * (1 - g)); const p = new Path2D(twigD(tw, 1)); fxc.fill(p); fxc.lineWidth = 2 * (GAP_T - 1) / g; fxc.stroke(p); fxc.restore(); }
   for (const c of plan.circles) { const p = toW([c.x, c.y], g); fxc.beginPath(); fxc.arc(p[0], p[1], sC(g) * RO + GAP - 1, 0, 7); fxc.fill(); }
   for (const L of plan.leaves) { const s = sL(g), b = toW([L.x, L.y], g), t = TPL[L.tp]; fxc.save(); fxc.transform(s, 0, 0, s, b[0] - s * L.x, b[1] - s * L.y); fxc.translate(L.x, L.y); fxc.rotate(L.a); fxc.scale(L.sc, L.sc); fxc.fill(t.p2d); fxc.lineWidth = 2 * (GAP - 1.5) / (s * L.sc); fxc.stroke(t.p2d); fxc.restore(); }
   vx.setTransform(1, 0, 0, 1, 0, 0); vx.globalCompositeOperation = 'destination-in'; vx.drawImage(fc, 0, 0); vx.globalCompositeOperation = 'source-over';
@@ -653,6 +667,30 @@ function rasterOK(plan, sol, g) {
   return n <= 3;
 }
 
+let CLR = null;   // world-space discs of everything near the tap, used to thread new twigs between leaves
+function buildClearance(tapB, g) {
+  const rB = 700 / g, L = [];
+  for (const e of hQuery(tapB[0] - rB, tapB[1] - rB, tapB[0] + rB, tapB[1] + rB)) {
+    const se = sK(e.k, g), ex = OX + g * (e.a[0] - OX), ey = OY + g * (e.a[1] - OY);
+    // leaves can turn aside on their stems, so only their stem end is a hard obstacle for a new twig
+    const D = e.k === 'L' && e.key ? e.discs.slice(0, 1) : e.discs;
+    for (const q of D) L.push(ex + se * q[0], ey + se * q[1], se * q[2] + GAP_T);
+  }
+  CLR = Float64Array.from(L);
+}
+function twigClearance(tw, g) {   // smallest free space along the twig (world px); negative = it touches something
+  if (!CLR) return 0;
+  let m = 1e9; const n = Math.max(4, Math.ceil(tw.L * g / 9));
+  for (let i = 2; i <= n; i++) {
+    const s = i / n, q = bez(tw, s), wx = OX + g * (q[0] - OX), wy = OY + g * (q[1] - OY), hw = hwAt(tw, s) * g;
+    for (let j = 0; j < CLR.length; j += 3) {
+      const dx = CLR[j] - wx, dy = CLR[j + 1] - wy, r = CLR[j + 2] + hw;
+      if (Math.abs(dx) > r + 60 || Math.abs(dy) > r + 60) continue;
+      const d = Math.sqrt(dx * dx + dy * dy) - r; if (d < m) m = d;
+    }
+  }
+  return m;
+}
 function routesTo(p, g, minLW, maxN) {
   const rB = Math.min(600, 460 / g), C = [];
   let cnt = 0;
@@ -662,21 +700,28 @@ function routesTo(p, g, minLW, maxN) {
     if (L * g < minLW || L > rB) return;
     const n = woodNormal(i); if (!n) return;
     const dx = (p[0] - e[0]) / L, dy = (p[1] - e[1]) / L, dot = dx * n[0] + dy * n[1];
-    if (dot < .25) return;
+    if (dot < .2) return;
     C.push({ i, e, n, L, cost: L * g + 70 * (1 - dot) + 30 * Math.max(0, dy) });
   });
   C.sort((a, b) => a.cost - b.cost);
-  const out = [];
+  const out = []; let pts = 0;
   for (const c of C) {
-    if (out.length >= maxN) break;
-    if (out.some(o => hypot(o.p[0] - c.e[0], o.p[1] - c.e[1]) < 18)) continue;
+    if (pts >= maxN) break;
+    if (out.some(o => hypot(o.p[0] - c.e[0], o.p[1] - c.e[1]) < 16)) continue;
     const phw = parentHalfWidth(c.i, c.n);
     const w0 = clamp(Math.min(TW0 + Math.max(0, c.L - 110) * .012, phw * .9), 2.6, 9), w1 = Math.min(TW1, w0 * .8);
     const start = [c.e[0] + c.n[0] * .5, c.e[1] + c.n[1] * .5], sd = hash(c.e[0], c.e[1]) * 6;
-    for (const bend of [.1, -.1, 0, .18, -.18]) {
+    const opts = [];
+    for (const bend of [0, .06, -.06, .12, -.12, .18, -.18, .25, -.25, .32, -.32]) {
       const tw = mkTwig(start, p, w0, w1, bend, Math.min(5, phw), sd);
-      if (woodRouteOK(tw)) { tw.par = owner(c.e[0] - c.n[0] * 2, c.e[1] - c.n[1] * 2); out.push(tw); break; }
+      if (!woodRouteOK(tw)) continue;
+      tw.par = owner(c.e[0] - c.n[0] * 2, c.e[1] - c.n[1] * 2);
+      opts.push([twigClearance(tw, g) - Math.abs(bend) * 8, tw]);
     }
+    if (!opts.length) continue;
+    opts.sort((a, b) => b[0] - a[0]);
+    out.push(opts[0][1]); if (opts[1] && opts[0][0] < 0) out.push(opts[1][1]);
+    pts++;
   }
   return out;
 }
@@ -691,7 +736,7 @@ function plansAt(p, mode, g) {
   if (mode === 'circle') {
     const c = { x: p[0], y: p[1], ...nearestCircleColors(p[0], p[1]) };
     if (iw || d * g < RO * sC(g) * .7) P.push({ kind: 'circle', twigs: [], leaves: [], circles: [c], parent: owner(p[0], p[1]) });
-    else for (const tw of routesTo(p, g, RO * sC(g) + 16, 3)) P.push({ kind: 'circle', twigs: [tw], leaves: [], circles: [c], parent: tw.par });
+    else for (const tw of routesTo(p, g, RO * sC(g) + 16, 5)) P.push({ kind: 'circle', twigs: [tw], leaves: [], circles: [c], parent: tw.par });
   } else if (mode === 'leaf') {
     if (iw || d * g < 30 * sL(g)) {
       const i = nearestEdge(p, 90); if (i < 0) return P;
@@ -707,7 +752,7 @@ function plansAt(p, mode, g) {
         const stem = mkTwig([ep[0] - u[0] * 1.5, ep[1] - u[1] * 1.5], [b[0] + u[0] * 2, b[1] + u[1] * 2], 2, 1.5, 0, 2, 1); stem.stem = true;
         P.push({ kind: 'leaf', twigs: [stem], leaves: [mkLeaf(b[0], b[1], a)], circles: [], parent: owner(e[0] - n[0] * 2, e[1] - n[1] * 2), rot: Math.abs(rot) });
       }
-    } else for (const tw of routesTo(p, g, 18, 3)) {
+    } else for (const tw of routesTo(p, g, 18, 5)) {
       tw.w0 = Math.min(tw.w0, 4); tw.w1 = 2.3;
       const t = bezT(tw, 1);
       P.push({ kind: 'leaf', twigs: [tw], leaves: [mkLeaf(p[0], p[1], Math.atan2(t[1], t[0]), 1)], circles: [], parent: tw.par });
@@ -720,7 +765,7 @@ function plansAt(p, mode, g) {
       const e = ePt(i); q = [e[0] + n[0] * 140 / g, e[1] + n[1] * 140 / g - 40 / g];
       if (q[1] > GROUND - 10) return P;
     }
-    for (const tw of routesTo(q, g, 70, 3)) {
+    for (const tw of routesTo(q, g, 70, 5)) {
       const c = { x: q[0], y: q[1], ...nearestCircleColors(q[0], q[1]) };
       const worldLen = tw.L * g, S_ = worldLen > 150 ? [.3, .47, .63, .79] : [.4, .68];
       let side = hash(q[0], q[1]) > .5 ? 1 : -1; const leaves = [];
@@ -735,30 +780,65 @@ function plansAt(p, mode, g) {
   }
   return P;
 }
-function bestPlan(tapB, mode, g, quick) {
-  // search around the tap in SCREEN pixels (a finger is ~40px wide), prefer spots that need little growth
-  const toBase = 1 / (view.k * g), offs = [[0, 0, 0]];
+function bestPlan(tapB, mode, g, quick, budget = 320) {
+  // search around the tap in SCREEN pixels (a finger is ~40px wide), prefer spots that need little growth.
+  // Nothing that is already on the tree is ever moved off or removed: crowding is solved only by growing.
+  const toBase = 1 / (view.k * g), offs = [[0, 0, 0]], t0 = performance.now();
   if (!quick) for (const [r, n] of [[10, 8], [20, 10], [32, 12], [46, 14], [62, 16], [80, 18]]) for (let i = 0; i < n; i++) { const a = i / n * Math.PI * 2 + r; offs.push([Math.cos(a) * r, Math.sin(a) * r, r]); }
+  buildClearance(tapB, g);
   let best = null;
   for (const [ox, oy, r] of offs) {
-    if (best && r * 1.0 > best.cost) break;
+    if (best && (r > best.cost || performance.now() - t0 > budget)) break;
     const p = [tapB[0] + ox * toBase, tapB[1] + oy * toBase];
-    for (const plan0 of plansAt(p, mode, g)) {
-      if (mode === 'branch') pruneOwnLeaves(plan0, g);
-      const variants = [plan0];
-      if (plan0.twigs.some(t => !t.stem)) {   // a new twig may replace a few fringe leaves instead of pushing them
-        const bl = blockers(plan0, g, g * 1.04);
-        if (bl.length && bl.length <= 3) variants.push({ ...plan0, remove: bl, pen: 14 * bl.length });
-      }
-      for (const plan of variants) {
-        const sol = solveG(plan, g); if (!sol) continue;
-        const cost = 700 * Math.log(sol.g / g) + r + (plan.rot || 0) * 6 + (plan.pen || 0) + plan.twigs.reduce((s, t) => s + (t.stem ? 0 : t.L * g * view.k * .03), 0);
-        if (!best || cost < best.cost) best = { plan, sol, cost, r };
+    for (const plan of plansAt(p, mode, g)) {
+      if (mode === 'branch') pruneOwnLeaves(plan, g);
+      const base = r + (plan.rot || 0) * 6 + plan.twigs.reduce((s, t) => s + (t.stem ? 0 : t.L * g * view.k * .03), 0);
+      const sol = solveG(plan, g);
+      if (sol) { const cost = 700 * Math.log(sol.g / g) + base; if (!best || cost < best.cost) best = { plan, sol, cost, r }; }
+      if (sol && sol.g < g * 1.003) continue;
+      const poses = relax(plan, g);   // or let the leaves in the way step aside (they are never removed)
+      if (poses) {
+        const pl = { ...plan, poses }, s2 = solveG(pl, g);
+        const moved = poses.filter(p => p[3] !== p[1]).length;
+        if (s2) { const cost = 700 * Math.log(s2.g / g) + base + 4 * poses.length + 8 * moved; if (!best || cost < best.cost) best = { plan: pl, sol: s2, cost, r }; }
       }
     }
     if (quick) break;
   }
+  CLR = null;
   return best;
+}
+/* Leaves in the way of a new twig first try to turn on their stems; if there is no room for that,
+   they move onto the new twig itself. Either way the leaf stays on the tree. */
+const BEND_A = [14, -14, 26, -26, 40, -40].map(d => d * Math.PI / 180);
+function relax(plan, g) {
+  const main = plan.twigs.find(t => !t.stem); if (!main) return null;
+  const nd = newDiscs(plan); if (!feasible(nd, [], g)) return null;
+  const nb = neighbours(nd), blockers = [];
+  for (const e of nb) if (!feasible(nd, [e], g)) { if (e.k !== 'L' || !e.key) return null; blockers.push(e); }
+  if (!blockers.length || blockers.length > 6) return null;
+  const poses = [], skip = new Set(blockers);
+  const posedNd = () => newDiscs({ ...plan, poses });
+  for (const e of blockers) {
+    const n = leafNodes.get(e.key), around = hQuery(e.a[0] - 160, e.a[1] - 160, e.a[0] + 160, e.a[1] + 160).filter(x => !skip.has(x));
+    const tryPose = (b1, r1) => {
+      const test = { ...plan, poses: [...poses, [e.key, n.b, n.rot || 0, b1, r1]] }, D = newDiscs(test);
+      return feasible(D, around, g) ? test.poses : null;
+    };
+    let got = null;
+    for (const da of BEND_A) { const r1 = (n.rot || 0) + da; if (Math.abs(r1) > .8) continue; if ((got = tryPose(n.b, r1))) break; }
+    if (!got) {   // ride on the new twig: like the leaves a new branch grows with
+      let side = hash(e.a[0], e.a[1]) > .5 ? 1 : -1;
+      outer: for (const s of [.5, .35, .65, .25, .78, .42, .58, .3, .7, .85]) for (let k = 0; k < 2; k++, side = -side) {
+        const pt = bez(main, s), t = bezT(main, s), h = hwAt(main, s);
+        const a = Math.atan2(t[1], t[0]) + side * .9, b1 = [pt[0] - t[1] * side * (h - .4), pt[1] + t[0] * side * (h - .4)];
+        if ((got = tryPose(b1, a - n.ang))) break outer;
+      }
+    }
+    if (!got) return null;
+    poses.length = 0; poses.push(...got);
+  }
+  return poses;
 }
 function pruneOwnLeaves(plan, g) {   // drop leaves of a new branch that would touch each other or its circle
   const keep = [];
@@ -795,7 +875,7 @@ function previewAt(cx, cy) {
     fields();
     const b = clientToBase(cx, cy);
     ddefs.querySelectorAll('[data-pv]').forEach(n => n.remove());
-    drawPreview(bestPlan(b, mode, gNow, false), cx, cy);
+    drawPreview(bestPlan(b, mode, gNow, false, 140), cx, cy);
   }, 70);
 }
 
@@ -810,7 +890,7 @@ function addAt(cx, cy) {
   if (!best) { toast(plansAt(b, mode, gNow).length ? tr('crowded') : tr('too_far')); return; }
   const g0 = gNow, g1 = Math.max(g0, finalize(best, g0));
   const p = best.plan;
-  const g = { id: state.nextGid++, kind: p.kind, parent: p.parent || 0, g0, g1, twigs: p.twigs, leaves: p.leaves, circles: p.circles, remove: p.remove || [] };
+  const g = { id: state.nextGid++, kind: p.kind, parent: p.parent || 0, g0, g1, twigs: p.twigs, leaves: p.leaves, circles: p.circles, poses: p.poses || [] };
   doAdd(g, true);
   undoS.push({ type: 'add', g }); redoS.length = 0; syncUndo();
   if (g1 > g0 * 1.001) toast(tr('grew').replace('{n}', num(Math.max(1, Math.round((g1 / g0 - 1) * 100)))));
@@ -1123,8 +1203,52 @@ function loadState(s) {
     state.groups.push(g); applyGroup(g, false);
     state.nextGid = Math.max(state.nextGid, g.id + 1);
   }
+  restoreFallen();
   recomputeBox(); setViewport(gNow); sizeChip(gNow);
   refitAll();
+}
+/* Earlier versions let a new twig replace a fringe leaf. Nothing may ever be deleted, so every such
+   leaf comes back and the twig that pushed it out is re-grown along a path around it (the tree grows
+   if it has to). Names, colours and children of that group stay as they were. */
+function restoreFallen() {
+  const todo = state.groups.filter(gr => gr.remove && gr.remove.length);
+  if (!todo.length) return;
+  for (const gr of todo) {
+    const target = gr.circles[0] ? [gr.circles[0].x, gr.circles[0].y] : gr.leaves.length ? [gr.leaves[gr.leaves.length - 1].x, gr.leaves[gr.leaves.length - 1].y] : null;
+    unapplyGroup(gr, false);            // also brings its hidden leaves back
+    const kept = [];
+    if (target) {
+      fields();
+      const mode = gr.kind === 'person' ? 'circle' : gr.kind;
+      let best = null;
+      // same spot first, then a little around it; a branch may also come back as a plain twig to its circle
+      search: for (const m of mode === 'branch' ? ['branch', 'circle'] : [mode]) for (const [rr, nn] of [[0, 1], [10, 8], [20, 10], [32, 12], [46, 14]]) {
+        for (let k = 0; k < nn; k++) {
+          const a = k / nn * Math.PI * 2, p = [target[0] + Math.cos(a) * rr, target[1] + Math.sin(a) * rr];
+          buildClearance(p, gNow);
+          for (const plan of plansAt(p, m, gNow)) {
+            if (m === 'branch') pruneOwnLeaves(plan, gNow);
+            const sol = solveG(plan, gNow);
+            if (sol && (!best || sol.g < best.sol.g)) best = { plan, sol };
+            const poses = relax(plan, gNow);
+            if (poses) { const pl = { ...plan, poses }, s2 = solveG(pl, gNow); if (s2 && (!best || s2.g < best.sol.g)) best = { plan: pl, sol: s2 }; }
+          }
+        }
+        if (best) break search;
+      }
+      CLR = null;
+      if (best) {
+        const g1 = Math.max(gNow, finalize(best, gNow));
+        gr.twigs = best.plan.twigs; gr.poses = best.plan.poses || [];
+        if (best.plan.kind !== 'circle' || mode === 'circle') gr.leaves = best.plan.leaves;
+        if (gr.circles[0]) { gr.circles[0].x = best.plan.circles[0].x; gr.circles[0].y = best.plan.circles[0].y; }
+        if (g1 > gNow) { state.g = g1; setG(g1); }
+      } else kept.push(...gr.remove);   // could not be re-routed: keep the old shape rather than lose a person
+    }
+    gr.remove = kept;
+    applyGroup(gr, false);
+  }
+  save();
 }
 
 /* ---------------- export PNG ---------------- */
@@ -1179,7 +1303,7 @@ window.__tree = {
     let twigHits = 0;
     for (const gr of state.groups) for (const tw of gr.twigs) {
       if (tw.stem) continue;
-      const others = all.filter(e => e.gid !== gr.id);
+      const mine = new Set((gr.poses || []).map(p => p[0])), others = all.filter(e => e.gid !== gr.id && !mine.has(e.key));
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(sc, 0, 0, sc, -c0[0] * sc, -c0[1] * sc); c.fillStyle = 'rgba(0,0,0,.5)';
       others.forEach(e => e.draw(c, g)); c.save(); c.transform(g, 0, 0, g, OX * (1 - g), OY * (1 - g)); c.fill(new Path2D(twigD(tw, 1))); c.restore();
       const d = c.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 160) n++;
