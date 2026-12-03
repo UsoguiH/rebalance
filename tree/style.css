@@ -18,6 +18,9 @@ button { font: inherit; color: inherit; cursor: pointer; }
 #stage { position: fixed; inset: 0; overflow: hidden; touch-action: none; cursor: grab; background: var(--paper); }
 #stage.panning { cursor: grabbing; }
 body.m-circle #stage, body.m-branch #stage, body.m-leaf #stage { cursor: crosshair; }
+body.m-del #stage { cursor: pointer; }
+.doom { opacity: .28; transition: opacity .12s; }
+.tool[data-mode="del"][aria-pressed="true"] { background: #fbe7e2; color: #b3412b; }
 body.m-circle #stage.panning, body.m-branch #stage.panning, body.m-leaf #stage.panning { cursor: grabbing; }
 #world { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
 #world.ease { transition: transform .45s cubic-bezier(.2, .8, .2, 1); }
@@ -128,4 +131,10 @@ body.m-circle #stage.panning, body.m-branch #stage.panning, body.m-leaf #stage.p
   .tool span { font-size: 11px; }
   #zoom { bottom: calc(max(14px, env(safe-area-inset-bottom)) + 140px); }
   #hint { font-size: 12px; }
+}
+@media (max-width: 400px) {
+  #dock { gap: 2px; padding: 5px; }
+  .tool { min-width: 44px; padding: 7px 3px 6px; }
+  .tool.icon { min-width: 34px; padding: 9px 4px; }
+  .sep { margin: 0 2px; }
 }

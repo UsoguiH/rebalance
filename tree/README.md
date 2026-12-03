@@ -9,6 +9,7 @@ now editable. Everything is saved in the browser automatically.
 | دائرة / Circle | Tap anywhere: inside the canopy, on a branch, or out in the open (a twig grows out to reach it). |
 | غصن / Branch | Tap anywhere: a new branch grows there with leaves along it and a circle at its tip. |
 | ورقة / Leaf | Tap anywhere: a leaf grows on a short stem, or on a thin twig if the spot is in the open. |
+| حذف / Delete | Tap a leaf, a circle or any branch. A branch goes with everything that grows on it. Hovering shows in red what will go. The trunk cannot be deleted. |
 
 There is no limit. With a mouse, hovering shows a ghost of where the item will go and whether
 the tree needs to grow. Undo / redo (Ctrl+Z, Ctrl+Shift+Z), pinch or scroll to zoom, drag to pan.
@@ -30,9 +31,12 @@ every person and every leaf will keep getting children. When a new twig has to c
 those leaves turn aside on their stems (up to 40°). If there is no room for that, a leaf moves
 onto the new twig and keeps its own shape and colour. Deleting that twig puts the leaf back.
 
-For each tap, `app.js` looks for a placement in rings of up to 80 screen pixels around the
-finger. It tries every way to attach the item: on the wood, or via a new twig routed so it
-never crosses other wood. For each option it bisects for the smallest `g` at which a disc
+Items go exactly where you tap. Only if that exact spot is physically taken does `app.js`
+look a little further, at most about one circle's width away (42 drawing units). It only
+attaches the item to the nearest branch, never to a different branch further away. If the
+spot is crowded, the tree grows rather than putting the item somewhere else. It tries every
+way to attach the item: on that branch's wood, or via a new twig routed so it never crosses
+other wood. For each option it bisects for the smallest `g` at which a disc
 model of the new pieces clears every leaf, circle, plaque and branch, then checks the result
 pixel by pixel. It picks the cheapest option, weighing growth against distance from the tap.
 The whole tree then grows to that size with a rustle, keeping the tapped spot under the
@@ -42,5 +46,13 @@ Trees saved by an earlier version, in which a twig could replace fringe leaves, 
 on load: those leaves come back, and the twig is grown again around them.
 
 Undo shrinks the tree back.
+
+## Deleting
+
+Deleting never resizes or reshapes anything else. A leaf or circle is simply taken away.
+For a branch, the wood is walked outwards from the foot of the trunk, and the part beyond
+the tapped point is masked out: everything on it falls away with its leaves, circles and
+any twigs added to it. The rest of the tree stays pixel for pixel where it was. Deletions
+are saved, and undo puts everything back.
 
 `tree.svg` is the static recreation; `data.js` is the same drawing as structured data.
