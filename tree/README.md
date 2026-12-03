@@ -8,7 +8,7 @@ now editable. Everything is saved in the browser automatically.
 | الأسماء / Names | Tap any circle or trunk plaque and type. Arabic and English both work. |
 | دائرة / Circle | Tap anywhere: inside the canopy, on a branch, or out in the open (a twig grows out to reach it). |
 | غصن / Branch | Tap anywhere: a new branch grows there with leaves along it and a circle at its tip. |
-| ورقة / Leaf | Tap anywhere: a leaf grows on a short stem, or on a thin twig if the spot is in the open. |
+| ورقة / Leaf | Tap anywhere: a leaf grows on a short stem, or on a thin twig if the spot is in the open. Tap a circle: the leaf grows out of that circle, on the side you tapped. |
 | حذف / Delete | Tap a leaf, a circle or any branch. A branch goes with everything that grows on it. Hovering shows in red what will go. The trunk cannot be deleted. |
 
 There is no limit. With a mouse, hovering shows a ghost of where the item will go and whether
@@ -46,6 +46,22 @@ Trees saved by an earlier version, in which a twig could replace fringe leaves, 
 on load: those leaves come back, and the twig is grown again around them.
 
 Undo shrinks the tree back.
+
+## Leaves of a circle
+
+A circle is a parent, and its leaves are its children. There are two ways to give a circle leaves,
+as many as you like:
+
+- in ورقة / Leaf mode, tap the circle on the side where the leaf should grow (tap its middle and
+  it picks the freest side);
+- in Names mode, tap the circle and press «أضف ورقة / Add a leaf» in its card. The card stays
+  open, so you can press it again and again.
+
+Each leaf grows on its own little stem straight out of the circle. It may lie in front of a branch,
+like leaves on a real tree, but never on another leaf or circle. Where it is crowded,
+the leaves around turn a little, the stem gets longer, or the new leaf is a little smaller. Only
+if none of that is enough does the tree grow. Deleting a circle also deletes the leaves growing
+out of it.
 
 ## Deleting
 

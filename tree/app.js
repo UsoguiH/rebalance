@@ -37,7 +37,8 @@ const STR = {
     hint_name: 'اضغط على أي دائرة أو لوحة لكتابة اسم',
     hint_circle: 'اضغط أي مكان لإضافة دائرة، والشجرة تكبر لو احتاجت مكان',
     hint_branch: 'اضغط أي مكان لإنبات غصن جديد بأوراقه ودائرة في آخره',
-    hint_leaf: 'اضغط أي مكان لإضافة ورقة',
+    hint_leaf: 'اضغط أي مكان لإضافة ورقة، أو على دائرة لتطلع منها ورقة',
+    add_leaf: 'أضف ورقة', t_leaf_added: 'طلعت ورقة جديدة',
     mode_del: 'حذف', hint_del: 'اضغط على ورقة أو دائرة أو غصن لحذفه مع كل ما عليه',
     t_trunk: 'الجذع ما ينحذف، اختر غصن', t_deleted: 'تم الحذف، تقدر تتراجع',
     size: 'حجم الشجرة', grew: 'كبرت الشجرة {n}٪ لتفسح مكان', fits: 'فيه مكان',
@@ -54,7 +55,8 @@ const STR = {
     hint_name: 'Tap any circle or plaque to write a name',
     hint_circle: 'Tap anywhere to add a circle. The tree grows if it needs room',
     hint_branch: 'Tap anywhere to sprout a branch with leaves and a circle',
-    hint_leaf: 'Tap anywhere to add a leaf',
+    hint_leaf: 'Tap anywhere to add a leaf, or on a circle to grow a leaf out of it',
+    add_leaf: 'Add a leaf', t_leaf_added: 'A new leaf grew',
     mode_del: 'Delete', hint_del: 'Tap a leaf, circle or branch to delete it with everything on it',
     t_trunk: 'The trunk can’t be deleted, pick a branch', t_deleted: 'Deleted. Undo brings it back',
     size: 'Tree size', grew: 'The tree grew {n}% to make room', fits: 'Fits here',
@@ -573,7 +575,7 @@ function applyGroup(g, anim, delay = 0) {
     E.leaves.push({ g: wrap, p: inner.p }); E.defs.push(...inner.defs);
     const n = { el: wrap, b0: [L.x, L.y], b: [L.x, L.y], rp: inner.p, rg, rot: 0, ang: L.a }; leafNodes.set(key, n); placeLeaf(n, gNow);
     const d0 = leafDiscs(L), t = TPL[L.tp];
-    n.reg = regEl({ k: 'L', key, a: [L.x, L.y], discs0: d0, discs: d0, rot: 0, gid: g.id, draw: leafDraw(n, t.p2d, c => { c.translate(L.x, L.y); c.rotate(L.a); c.scale(L.sc, L.sc); }) }); regs.push(n.reg);
+    n.reg = regEl({ k: 'L', key, a: [L.x, L.y], discs0: d0, discs: d0, rot: 0, gid: g.id, free: !!g.host, draw: leafDraw(n, t.p2d, c => { c.translate(L.x, L.y); c.rotate(L.a); c.scale(L.sc, L.sc); }) }); regs.push(n.reg);
     if (CUTN.has(key)) hideLeafKey(key, true);
     else if (anim) growLeaf(inner.p, delay + (L.s != null ? 120 + L.s * twigDur : 160));
     growBox(L.x - 70, L.y - 70, L.x + 70, L.y + 70);
@@ -658,14 +660,16 @@ function sizeChip(g) { sizeEl.innerHTML = `<svg viewBox="0 0 24 24"><path d="M5 
 function newDiscs(plan) {
   const nd = [];
   plan.circles.forEach(c => nd.push({ k: 'C', a: [c.x, c.y], dx: 0, dy: 0, r: RO, own: 'c' }));
-  plan.leaves.forEach((L, li) => leafDiscs(L).forEach(([dx, dy, r], j) => nd.push({ k: 'L', a: [L.x, L.y], dx, dy, r, own: 'l' + li, near: j === 0 })));
+  // a leaf growing out of a circle may lie in front of a branch, like leaves on a real tree
+  plan.leaves.forEach((L, li) => leafDiscs(L).forEach(([dx, dy, r], j) => nd.push({ k: 'L', a: [L.x, L.y], dx, dy, r, own: 'l' + li, near: j === 0 || !!plan.host })));
   for (const [key, , , b1, r1] of plan.poses || []) {
     const e = leafNodes.get(key).reg;
     rotDiscs(e.discs0, r1).forEach(([dx, dy, r], j) => nd.push({ k: 'L', a: b1, dx, dy, r, own: key, near: j === 0, posed: true }));
   }
   plan.twigs.forEach(tw => {
     const n = Math.max(2, Math.ceil(tw.L / Math.max(2.5, tw.w1 * 1.1)));
-    for (let i = 0; i <= n; i++) { const s = i / n; nd.push({ k: 'W', a: bez(tw, s), dx: 0, dy: 0, r: hwAt(tw, s), own: 't' }); }
+    const hostE = tw.host ? CREG.get(tw.host) : null;
+    for (let i = 0; i <= n; i++) { const s = i / n; nd.push({ k: 'W', a: bez(tw, s), dx: 0, dy: 0, r: hwAt(tw, s), own: 't', hostE }); }
   });
   return nd;
 }
@@ -689,7 +693,7 @@ function feasible(nd, nb, g) {
     const reach = e.ext * se + GAP; if (ex + reach < x0 || ex - reach > x1 || ey + reach < y0 || ey - reach > y1) continue;
     for (const q of e.discs) {
       const cx = ex + se * q[0], cy = ey + se * q[1], cr = se * q[2];
-      for (const d of nd) { const m = d.wr + cr + (d.k === 'W' ? GAP_T : GAP), dx = cx - d.wx, dy = cy - d.wy; if (dx * dx + dy * dy < m * m) return false; }
+      for (const d of nd) { if (d.hostE === e) continue; const m = d.wr + cr + (d.k === 'W' ? GAP_T : GAP), dx = cx - d.wx, dy = cy - d.wy; if (dx * dx + dy * dy < m * m) return false; }
     }
   }
   for (const d of nd) {   // new leaves must clear existing wood (except where they are attached)
@@ -734,6 +738,8 @@ function rasterOK(plan, sol, g) {
   for (const e of sol.nb) e.draw(vx, g);
   fxc.setTransform(sc, 0, 0, sc, -x0 * sc, -y0 * sc); fxc.fillStyle = '#000'; fxc.strokeStyle = '#000'; fxc.lineJoin = 'round';
   for (const tw of plan.twigs) { fxc.save(); fxc.transform(g, 0, 0, g, OX * (1 - g), OY * (1 - g)); const p = new Path2D(twigD(tw, 1)); fxc.fill(p); fxc.lineWidth = 2 * (GAP_T - 1) / g; fxc.stroke(p); fxc.restore(); }
+  for (const tw of plan.twigs) { const h = tw.host && CREG.get(tw.host); if (!h) continue;
+    const w = toW(h.a, g); fxc.globalCompositeOperation = 'destination-out'; fxc.beginPath(); fxc.arc(w[0], w[1], sC(g) * h.discs[0][2] + GAP + 1, 0, 7); fxc.fill(); fxc.globalCompositeOperation = 'source-over'; }
   for (const c of plan.circles) { const p = toW([c.x, c.y], g); fxc.beginPath(); fxc.arc(p[0], p[1], sC(g) * RO + GAP - 1, 0, 7); fxc.fill(); }
   for (const L of plan.leaves) { const s = sL(g), b = toW([L.x, L.y], g), t = TPL[L.tp]; fxc.save(); fxc.transform(s, 0, 0, s, b[0] - s * L.x, b[1] - s * L.y); fxc.translate(L.x, L.y); fxc.rotate(L.a); fxc.scale(L.sc, L.sc); fxc.fill(t.p2d); fxc.lineWidth = 2 * (GAP - 1.5) / (s * L.sc); fxc.stroke(t.p2d); fxc.restore(); }
   vx.setTransform(1, 0, 0, 1, 0, 0); vx.globalCompositeOperation = 'destination-in'; vx.drawImage(fc, 0, 0); vx.globalCompositeOperation = 'source-over';
@@ -898,11 +904,85 @@ function bestPlan(tapB, mode, g, quick, budget = 650) {
   CLR = null;
   return best;
 }
+/* A circle is a parent: tapping it in leaf mode (or "add a leaf" in its card) grows a leaf out of the
+   circle itself, on a little stem, on the side you tapped. Each tap adds one more around it. */
+function circleUnder(cx, cy) {
+  const t = document.elementFromPoint(cx, cy), nd = t && t.closest && t.closest('.node');
+  return nd && nd.style.display !== 'none' && CREG.get(nd.dataset.id) ? nd.dataset.id : null;
+}
+function hostDirs(cid) {   // which way is "out" for this circle: away from the branch it sits on, a little upward
+  const e = CREG.get(cid), [x, y] = e.a, r = e.discs[0][2] + 10;
+  let wx = 0, wy = 0;
+  for (let k = 0; k < 48; k++) { const a = k / 48 * Math.PI * 2, px = x + Math.cos(a) * r, py = y + Math.sin(a) * r; if (inWood(px, py)) { wx += Math.cos(a); wy += Math.sin(a); } }
+  let ox = -wx, oy = -wy - .6; const m = hypot(ox, oy) || 1;
+  return Math.atan2(oy / m, ox / m);
+}
+function hostPlans(cid, a, g) {   // a leaf out of the circle at angle a: close in, or on a longer stem, or a little smaller
+  const e = CREG.get(cid); if (!e) return [];
+  const c = e.a, rr = e.discs[0][2], u = [Math.cos(a), Math.sin(a)];
+  const rim = rr * sC(g) / g;   // the circle's radius right now, in drawing units
+  const tilt = (hash(c[0] + a * 97, c[1]) - .5) * .3, gid = cid[0] === 'n' ? +cid.slice(1).split('_')[0] : 0;
+  const out = [];
+  let g0 = null;
+  for (let gap = 4; gap <= 13 && g0 == null; gap += 3) {
+    const b = [c[0] + u[0] * (rim + gap / g), c[1] + u[1] * (rim + gap / g)], L = mkLeaf(b[0], b[1], a + tilt); L.sc *= .8;
+    if (feasible(leafDiscs(L).map(([dx, dy, r]) => ({ k: 'L', a: b, dx, dy, r, own: 'l0', near: true })), [e], g)) g0 = gap;   // clear of its own circle
+  }
+  if (g0 == null) return out;
+  for (const [ext, sz, pen] of [[0, .8, 0], [14, .8, 14], [0, .64, 30], [28, .8, 30], [14, .64, 40]]) {
+    const d = rim + (g0 + ext) / g, b = [c[0] + u[0] * d, c[1] + u[1] * d];
+    if (b[1] > GROUND - 10) continue;
+    // the stem must not run across any branch on its way out
+    let ok = true;
+    for (let t = Math.max(rim + 1 / g, rr + 5); t <= d + 2 && ok; t += 1.5) if (FWb(c[0] + u[0] * t, c[1] + u[1] * t) * g < 2.5) ok = false;
+    if (!ok) continue;
+    const L = mkLeaf(b[0], b[1], a + tilt); L.sc *= sz;   // a young leaf
+    const stem = mkTwig([c[0] + u[0] * rr * .45, c[1] + u[1] * rr * .45], [b[0] + u[0] * 2, b[1] + u[1] * 2], 2.7, 1.8, 0, 4, hash(b[0], b[1]) * 6);
+    stem.stem = true; stem.host = cid;
+    out.push({ kind: 'leaf', host: cid, twigs: [stem], leaves: [L], circles: [], parent: gid, pen });
+  }
+  return out;
+}
+function bestHostPlan(cid, prefA, g, budget = 650) {
+  const t0 = performance.now(), out = hostDirs(cid);
+  const a0 = prefA == null ? out : prefA, steps = [0];
+  for (let k = 1; k <= 18; k++) steps.push(k * Math.PI / 18, -k * Math.PI / 18);
+  let best = null;
+  const take = (plan, sol, cost) => { if (sol && (!best || cost < best.cost)) best = { plan, sol, cost, r: 0 }; };
+  for (const da of steps) {
+    if (best && (performance.now() - t0 > budget || (best.sol.g < g * 1.003 && best.cost < Math.abs(da) * (prefA == null ? 60 : 100)))) break;
+    const a = a0 + da;
+    // stay on the side that was tapped; the further round, the more it has to save in growth
+    const away = Math.abs(Math.atan2(Math.sin(a - out), Math.cos(a - out)));
+    for (const plan of hostPlans(cid, a, g)) {
+      let onWood = 0; for (const [dx, dy] of leafDiscs(plan.leaves[0])) if (inWood(plan.leaves[0].x + dx, plan.leaves[0].y + dy)) onWood++;
+      const base = Math.abs(da) * (prefA == null ? 60 : 100) + (prefA == null ? 0 : away * 8) + onWood * 12 + plan.pen;
+      const sol = solveG(plan, g);
+      if (sol) take(plan, sol, 700 * Math.log(sol.g / g) + base);
+      if (sol && sol.g < g * 1.003) break;   // the simplest form fits as it is
+      const poses = relax(plan, g);   // the leaves around the circle turn a little on their stems to let it in
+      if (poses) { const pl = { ...plan, poses }, s2 = solveG(pl, g); if (s2) take(pl, s2, 700 * Math.log(s2.g / g) + base + 4 * poses.length); }
+    }
+  }
+  return best;
+}
+function planAt(cx, cy, quick, budget) {
+  if (mode === 'leaf') {
+    const cid = circleUnder(cx, cy);
+    if (cid) {
+      const e = CREG.get(cid), b = clientToBase(cx, cy), dx = b[0] - e.a[0], dy = b[1] - e.a[1];
+      const near = hypot(dx, dy) * gNow < e.discs[0][2] * sC(gNow) * .35;   // tapped the middle: pick the best side
+      return bestHostPlan(cid, near ? null : Math.atan2(dy, dx), gNow, budget);
+    }
+  }
+  return bestPlan(clientToBase(cx, cy), mode, gNow, quick, budget);
+}
+
 /* Leaves in the way of a new twig first try to turn on their stems; if there is no room for that,
    they move onto the new twig itself. Either way the leaf stays on the tree. */
 const BEND_A = [14, -14, 26, -26, 40, -40].map(d => d * Math.PI / 180);
 function relax(plan, g) {
-  const main = plan.twigs.find(t => !t.stem); if (!main) return null;
+  const main = plan.twigs.find(t => !t.stem); if (!main && !plan.host) return null;
   const nd = newDiscs(plan); if (!feasible(nd, [], g)) return null;
   const nb = neighbours(nd), blockers = [];
   for (const e of nb) if (!feasible(nd, [e], g)) { if (e.k !== 'L' || !e.key) return null; blockers.push(e); }
@@ -917,7 +997,7 @@ function relax(plan, g) {
     };
     let got = null;
     for (const da of BEND_A) { const r1 = (n.rot || 0) + da; if (Math.abs(r1) > .8) continue; if ((got = tryPose(n.b, r1))) break; }
-    if (!got) {   // ride on the new twig: like the leaves a new branch grows with
+    if (!got && main) {   // ride on the new twig: like the leaves a new branch grows with
       let side = hash(e.a[0], e.a[1]) > .5 ? 1 : -1;
       outer: for (const s of [.5, .35, .65, .25, .78, .42, .58, .3, .7, .85]) for (let k = 0; k < 2; k++, side = -side) {
         const pt = bez(main, s), t = bezT(main, s), h = hwAt(main, s);
@@ -963,9 +1043,8 @@ function previewAt(cx, cy) {
   clearTimeout(pvT);
   pvT = setTimeout(() => {
     fields();
-    const b = clientToBase(cx, cy);
     ddefs.querySelectorAll('[data-pv]').forEach(n => n.remove());
-    drawPreview(bestPlan(b, mode, gNow, false, 140), cx, cy);
+    drawPreview(planAt(cx, cy, false, 140), cx, cy);
   }, 70);
 }
 
@@ -974,13 +1053,17 @@ let autoPopT = 0, busy = false;
 function addAt(cx, cy) {
   if (busy) return;
   clearTimeout(pvT); fields();
-  const b = clientToBase(cx, cy);
-  const best = bestPlan(b, mode, gNow, false);
+  const b = clientToBase(cx, cy), hostTap = mode === 'leaf' && circleUnder(cx, cy);
+  const best = planAt(cx, cy, false);
   clearPreview(); ddefs.querySelectorAll('[data-pv]').forEach(n => n.remove());
-  if (!best) { toast(plansAt(b, mode, gNow).length ? tr('crowded') : tr('too_far')); return; }
+  if (!best) { toast(hostTap || plansAt(b, mode, gNow).length ? tr('crowded') : tr('too_far')); return; }
+  commitPlan(best);
+}
+function commitPlan(best) {
   const g0 = gNow, g1 = Math.max(g0, finalize(best, g0));
   const p = best.plan;
   const g = { id: state.nextGid++, kind: p.kind, parent: p.parent || 0, g0, g1, twigs: p.twigs, leaves: p.leaves, circles: p.circles, poses: p.poses || [] };
+  if (p.host) g.host = p.host;
   doAdd(g, true);
   undoS.push({ type: 'add', g }); redoS.length = 0; syncUndo();
   if (g1 > g0 * 1.001) toast(tr('grew').replace('{n}', num(Math.max(1, Math.round((g1 / g0 - 1) * 100)))));
@@ -988,6 +1071,14 @@ function addAt(cx, cy) {
     const id = `n${g.id}_0`, delay = ((g1 > g0 ? 1150 : 0) + (g.twigs.some(t => !t.stem) ? 1500 : 750)) * DUR;
     clearTimeout(autoPopT); autoPopT = setTimeout(() => { if (nodeEls[id] && !gest) openPop({ kind: 'node', id }); }, delay);
   }
+  return g;
+}
+function addLeafTo(cid) {   // "add a leaf" from a circle's card
+  if (busy || growing) return null;
+  fields();
+  const best = bestHostPlan(cid, null, gNow);
+  if (!best) { toast(tr('crowded')); return null; }
+  return commitPlan(best);
 }
 function doAdd(g, anim) {
   busy = true;
@@ -1104,6 +1195,7 @@ function woodCut(b) {   // everything beyond a cut across the branch at base poi
     if (at && inSub(at[0], at[1], 6)) rec.L.push(i);
   });
   T.circles.forEach((c, j) => { if (!CUTC.has(j) && inSub(c.x, c.y, c.r + 6)) rec.C.push(j); });
+  for (const x of hostedBy(rec.C.map(j => 'o' + j))) if (!rec.gs.includes(x)) rec.gs.push(x);
   return rec;
 }
 let CUTMASK = null;
@@ -1199,7 +1291,7 @@ function loadCut(c) {
 function delTarget(x, y) {
   const t = document.elementFromPoint(x, y); if (!t || !svg.contains(t)) return null;
   const nd = t.closest('.node');
-  if (nd) { const id = nd.dataset.id; return id[0] === 'o' ? { type: 'cut', cells: [], L: [], C: [+id.slice(1)], N: [], gs: [], at: null } : { group: +id.slice(1).split('_')[0] }; }
+  if (nd) { const id = nd.dataset.id; return id[0] === 'o' ? { type: 'cut', cells: [], L: [], C: [+id.slice(1)], N: [], gs: hostedBy(['o' + id.slice(1)]), at: null } : { group: +id.slice(1).split('_')[0] }; }
   const lw = t.closest('.lw');
   if (lw && lw.dataset.key) {
     const key = lw.dataset.key;
@@ -1218,6 +1310,11 @@ function doomEls(tg) {
   for (const k of tg.N) { const n = leafNodes.get(k); if (n) out.push(n.el); }
   for (const j of tg.C) if (nodeEls['o' + j]) out.push(nodeEls['o' + j]);
   for (const x of tg.gs) { const r = GR.get(x.id); if (r) out.push(...r.E.twigs.map(t => t.g), ...r.E.leaves.map(l => l.g), ...r.E.nodes); }
+  return out;
+}
+function hostedBy(ids) {   // leaf groups growing out of these circles, with everything growing from them
+  const out = [];
+  for (const g of state.groups) if (g.host && ids.includes(g.host) && !out.includes(g)) { out.push(g); for (const x of dependents(g.id)) if (!out.includes(x)) out.push(x); }
   return out;
 }
 let doomed = [], delT = 0;
@@ -1337,20 +1434,25 @@ function openPop(ctx) {
       b.onclick = () => { setColor(ctx.id, c); popSw.querySelectorAll('button').forEach(x => x.setAttribute('aria-pressed', x === b)); };
       popSw.appendChild(b);
     });
-    $('#popRm').hidden = !d.added;
+    $('#popRm').hidden = !d.added; $('#popLeaf').hidden = false;
   } else {
+    $('#popLeaf').hidden = true;
     $('#popTitle').textContent = tr('pop_plq'); popIn.placeholder = tr('ph_plq');
     val = state.plaques[ctx.i] || ''; rect = document.querySelector(`.plq[data-p="${ctx.i}"] rect`).getBoundingClientRect();
     popSw.textContent = ''; $('#popRm').hidden = true;
   }
   ctx.orig = val; popIn.value = val;
   $('#popOk').textContent = tr('ok'); $('#popClr').textContent = tr('clr'); $('#popRm').textContent = tr('rm');
+  $('#popLeaf span').textContent = tr('add_leaf');
   pop.hidden = false;
+  placePop(rect);
+  setTimeout(() => { popIn.focus(); popIn.select(); }, 30);
+}
+function placePop(rect) {
   const pw = pop.offsetWidth, ph = pop.offsetHeight, cx = rect.left + rect.width / 2;
   let top = rect.top - ph - 14; if (top < 10) top = rect.bottom + 14;
   if (top + ph > innerHeight - 10) top = Math.max(10, innerHeight - ph - 110);
   pop.style.left = clamp(cx - pw / 2, 10, innerWidth - pw - 10) + 'px'; pop.style.top = top + 'px';
-  setTimeout(() => { popIn.focus(); popIn.select(); }, 30);
 }
 function livePreview() {
   if (!popCtx) return;
@@ -1371,6 +1473,14 @@ popIn.addEventListener('input', livePreview);
 popIn.addEventListener('keydown', e => { if (e.key === 'Enter') { e.preventDefault(); commitPop(); } if (e.key === 'Escape') { e.preventDefault(); closePop(); } });
 $('#popOk').onclick = commitPop;
 $('#popClr').onclick = () => { popIn.value = ''; livePreview(); popIn.focus(); };
+$('#popLeaf').onclick = () => {   // the card stays open, so leaves can be added one after another
+  if (!popCtx || popCtx.kind !== 'node') return;
+  const id = popCtx.id, v = popIn.value;
+  if (v.trim() !== (state.names[id] || '')) { setName(id, v); popCtx.orig = v; }
+  const g = addLeafTo(id); if (!g) return;
+  const follow = () => { if (popCtx && popCtx.id === id && nodeEls[id]) placePop(nodeEls[id].querySelector('circle').getBoundingClientRect()); };
+  follow(); setTimeout(follow, g.g1 > g.g0 * 1.001 ? 1300 * DUR + 60 : 40);
+};
 $('#popRm').onclick = () => {
   if (!popCtx || popCtx.kind !== 'node') return;
   const d = circleData(popCtx.id); popCtx = null; pop.hidden = true;
@@ -1618,7 +1728,7 @@ document.fonts && document.fonts.ready.then(refitAll);
 requestAnimationFrame(() => setTimeout(() => { rasterShade(); fields(); }, 50));
 
 window.__tree = {
-  delTarget, deleteAt, get cutCount() { let n = 0; for (let i = 0; i < N; i++) n += CUT[i]; return n; },
+  delTarget, deleteAt, addLeafTo, get cutCount() { let n = 0; for (let i = 0; i < N; i++) n += CUT[i]; return n; },
   get state() { return state; }, get g() { return gNow; }, view, fields, addAt, doUndo, doRedo, removeGroup, setMode, bestPlan, clientToBase,
   audit() {   // pixel overlap audit of everything at the current size
     const g = gNow, all = [...ELS], c0 = contentBoxW(g), sc = Math.min(.5, 2400 / Math.max(c0[2] - c0[0], c0[3] - c0[1]));
@@ -1629,7 +1739,7 @@ window.__tree = {
     let twigHits = 0;
     for (const gr of state.groups) for (const tw of gr.twigs) {
       if (tw.stem) continue;
-      const mine = new Set((gr.poses || []).map(p => p[0])), others = all.filter(e => e.gid !== gr.id && !mine.has(e.key));
+      const mine = new Set((gr.poses || []).map(p => p[0])), others = all.filter(e => e.gid !== gr.id && !mine.has(e.key) && !e.free);   // a circle's own leaves may lie in front of wood
       c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, cv.width, cv.height); c.setTransform(sc, 0, 0, sc, -c0[0] * sc, -c0[1] * sc); c.fillStyle = 'rgba(0,0,0,.5)';
       others.forEach(e => e.draw(c, g)); c.save(); c.transform(g, 0, 0, g, OX * (1 - g), OY * (1 - g)); c.fill(new Path2D(twigD(tw, 1))); c.restore();
       const d = c.getImageData(0, 0, cv.width, cv.height).data; let n = 0; for (let i = 3; i < d.length; i += 4) if (d[i] > 160) n++;

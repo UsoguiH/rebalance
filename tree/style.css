@@ -105,6 +105,13 @@ body.m-circle #stage.panning, body.m-branch #stage.panning, body.m-leaf #stage.p
 .sw button { width: 26px; height: 26px; border-radius: 50%; border: 2.5px solid; padding: 0; transition: transform .15s; }
 .sw button:hover { transform: scale(1.12); }
 .sw button[aria-pressed="true"] { box-shadow: 0 0 0 3px #fff, 0 0 0 5px var(--accent); }
+.leafbtn { display: flex; align-items: center; gap: 8px; width: 100%; margin-top: 10px; padding: 9px 12px; border: 1.5px dashed #9bcf74; border-radius: 12px; background: #f1f9e9; color: #2f6d17; font: inherit; font-weight: 600; cursor: pointer; }
+.leafbtn[hidden] { display: none; }
+.leafbtn:hover { background: #e6f4d8; }
+.leafbtn:active { transform: scale(.98); }
+.leafbtn svg { width: 18px; height: 18px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.leafbtn span { flex: 1; text-align: start; }
+.leafbtn b { font-size: 18px; line-height: 1; }
 .pop-b { display: flex; gap: 6px; margin-top: 12px; align-items: center; }
 .pop-b .grow { flex: 1; }
 .pop-b button { border: 0; padding: 7px 12px; border-radius: 10px; background: rgba(70, 45, 20, .06); font-weight: 500; }
