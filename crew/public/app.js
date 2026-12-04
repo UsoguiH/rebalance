@@ -121,7 +121,7 @@ function md(src, opts = {}) {
   const out = [];
   let i = 0;
   const para = [];
-  const flush = () => { if (para.length) { out.push(`<p>${inline(para.join('\n')).replace(/\n/g, '<br>')}</p>`); para.length = 0; } };
+  const flush = () => { if (para.length) { out.push(`<p dir="auto">${inline(para.join('\n')).replace(/\n/g, '<br>')}</p>`); para.length = 0; } };
   while (i < lines.length) {
     const l = lines[i];
     const fence = l.match(/^\s*```(\w*)/);
@@ -135,12 +135,12 @@ function md(src, opts = {}) {
     }
     if (/^\s*$/.test(l)) { flush(); i++; continue; }
     const h = l.match(/^(#{1,4})\s+(.*)/);
-    if (h) { flush(); out.push(`<h${h[1].length}>${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (h) { flush(); out.push(`<h${h[1].length} dir="auto">${inline(h[2])}</h${h[1].length}>`); i++; continue; }
     if (/^\s*(---|\*\*\*)\s*$/.test(l)) { flush(); out.push('<hr>'); i++; continue; }
     if (/^\s*>/.test(l)) {
       flush(); const buf = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
-      out.push(`<blockquote>${md(buf.join('\n'))}</blockquote>`); continue;
+      out.push(`<blockquote dir="auto">${md(buf.join('\n'))}</blockquote>`); continue;
     }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       flush();
@@ -148,7 +148,7 @@ function md(src, opts = {}) {
       const head = row(l); i += 2;
       const body = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
-      out.push(`<table><thead><tr>${head.map(c => `<th>${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td>${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      out.push(`<table dir="auto"><thead><tr>${head.map(c => `<th dir="auto">${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td dir="auto">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
       continue;
     }
     const li = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
@@ -163,7 +163,7 @@ function md(src, opts = {}) {
         else break;
       }
       const tag = ordered ? 'ol' : 'ul';
-      out.push(`<${tag}>${items.map(t => `<li>${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
+      out.push(`<${tag} dir="auto">${items.map(t => `<li dir="auto">${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
       continue;
     }
     para.push(l); i++;
@@ -273,7 +273,7 @@ function chanRow(c, opts = {}) {
   } else if (p && !opts.dm) {
     // The last reply, "Ops: Frontend. The…"; a blue dot while it's unread.
     const a = agentById(p.agentId);
-    prev = `<span class="prev">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
+    prev = `<span class="prev" dir="auto">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
     if (unread && !opts.dot) opts = { ...opts, dot: '<span class="sdot unread" title="Unread"></span>' };
   }
   return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
@@ -356,8 +356,15 @@ function renderMain() {
   renderTabs(); renderHead(); renderComposer();
   loadThread(t.id);
 }
+function tabFades(tabs) {
+  if (!tabs) return;
+  tabs.classList.toggle('more-l', tabs.scrollLeft > 2);
+  tabs.classList.toggle('more-r', tabs.scrollLeft + tabs.clientWidth < tabs.scrollWidth - 2);
+}
 function renderTabs() {
   const el = $('#tabbar'); if (!el) return;
+  requestAnimationFrame(() => { const tabs = el.querySelector('.tabs'); if (!tabs) return; el.querySelector('.tab.active')?.scrollIntoView({ inline: 'nearest', block: 'nearest' }); tabFades(tabs);
+    if (!tabs.dataset.w) { tabs.dataset.w = 1; tabs.addEventListener('scroll', () => tabFades(tabs), { passive: true }); tabs.addEventListener('wheel', e => { if (Math.abs(e.deltaY) > Math.abs(e.deltaX)) { tabs.scrollLeft += e.deltaY; e.preventDefault(); } }, { passive: false }); } });
   const c = curChannel(); const t = curThread();
   el.classList.toggle('single', c.threads.length === 1);
   el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
@@ -666,6 +673,18 @@ function liveCanvasChip(m) {
   const a = agentById(m.agentId);
   return `<button class="cv-live" data-canvas-item="${esc(JSON.stringify(it))}" data-mid="${m.id}" data-sig="${esc(it.kind + (it.url || ''))}"><i class="cv-live-dot"></i>${it.kind === 'chrome' ? `Watch ${esc(a?.name || 'them')} in Chrome` : `Open ${esc(hostOf(it.url))}`}${icon('chevronRight', 14)}</button>`;
 }
+// A "/" command that neither Crew nor Claude Code has: ask before sending it as a plain message.
+async function commandOk(text) {
+  const cmd = String(text).match(/^\/([\w:.-]+)/)?.[1];
+  if (!cmd || COMMANDS.some(x => x.cmd === cmd)) return true;
+  const info = await ccInfo();
+  const known = new Set([...(info.slash || []), ...(info.terminal || []), ...CC_TUI]);
+  if (!(info.slash || []).length || known.has(cmd)) return true;
+  return ask(`Claude Code has no /${cmd} command. Send "${firstLine(text, 60)}" to the member as a normal message?`, 'Send anyway');
+}
+// Very long messages fold to a few screens' worth, with Show more.
+const isLong = (t, chars = 2500, lines = 40) => { t = String(t || ''); return t.length > chars || t.split('\n').length > lines; };
+const moreBtn = () => `<button class="more-btn" data-more aria-expanded="false">${icon('chevronDown', 15)}<span class="more-t">Show more</span></button>`;
 function msgHtml(m, c, forked = false) {
   if (!forked && (m.status === 'working' || m.status === 'queued') && m.role === 'agent') return workingHtml(m);
   if (m.role === 'event') {
@@ -679,7 +698,7 @@ function msgHtml(m, c, forked = false) {
     const cvq = String(m.text || '').match(/^In Canvas \((.+?)\): ([\s\S]+)$/);
     if (cvq) return `<div class="m-user cv-req" data-mid="${m.id}"><div class="bubble">${icon('sparkle', 14)}<span><b>${esc(cvq[1])}</b> · ${esc(firstLine(cvq[2], 140))}</span></div><span class="when">${relTime(m.ts)}</span></div>`;
     if (CANVAS_ASK.test(m.text || '')) m = { ...m, text: m.text.replace(CANVAS_ASK, ''), canvasAsk: true };
-    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md">${md(m.text)}</div>${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md ${isLong(m.text) ? 'clamp' : ''}" dir="auto">${md(m.text)}</div>${isLong(m.text) ? moreBtn() : ''}${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
@@ -705,7 +724,8 @@ function msgHtml(m, c, forked = false) {
   const sumLine = sum.text && !working ? `<div class="sum-line">${esc(sum.text)}</div>` : '';
   const progress = working ? '<div class="progress"></div>' : '';
   const stepHtml = (m.envReadyMs ? `<div class="step">${icon('check', 15)}<div class="lbl">Environment ready<span class="sd">${m.envReadyMs}ms</span></div></div>` : '') + steps.map(stepHtml1).join('');
-  const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
+  const longTail = !working && isLong(tail, 6000, 80);
+  const body = tail ? `<div class="md body ${longTail ? 'clamp' : ''}">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>${longTail ? moreBtn() : ''}` : '';
   const todos = (m.todos || []).length && !working ? todosHtml(m, false) : '';
   const canvasCard = canvasCardHtml(m);
   const needTui = m.status !== 'working' && tail.match(/^\s*(\/[\w:.-]+) isn't available in this environment/);
@@ -1332,8 +1352,8 @@ function cvInline(t) {
 }
 function cvMdToHtml(src) {
   const L = String(src || '').replace(/\r/g, '').split('\n'); const out = []; let para = [], list = null;
-  const flushP = () => { if (para.length) { out.push(`<p>${para.map(cvInline).join('<br>')}</p>`); para = []; } };
-  const flushL = () => { if (list) { out.push(`<${list.t}>${list.items.map(x => `<li>${cvInline(x)}</li>`).join('')}</${list.t}>`); list = null; } };
+  const flushP = () => { if (para.length) { out.push(`<p dir="auto">${para.map(cvInline).join('<br>')}</p>`); para = []; } };
+  const flushL = () => { if (list) { out.push(`<${list.t} dir="auto">${list.items.map(x => `<li dir="auto">${cvInline(x)}</li>`).join('')}</${list.t}>`); list = null; } };
   for (const line of L) {
     let m;
     if (!line.trim()) { flushP(); flushL(); continue; }
@@ -1387,14 +1407,14 @@ function renderCanvas() {
         <button class="cv-export" data-cv="export">Export</button>
         ${cvWinTools()}
       </div>
-      <div class="cv-scroll"><article class="cv-page" spellcheck="true"></article></div>
+      <div class="cv-scroll"><article class="cv-page" spellcheck="true" dir="auto"></article></div>
       <div class="cv-rail" role="toolbar" aria-label="Edit with ${esc(a?.name || 'the member')}">
         <button class="cv-tool" data-cv="length" aria-label="Adjust length">${railIcon('length')}<span class="cv-tip">Adjust length</span></button>
         <button class="cv-tool" data-cv="tone" aria-label="Change tone">${railIcon('tone')}<span class="cv-tip">Change tone</span></button>
         <button class="cv-tool" data-cv="suggest" aria-label="Suggest edits">${railIcon('suggest')}<span class="cv-tip">Suggest edits</span></button>
       </div>
       <div class="cv-busy" hidden></div>
-      <div class="cv-ask" hidden><button class="cv-ask-btn" data-cv="ask">${icon('sparkle', 15)}<span></span></button><form class="cv-ask-form" hidden><input name="q" autocomplete="off"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form></div>
+      <div class="cv-ask" hidden><button class="cv-ask-btn" data-cv="ask">${icon('sparkle', 15)}<span></span></button><form class="cv-ask-form" hidden><input name="q" dir="auto" autocomplete="off"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form></div>
     </div>`;
     wireCanvas(el);
   }
@@ -1702,7 +1722,7 @@ function renderCanvasView(el, cv, reload = false) {
     </div>
     <div class="cvx-body"></div>
     <div class="cv-busy" hidden></div>
-    <form class="cvx-ask"><span class="cvx-ask-av">${bloub(a, 22, { key: 'cva:' + (a?.id || '') })}</span><input name="q" autocomplete="off" placeholder="${esc(cv.kind === 'chrome' ? `Tell ${a?.name || 'the member'} what to do in Chrome…` : `Ask ${a?.name || 'the member'} about this ${CV_KIND[cv.kind][1].toLowerCase()}…`)}"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form>
+    <form class="cvx-ask"><span class="cvx-ask-av">${bloub(a, 22, { key: 'cva:' + (a?.id || '') })}</span><input name="q" dir="auto" autocomplete="off" placeholder="${esc(cv.kind === 'chrome' ? `Tell ${a?.name || 'the member'} what to do in Chrome…` : `Ask ${a?.name || 'the member'} about this ${CV_KIND[cv.kind][1].toLowerCase()}…`)}"><button aria-label="Send">${icon('arrowUpThin', 16)}</button></form>
   </div>`;
   const root = el.querySelector('.cv');
   wireCanvasView(root, cv);
@@ -1977,7 +1997,7 @@ function gridAllBar() {
   const chips = g.panes.map(p => { const x = paneCtx(p); if (!x || seen.has(x.a.id + p.threadId)) return ''; seen.add(x.a.id + p.threadId);
     return `<button type="button" class="gd-to ${off.has(p.id) ? 'off' : ''}" data-gd-to="${p.id}" title="${off.has(p.id) ? 'Include' : 'Leave out'} ${esc(x.a.name)}" aria-pressed="${!off.has(p.id)}">${bloub(x.a, 22, { key: 'gt:' + p.id })}</button>`; }).join('');
   const n = g.panes.filter(p => !off.has(p.id)).length;
-  return `<form class="gd-all" id="gd-all"><span class="gd-tos">${chips}</span><input name="q" autocomplete="off" placeholder="Message ${n === g.panes.length ? 'all ' + n : n + ' of ' + g.panes.length}…" aria-label="Message every pane"><button class="gd-all-go" aria-label="Send to every pane">${icon('arrowUpThin', 18)}</button></form>`;
+  return `<form class="gd-all" id="gd-all"><span class="gd-tos">${chips}</span><input name="q" dir="auto" autocomplete="off" placeholder="Message ${n === g.panes.length ? 'all ' + n : n + ' of ' + g.panes.length}…" aria-label="Message every pane"><button class="gd-all-go" aria-label="Send to every pane">${icon('arrowUpThin', 18)}</button></form>`;
 }
 function paneHeadHtml(p) {
   const x = paneCtx(p); if (!x) return '';
@@ -2001,7 +2021,7 @@ function gridMountPane(p) {
   el.setAttribute('aria-label', `${x.a.name}, ${x.c.dmAgentId ? 'direct' : '#' + x.c.name}`);
   el.innerHTML = `<header class="gp-head" data-gp-drag>${paneHeadHtml(p)}</header>
     <div class="gp-scroll"><div class="feed gp-feed"></div></div>
-    <form class="gp-comp"><textarea rows="1" placeholder="Message ${esc(x.a.name)}…" aria-label="Message ${esc(x.a.name)}"></textarea><span class="gp-esc" hidden><kbd>Esc</kbd> stops</span><button class="gp-send" aria-label="Send">${icon('arrowUpThin', 17)}</button></form>`;
+    <form class="gp-comp"><textarea rows="1" dir="auto" maxlength="100000" placeholder="Message ${esc(x.a.name)}…" aria-label="Message ${esc(x.a.name)}"></textarea><span class="gp-esc" hidden><kbd>Esc</kbd> stops</span><button class="gp-send" aria-label="Send">${icon('arrowUpThin', 17)}</button></form>`;
   S.gridEls.set(p.id, el);
   gridFillPane(p);
   gridPaneSend(p);
@@ -2033,9 +2053,11 @@ function gridPaneSend(p) {
   el.querySelector('.gp-esc').hidden = !busy;
   el.classList.toggle('working', busy);
 }
-async function gridSend(p, text) {
+async function gridSend(p, text, checked) {
   const el = S.gridEls?.get(p.id); const ta = el?.querySelector('textarea');
   text = text ?? ta?.value.trim(); if (!text) return;
+  if (text.length > 100000) return toast('That message is over 100,000 characters. Put long text in a file and mention it instead.');
+  if (!checked && !(await commandOk(text))) return;
   if (ta && text === ta.value.trim()) { ta.value = ''; ta.style.height = ''; gridPaneSend(p); }
   try { await api('POST', `/api/threads/${p.threadId}/messages`, { text, agentId: p.agentId, mode: S.mode }); }
   catch (e) { toast(e.message); if (ta && !ta.value) ta.value = text; }
@@ -2180,6 +2202,8 @@ function gridOnMessage(threadId, m) {
 function gridHeads() {
   if (S.view !== 'grid' || !S.gridEls) return;
   const g = G(); let w = 0;
+  const dead = g.panes.filter(p => !paneCtx(p));
+  if (dead.length) { dead.forEach(p => gridRemove(p.id)); notify({ title: dead.length > 1 ? `${dead.length} panes closed` : 'A pane closed', body: 'Its channel or thread was deleted.' }); return; }
   for (const p of g.panes) {
     const el = S.gridEls.get(p.id); if (!el) continue;
     const st = paneState(p); if (st.k === 'working') w++;
@@ -2268,8 +2292,9 @@ async function gridSendAll(text) {
   const off = S.gridOff || new Set();
   const targets = G().panes.filter(p => !off.has(p.id));
   if (!targets.length) return toast('Pick at least one pane');
+  if (!(await commandOk(text))) return;
   const seen = new Set();
-  await Promise.all(targets.filter(p => { const k = p.threadId + ':' + p.agentId; if (seen.has(k)) return false; seen.add(k); return true; }).map(p => gridSend(p, text)));
+  await Promise.all(targets.filter(p => { const k = p.threadId + ':' + p.agentId; if (seen.has(k)) return false; seen.add(k); return true; }).map(p => gridSend(p, text, true)));
 }
 // Clicks inside the Grid.
 document.addEventListener('click', e => {
@@ -2318,14 +2343,19 @@ function ccCommands() {
   const crew = new Set(COMMANDS.map(c => c.cmd));
   const tui = new Set([...(info.terminal || []), ...CC_TUI]);
   const skills = new Set(info.skills || []);
-  const out = [];
+  const builtin = [], skill = [], plugin = [];
   for (const n of info.slash || []) {
     if (crew.has(n) || tui.has(n)) continue;
-    const plugin = n.includes(':');
-    out.push({ cmd: n, icon: plugin ? 'o-puzzle-piece' : skills.has(n) ? 'sparkle' : 'terminal', label: CC_LABEL[n] || (plugin ? 'Plugin' : skills.has(n) ? 'Skill' : 'Claude Code'), sub: 'Claude Code', cc: 'text' });
+    if (n.includes(':')) plugin.push({ cmd: n, icon: 'o-puzzle-piece', label: CC_LABEL[n] || 'Plugin', sub: 'Plugin', cc: 'text', group: 'Plugins' });
+    else if (skills.has(n)) skill.push({ cmd: n, icon: 'sparkle', label: CC_LABEL[n] || 'Skill', sub: 'Skill', cc: 'text', group: 'Skills' });
+    else builtin.push({ cmd: n, icon: 'terminal', label: CC_LABEL[n] || 'Claude Code', sub: 'Claude Code', cc: 'text', group: 'Claude Code' });
   }
-  for (const n of tui) if (!crew.has(n)) out.push({ cmd: n, icon: 'terminal', label: CC_LABEL[n] || 'Claude Code', sub: 'Opens Claude Code', cc: 'tui' });
-  return out;
+  for (const n of tui) if (!crew.has(n)) builtin.push({ cmd: n, icon: 'terminal', label: CC_LABEL[n] || 'Claude Code', sub: 'Opens Claude Code', cc: 'tui', group: 'Claude Code' });
+  // The commands people reach for most come first; the rest stay in alphabetical order.
+  const TOP = ['context', 'compact', 'clear', 'model', 'mcp', 'cost', 'usage', 'review', 'init', 'login', 'doctor', 'permissions', 'config', 'agents', 'memory', 'hooks', 'plugin', 'resume', 'status'];
+  const rank = c => { const i = TOP.indexOf(c.cmd); return i < 0 ? 100 : i; };
+  builtin.sort((a, b) => rank(a) - rank(b) || a.cmd.localeCompare(b.cmd));
+  return [...builtin, ...skill, ...plugin];
 }
 const isTuiCommand = text => { const n = String(text).trim().match(/^\/([\w:.-]+)/)?.[1]; if (!n) return false; const info = S.ccInfo?.[W().id]; return CC_TUI.includes(n) || (info?.terminal || []).includes(n); };
 const XTERM = 'https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/';
@@ -2371,7 +2401,7 @@ async function startCC(node, cc) {
   try { await loadXterm(); } catch (e) { host.innerHTML = `<div class="cvx-empty">${icon('alert', 24)}<b>Can't open the terminal</b><span>${esc(e.message)}</span></div>`; return; }
   if (S.cc !== cc) return;
   try { S.ccTerm?.dispose(); } catch { }
-  const term = new Terminal({ fontFamily: '"JetBrains Mono", Menlo, Consolas, monospace', fontSize: innerWidth <= 640 ? 11.5 : 13, lineHeight: 1.12, cursorBlink: true, scrollback: 5000,
+  const term = new Terminal({ fontFamily: '"JetBrains Mono", Menlo, Consolas, monospace', fontSize: innerWidth <= 640 ? 12 : 13, lineHeight: 1.12, cursorBlink: true, scrollback: 5000,
     theme: { background: '#141414', foreground: '#e6e6e6', cursor: '#d97757', cursorAccent: '#141414', selectionBackground: '#3a3d4199', black: '#1e1e1e', brightBlack: '#6b6b6b' } });
   const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(host);
   S.ccTerm = term; S.ccFit = () => { try { fit.fit(); } catch { } };
@@ -2413,7 +2443,7 @@ function renderComposer() {
       <div class="chips" id="chips"></div>
       <div class="grow-row">
         <button class="gbtn" data-act="composer-plus" title="Upload &amp; tools" aria-label="Upload and tools">${icon('plusThin', 24)}</button>
-        <textarea id="input" rows="1" placeholder="${esc(placeholder)}"></textarea>
+        <textarea id="input" rows="1" dir="auto" maxlength="100000" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
           <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
@@ -2442,7 +2472,8 @@ function renderComposer() {
       if (last) { e.preventDefault(); editResend(last); }
     }
   });
-  ta.addEventListener('blur', () => setTimeout(() => { closeMention(); closeSlash(); }, 150));
+  // Close the menus once focus has really left the box (not when you click straight back into it).
+  ta.addEventListener('blur', () => setTimeout(() => { if (document.activeElement === ta) return; closeMention(); closeSlash(); }, 150));
   $('#filepick').addEventListener('change', e => upload([...e.target.files]));
   el.addEventListener('dragover', e => e.preventDefault());
   el.addEventListener('drop', e => { e.preventDefault(); upload([...e.dataTransfer.files]); });
@@ -2488,6 +2519,8 @@ async function send(textOverride, agentOverride) {
     return routineModal(null, { ...sched, channelId: c.id, agentId: S.asker[c.id] || c.agentId });
   }
   if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
+  if (text.length > 100000) return toast(`That message is ${text.length.toLocaleString()} characters. The limit is 100,000; put long text in a file and mention it instead.`);
+  if (!textOverride && !(await commandOk(text))) return;
   if (/^\/[\w:.-]+/.test(text) && isTuiCommand(text)) { if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); updateSend(); } return openClaudeCode({ command: text, agentId: agentOverride || S.asker[c.id] || c.agentId }); }
   if (S.canvasMode && textOverride == null && !text.startsWith('/')) { text += CANVAS_ASK_TEXT; S.canvasPending = t.id; }
   const atts = S.attachments; S.attachments = [];
@@ -2854,9 +2887,11 @@ async function refreshHome() {
 // and can be swiped away.
 function snackBottom() {
   const vis = el => { if (!el || el.offsetParent === null) return false; const r = el.getBoundingClientRect(); return r.height > 0 && r.right > 0 && r.left < innerWidth && r.bottom > 0 && r.top < innerHeight; };
-  const comp = [...document.querySelectorAll('.composer .gbox, #room .rm-bar')].find(vis);
+  // The highest bar along the bottom of the screen: a message box, the call's captions and buttons,
+  // Grid's "Message all" bar or a pane's box, Canvas's Ask box.
+  const bars = [...document.querySelectorAll('.composer .gbox, #room .rm-caps, #room .rm-bar, .gd-all, .gp-comp, .cvx-ask')].filter(vis).map(el => el.getBoundingClientRect().top).filter(t => t > innerHeight * .45);
   const tab = document.querySelector('.mtabbar'), me = document.querySelector('#dcme:not(.empty)');
-  const top = comp ? comp.getBoundingClientRect().top : vis(me) ? me.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
+  const top = bars.length ? Math.min(...bars) : vis(me) ? me.getBoundingClientRect().top : vis(tab) ? tab.getBoundingClientRect().top : innerHeight - 8;
   return Math.max(12, innerHeight - top + 10);
 }
 const snackQ = [];
@@ -2921,13 +2956,13 @@ function slashPopup(ta) {
   if (!S.ccInfo?.[W().id]) ccInfo().then(() => { if ($('#input')?.value === ta.value) slashPopup(ta); });
   const q = m[1].toLowerCase();
   const all = [...COMMANDS, ...ccCommands()];
-  slash.items = [...all.filter(c => c.cmd.startsWith(q)), ...all.filter(c => !c.cmd.startsWith(q) && q.length > 1 && c.cmd.includes(q))].slice(0, 40);
+  slash.items = [...all.filter(c => c.cmd.startsWith(q)), ...all.filter(c => !c.cmd.startsWith(q) && q.length > 1 && c.cmd.includes(q))].slice(0, 150);
   if (!slash.items.length) return closeSlash();
   slash.sel = Math.min(slash.sel, slash.items.length - 1); slash.open = true;
   let pop = $('#slashpop');
   if (!pop) { pop = document.createElement('div'); pop.id = 'slashpop'; pop.className = 'menu mention-pop'; pop.style.position = 'absolute'; $('#composer').appendChild(pop); }
   let lastGroup = null;
-  pop.innerHTML = slash.items.map((c, i) => { const g = c.cc ? 'Claude Code' : 'Crew'; const head = g !== lastGroup ? `<div class="label">${g === 'Crew' ? 'Commands' : 'Claude Code'}</div>` : ''; lastGroup = g;
+  pop.innerHTML = slash.items.map((c, i) => { const g = c.group || 'Commands'; const head = g !== lastGroup ? `<div class="label">${g}</div>` : ''; lastGroup = g;
     return head + `<button class="mi ${i === slash.sel ? 'sel' : ''} ${c.cc === 'tui' ? 'tui' : ''}" data-slash="${esc(c.cmd)}">${icon(c.icon, 16)}<span>/${esc(c.cmd)} <span class="muted">${esc(c.label)}</span></span><span class="sub">${c.cc === 'tui' ? `${icon('external', 12)}` : ''}${esc(c.sub)}</span></button>`; }).join('');
   pop.querySelector('.mi.sel')?.scrollIntoView({ block: 'nearest' });
 }
@@ -3171,7 +3206,7 @@ function channelModal(catId, ch) {
   const isNew = !ch;
   modal(`<form class="modal"><h2>${isNew ? 'New channel' : 'Edit #' + esc(ch.name)}</h2>
     <div class="sub">Channels are shared rooms. Each member keeps its own Claude session per channel.</div>
-    <div class="field"><label>Name</label><input name="name" value="${esc(ch?.name || '')}" placeholder="calendar-sync" required></div>
+    <div class="field"><label>Name</label><input name="name" value="${esc(ch?.name || '')}" placeholder="calendar-sync" required maxlength="60"></div>
     <div class="field"><label>Icon</label><input type="hidden" name="icon" value="${esc(ch?.icon || '')}">
       <div class="ic-pick" role="radiogroup" aria-label="Channel icon">
         <button type="button" class="ic-opt auto ${ch?.icon ? '' : 'on'}" data-icv="" role="radio" aria-checked="${!ch?.icon}" title="Match the name">${icon(guessChanIcon(ch?.name), 20)}<span>Auto</span></button>
@@ -3257,10 +3292,19 @@ function userModal() {
     <div class="field"><label>Display name</label><input name="name" value="${esc(u.name)}"></div>
     <div class="field"><label>Status</label><select name="status">${['Online', 'Idle', 'Do not disturb'].map(s => `<option ${s === u.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
     <div class="sub" style="margin-top:8px">${D().meta.demo ? 'Demo mode: Claude Code CLI not found.' : `Claude Code ${esc(D().meta.claudeVersion)} · sessions run on this machine.`}</div>
+    <div class="phone-link" id="phonelink"></div>
     <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     f.querySelector('[data-cancel]').onclick = close;
     f.onsubmit = async e => { e.preventDefault(); await api('PATCH', '/api/user', Object.fromEntries(new FormData(f))); close(); };
+    // Open on your phone: the private access link, when Crew is reachable from other devices.
+    api('GET', '/api/access').then(a => {
+      const box = bg.querySelector('#phonelink'); if (!box || D().meta.preview) return;
+      box.innerHTML = a.links?.length
+        ? `<b>Open on your phone</b><span>Private link. Anyone with it can use Crew, so don't share it.</span>${a.links.map(l => `<div class="pl-row"><code>${esc(l.replace(/key=.*/, 'key=•••'))}</code><button type="button" class="btn" data-copy-link="${esc(l)}">Copy</button></div>`).join('')}`
+        : `<b>Open on your phone</b><span>Crew only answers on this computer now. Start it with <code>HOST=0.0.0.0 npm start</code> on your home Wi-Fi (or use Tailscale) and a private link appears here.</span>`;
+      box.querySelectorAll('[data-copy-link]').forEach(b2 => b2.onclick = () => { copyText(b2.dataset.copyLink); });
+    }).catch(() => { });
   });
 }
 function renameThreadModal(t) {
@@ -3468,6 +3512,12 @@ document.addEventListener('click', async e => {
   }
   if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
   if ((el = q('[data-changes]'))) { e.stopPropagation(); return openChanges(el.dataset.changes); }
+  if ((el = q('[data-more]'))) {
+    const box = el.previousElementSibling; if (!box) return;
+    const open = box.classList.toggle('open'); el.setAttribute('aria-expanded', open); el.querySelector('.more-t').textContent = open ? 'Show less' : 'Show more';
+    if (!open) box.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
   if ((el = q('[data-toggle]'))) {
     const id = el.dataset.toggle;
     const node = el.closest('[data-mid]');
@@ -4346,7 +4396,7 @@ function routineModal(r = null, draft = {}) {
       <input type="time" name="time" value="${esc(sch.time || '08:00')}" data-s="time" aria-label="Time">
       <input type="number" name="every" min="5" value="${esc(sch.every || 30)}" data-s="interval" aria-label="Every">
       <select name="unit" data-s="interval" aria-label="Unit"><option value="minutes" ${sch.unit !== 'hours' ? 'selected' : ''}>minutes</option><option value="hours" ${sch.unit === 'hours' ? 'selected' : ''}>hours</option></select>
-    </div><div class="muted" id="rt-words" style="margin-top:6px;font-size:12.5px"></div></div>
+    </div><div class="muted" id="rt-words" style="margin-top:6px;font-size:.75rem"></div></div>
     <div class="form-err" id="ferr"></div>
     <div class="actions">${isNew ? '' : '<button type="button" class="btn danger" data-del>Delete routine</button>'}<button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">${isNew ? 'Create routine' : 'Save'}</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');

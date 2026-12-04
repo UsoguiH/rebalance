@@ -22,12 +22,17 @@ npm start            # http://127.0.0.1:4545
 
 It needs Node 18+ (Node 22+ for the live Chrome) and the [Claude Code CLI](https://code.claude.com/docs) (`claude`), logged in. There are no npm dependencies.
 
+### Using it from your phone, safely
+
+On the computer it runs on, Crew opens with no password. Anything else needs its **private access link**: start Crew with `HOST=0.0.0.0 npm start` (home Wi-Fi) or over Tailscale, and it prints a link ending in `?key=…`. Open it once on your phone; it's also under **You › Your profile › Open on your phone**. Without the key, every page and API call is refused, so other people on the same network can't read your files or run commands. Crew also refuses requests addressed to a host name it doesn't know (so a website can't reach it through DNS rebinding) and changes that come from any page other than its own, including sandboxed pages shown in Canvas. Keep the link private; to change it, delete `data/access-key` and restart. A member's dev server, mirrored for your phone, is not behind the key: only start one you're happy for your network to see.
+
 If `claude` isn't on your PATH, the app starts in **demo mode** and members are simulated. You can also force demo mode with `npm run demo`.
 
 | Env var | Default | |
 |---|---|---|
 | `PORT` | `4545` | |
-| `HOST` | `127.0.0.1` | Keep it local: members can run commands on your machine |
+| `HOST` | `127.0.0.1` | `0.0.0.0` lets your phone reach Crew; it then needs the private access link (below) |
+| `CREW_KEY` | (generated) | The access key; by default a random one is saved in `data/access-key` |
 | `CLAUDE_BIN` | `claude` | Path to the Claude Code CLI |
 | `CREW_DATA` | `./data` | Where `state.json` (channels, messages, session ids) lives |
 | `CREW_DEMO` | — | `1` to simulate members |

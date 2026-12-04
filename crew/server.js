@@ -1044,7 +1044,10 @@ route('DELETE', '/api/threads/:tid', (req, res, p) => {
 route('POST', '/api/channels', async (req, res) => {
   const b = await json(req); const w = ws(b.wsId);
   if (!w) return send(res, 404, {});
-  const name = slug(b.name) || 'new-channel';
+  const raw = String(b.name || '').trim();
+  if (raw.length > 60) return send(res, 400, { error: 'Channel names can be up to 60 characters.' });
+  const name = slug(raw);
+  if (!name) return send(res, 400, { error: 'Give the channel a name, using letters or numbers.' });
   const main = { id: uid('th_'), title: 'Main chat', main: true, createdAt: now() };
   const c = { id: uid('ch_'), catId: b.catId || w.categories[0]?.id || null, name, agentId: b.agentId || state.agents.find(a => a.wsId === w.id)?.id, threads: [main], createdAt: now() };
   // Work room: a channel that several members join, like a Discord voice channel. The host splits
@@ -1062,7 +1065,12 @@ route('POST', '/api/channels', async (req, res) => {
 route('PATCH', '/api/channels/:cid', async (req, res, p) => {
   const b = await json(req); const f = findChannel(p.cid);
   if (!f) return send(res, 404, {});
-  if (b.name) f.c.name = slug(b.name) || f.c.name;
+  if ('name' in b) {
+    const raw = String(b.name || '').trim();
+    if (raw.length > 60) return send(res, 400, { error: 'Channel names can be up to 60 characters.' });
+    if (!slug(raw)) return send(res, 400, { error: 'Give the channel a name, using letters or numbers.' });
+    f.c.name = slug(raw);
+  }
   if (b.agentId) f.c.agentId = b.agentId;
   if ('catId' in b) f.c.catId = b.catId;
   if (f.c.kind === 'room' && Array.isArray(b.members)) {
@@ -1485,9 +1493,58 @@ route('POST', '/api/browser/history', async (req, res) => {
   send(res, 200, state.browserHistory);
 });
 
+// ---------------------------------------------------------------- who may use Crew
+// On this computer (127.0.0.1 / localhost) Crew opens with no password. From anywhere else, like a phone on
+// your Wi-Fi or over Tailscale, it needs the private access link Crew prints when it starts: the link sets a
+// key cookie, and every request without the key is refused. Requests addressed to a host name Crew doesn't
+// know are refused too, so a web page can't reach Crew through DNS rebinding, and changes must come from
+// Crew's own page (a request from another site, or from a sandboxed page in Canvas, is blocked).
+const KEY_FILE = path.join(DATA_DIR, 'access-key');
+function loadKey() {
+  try { const k = fs.readFileSync(KEY_FILE, 'utf8').trim(); if (k.length >= 20) return k; } catch { }
+  const k = crypto.randomBytes(24).toString('base64url');
+  fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(KEY_FILE, k + '\n', { mode: 0o600 });
+  return k;
+}
+const ACCESS_KEY = process.env.CREW_KEY || loadKey();
+const LOCAL_HOST = /^(localhost|127(\.\d{1,3}){3}|\[::1\])(:\d+)?$/i;
+const isLocalAddr = a => /^(127\.|::1$|::ffff:127\.)/.test(a || '');
+const keyOk = k => { if (!k) return false; const a = Buffer.from(String(k)), b = Buffer.from(ACCESS_KEY); return a.length === b.length && crypto.timingSafeEqual(a, b); };
+const cookieKey = req => { const m = (req.headers.cookie || '').match(/(?:^|;\s*)crew_key=([^;]+)/); try { return m ? decodeURIComponent(m[1]) : null; } catch { return null; } };
+function lanLinks() {
+  if (/^(127\.|localhost$|::1$)/.test(HOST)) return [];
+  const ips = Object.values(os.networkInterfaces()).flat().filter(i => i && i.family === 'IPv4' && !i.internal).map(i => i.address);
+  return (HOST === '0.0.0.0' || HOST === '::' ? ips : [HOST]).map(ip => `http://${ip}:${PORT}/?key=${ACCESS_KEY}`);
+}
+function refuse(res, code, title, body) {
+  res.writeHead(code, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' });
+  res.end(`<!doctype html><meta name=viewport content="width=device-width,initial-scale=1"><title>Crew</title><body style="margin:0;min-height:100vh;display:grid;place-items:center;background:#141414;color:#e8e8e8;font:16px/1.5 system-ui,sans-serif"><div style="max-width:420px;padding:24px;text-align:center"><h1 style="font-size:22px">${title}</h1><p style="color:#a8a8a8">${body}</p></div>`);
+}
+function gate(req, res, url) {
+  // The access link: /?key=… stores the key in a cookie and takes it out of the address bar.
+  const qk = url.searchParams.get('key');
+  if (qk && keyOk(qk)) { res.writeHead(302, { 'Set-Cookie': `crew_key=${encodeURIComponent(ACCESS_KEY)}; Path=/; HttpOnly; SameSite=Strict; Max-Age=31536000`, Location: url.pathname || '/', 'Cache-Control': 'no-store' }); res.end(); return false; }
+  const authed = keyOk(cookieKey(req)) || keyOk(String(req.headers.authorization || '').replace(/^Bearer\s+/i, ''));
+  const local = isLocalAddr(req.socket.remoteAddress) && LOCAL_HOST.test(req.headers.host || '');
+  if (!authed && !local) {
+    if (url.pathname.startsWith('/api/') || url.pathname.startsWith('/raw/')) { send(res, 403, { error: 'Open Crew with its access link first.' }); return false; }
+    refuse(res, 403, 'Crew needs its access link', 'Use the link Crew printed when it started on your computer (it ends in <code>?key=…</code>). On that computer, the link is also under You › Open on your phone.');
+    return false;
+  }
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    const origin = req.headers.origin;
+    let ok = !origin;
+    if (origin && origin !== 'null') { try { ok = new URL(origin).host === req.headers.host; } catch { ok = false; } }
+    if (!ok) { send(res, 403, { error: 'Blocked: this request came from another page.' }); return false; }
+  }
+  return true;
+}
+route('GET', '/api/access', (req, res) => send(res, 200, { links: lanLinks(), local: /^(127\.|localhost$|::1$)/.test(HOST) }));
+
 const server = http.createServer(async (req, res) => {
   const url = new URL(req.url, 'http://x');
   try {
+    if (!gate(req, res, url)) return;
     // Workspace files, served as-is for Canvas (PDFs, HTML pages with their assets, images).
     if (url.pathname.startsWith('/raw/')) {
       const [, , wsId, ...rest] = url.pathname.split('/');
@@ -1507,13 +1564,16 @@ const server = http.createServer(async (req, res) => {
     const data = await fsp.readFile(full);
     send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
   } catch (e) {
-    if (!res.headersSent) send(res, e.code === 'ENOENT' ? 404 : 500, { error: e.message });
+    const big = e.message === 'Body too large';
+    if (!res.headersSent) send(res, big ? 413 : e.code === 'ENOENT' ? 404 : e instanceof SyntaxError ? 400 : 500, { error: big ? 'That is too large to send.' : e instanceof SyntaxError ? 'That request was not valid JSON.' : e.message });
   }
 });
 
 loadState();
 server.listen(PORT, HOST, () => {
-  console.log(`\n  Crew  →  http://${HOST}:${PORT}`);
+  console.log(`\n  Crew  →  http://${/^(0\.0\.0\.0|::)$/.test(HOST) ? '127.0.0.1' : HOST}:${PORT}`);
+  const links = lanLinks();
+  if (links.length) console.log(`  From your phone (private, don't share):\n${links.map(l => '    ' + l).join('\n')}`);
   console.log(DEMO ? '  Demo mode (Claude Code CLI not found — agents are simulated)\n'
     : `  Claude Code ${claudeVersion} — every member runs as a real session\n`);
 });
