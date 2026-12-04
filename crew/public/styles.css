@@ -2149,3 +2149,9 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   .app.is-phone .gw-row { min-height: 44px; }
   .mbadge { background: #d4183d; font-weight: 700; }
 }
+
+/* A reply that stopped when Crew closed */
+.worked .intr { display: inline-flex; align-items: center; gap: 5px; color: #f2c86a; }
+.resume-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: #262218; color: #d9cfb8; font-size: 0.8125rem; }
+.resume-row span { flex: 1; min-width: 200px; }
+.resume-row .btn { display: inline-flex; align-items: center; gap: 6px; }

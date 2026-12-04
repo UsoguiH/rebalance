@@ -6,9 +6,25 @@ import { appLogo } from './app-logos.js';
 const $ = (s, el = document) => el.querySelector(s);
 const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+// What you leave open (the channel, Grid, Canvas, drafts) is kept in this browser and also by Crew itself,
+// so it comes back after a restart even in a new browser or when the desktop app opens on another port.
+const SYNCED = /^(view|chan|thread|asker|grid:|cvWin|cvDevice|draft:|verbose|sounds|canvas|cvMin|mtab)/;
+let prefQ = null, prefT = null;
+function flushPrefs(beacon) {
+  if (!prefQ) return; const body = JSON.stringify(prefQ); prefQ = null; clearTimeout(prefT);
+  if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/prefs', new Blob([body], { type: 'application/json' }));
+  else fetch('/api/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).catch(() => { });
+}
+addEventListener('pagehide', () => flushPrefs(true));
 const store = {
-  get(k, d) { try { const v = localStorage.getItem('crew:' + k); return v == null ? d : JSON.parse(v); } catch { return d; } },
-  set(k, v) { try { localStorage.setItem('crew:' + k, JSON.stringify(v)); } catch { } },
+  get(k, d) {
+    try { const v = localStorage.getItem('crew:' + k); if (v != null) return JSON.parse(v); } catch { }
+    const p = window.__CREW_PREFS; return p && Object.prototype.hasOwnProperty.call(p, k) ? p[k] : d;
+  },
+  set(k, v) {
+    try { localStorage.setItem('crew:' + k, JSON.stringify(v)); } catch { }
+    if (SYNCED.test(k)) { (prefQ ||= {})[k] = v === undefined ? null : v; clearTimeout(prefT); prefT = setTimeout(flushPrefs, 700); }
+  },
 };
 async function api(method, url, body, raw) {
   const res = await fetch(url, {
@@ -70,6 +86,8 @@ const S = {
   open: new Set(),                        // expanded "Worked for" blocks
   attachments: [],
   cvDevice: store.get('cvDevice', 'desktop'),
+  canvas: store.get('canvas', null),
+  cvMin: store.get('cvMin', false),
   cvWin: store.get('cvWin', { w: 0, side: 'right', max: false }),
   browser: store.get('browser', { tabs: [{ id: 1, url: '', title: 'New tab' }], active: 1 }),
   term: { lines: [], busy: false, model: null, hist: [], hi: -1 },
@@ -718,6 +736,7 @@ function msgHtml(m, c, forked = false) {
   else if (working) state = `<span class="shimmer act" data-act-of="${m.id}">${esc(currentActivity(m))}</span><span class="sep">·</span><span data-start="${m.startedAt || m.ts}">${fmtDur(Date.now() - (m.startedAt || m.ts))}</span>${diff}`;
   else if (m.status === 'error') state = `<span class="bad">Blocked</span>`;
   else if (m.status === 'waiting') state = `<span class="needs">Waiting for you</span>`;
+  else if (m.status === 'stopped' && m.interrupted) state = `<span class="intr">${icon('alert', 13)}Stopped when Crew closed</span>`;
   else if (m.status === 'stopped') state = `<span>Stopped</span>`;
   else if (steps.length || m.durationMs > 900) state = `<span class="done-check">${icon('check', 13)}</span><span>Worked for ${fmtDur(m.durationMs || 0)}</span>${sum.text ? `<span class="sep">·</span><span class="sum">${esc(sum.text)}</span>` : ''}${diff}${m.costUsd ? `<span class="cost" title="Cost of this reply">${costLabel(m.costUsd)}</span>` : ''}`;
   const header = `<div class="worked ${working || queued ? 'live' : ''}" ${toggle}>${bloub(a, 24, { state: msgState(m), key: 'm:' + m.id })}${name}${state}${chev}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
@@ -731,6 +750,7 @@ function msgHtml(m, c, forked = false) {
   const needTui = m.status !== 'working' && tail.match(/^\s*(\/[\w:.-]+) isn't available in this environment/);
   const ccOpen = needTui ? `<button class="cc-open" data-cc-cmd="${esc(needTui[1])}" data-mid="${m.id}">${clawdHtml()}<span><b>Open ${esc(needTui[1])} in Claude Code</b><small>It has its own screen, so it runs in the Claude Code terminal</small></span>${icon('chevronRight', 16)}</button>` : '';
   const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
+  const resume = m.status === 'stopped' && m.interrupted ? `<div class="resume-row"><span>${esc(a?.name || 'The member')} was part way through this when Crew closed. Its session is saved.</span><button class="btn primary" data-continue="${m.id}">${icon('forward', 15)}Continue</button></div>` : '';
   const connected = m.connect && (D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase());
   // Grok Bot's connect card: the app's logo and what it does; once connected it reads "Added" in place.
   const connect = !m.connect ? '' : `<div class="cn-card ${connected ? 'ok' : ''}">${appTile(m.connect, undefined, 40)}
@@ -738,7 +758,7 @@ function msgHtml(m, c, forked = false) {
     ${connected ? `<span class="cn-added">${icon('check', 15)}Added</span>` : `<button class="cn-go" data-connect-app="${esc(m.connect)}" data-mid="${m.id}">Connect</button>`}</div>`;
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${ccOpen}${todos}${canvasCard}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${ccOpen}${todos}${canvasCard}${resume}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
 }
 
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
@@ -1333,7 +1353,7 @@ async function openCanvas(path, mid) {
   S.cvMin = false; renderCvDock();
   S.canvas = { kind: 'doc', path, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, html: null, busy: null };
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
-  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
+  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead(); saveCanvasPref();
   await loadCanvas();
 }
 async function loadCanvas(highlight) {
@@ -1389,8 +1409,11 @@ function cvHtmlToMd(root) {
   return blocks.join('\n\n') + '\n';
 }
 function renderCanvas() {
-  const el = $('#card-canvas'); const cv = S.canvas; if (!el || !cv) return;
+  const el = $('#card-canvas'); const cv = S.canvas;
+  if (el && !cv) { S.panel.canvas = false; persist(); return renderPanel(); }   // nothing to show: no empty card
+  if (!el || !cv) return;
   if ((cv.kind || 'doc') !== 'doc') return renderCanvasView(el, cv);
+  if (cv.md == null && !cv.loading) { cv.loading = true; loadCanvas().finally(() => { cv.loading = false; }); }
   if (el.querySelector('.cv') && !el.querySelector('.cv[data-kind="doc"]')) { cvStopLive(); el.innerHTML = ''; }
   const a = agentById(cv.agentId);
   const busy = cv.busy && agentById(cv.busy);
@@ -1573,13 +1596,19 @@ function openCanvasItem(it, mid) {
   S.cvMin = false; renderCvDock();
   S.canvas = { kind: it.kind, path: it.path || null, url: it.url || null, agentId: m?.agentId || S.canvas?.agentId || c.agentId, threadId: t.id, busy: null };
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
-  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead();
+  S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead(); saveCanvasPref();
+}
+function saveCanvasPref() {
+  const cv = S.canvas;
+  store.set('canvas', cv ? { kind: cv.kind || 'doc', path: cv.path || null, url: cv.url || null, agentId: cv.agentId, threadId: cv.threadId } : null);
+  store.set('cvMin', !!S.cvMin);
 }
 function closeCanvas() {
   cvStopLive();
   if (S.canvas) S.cvLast = S.canvas;   // the Canvas button in the header opens it again
   S.cvMin = false;
   S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null;
+  store.set('canvas', null); store.set('cvMin', false);
   $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); renderCvDock();
 }
 // ---- the Canvas window: minimize, maximize, left or right, drag to resize
@@ -1639,13 +1668,13 @@ function cvGrip() {
 }
 function minimizeCanvas() {
   if (!S.canvas) return;
-  cvStopLive(); S.cvMin = true;
+  cvStopLive(); S.cvMin = true; store.set('cvMin', true);
   S.panel.canvas = false; if (S.maxCard === 'canvas') S.maxCard = null;
   $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead(); renderCvDock();
 }
 function restoreCanvas(cv = S.canvas || S.cvLast) {
   if (!cv) return;
-  S.canvas = cv; S.cvMin = false;
+  S.canvas = cv; S.cvMin = false; saveCanvasPref();
   if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
   S.panel.canvas = true; S.maxCard = 'canvas'; persist(); renderPanel(); renderHead(); renderCvDock();
   if ((cv.kind || 'doc') === 'doc' && cv.md == null) loadCanvas();
@@ -1748,6 +1777,16 @@ async function cvLoadBody(root, cv, reload) {
       if (!src) body.querySelector('iframe').srcdoc = await (await fetch(rawUrl(cv.path))).text();
     } else if (cv.kind === 'web') {
       const prev = D().meta.preview;
+      if (!prev) {
+        const port = new URL(cv.url).port || 80;
+        const up = await api('GET', `/api/preview/alive?port=${port}`).catch(() => ({ alive: true }));
+        if (!up.alive) {
+          const who = agentById(cv.agentId);
+          body.innerHTML = `<div class="cvx-empty">${icon('browser', 26)}<b>${esc(hostOf(cv.url))} isn't running</b><span>Dev servers stop when Crew or your computer closes. ${esc(who?.name || 'The member')} can start it again.</span><button class="gd-btn primary" data-cv-restart>${icon('reload', 16)}<span>Ask ${esc(who?.name || 'them')} to start it</span></button></div>`;
+          body.querySelector('[data-cv-restart]').onclick = () => cvAskAbout(cv, `Start the dev server for this again (it was at ${cv.url}) and tell me the address.`);
+          return;
+        }
+      }
       const src = prev ? null : await previewUrl(cv.url);
       body.innerHTML = cvDeviceWrap(`<iframe class="cvx-frame" title="${esc(hostOf(cv.url))}" ${src ? `src="${esc(src)}"` : ''}></iframe>`);
       if (prev) body.querySelector('iframe').srcdoc = (await api('GET', `/api/mockpage?url=${encodeURIComponent(cv.url)}`)).html;
@@ -3512,6 +3551,7 @@ document.addEventListener('click', async e => {
   }
   if ((el = q('[data-thread]'))) { S.thread[curChannel().id] = el.dataset.thread; persist(); return renderMain(); }
   if ((el = q('[data-changes]'))) { e.stopPropagation(); return openChanges(el.dataset.changes); }
+  if ((el = q('[data-continue]'))) { el.disabled = true; return api('POST', `/api/messages/${el.dataset.continue}/continue`, { mode: S.mode }).catch(err => { el.disabled = false; toast(err.message); }); }
   if ((el = q('[data-more]'))) {
     const box = el.previousElementSibling; if (!box) return;
     const open = box.classList.toggle('open'); el.setAttribute('aria-expanded', open); el.querySelector('.more-t').textContent = open ? 'Show less' : 'Show more';
@@ -4536,7 +4576,11 @@ function connect() {
 
 (async function boot() {
   S.data = await api('GET', '/api/state');
+  // Canvas you left open, or minimized, comes back (for the conversation it belongs to).
+  if (S.canvas && !chanOfThread(S.canvas.threadId)) { S.canvas = null; S.cvMin = false; }
+  if (S.canvas && S.cvMin) S.panel.canvas = false;
   renderAll();
+  if (S.cvMin) renderCvDock();
   loadTerminal();
   connect();
   setTimeout(welcome, 400);

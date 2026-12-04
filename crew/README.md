@@ -22,6 +22,15 @@ npm start            # http://127.0.0.1:4545
 
 It needs Node 18+ (Node 22+ for the live Chrome) and the [Claude Code CLI](https://code.claude.com/docs) (`claude`), logged in. There are no npm dependencies.
 
+### Closing Crew, or turning off your computer
+
+Everything stays: channels, threads, messages, each member's Claude Code session, your workspace folders, the Grid, the channel you had open, Canvas (open or minimized) and unsent drafts. Nothing runs while Crew is closed; when it starts again, members continue the same sessions with all their context, so there is nothing to set up again.
+
+- A reply that was in progress when Crew closed shows **Stopped when Crew closed** with **Continue**: the member checks what it had done and carries on in the same session.
+- Crew saves safely: it writes a new copy, makes sure it's on disk, keeps the previous one as `data/state.json.bak` and only then swaps. After a power cut it restores the last good copy; a file it can't read is kept aside (`state.unreadable-….json`), never overwritten.
+- Your layout is saved by Crew too (`/api/prefs`), not only in the browser, so it comes back in a new browser, after clearing site data, or if the desktop app opens on another port.
+- Dev servers a member started stop when your computer does. Canvas says so and offers **Ask … to start it** again.
+
 ### Using it from your phone, safely
 
 On the computer it runs on, Crew opens with no password. Anything else needs its **private access link**: start Crew with `HOST=0.0.0.0 npm start` (home Wi-Fi) or over Tailscale, and it prints a link ending in `?key=…`. Open it once on your phone; it's also under **You › Your profile › Open on your phone**. Without the key, every page and API call is refused, so other people on the same network can't read your files or run commands. Crew also refuses requests addressed to a host name it doesn't know (so a website can't reach it through DNS rebinding) and changes that come from any page other than its own, including sandboxed pages shown in Canvas. Keep the link private; to change it, delete `data/access-key` and restart. A member's dev server, mirrored for your phone, is not behind the key: only start one you're happy for your network to see.

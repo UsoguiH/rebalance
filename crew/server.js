@@ -8,6 +8,7 @@ import fs from 'node:fs';
 import fsp from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
+import net from 'node:net';
 import crypto from 'node:crypto';
 import { spawn, execFileSync } from 'node:child_process';
 import { fileURLToPath } from 'node:url';
@@ -122,16 +123,25 @@ function seedState() {
 
 let state;
 function loadState() {
-  try {
-    state = JSON.parse(fs.readFileSync(STATE_FILE, 'utf8'));
-  } catch {
+  // Your workspace survives a crash or a power cut: Crew reads the saved file, or the copy being written
+  // when it stopped, or the previous good copy. A file it can't read is kept aside, never overwritten.
+  let from = null;
+  for (const f of [STATE_FILE, STATE_FILE + '.tmp', STATE_FILE + '.bak']) {
+    try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); if (s && Array.isArray(s.workspaces) && s.messages) { state = s; from = f; break; } } catch { }
+  }
+  if (!from) {
+    if (fs.existsSync(STATE_FILE)) {
+      const keep = STATE_FILE.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
+      try { fs.renameSync(STATE_FILE, keep); console.log(`  Couldn't read your saved workspace; kept it as ${keep}`); } catch { }
+    }
     state = seedState();
     saveNow();
-  }
-  // Nothing is running after a restart.
+  } else if (from !== STATE_FILE) { console.log(`  Restored your workspace from ${path.basename(from)}`); saveNow(); }
+  state.prefs ||= {};
+  // Nothing is running after a restart: replies that were in progress wait, marked, with Continue.
   for (const list of Object.values(state.messages)) {
     for (const m of list) if (m.status === 'working' || m.status === 'queued') {
-      m.status = 'error'; m.error = 'Interrupted (server restarted)';
+      m.status = 'stopped'; m.interrupted = true; delete m.error;
     }
   }
   for (const ws of state.workspaces) ensureDir(ws.dir);
@@ -162,7 +172,10 @@ function save() {
 function saveNow() {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = STATE_FILE + '.tmp';
-  fs.writeFileSync(tmp, JSON.stringify(state));
+  // Write the new copy and make sure it's on disk, keep the last one as .bak, then swap the new one in.
+  const fd = fs.openSync(tmp, 'w');
+  try { fs.writeSync(fd, JSON.stringify(state)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  try { fs.renameSync(STATE_FILE, STATE_FILE + '.bak'); } catch { }
   fs.renameSync(tmp, STATE_FILE);
 }
 function ensureDir(d) { try { fs.mkdirSync(d, { recursive: true }); } catch { } }
@@ -228,7 +241,7 @@ function emitRunning() {
 }
 
 function publicState() {
-  const { messages, sessions, seen, ...rest } = state;
+  const { messages, sessions, seen, prefs, ...rest } = state;
   // Last message preview per channel (main thread or latest).
   const previews = {};
   for (const w of state.workspaces) for (const c of w.channels) {
@@ -1191,6 +1204,35 @@ route('POST', '/api/routines/:id/test', (req, res, p) => {
   send(res, 200, { ok: true });
 });
 
+// A reply that stopped when Crew or the computer closed: the member picks it up in the same session.
+route('POST', '/api/messages/:mid/continue', async (req, res, p) => {
+  const b = await json(req); const f = findMessage(p.mid); if (!f || f.m.role !== 'agent') return send(res, 404, {});
+  f.m.interrupted = false; f.m.continued = true; emitMessage(f.tid, f.m, true);
+  enqueueTurn({ threadId: f.tid, agentId: f.m.agentId, text: 'Crew was closed while you were working on this, so your last reply stopped part way. Check what you had already done, then continue from there.', mode: b.mode, triggerMsgId: f.m.replyTo || null });
+  save(); send(res, 200, { ok: true });
+});
+// Your layout (Grid, the open channel, Canvas, drafts) is kept here too, so it survives a new browser,
+// a cleared cache, or the desktop app opening on another port.
+route('PUT', '/api/prefs', async (req, res) => {
+  const b = await json(req);
+  if (!b || typeof b !== 'object' || Array.isArray(b)) return send(res, 400, { error: 'Expected an object' });
+  state.prefs ||= {};
+  for (const [k, v] of Object.entries(b)) { if (!/^[\w:.-]{1,80}$/.test(k)) continue; if (v === null) delete state.prefs[k]; else state.prefs[k] = v; }
+  save(); send(res, 200, { ok: true });
+});
+route('POST', '/api/prefs', async (req, res) => {   // the same, for the save sent while the page closes
+  const b = await json(req); state.prefs ||= {};
+  if (b && typeof b === 'object') for (const [k, v] of Object.entries(b)) { if (!/^[\w:.-]{1,80}$/.test(k)) continue; if (v === null) delete state.prefs[k]; else state.prefs[k] = v; }
+  save(); send(res, 200, { ok: true });
+});
+// Is a member's dev server still there? (It stops when the computer restarts.)
+route('GET', '/api/preview/alive', (req, res, p, q) => {
+  const port = Number(q.get('port'));
+  if (!(port >= 1 && port <= 65535)) return send(res, 400, { error: 'Bad port' });
+  const sock = net.connect(port, '127.0.0.1');
+  const done = alive => { sock.destroy(); if (!res.headersSent) send(res, 200, { alive }); };
+  sock.setTimeout(900, () => done(false)); sock.on('connect', () => done(true)); sock.on('error', () => done(false));
+});
 route('POST', '/api/messages/:mid/retry', async (req, res, p) => {
   const b = await json(req); const f = findMessage(p.mid); if (!f || f.m.role !== 'agent') return send(res, 404, {});
   const trigger = f.list.slice(0, f.i).reverse().find(m => m.role === 'user');
@@ -1560,6 +1602,11 @@ const server = http.createServer(async (req, res) => {
       return send(res, 404, { error: 'not found' });
     }
     let file = url.pathname === '/' ? '/index.html' : decodeURIComponent(url.pathname);
+    if (file === '/index.html') {
+      const html = (await fsp.readFile(path.join(PUBLIC_DIR, 'index.html'), 'utf8'))
+        .replace('</head>', `<script>window.__CREW_PREFS = ${JSON.stringify(state.prefs || {}).replace(/</g, '\\u003c')};</script></head>`);
+      return send(res, 200, html, MIME['.html']);
+    }
     const full = safeJoin(PUBLIC_DIR, '.' + file);
     const data = await fsp.readFile(full);
     send(res, 200, data, MIME[path.extname(full)] || 'application/octet-stream');
@@ -1577,7 +1624,8 @@ server.listen(PORT, HOST, () => {
   console.log(DEMO ? '  Demo mode (Claude Code CLI not found — agents are simulated)\n'
     : `  Claude Code ${claudeVersion} — every member runs as a real session\n`);
 });
-for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
+process.on('exit', () => { try { clearTimeout(saveTimer); saveNow(); } catch { } });
+for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {
   for (const r of running.values()) { try { r.proc?.kill('SIGINT'); } catch { } }
   chrome.shutdown();
   for (const t of ptys.values()) { try { t.proc.kill('SIGTERM'); } catch { } }
