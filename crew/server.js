@@ -310,6 +310,9 @@ function canvasPrompt() {
 }
 
 function buildPrompt(threadId, a, text, fromLabel) {
+  // A Claude Code command ("/mcp", "/context", "/review 12", a skill or plugin command) goes through as typed:
+  // Claude Code only runs it when the prompt starts with it.
+  if (!fromLabel && /^\/[\w:.-]+(\s|$)/.test(String(text).trim())) return String(text).trim();
   const key = `${threadId}:${a.id}`;
   const list = state.messages[threadId] || [];
   const since = state.seen[key] ?? 0;
@@ -425,6 +428,7 @@ function childEnv() {
   // Agents are independent sessions, not children of whatever launched the server.
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_CHILD_SESSION;
+  delete env.CLAUDE_CODE_SESSION_ID;   // started from inside a Claude Code session? members are their own
   // Claude Code's task list (TaskCreate / TaskUpdate), shown live in Crew.
   if (env.CLAUDE_CODE_ENABLE_TASKS == null) env.CLAUDE_CODE_ENABLE_TASKS = '1';
   if (chrome.bin) env.CREW_CHROME = chrome.bin;
@@ -493,7 +497,7 @@ function makeStreamParser(entry, threadId, key, cwd) {
     if (ev.session_id) msg.sessionId = ev.session_id;
     switch (ev.type) {
       case 'system':
-        if (ev.subtype === 'init') { msg.model = ev.model; msg.permissionMode = ev.permissionMode; msg.envReadyMs = now() - (msg.startedAt || now()); ping(); }
+        if (ev.subtype === 'init') { msg.model = ev.model; msg.permissionMode = ev.permissionMode; msg.envReadyMs = now() - (msg.startedAt || now()); noteClaudeInfo(findThread(threadId)?.w.id, ev); ping(); }
         if (ev.subtype === 'task_summary' && ev.detail) { msg.activity = ev.detail; ping(); }
         break;
       case 'stream_event': {
@@ -1375,6 +1379,103 @@ route('POST', '/api/chrome/input', async (req, res) => {
   if (!BROWSER_ON) return send(res, 400, { error: 'The browser is off' });
   try { send(res, 200, await chrome.input(await json(req))); } catch (e) { send(res, 400, { error: e.message }); }
 });
+// ---------------------------------------------------------------- Claude Code's own commands and screens
+// Claude Code says, every time a session starts, which "/" commands it has (built-ins, skills, plugins,
+// your own) and which of them only work in its terminal. Crew keeps that list, so its "/" menu always
+// matches the Claude Code you have installed, including commands added later.
+const ccInfo = {};
+function noteClaudeInfo(wsId, ev) {
+  if (!wsId) return;
+  ccInfo[wsId] = { slash: ev.slash_commands || [], terminal: ev.terminal_slash_commands || [], skills: ev.skills || [], agents: ev.agents || [],
+    mcp: (ev.mcp_servers || []).map(m => ({ name: m.name, status: m.status })), plugins: (ev.plugins || []).map(p => p.name), version: ev.claude_code_version || claudeVersion, ts: now() };
+}
+const DEMO_CC = { slash: ['clear', 'compact', 'config', 'context', 'cost', 'init', 'mcp', 'model', 'review', 'security-review', 'usage', 'agents', 'memory', 'pr-comments', 'release-notes', 'simplify', 'code-review'], terminal: ['doctor', 'login', 'logout', 'permissions', 'hooks', 'plugin', 'resume', 'theme', 'vim'], skills: ['code-review', 'simplify'], agents: ['general-purpose', 'Explore', 'Plan'], mcp: [], plugins: [], version: claudeVersion || 'demo', ts: now() };
+function probeClaude(w) {
+  // Start Claude Code just long enough to hear its start-up report (before any model call), then stop it.
+  return new Promise(resolve => {
+    ensureDir(w.dir);
+    const p = spawn(CLAUDE_BIN, ['-p', '/cost', '--output-format', 'stream-json', '--verbose'], { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
+    let buf = ''; const done = () => { clearTimeout(t); try { p.kill(); } catch { } resolve(ccInfo[w.id] || null); };
+    const t = setTimeout(done, 25000);
+    p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { const ev = JSON.parse(l); if (ev.type === 'system' && ev.subtype === 'init') { noteClaudeInfo(w.id, ev); return done(); } } catch { } } });
+    p.on('error', done); p.on('close', done);
+  });
+}
+route('GET', '/api/cc', async (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  if (DEMO) return send(res, 200, DEMO_CC);
+  const have = ccInfo[w.id];
+  if (have && now() - have.ts < 10 * 60 * 1000 && q.get('fresh') !== '1') return send(res, 200, have);
+  send(res, 200, (await probeClaude(w)) || have || { slash: [], terminal: [] });
+});
+
+// The real Claude Code terminal, inside Crew: for the commands that open Claude Code's own screens
+// (/login, /doctor, /permissions, /hooks, /plugin, …) and anything Claude Code adds later. It runs in a
+// pseudo-terminal through pty-helper.py (Python 3, no packages) and continues the member's session as a fork,
+// so Crew's own session is never written to by two programs at once.
+const ptys = new Map();
+let pythonBin;
+function findPython() { if (pythonBin !== undefined) return pythonBin; for (const n of ['python3', 'python']) { try { execFileSync(n, ['-c', 'import pty'], { stdio: 'ignore' }); return (pythonBin = n); } catch { } } return (pythonBin = null); }
+route('POST', '/api/pty', async (req, res) => {
+  const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, { error: 'No such workspace' });
+  if (DEMO) return send(res, 400, { error: 'Claude Code is not installed on this computer.' });
+  const py = findPython();
+  if (!py) return send(res, 400, { error: process.platform === 'win32' ? 'The Claude Code terminal inside Crew needs macOS or Linux (on Windows, use WSL).' : 'The Claude Code terminal inside Crew needs Python 3.' });
+  const sid = b.threadId && b.agentId ? state.sessions[`${b.threadId}:${b.agentId}`] : null;
+  const a = agent(b.agentId);
+  const args = [path.join(__dirname, 'pty-helper.py'), String(Math.max(20, b.cols | 0 || 100)), String(Math.max(5, b.rows | 0 || 30)), '--', CLAUDE_BIN,
+    ...(sid ? ['--resume', sid, '--fork-session'] : []), ...(a?.model ? ['--model', a.model] : [])];
+  ensureDir(w.dir);
+  const proc = spawn(py, args, { cwd: w.dir, env: { ...childEnv(), TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+  const id = uid('pty_');
+  const t = { id, proc, chunks: [], size: 0, watchers: new Set(), exited: false, wsId: w.id, typed: false };
+  ptys.set(id, t);
+  const emit = (ev, data) => { for (const r of t.watchers) r.write(`event: ${ev}\ndata: ${data}\n\n`); };
+  let quiet = null, seen = '';
+  const started = now();
+  proc.stdout.on('data', d => {
+    t.chunks.push(d); t.size += d.length;
+    while (t.size > 512 * 1024 && t.chunks.length > 1) t.size -= t.chunks.shift().length;
+    emit('out', d.toString('base64'));
+    // Type the command only once Claude Code's prompt is ready ("? for shortcuts" under the input box), never
+    // into a question it asks first, like whether you trust the folder. That one is yours to answer.
+    if (b.command && !t.typed && now() - started < 120000) {
+      seen = (seen + d.toString().replace(/\x1b\[[0-9;?<>=]*[ -\/]*[@-~]|\x1b\][^\x07]*\x07|\s+/g, '')).slice(-4000);
+      const low = seen.toLowerCase(), q = low.lastIndexOf('trustthisfolder');
+      if (low.indexOf('forshortcuts', q + 1) > q) {
+        clearTimeout(quiet);
+        quiet = setTimeout(() => { if (t.typed) return; t.typed = true; proc.stdin.write(String(b.command).slice(0, 500)); setTimeout(() => proc.stdin.write('\r'), 150); }, 500);
+      }
+    }
+  });
+  proc.stderr.on('data', d => emit('out', Buffer.from(String(d).replace(/\n/g, '\r\n')).toString('base64')));
+  proc.on('error', e => { t.exited = true; emit('exit', JSON.stringify({ error: e.message })); });
+  proc.on('close', code => { t.exited = true; emit('exit', JSON.stringify({ code })); setTimeout(() => ptys.delete(id), 10 * 60 * 1000); });
+  send(res, 200, { id, resumed: !!sid });
+});
+route('GET', '/api/pty/:id/stream', (req, res, p) => {
+  const t = ptys.get(p.id); if (!t) return send(res, 404, { error: 'This terminal has closed' });
+  res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
+  res.write('retry: 2000\n\n');
+  if (t.chunks.length) res.write(`event: out\ndata: ${Buffer.concat(t.chunks).toString('base64')}\n\n`);
+  if (t.exited) res.write('event: exit\ndata: {}\n\n');
+  t.watchers.add(res);
+  req.on('close', () => t.watchers.delete(res));
+});
+route('POST', '/api/pty/:id/input', async (req, res, p) => {
+  const t = ptys.get(p.id); if (!t || t.exited) return send(res, 404, { error: 'This terminal has closed' });
+  const b = await json(req); t.proc.stdin.write(String(b.data || '')); send(res, 200, { ok: true });
+});
+route('POST', '/api/pty/:id/resize', async (req, res, p) => {
+  const t = ptys.get(p.id); if (!t || t.exited) return send(res, 200, { ok: false });
+  const b = await json(req); try { t.proc.stdio[3].write(`${Math.max(20, b.cols | 0)} ${Math.max(5, b.rows | 0)}\n`); } catch { }
+  send(res, 200, { ok: true });
+});
+route('DELETE', '/api/pty/:id', (req, res, p) => {
+  const t = ptys.get(p.id); if (t && !t.exited) { try { t.proc.kill('SIGTERM'); } catch { } }
+  send(res, 200, { ok: true });
+});
+
 route('POST', '/api/browser/history', async (req, res) => {
   const b = await json(req);
   if (b.url) {
@@ -1419,5 +1520,6 @@ server.listen(PORT, HOST, () => {
 for (const sig of ['SIGINT', 'SIGTERM']) process.on(sig, () => {
   for (const r of running.values()) { try { r.proc?.kill('SIGINT'); } catch { } }
   chrome.shutdown();
+  for (const t of ptys.values()) { try { t.proc.kill('SIGTERM'); } catch { } }
   saveNow(); process.exit(0);
 });

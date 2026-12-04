@@ -2073,3 +2073,27 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 13.5px; color: #b5b5b
 .rm-tile .rm-name { color: color-mix(in srgb, var(--c) 45%, #202124); font-weight: 500; }
 .rm-tile .rm-name .rm-host { background: color-mix(in srgb, var(--c) 45%, #fff); color: color-mix(in srgb, var(--c) 40%, #202124); }
 .rm-tile .rm-prog { background: rgba(32,33,36,.12); color: #202124; }
+
+/* ================================================================== Claude Code itself, in a panel */
+.pcard.cc { padding: 0; overflow: hidden; border-radius: 16px; }
+.ccw { display: flex; flex-direction: column; height: 100%; background: #141414; }
+.ccw-bar { flex: none; display: flex; align-items: center; gap: 8px; height: 50px; padding: 0 8px 0 14px; border-bottom: 1px solid #262626; }
+.ccw-bar b { font-size: 14px; font-weight: 600; color: #ececec; white-space: nowrap; }
+.ccw-sub { font-size: 12.5px; color: #8a8a8a; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.ccw-bar .grow { flex: 1; }
+.ccw-ic { display: grid; place-items: center; transform: scale(.62); margin: 0 -6px; }
+.ccw-term { flex: 1; min-height: 0; padding: 10px 6px 4px 12px; }
+.ccw-term .xterm { height: 100%; }
+.ccw-term .xterm-viewport { background: transparent !important; scrollbar-width: thin; scrollbar-color: #333 transparent; }
+.ccw-note { flex: none; padding: 8px 14px 12px; font-size: 12px; color: #6f6f6f; border-top: 1px solid #202020; }
+.ccw-empty { margin: auto; display: flex; flex-direction: column; align-items: center; gap: 10px; padding: 28px; text-align: center; color: #9a9a9a; font-size: 14px; max-width: 360px; }
+.ccw-empty b { color: #ececec; font-size: 16px; font-weight: 600; margin-top: 6px; }
+.cc-open { display: flex; align-items: center; gap: 12px; margin: 10px 0 2px; padding: 10px 12px 10px 10px; max-width: 420px; width: 100%; border-radius: 14px; background: #2a2622; color: #ececec; text-align: left; }
+.cc-open:hover { background: #332d27; }
+.cc-open .clawd { transform: scale(.7); margin: -4px -6px; flex: none; }
+.cc-open > span { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.cc-open b { font-size: 14px; font-weight: 500; }
+.cc-open small { font-size: 12.5px; color: #a3988e; }
+#slashpop { max-height: min(52vh, 420px); overflow-y: auto; }
+#slashpop .mi.tui .sub { display: inline-flex; align-items: center; gap: 4px; color: #d9a07c; }
+@media (max-width: 640px) { .ccw-term { padding: 8px 2px 2px 6px; } .ccw-note { display: none; } }

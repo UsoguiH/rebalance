@@ -148,6 +148,16 @@ Crew finds these from the turn itself: files a member writes, files a shell comm
 
 **From your phone.** A dev server listens on the computer Crew runs on. When you open Crew from another device (`HOST=0.0.0.0`), Canvas reaches it through a port Crew mirrors to it (plain TCP, so assets and hot reload work). Crew never mirrors its own port or Chrome's.
 
+## Claude Code's own commands
+
+Claude Code has more than a hundred `/` commands and keeps adding them, so Crew doesn't copy them one by one. Each time a session starts, Claude Code reports which commands it has (built-ins, skills, plugin commands and your own) and which of them only work in its terminal. Crew keeps that list (`GET /api/cc`), so its `/` menu always matches the Claude Code you have installed:
+
+- **Commands that answer in text** (`/context`, `/mcp`, `/cost`, `/review 42`, skills, plugin commands…) go to the member as a message. Claude Code runs them and the answer appears in the chat.
+- **Commands with their own screen** (`/login`, `/doctor`, `/permissions`, `/hooks`, `/plugin`, `/agents`, `/resume`, `/theme`…) open the real Claude Code terminal in a panel beside the chat, on that member's session, with the command already typed. Whatever you change there (sign-ins, MCP servers, settings) is shared with every member.
+- **Anything new** that Claude Code can't run in the background answers "… isn't available in this environment"; Crew then shows **Open in Claude Code** under the reply.
+
+You can also open the terminal any time from ⋯ › **Open in Claude Code**, or from a Grid pane's ⋯. It runs through `pty-helper.py`, a small Python 3 script with no packages, and continues the member's session as a fork, so Crew's own copy of the session is never written by two programs at once. It needs macOS or Linux (on Windows, run Crew in WSL). The terminal display (xterm.js) loads from jsDelivr the first time you open it.
+
 ## Grid
 
 Work with many members at once. The Grid button in the rail (or ⌃⌄ › Grid, ⋯ › Add to Grid in a chat, right-click a channel › Open in Grid) puts sessions side by side. Each pane is a live chat with its own message box: Enter sends, Esc stops a member that's working, and a thin line runs along the top of a pane while its member works.
@@ -220,5 +230,6 @@ They're used under the Jiggicons terms: free in personal and commercial projects
 
 - `server.js`: HTTP API, Server-Sent Events, and the agent runner. It spawns `claude -p --output-format stream-json`, parses the stream, and handles sessions, hand-offs and the terminal.
 - `canvas-server.js`: Canvas on the server: workspace files served raw (`/raw/<workspace>/<path>`, pages sandboxed), .docx to HTML, what each turn produced, the dev-server mirror, and the Chrome that members drive (launch, live stream, your clicks and typing).
+- `pty-helper.py`: runs the real Claude Code terminal for the panel, in a pseudo-terminal, with no packages.
 - `browser-mcp.js`: Crew's browser tools, an MCP server over stdio that drives that Chrome through the DevTools Protocol.
 - `public/index.html`, `public/styles.css`, `public/app.js`, `public/icons.js`: the UI, in plain ES modules with no build step.

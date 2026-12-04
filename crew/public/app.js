@@ -708,6 +708,8 @@ function msgHtml(m, c, forked = false) {
   const body = tail ? `<div class="md body">${md(tail)}${working ? '<span class="cursor-blink"></span>' : ''}</div>` : '';
   const todos = (m.todos || []).length && !working ? todosHtml(m, false) : '';
   const canvasCard = canvasCardHtml(m);
+  const needTui = m.status !== 'working' && tail.match(/^\s*(\/[\w:.-]+) isn't available in this environment/);
+  const ccOpen = needTui ? `<button class="cc-open" data-cc-cmd="${esc(needTui[1])}" data-mid="${m.id}">${clawdHtml()}<span><b>Open ${esc(needTui[1])} in Claude Code</b><small>It has its own screen, so it runs in the Claude Code terminal</small></span>${icon('chevronRight', 16)}</button>` : '';
   const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
   const connected = m.connect && (D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase());
   // Grok Bot's connect card: the app's logo and what it does; once connected it reads "Added" in place.
@@ -716,7 +718,7 @@ function msgHtml(m, c, forked = false) {
     ${connected ? `<span class="cn-added">${icon('check', 15)}Added</span>` : `<button class="cn-go" data-connect-app="${esc(m.connect)}" data-mid="${m.id}">Connect</button>`}</div>`;
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${todos}${canvasCard}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${ccOpen}${todos}${canvasCard}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
 }
 
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
@@ -2252,6 +2254,7 @@ function gridPaneMenu(btn, p) {
   menu(btn, [
     { text: 'Open in chat', icon: 'chat', run: () => gridOpenChat(p) },
     { text: 'Show another session here', icon: 'reload', run: () => gridPicker(p.id) },
+    { text: 'Open in Claude Code', icon: 'terminal', run: () => { gridOpenChat(p); openClaudeCode({ agentId: p.agentId, threadId: p.threadId }); } },
     ...(x.c.dmAgentId ? [] : [{ label: 'Who answers here' }, ...agents().map(a => ({ text: a.name, av: a, checked: a.id === p.agentId, run: () => { p.agentId = a.id; saveGrid(); const old = S.gridEls.get(p.id); const fresh = gridMountPane(p); old.replaceWith(fresh); gridLayout(false); } }))]),
     '-',
     { text: 'Remove from Grid', icon: 'close', danger: true, run: () => gridRemove(p.id) },
@@ -2294,6 +2297,106 @@ document.addEventListener('keydown', e => {
   if (S.view !== 'grid' || !(e.metaKey || e.ctrlKey) || e.shiftKey || !/^[1-9]$/.test(e.key)) return;
   const p = G().panes[+e.key - 1]; if (!p) return;
   e.preventDefault(); gridFocusPane(p.id, true); S.gridEls.get(p.id)?.querySelector('textarea')?.focus();
+});
+
+// ---------------------------------------------------------------- Claude Code's own commands and screens
+// Claude Code has 100+ "/" commands and adds more often, so Crew doesn't copy them one by one: each session
+// tells Crew which commands exist (built-ins, skills, plugins, your own) and which only work in Claude
+// Code's terminal. The "/" menu lists them all. Ones that answer in text (/context, /mcp, /cost, /review …)
+// go to the member like a message; ones with their own screen (/login, /doctor, /permissions, /hooks …)
+// open the real Claude Code terminal right here, on that member's session, with the command typed in.
+const CC_TUI = ['login', 'logout', 'permissions', 'hooks', 'plugin', 'plugins', 'resume', 'theme', 'vim', 'terminal-setup', 'ide', 'statusline', 'bug', 'feedback', 'status', 'upgrade', 'install-github-app', 'install-slack-app', 'export', 'privacy-settings', 'agents', 'memory', 'add-dir', 'rewind', 'exit'];
+const CC_LABEL = { clear: 'Start a fresh conversation', compact: 'Summarize to free up context', config: 'Settings', context: 'What fills the context', cost: 'Cost of this session', init: 'Write CLAUDE.md for this project', mcp: 'MCP servers', model: 'Model', review: 'Review a pull request', 'security-review': 'Security review of your changes', usage: 'Plan usage', doctor: 'Check your installation', login: 'Sign in', logout: 'Sign out', permissions: 'Allowed and denied tools', hooks: 'Hooks', plugin: 'Plugins', agents: 'Subagents', memory: 'Edit memory files', resume: 'Resume a session', theme: 'Theme', status: 'Version, model, account', 'release-notes': 'What\'s new', 'output-style': 'Output style', effort: 'Thinking effort', fast: 'Fast mode', 'add-dir': 'Add a folder', export: 'Export the conversation', vim: 'Vim mode', 'pr-comments': 'Pull request comments', bug: 'Report a bug', ide: 'Connect your editor', 'terminal-setup': 'Terminal keys' };
+async function ccInfo(fresh) {
+  const w = W(); (S.ccInfo ||= {});
+  if (!fresh && S.ccInfo[w.id]) return S.ccInfo[w.id];
+  try { S.ccInfo[w.id] = await api('GET', `/api/cc?wsId=${w.id}${fresh ? '&fresh=1' : ''}`); } catch { S.ccInfo[w.id] = { slash: [], terminal: [] }; }
+  return S.ccInfo[w.id];
+}
+function ccCommands() {
+  const info = S.ccInfo?.[W().id]; if (!info) return [];
+  const crew = new Set(COMMANDS.map(c => c.cmd));
+  const tui = new Set([...(info.terminal || []), ...CC_TUI]);
+  const skills = new Set(info.skills || []);
+  const out = [];
+  for (const n of info.slash || []) {
+    if (crew.has(n) || tui.has(n)) continue;
+    const plugin = n.includes(':');
+    out.push({ cmd: n, icon: plugin ? 'o-puzzle-piece' : skills.has(n) ? 'sparkle' : 'terminal', label: CC_LABEL[n] || (plugin ? 'Plugin' : skills.has(n) ? 'Skill' : 'Claude Code'), sub: 'Claude Code', cc: 'text' });
+  }
+  for (const n of tui) if (!crew.has(n)) out.push({ cmd: n, icon: 'terminal', label: CC_LABEL[n] || 'Claude Code', sub: 'Opens Claude Code', cc: 'tui' });
+  return out;
+}
+const isTuiCommand = text => { const n = String(text).trim().match(/^\/([\w:.-]+)/)?.[1]; if (!n) return false; const info = S.ccInfo?.[W().id]; return CC_TUI.includes(n) || (info?.terminal || []).includes(n); };
+const XTERM = 'https://cdn.jsdelivr.net/npm/@xterm/xterm@5.5.0/';
+async function loadXterm() {
+  if (window.Terminal && window.FitAddon) return;
+  if (!$('#xterm-css')) document.head.insertAdjacentHTML('beforeend', `<link id="xterm-css" rel="stylesheet" href="${XTERM}css/xterm.css">`);
+  const js = src => new Promise((res, rej) => { const s = document.createElement('script'); s.src = src; s.onload = res; s.onerror = () => rej(new Error('Could not load the terminal. Check your internet connection.')); document.head.appendChild(s); });
+  if (!window.Terminal) await js(XTERM + 'lib/xterm.js');
+  if (!window.FitAddon) await js('https://cdn.jsdelivr.net/npm/@xterm/addon-fit@0.10.0/lib/addon-fit.js');
+}
+function openClaudeCode({ command, agentId, threadId } = {}) {
+  const c = curChannel(), t = curThread();
+  if (S.cc?.id) api('DELETE', `/api/pty/${S.cc.id}`).catch(() => { });
+  S.ccNode = null;
+  S.cc = { command: command || '', agentId: agentId || c?.dmAgentId || S.asker[c?.id] || c?.agentId, threadId: threadId || t?.id, key: Date.now() };
+  if (innerWidth <= 900) { for (const k of Object.keys(S.panel)) S.panel[k] = false; $('#app').classList.add('mobile-panel'); }
+  if (S.view !== 'chat') setView('chat');
+  S.panel.cc = true; S.maxCard = 'cc'; persist(); renderPanel(); renderHead();
+}
+function closeCC() {
+  if (S.cc?.id) api('DELETE', `/api/pty/${S.cc.id}`).catch(() => { });
+  S.ccES?.close(); S.ccRO?.disconnect(); try { S.ccTerm?.dispose(); } catch { }
+  S.ccTerm = S.ccNode = S.cc = null;
+  S.panel.cc = false; if (S.maxCard === 'cc') S.maxCard = null;
+  $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); renderHead();
+}
+function renderCC() {
+  const el = $('#card-cc'); if (!el) return;
+  // The live terminal moves with the card when the panel redraws, instead of starting over.
+  if (S.ccNode && S.cc) { el.appendChild(S.ccNode); requestAnimationFrame(() => S.ccFit?.()); return; }
+  const cc = S.cc; const a = agentById(cc?.agentId);
+  el.innerHTML = `<div class="ccw">
+    <div class="ccw-bar"><span class="ccw-ic">${clawdHtml()}</span><b>Claude Code</b><span class="ccw-sub">${cc ? (a ? `${esc(a.name)}'s session` : '') + (cc.command ? ` · ${esc(cc.command)}` : '') : ''}</span><span class="grow"></span>
+      ${cc ? `<button class="cv-ib" data-ccw="restart" title="Start again" aria-label="Start Claude Code again">${icon('reload', 16)}</button>` : ''}
+      <button class="cv-ib" data-ccw="close" title="Close" aria-label="Close Claude Code">${icon('close', 17)}</button></div>
+    ${cc ? `<div class="ccw-term"></div><div class="ccw-note">This is Claude Code itself. Sign-ins, MCP servers and settings you change here are shared with every member.</div>`
+      : `<div class="ccw-empty">${clawdHtml()}<b>Claude Code, inside Crew</b><span>For anything with its own screen: /login, /doctor, /permissions, /hooks, /plugin and the rest.</span><button class="gd-btn primary" data-ccw="start">${icon('terminal', 16)}<span>Open Claude Code</span></button></div>`}
+  </div>`;
+  if (cc) { S.ccNode = el.querySelector('.ccw'); startCC(S.ccNode, cc); }
+}
+async function startCC(node, cc) {
+  const host = node.querySelector('.ccw-term');
+  try { await loadXterm(); } catch (e) { host.innerHTML = `<div class="cvx-empty">${icon('alert', 24)}<b>Can't open the terminal</b><span>${esc(e.message)}</span></div>`; return; }
+  if (S.cc !== cc) return;
+  try { S.ccTerm?.dispose(); } catch { }
+  const term = new Terminal({ fontFamily: '"JetBrains Mono", Menlo, Consolas, monospace', fontSize: innerWidth <= 640 ? 11.5 : 13, lineHeight: 1.12, cursorBlink: true, scrollback: 5000,
+    theme: { background: '#141414', foreground: '#e6e6e6', cursor: '#d97757', cursorAccent: '#141414', selectionBackground: '#3a3d4199', black: '#1e1e1e', brightBlack: '#6b6b6b' } });
+  const fit = new FitAddon.FitAddon(); term.loadAddon(fit); term.open(host);
+  S.ccTerm = term; S.ccFit = () => { try { fit.fit(); } catch { } };
+  S.ccFit();
+  let r;
+  try { r = await api('POST', '/api/pty', { wsId: W().id, threadId: cc.threadId, agentId: cc.agentId, cols: term.cols, rows: term.rows, command: cc.command }); }
+  catch (e) { term.write(`\r\n  \x1b[38;5;174m${e.message}\x1b[0m\r\n\r\n  \x1b[90mIn your own terminal: cd ${tilde(W().dir)} && claude${cc.command ? ' then ' + cc.command : ''}\x1b[0m\r\n`); return; }
+  cc.id = r.id;
+  S.ccES?.close();
+  const es = new EventSource(`/api/pty/${r.id}/stream`); S.ccES = es;
+  es.addEventListener('out', e => term.write(Uint8Array.from(atob(e.data), ch => ch.charCodeAt(0))));
+  es.addEventListener('exit', () => { es.close(); term.write('\r\n\x1b[90m  Claude Code closed. Press ↻ to start it again.\x1b[0m\r\n'); });
+  // Keys go out in order, a few milliseconds' worth at a time.
+  let q = '', qt = null, chain = Promise.resolve();
+  term.onData(d => { q += d; clearTimeout(qt); qt = setTimeout(() => { const data = q; q = ''; chain = chain.then(() => api('POST', `/api/pty/${r.id}/input`, { data }).catch(() => { })); }, 6); });
+  S.ccRO?.disconnect();
+  S.ccRO = new ResizeObserver(() => { S.ccFit(); clearTimeout(S.ccRz); S.ccRz = setTimeout(() => api('POST', `/api/pty/${r.id}/resize`, { cols: term.cols, rows: term.rows }).catch(() => { }), 120); });
+  S.ccRO.observe(host);
+  term.focus();
+}
+document.addEventListener('click', e => {
+  const b = e.target.closest('[data-ccw]');
+  if (b) { const k = b.dataset.ccw; if (k === 'close') return closeCC(); if (k === 'restart') return openClaudeCode({ agentId: S.cc?.agentId, threadId: S.cc?.threadId, command: S.cc?.command }); if (k === 'start') return openClaudeCode(); }
+  const o = e.target.closest('[data-cc-cmd]');
+  if (o) { const m = msgById(o.dataset.mid); return openClaudeCode({ command: o.dataset.ccCmd, agentId: m?.agentId }); }
 });
 
 // ---------------------------------------------------------------- composer
@@ -2385,7 +2488,8 @@ async function send(textOverride, agentOverride) {
     return routineModal(null, { ...sched, channelId: c.id, agentId: S.asker[c.id] || c.agentId });
   }
   if (S.attachments.length) text += `\n\nAttached files: ${S.attachments.map(a => '`' + a.path + '`').join(', ')}`;
-  if (S.canvasMode && textOverride == null) { text += CANVAS_ASK_TEXT; S.canvasPending = t.id; }
+  if (/^\/[\w:.-]+/.test(text) && isTuiCommand(text)) { if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); updateSend(); } return openClaudeCode({ command: text, agentId: agentOverride || S.asker[c.id] || c.agentId }); }
+  if (S.canvasMode && textOverride == null && !text.startsWith('/')) { text += CANVAS_ASK_TEXT; S.canvasPending = t.id; }
   const atts = S.attachments; S.attachments = [];
   const replyTo = S.replyTo; S.replyTo = null; renderReplyBar();
   if (ta && textOverride == null) { ta.value = ''; autosize(ta); store.set('draft:' + t.id, ''); }
@@ -2453,11 +2557,11 @@ function renderPanel() {
   app.classList.toggle('panel-wide', !!S.maxCard);
   const el = $('#panel');
   if (!on.length) { el.innerHTML = ''; S.shownCards = new Set(); applyCvWin(); return; }
-  const order = ['canvas', 'members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
+  const order = ['cc', 'canvas', 'members', 'changes', 'files', 'browser', 'terminal'].filter(k => S.panel[k]);
   const show = S.maxCard && S.panel[S.maxCard] ? [S.maxCard] : order;
   el.innerHTML = show.map(k => `<div class="pcard ${k} ${S.maxCard === k ? 'max' : ''} ${S.shownCards.has(k) ? '' : 'enter-side'}" id="card-${k}"></div>`).join('');
   S.shownCards = new Set(show);
-  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges, canvas: renderCanvas })[k]();
+  for (const k of show) ({ browser: renderBrowser, terminal: renderTerminal, files: renderFiles, members: renderMembers, changes: renderChanges, canvas: renderCanvas, cc: renderCC })[k]();
   applyCvWin(); cvGrip();
 }
 function cardTools(k, extra = '') {
@@ -2812,17 +2916,30 @@ const COMMANDS = [
 ];
 const slash = { open: false, items: [], sel: 0 };
 function slashPopup(ta) {
-  const m = ta.value.match(/^\/(\w*)$/);
+  const m = ta.value.match(/^\/([\w:.-]*)$/);
   if (!m) return closeSlash();
-  slash.items = COMMANDS.filter(c => c.cmd.startsWith(m[1].toLowerCase()));
+  if (!S.ccInfo?.[W().id]) ccInfo().then(() => { if ($('#input')?.value === ta.value) slashPopup(ta); });
+  const q = m[1].toLowerCase();
+  const all = [...COMMANDS, ...ccCommands()];
+  slash.items = [...all.filter(c => c.cmd.startsWith(q)), ...all.filter(c => !c.cmd.startsWith(q) && q.length > 1 && c.cmd.includes(q))].slice(0, 40);
   if (!slash.items.length) return closeSlash();
   slash.sel = Math.min(slash.sel, slash.items.length - 1); slash.open = true;
   let pop = $('#slashpop');
   if (!pop) { pop = document.createElement('div'); pop.id = 'slashpop'; pop.className = 'menu mention-pop'; pop.style.position = 'absolute'; $('#composer').appendChild(pop); }
-  pop.innerHTML = `<div class="label">Commands</div>` + slash.items.map((c, i) => `<button class="mi ${i === slash.sel ? 'sel' : ''}" data-slash="${c.cmd}">${icon(c.icon, 16)}<span>/${c.cmd} <span class="muted">${esc(c.label)}</span></span><span class="sub">${esc(c.sub)}</span></button>`).join('');
+  let lastGroup = null;
+  pop.innerHTML = slash.items.map((c, i) => { const g = c.cc ? 'Claude Code' : 'Crew'; const head = g !== lastGroup ? `<div class="label">${g === 'Crew' ? 'Commands' : 'Claude Code'}</div>` : ''; lastGroup = g;
+    return head + `<button class="mi ${i === slash.sel ? 'sel' : ''} ${c.cc === 'tui' ? 'tui' : ''}" data-slash="${esc(c.cmd)}">${icon(c.icon, 16)}<span>/${esc(c.cmd)} <span class="muted">${esc(c.label)}</span></span><span class="sub">${c.cc === 'tui' ? `${icon('external', 12)}` : ''}${esc(c.sub)}</span></button>`; }).join('');
+  pop.querySelector('.mi.sel')?.scrollIntoView({ block: 'nearest' });
 }
 function closeSlash() { slash.open = false; slash.sel = 0; $('#slashpop')?.remove(); }
 function runSlash(cmd) {
+  const cc = !COMMANDS.some(x => x.cmd === cmd) && ccCommands().find(x => x.cmd === cmd);
+  if (cc) {
+    const ta = $('#input');
+    if (cc.cc === 'tui') { ta.value = ''; autosize(ta); store.set('draft:' + curThread().id, ''); closeSlash(); updateSend(); return openClaudeCode({ command: '/' + cmd }); }
+    // Text commands go to the member; leave room for arguments ("/review 42").
+    ta.value = '/' + cmd + ' '; autosize(ta); closeSlash(); updateSend(); ta.focus(); return;
+  }
   const c = COMMANDS.find(x => x.cmd === cmd); if (!c) return;
   const ta = $('#input'); ta.value = ''; autosize(ta); store.set('draft:' + curThread().id, ''); closeSlash(); updateSend();
   c.run();
@@ -3830,6 +3947,7 @@ function shortcutsSheet() {
 }
 function moreMenu(anchor) {
   menu(anchor, [
+    { text: 'Open in Claude Code', icon: 'terminal', sub: 'Its own screens: /login, /doctor…', run: () => openClaudeCode() },
     { text: 'Add to Grid', icon: 'panes', run: () => { const c = curChannel(); gridAdd(curThread().id, c.dmAgentId || S.asker[c.id] || c.agentId); } },
     '-',
     { label: 'Panels' },
