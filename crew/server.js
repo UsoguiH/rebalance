@@ -173,6 +173,8 @@ function loadState() {
     saveNow();
   } else if (from !== STATE_FILE) { console.log(`  Restored your workspace from ${path.basename(from)}`); saveNow(); }
   state.prefs ||= {};
+  state.sessions ||= {};
+  repairSharedSessions();
   // Nothing is running after a restart: replies that were in progress wait, marked, with Continue.
   for (const list of Object.values(state.messages)) {
     for (const m of list) if (m.status === 'working' || m.status === 'queued') {
@@ -376,6 +378,29 @@ function canvasPrompt() {
   ].filter(Boolean).join('\n');
 }
 
+// Records a member's Claude Code session, refusing one that another member already has: two members
+// sharing a session answer as each other (seen when Crew ran inside a cloud Claude Code session).
+function claimSession(key, id, wanted) {
+  const owner = Object.keys(state.sessions).find(k => k !== key && state.sessions[k] === id);
+  const host = id === process.env.CLAUDE_CODE_SESSION_ID || id === process.env.CLAUDE_CODE_REMOTE_SESSION_ID;
+  if (owner || host) {
+    console.warn(`  Claude Code put ${key} in session ${id} (${owner ? `already used by ${owner}` : `the Claude Code session Crew runs in`}${wanted ? `, not the ${wanted} Crew asked for` : ''}); not saving it, so the next turn starts its own.`);
+    return false;
+  }
+  state.sessions[key] = id; save(); return true;
+}
+// Saves from before Crew picked session ids could have several members on one shared session (or on
+// the host Claude Code's own). Those members start a clean conversation, with the thread as context.
+function repairSharedSessions() {
+  const host = new Set([process.env.CLAUDE_CODE_SESSION_ID, process.env.CLAUDE_CODE_REMOTE_SESSION_ID].filter(Boolean));
+  const uses = {};
+  for (const id of Object.values(state.sessions || {})) uses[id] = (uses[id] || 0) + 1;
+  let n = 0;
+  for (const [k, id] of Object.entries(state.sessions || {})) if (uses[id] > 1 || host.has(id)) { delete state.sessions[k]; if (state.seen) delete state.seen[k]; n++; }
+  if (n) { console.log(`  ${n} member conversation${n > 1 ? "s were" : " was"} on a shared Claude Code session; ${n > 1 ? "each now gets its" : "it now gets its"} own.`); saveNow(); }
+  return n;
+}
+
 function buildPrompt(threadId, a, text, fromLabel, triggerMsgId) {
   // A Claude Code command ("/mcp", "/context", "/review 12", a skill or plugin command) goes through as typed:
   // Claude Code only runs it when the prompt starts with it.
@@ -541,10 +566,10 @@ function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
     if (mcp) args.push('--mcp-config', mcp);
     const existing = state.sessions[key];
     if (existing) args.push('--resume', existing);
-    else if (t.forkFrom) {
-      const src = state.sessions[`${t.forkFrom}:${a.id}`];
-      if (src) args.push('--resume', src, '--fork-session');
-    }
+    else if (t.forkFrom && state.sessions[`${t.forkFrom}:${a.id}`]) args.push('--resume', state.sessions[`${t.forkFrom}:${a.id}`], '--fork-session');
+    // A brand-new conversation gets an id Crew picks, so no member can ever end up in another
+    // member's (or the host Claude Code's) conversation, whatever the environment says.
+    else { entry.newSession = crypto.randomUUID(); args.push('--session-id', entry.newSession); }
     ensureDir(w.dir);
     const proc = track(spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: POSIX }), 'member', true);
     entry.proc = proc;
@@ -583,7 +608,7 @@ function makeStreamParser(entry, threadId, key, cwd) {
   const ping = () => emitMessage(threadId, msg);
 
   return ev => {
-    if (ev.session_id && !state.sessions[key]) { state.sessions[key] = ev.session_id; save(); }
+    if (ev.session_id && !state.sessions[key]) claimSession(key, ev.session_id, entry.newSession);
     if (ev.session_id) msg.sessionId = ev.session_id;
     switch (ev.type) {
       case 'system':

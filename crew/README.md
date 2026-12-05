@@ -38,6 +38,7 @@ Everything stays: channels, threads, messages, each member's Claude Code session
 - A reply that was in progress when Crew closed shows **Stopped when Crew closed** with **Continue**: the member checks what it had done and carries on in the same session.
 - Crew saves safely: it writes a new copy, makes sure it's on disk, keeps the previous one as `data/state.json.bak` and only then swaps. After a power cut it restores the last good copy; a file it can't read is kept aside (`state.unreadable-….json`), never overwritten.
 - Your layout is saved by Crew too (`/api/prefs`), not only in the browser, so it comes back in a new browser, after clearing site data, or if the desktop app opens on another port.
+- Each member has its own Claude Code session. Crew picks the id of every new member session itself and never records one that another member, or the Claude Code session Crew was started from, already uses. So members can't answer as each other, even when Crew runs inside another Claude Code session. Older saves where members shared a session are repaired at start: those members begin a clean conversation, with the thread's messages as context.
 - Dev servers a member started stop when your computer does. Canvas says so and offers **Ask … to start it** again.
 
 ### Using it from your phone, safely
