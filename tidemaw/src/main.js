@@ -7,6 +7,7 @@ import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
 import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
 import { loadAssets, A } from './assets.js';
+import { TouchControls, isTouchDevice } from './touch.js';
 import { World, heightAt, zoneAt, zoneWeights, DEN } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
@@ -76,7 +77,9 @@ class Game {
     this.canvas = document.getElementById('c');
     this.save = loadSave();
     this.offlineSec = applyOffline(this.save);
-    this.quality = this.save.settings.quality || 'high';
+    this.isTouch = isTouchDevice();
+    // phones start on Low (no shadows/bloom/MSAA) unless the player picked a setting
+    this.quality = this.save.settings.qualityPicked ? this.save.settings.quality : this.isTouch ? 'low' : (this.save.settings.quality || 'high');
     const params = new URLSearchParams(location.search);
     if (params.get('q')) this.quality = params.get('q');
     this.params = params;
@@ -86,7 +89,7 @@ class Game {
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
-    this.pxRatio = Math.min(devicePixelRatio, this.quality === 'high' ? 1.5 : this.quality === 'med' ? 1.15 : 0.85);
+    this.pxRatio = Math.min(devicePixelRatio, this.isTouch ? (this.quality === 'high' ? 2 : this.quality === 'med' ? 1.6 : 1.3) : this.quality === 'high' ? 1.5 : this.quality === 'med' ? 1.15 : 0.85);
     r.setPixelRatio(this.pxRatio);
     this.scene = new THREE.Scene();
     this.scene.fog = new THREE.FogExp2(0x1f86a8, 0.011);
@@ -128,6 +131,11 @@ class Game {
     this.player = new Player(this);
     this.hud = new HUD(this);
     this.den = new Den(this);
+    if (this.isTouch) {
+      this.touch = new TouchControls(this);
+      document.querySelector('#title .t-start').textContent = 'TAP TO DIVE';
+      document.querySelector('#title .t-foot').innerHTML = 'Left thumb swim &nbsp; Right thumb look &nbsp; Buttons bite, whip, dodge, sonar';
+    }
     this.refreshStats(false);
     this.player.resetForDive();
 
@@ -194,7 +202,7 @@ class Game {
       if (t.name === 'music') s.music = +t.value;
       if (t.name === 'invert') s.invertY = t.checked;
       if (t.name === 'shake') s.shake = +t.value;
-      if (t.name === 'quality') { s.quality = t.value; document.getElementById('p-qnote').textContent = 'Applies after reload'; }
+      if (t.name === 'quality') { s.quality = t.value; s.qualityPicked = true; document.getElementById('p-qnote').textContent = 'Applies after reload'; }
       this.audio.setVolume(s.vol, s.music);
       writeSave(this.save);
     });
@@ -206,7 +214,7 @@ class Game {
       if (e.code === 'Space' && this.mode === 'den' && document.getElementById('pack').style.display !== 'flex') { e.preventDefault(); this.startDive(); }
     });
     document.addEventListener('pointerlockchange', () => {
-      if (!document.pointerLockElement && this.mode === 'dive' && this.player.alive) this.setPaused(true);
+      if (!this.isTouch && !document.pointerLockElement && this.mode === 'dive' && this.player.alive) this.setPaused(true);
     });
   }
 
@@ -218,7 +226,7 @@ class Game {
       el.style.display = 'flex';
       el.querySelector('[name=sens]').value = s.sens; el.querySelector('[name=vol]').value = s.vol;
       el.querySelector('[name=music]').value = s.music; el.querySelector('[name=invert]').checked = s.invertY;
-      el.querySelector('[name=quality]').value = s.quality; el.querySelector('[name=shake]').value = s.shake;
+      el.querySelector('[name=quality]').value = this.quality; el.querySelector('[name=shake]').value = s.shake;
     } else {
       el.style.display = 'none'; this.mode = 'dive'; this.input.requestLock();
     }
@@ -245,20 +253,21 @@ class Game {
     this.hud.lastZone = null;
     this.cam.yaw = Math.atan2(this.player.dir.x, this.player.dir.z); this.cam.pitch = -0.15;
     this.cam.pos.copy(this.player.pos).addScaledVector(this.player.dir, -5);
-    this.input.wantLock = true; this.input.dragLook = true;
-    this.input.requestLock();
+    this.input.wantLock = !this.isTouch; this.input.dragLook = true;
+    if (!this.isTouch) this.input.requestLock();
     this.lockTarget = null; this.activeBoss = null;
     const z = this.save.stats.dives;
     if (z === 1) {
       this.hud.banner('TIDEMAW', 'You are small. The ocean is not. Eat, grow and survive.', 'intro');
-      this.hud.hint('<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> swim · <kbd>Mouse</kbd> look · <kbd>Space</kbd>/<kbd>C</kbd> rise / dive', 7);
-      this.hud.hint('<kbd>LMB</kbd> bite. Swallow small fish whole and collect the glowing <b>resources</b>', 7);
-      this.hud.hint('<kbd>Shift</kbd> burst · <kbd>Q</kbd> dodge · Race up through the surface to <b>breach</b>', 7);
+      const T = this.isTouch;
+      this.hud.hint(T ? 'Left thumb: swim · Right thumb: look · Arrows: rise / dive' : '<kbd>W</kbd><kbd>A</kbd><kbd>S</kbd><kbd>D</kbd> swim · <kbd>Mouse</kbd> look · <kbd>Space</kbd>/<kbd>C</kbd> rise / dive', 7);
+      this.hud.hint((T ? '<b>BITE</b>' : '<kbd>LMB</kbd> bite') + '. Swallow small fish whole and collect the glowing <b>resources</b>', 7);
+      this.hud.hint((T ? '<b>BURST</b> · <b>DODGE</b>' : '<kbd>Shift</kbd> burst · <kbd>Q</kbd> dodge') + ' · Race up through the surface to <b>breach</b>', 7);
       this.hud.hint('Hunger always drains. Keep eating! Barracuda will hunt you, so pick your fights', 7);
-      this.hud.hint('<kbd>RMB</kbd> tail whip. Whip an attacker mid-lunge to <b>PARRY</b> it', 7);
-      this.hud.hint('<kbd>F</kbd> sonar reveals <b>sunken caches</b>. Come back to the glowing den to bank your haul', 8);
+      this.hud.hint((T ? '<b>TAIL</b>' : '<kbd>RMB</kbd>') + ' tail whip. Whip an attacker mid-lunge to <b>PARRY</b> it', 7);
+      this.hud.hint((T ? '<b>SONAR</b>' : '<kbd>F</kbd> sonar') + ' reveals <b>sunken caches</b>. Come back to the glowing den to bank your haul', 8);
     } else {
-      this.hud.hint('Banking: return to the den <b>⌂</b> and hold <kbd>X</kbd>. Dying keeps only 70% of the haul', 6);
+      this.hud.hint('Banking: return to the den <b>⌂</b> and hold ' + (this.isTouch ? '<b>BANK</b>' : '<kbd>X</kbd>') + '. Dying keeps only 70% of the haul', 6);
     }
   }
 
@@ -633,6 +642,7 @@ class Game {
     fu.uAberr.value = this.hud.hurtV + (P.boosting ? 0.3 : 0);
     if (this.bloom) this.bloom.strength = under ? 0.55 : 0.35;
     this.composer.render(rdt);
+    if (this.touch) this.touch.update();
     this.input.endFrame();
   }
 }

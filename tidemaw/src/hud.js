@@ -288,8 +288,8 @@ export class HUD {
       else E.hint.classList.remove('show');
     }
     // den prompt
-    if (g.inDen && g.run && g.run.leftDen) { E.prompt.innerHTML = 'Hold <kbd>X</kbd> to rest in the den and bank your haul' + (g.bankHold > 0 ? `<div class="hold"><i style="width:${g.bankHold / 1.0 * 100}%"></i></div>` : ''); E.prompt.classList.add('show'); }
-    else if (P.latched) { E.prompt.innerHTML = 'Hold <kbd>LMB</kbd> to thrash'; E.prompt.classList.add('show'); }
+    if (g.inDen && g.run && g.run.leftDen) { E.prompt.innerHTML = (g.isTouch ? 'Hold <b>BANK</b>' : 'Hold <kbd>X</kbd>') + ' to rest in the den and bank your haul' + (g.bankHold > 0 ? `<div class="hold"><i style="width:${g.bankHold / 1.0 * 100}%"></i></div>` : ''); E.prompt.classList.add('show'); }
+    else if (P.latched) { E.prompt.innerHTML = (g.isTouch ? 'Hold <b>BITE</b>' : 'Hold <kbd>LMB</kbd>') + ' to thrash'; E.prompt.classList.add('show'); }
     else E.prompt.classList.remove('show');
   }
 }

@@ -82,8 +82,8 @@ export class Player {
     this.buff.shell -= dt; this.buff.frenzy -= dt;
 
     // ---- movement intent (camera relative)
-    const fwd = (input.any('KeyW', 'ArrowUp') ? 1 : 0) - (input.any('KeyS', 'ArrowDown') ? 1 : 0);
-    const str = (input.any('KeyD') ? 1 : 0) - (input.any('KeyA') ? 1 : 0);
+    const fwd = Math.max(-1, Math.min(1, (input.any('KeyW', 'ArrowUp') ? 1 : 0) - (input.any('KeyS', 'ArrowDown') ? 1 : 0) + (input.ay || 0)));
+    const str = Math.max(-1, Math.min(1, (input.any('KeyD') ? 1 : 0) - (input.any('KeyA') ? 1 : 0) + (input.ax || 0)));
     const ver = (input.any('Space') ? 1 : 0) - (input.any('KeyC', 'ControlLeft', 'ControlRight') ? 1 : 0);
     const camF = cam.forward, camR = cam.right;
     const want = _b.set(0, 0, 0).addScaledVector(camF, fwd).addScaledVector(camR, str).addScaledVector(UP, ver * 0.9);
