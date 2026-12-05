@@ -2155,3 +2155,7 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
 .resume-row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; margin: 10px 0 4px; padding: 10px 12px; border-radius: 14px; background: #262218; color: #d9cfb8; font-size: 0.8125rem; }
 .resume-row span { flex: 1; min-width: 200px; }
 .resume-row .btn { display: inline-flex; align-items: center; gap: 6px; }
+.handoff-limit { display: flex; align-items: flex-start; gap: 8px; margin: 8px 0 2px; padding: 8px 12px; border-radius: 12px; background: #262218; color: #d9cfb8; font-size: 0.8125rem; }
+.handoff-limit .ic { flex: none; margin-top: 2px; color: #f2c86a; }
+.chan[tabindex]:focus-visible, .cat-head[tabindex]:focus-visible, .tab[role="tab"]:focus-visible, .menu .mi:focus-visible { outline: 2px solid #8ea6f3; outline-offset: -2px; }
+.menu .mi:focus { background: #2a2a2a; outline: none; }

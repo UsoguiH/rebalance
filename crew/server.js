@@ -32,8 +32,37 @@ try {
     .trim().split(' ')[0];
 } catch { /* not installed */ }
 const DEMO = process.env.CREW_DEMO === '1' || !claudeVersion;
+// ---------------------------------------------------------------- the programs Crew starts
+// Members' Claude Code runs, shell commands, the Claude Code terminal panel and Chrome are tracked: they stop
+// when Crew stops, however it stops, and any left over from a crash or power cut are stopped at the next start.
+const POSIX = process.platform !== 'win32';
+const kids = new Map();   // pid -> { kind, group }
+const KIDS_FILE = path.join(DATA_DIR, 'children.json');
+function writeKids() { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(KIDS_FILE, JSON.stringify([...kids].map(([pid, k]) => ({ pid, ...k }))), { mode: 0o600 }); } catch { } }
+function track(proc, kind, group = false) {
+  if (!proc?.pid) return proc;
+  kids.set(proc.pid, { kind, group: group && POSIX, started: Date.now() }); writeKids();
+  proc.once('exit', () => { kids.delete(proc.pid); writeKids(); });
+  return proc;
+}
+function killKid(pid, group, sig = 'SIGTERM') { try { process.kill(group ? -pid : pid, sig); } catch { try { process.kill(pid, sig); } catch { } } }
+function killAllKids(sig = 'SIGTERM') { for (const [pid, k] of kids) killKid(pid, k.group, sig); }
+(function reapLeftovers() {
+  let list = []; try { list = JSON.parse(fs.readFileSync(KIDS_FILE, 'utf8')); } catch { return; }
+  for (const { pid, group, kind, started } of list) {
+    if (!POSIX || !started) continue;
+    // Only if it's still the program Crew started: process numbers get reused, so its start time must match.
+    let et = ''; try { et = execFileSync('ps', ['-o', 'etime=', '-p', String(pid)], { encoding: 'utf8' }).trim(); } catch { continue; }
+    const m = et.match(/^(?:(\d+)-)?(?:(\d+):)?(\d+):(\d+)$/); if (!m) continue;
+    const age = (((+m[1] || 0) * 24 + (+m[2] || 0)) * 60 + +m[3]) * 60 + +m[4];
+    if (Math.abs((Date.now() - age * 1000) - started) > 5000) continue;
+    killKid(pid, group, 'SIGKILL'); console.log(`  Stopped a leftover ${kind} process from last time (${pid})`);
+  }
+  try { fs.unlinkSync(KIDS_FILE); } catch { }
+})();
+
 // A real Chrome the members drive with Crew's browser tools (browser-mcp.js); Canvas shows it live. CREW_BROWSER=0 turns it off.
-const chrome = createChrome({ dataDir: DATA_DIR, log: m => console.log('  ' + m) });
+const chrome = createChrome({ dataDir: DATA_DIR, log: m => console.log('  ' + m), onSpawn: p => track(p, 'chrome') });
 const BROWSER_ON = process.env.CREW_BROWSER !== '0' && chrome.available;
 
 // ---------------------------------------------------------------------------
@@ -122,7 +151,13 @@ function seedState() {
 }
 
 let state;
+// Crew's data (messages, connector keys, the access key) is readable by your user account only.
+function lockDataDir() {
+  try { fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 }); fs.chmodSync(DATA_DIR, 0o700); } catch { }
+  try { for (const f of fs.readdirSync(DATA_DIR)) { const full = path.join(DATA_DIR, f); try { if (fs.statSync(full).isFile()) fs.chmodSync(full, 0o600); } catch { } } } catch { }
+}
 function loadState() {
+  lockDataDir();
   // Your workspace survives a crash or a power cut: Crew reads the saved file, or the copy being written
   // when it stopped, or the previous good copy. A file it can't read is kept aside, never overwritten.
   let from = null;
@@ -130,9 +165,9 @@ function loadState() {
     try { const s = JSON.parse(fs.readFileSync(f, 'utf8')); if (s && Array.isArray(s.workspaces) && s.messages) { state = s; from = f; break; } } catch { }
   }
   if (!from) {
-    if (fs.existsSync(STATE_FILE)) {
-      const keep = STATE_FILE.replace(/\.json$/, `.unreadable-${Date.now()}.json`);
-      try { fs.renameSync(STATE_FILE, keep); console.log(`  Couldn't read your saved workspace; kept it as ${keep}`); } catch { }
+    for (const f of [STATE_FILE, STATE_FILE + '.bak']) if (fs.existsSync(f)) {
+      const keep = f.replace(/\.json(\.bak)?$/, (m0, bak) => `.unreadable-${Date.now()}${bak ? '-bak' : ''}.json`);
+      try { fs.renameSync(f, keep); console.log(`  Couldn't read ${path.basename(f)}; kept it as ${keep}`); } catch { }
     }
     state = seedState();
     saveNow();
@@ -144,7 +179,7 @@ function loadState() {
       m.status = 'stopped'; m.interrupted = true; delete m.error;
     }
   }
-  for (const ws of state.workspaces) ensureDir(ws.dir);
+  for (const ws of state.workspaces) { ws.dir = path.resolve(ws.dir); ensureDir(ws.dir); }
   addCritic();
 }
 // Existing workspaces get the Critic and #ux-audit once (deleting them later sticks).
@@ -166,17 +201,35 @@ function addCritic() {
 }
 let saveTimer = null;
 function save() {
-  clearTimeout(saveTimer);
-  saveTimer = setTimeout(saveNow, 400);
+  // Saved within 400ms of any change, even while members keep streaming (a timer that restarted on every
+  // change could wait as long as the team kept working).
+  if (!saveTimer) saveTimer = setTimeout(() => { saveTimer = null; saveNow(); }, 400);
 }
-function saveNow() {
+function saveNow(retry = true) {
   fs.mkdirSync(DATA_DIR, { recursive: true });
   const tmp = STATE_FILE + '.tmp';
   // Write the new copy and make sure it's on disk, keep the last one as .bak, then swap the new one in.
-  const fd = fs.openSync(tmp, 'w');
-  try { fs.writeSync(fd, JSON.stringify(state)); fs.fsyncSync(fd); } finally { fs.closeSync(fd); }
+  const data = Buffer.from(JSON.stringify(state));
+  try {
+    const fd = fs.openSync(tmp, 'w', 0o600);
+    try {
+      let off = 0;
+      while (off < data.length) { const n = fs.writeSync(fd, data, off, data.length - off); if (n <= 0) throw new Error('no space'); off += n; }
+      fs.fsyncSync(fd);
+    } finally { fs.closeSync(fd); }
+    // Only a complete copy replaces the saved one (a full disk can't leave a half-written file in its place).
+    if (fs.statSync(tmp).size !== data.length) throw new Error('the copy on disk is incomplete');
+  } catch (e) {
+    try { fs.unlinkSync(tmp); } catch { }
+    // Out of space: the saved copy is still good, so make room by dropping the older backup, then try once more.
+    if (retry && e.code === 'ENOSPC' && fs.existsSync(STATE_FILE + '.bak')) { try { fs.unlinkSync(STATE_FILE + '.bak'); } catch { } return saveNow(false); }
+    if (!saveNow.warned || now() - saveNow.warned > 60000) { saveNow.warned = now(); console.error(`  Couldn't save your workspace (${e.code || e.message}). Your last saved copy is kept. Free some disk space.`); broadcast('saveError', { error: e.code === 'ENOSPC' ? 'Your disk is full, so Crew can\'t save. Free some space; nothing saved so far is lost.' : 'Crew couldn\'t save: ' + e.message }); }
+    return false;
+  }
   try { fs.renameSync(STATE_FILE, STATE_FILE + '.bak'); } catch { }
   fs.renameSync(tmp, STATE_FILE);
+  saveNow.warned = 0;
+  return true;
 }
 function ensureDir(d) { try { fs.mkdirSync(d, { recursive: true }); } catch { } }
 function tildify(p) { const h = os.homedir(); return p.startsWith(h) ? '~' + p.slice(h.length) : p; }
@@ -322,7 +375,7 @@ function canvasPrompt() {
   ].filter(Boolean).join('\n');
 }
 
-function buildPrompt(threadId, a, text, fromLabel) {
+function buildPrompt(threadId, a, text, fromLabel, triggerMsgId) {
   // A Claude Code command ("/mcp", "/context", "/review 12", a skill or plugin command) goes through as typed:
   // Claude Code only runs it when the prompt starts with it.
   if (!fromLabel && /^\/[\w:.-]+(\s|$)/.test(String(text).trim())) return String(text).trim();
@@ -330,8 +383,8 @@ function buildPrompt(threadId, a, text, fromLabel) {
   const list = state.messages[threadId] || [];
   const since = state.seen[key] ?? 0;
   // Everything said in this thread since this agent last spoke (other than the trigger).
-  const context = list.slice(since, -1)
-    .filter(m => !(m.role === 'agent' && m.agentId === a.id))
+  const context = list.slice(since)
+    .filter(m => m.id !== triggerMsgId && !(m.role === 'agent' && m.agentId === a.id))
     .map(m => {
       const who = m.role === 'user' ? state.user.name + ' (owner)' : (agent(m.agentId)?.name || 'member');
       const t = (m.role === 'user' ? m.text : finalText(m)) || '';
@@ -343,7 +396,10 @@ function buildPrompt(threadId, a, text, fromLabel) {
   return prompt;
 }
 
-function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null, depth = 0, triggerMsgId = null, chain = [], allow = [], routineId = null }) {
+const MAX_HANDOFFS = Number(process.env.CREW_MAX_HANDOFFS || 8);
+const handoffBudget = new Map();   // root message id -> { left, woken:Set }
+function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null, depth = 0, triggerMsgId = null, chain = [], allow = [], routineId = null, root = null }) {
+  root ||= triggerMsgId || uid('r_');
   const found = findThread(threadId);
   const a = agent(agentId);
   if (!found || !a) return null;
@@ -356,7 +412,7 @@ function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null,
   emitMessage(threadId, msg, true);
   emitStructure();
   const prev = chains.get(key) || Promise.resolve();
-  const next = prev.then(() => runTurn({ found, a, msg, text, mode, fromLabel, depth, chain: [...chain, agentId], allow })).catch(err => {
+  const next = prev.then(() => runTurn({ found, a, msg, text, mode, fromLabel, depth, chain: [...chain, agentId], allow, root })).catch(err => {
     msg.status = 'error'; msg.error = String(err?.message || err);
     emitMessage(threadId, msg, true);
   });
@@ -364,12 +420,12 @@ function enqueueTurn({ threadId, agentId, text, mode = 'auto', fromLabel = null,
   return msg;
 }
 
-async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, allow = [] }) {
+async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, allow = [], root }) {
   const { w, c, t } = found;
   const threadId = t.id;
   if (msg.status === 'stopped') return;
   const key = `${threadId}:${a.id}`;
-  const prompt = buildPrompt(threadId, a, text, fromLabel);
+  const prompt = buildPrompt(threadId, a, text, fromLabel, msg.replyTo);
   state.seen[key] = state.messages[threadId].length;
   msg.status = 'working';
   msg.startedAt = now();
@@ -391,7 +447,7 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, all
     if (msg.status === 'done' && (msg.approvals || []).some(x => x.status === 'pending')) msg.status = 'waiting';
     msg.durationMs = now() - msg.startedAt;
     if (msg.routineId) noteRoutineRun(msg);
-    state.seen[key] = state.messages[threadId].length;
+    // "seen" stays where this turn's prompt was built: whatever was said while it worked is in its next prompt.
     emitMessage(threadId, msg, true);
     emitStructure();
     save();
@@ -400,12 +456,18 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, all
   // Hand-offs: @mentions of other members in the final reply.
   if ((msg.status === 'done' || msg.status === 'waiting') && depth < MAX_HANDOFF_DEPTH) {
     const reply = finalText(msg);
-    // Never hand work back to someone already in this chain (no "FYI @Ops" ping-pong).
+    // Never hand work back to someone already in this chain (no "FYI @Ops" ping-pong), wake each member at most
+    // once per message from you, and stop after MAX_HANDOFFS hand-offs, however members word their replies.
+    const budget = handoffBudget.get(root) || { left: MAX_HANDOFFS, woken: new Set() };
+    handoffBudget.set(root, budget);
+    if (handoffBudget.size > 500) handoffBudget.delete(handoffBudget.keys().next().value);
     for (const { agent: other, ask } of handoffs(reply, w.id, a.id)) {
-      if (chain.includes(other.id)) continue;
+      if (chain.includes(other.id) || budget.woken.has(other.id)) continue;
+      if (budget.left <= 0) { msg.handoffLimit = true; emitMessage(threadId, msg, true); break; }
+      budget.left--; budget.woken.add(other.id);
       const where = c.dmAgentId ? 'a direct message' : `#${c.name}`;
       const text = `${a.name} handed you this in ${where}:\n${ask}\n\n(${a.name}'s full message, for context:)\n${reply}`;
-      enqueueTurn({ threadId, agentId: other.id, text, mode, depth: depth + 1, triggerMsgId: msg.id, chain });
+      enqueueTurn({ threadId, agentId: other.id, text, mode, depth: depth + 1, triggerMsgId: msg.id, chain, root });
     }
   }
 }
@@ -469,7 +531,7 @@ function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
       if (src) args.push('--resume', src, '--fork-session');
     }
     ensureDir(w.dir);
-    const proc = spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+    const proc = track(spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: POSIX }), 'member', true);
     entry.proc = proc;
     const parser = makeStreamParser(entry, t.id, key, w.dir);
     let buf = '';
@@ -617,12 +679,30 @@ function mcpConfigFor(w) {
   const mcpServers = browser ? { chrome: browser } : {};
   for (const c of list) mcpServers[c.key] = c.kind === 'command' ? { command: c.command, args: c.args || [] } : { type: 'http', url: c.url, headers: c.headers || {} };
   const file = path.join(DATA_DIR, `mcp-${w.id}.json`);
-  fs.mkdirSync(DATA_DIR, { recursive: true });
-  fs.writeFileSync(file, JSON.stringify({ mcpServers }, null, 2));
+  fs.mkdirSync(DATA_DIR, { recursive: true, mode: 0o700 });
+  fs.writeFileSync(file, JSON.stringify({ mcpServers }, null, 2), { mode: 0o600 });
+  try { fs.chmodSync(file, 0o600); } catch { }
   return file;
 }
 const DAYS = ['sunday', 'monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday'];
+// A schedule Crew can run, or the reason it can't: { schedule } | { error }.
+function cleanSchedule(sch) {
+  if (!sch || typeof sch !== 'object' || Array.isArray(sch)) return { error: 'Give the routine a schedule.' };
+  const kind = String(sch.kind || '');
+  if (kind === 'interval') {
+    const every = Number(sch.every), unit = sch.unit === 'hours' ? 'hours' : 'minutes';
+    if (!Number.isFinite(every) || every < (unit === 'hours' ? 1 : 5) || every > (unit === 'hours' ? 168 : 10080)) return { error: 'Repeat every 5 minutes to 7 days.' };
+    return { schedule: { kind, every: Math.round(every), unit } };
+  }
+  if (!['daily', 'weekdays', 'weekly'].includes(kind)) return { error: 'Schedules are: every N minutes or hours, daily, weekdays, or weekly.' };
+  const m = String(sch.time ?? '09:00').trim().match(/^(\d{1,2}):(\d{2})$/);
+  if (!m || +m[1] > 23 || +m[2] > 59) return { error: 'Use a time like 09:00 or 17:30.' };
+  const out = { kind, time: `${m[1].padStart(2, '0')}:${m[2]}` };
+  if (kind === 'weekly') { const day = Number(sch.day ?? 1); if (!Number.isInteger(day) || day < 0 || day > 6) return { error: 'Pick a day of the week.' }; out.day = day; }
+  return { schedule: out };
+}
 function nextRunAt(sch, from = now()) {
+  if (!sch || typeof sch !== 'object') return null;
   const d = new Date(from);
   if (sch.kind === 'interval') return from + Math.max(5, Number(sch.every) || 60) * 60 * 1000 * (sch.unit === 'hours' ? 60 : 1);
   const [h, m] = String(sch.time || '09:00').split(':').map(Number);
@@ -659,8 +739,14 @@ function noteRoutineRun(msg) {
 setInterval(() => {
   for (const w of state?.workspaces || []) for (const r of routinesOf(w.id)) {
     if (!r.enabled) continue;
-    r.nextAt ||= nextRunAt(r.schedule);
-    if (now() >= r.nextAt) { r.nextAt = nextRunAt(r.schedule, now() + 1000); runRoutine(r, w); }
+    try {
+      // A routine saved before schedules were checked gets repaired or paused, never crashes Crew.
+      const sc = cleanSchedule(r.schedule);
+      if (sc.error) { r.enabled = false; r.error = 'Paused: ' + sc.error; save(); emitStructure(); continue; }
+      r.schedule = sc.schedule;
+      r.nextAt ||= nextRunAt(r.schedule);
+      if (now() >= r.nextAt) { r.nextAt = nextRunAt(r.schedule, now() + 1000); runRoutine(r, w); }
+    } catch (e) { r.enabled = false; r.error = 'Paused: ' + e.message; console.error('  routine', r.id, e.message); }
   }
   // Approvals raised by routines expire after 30 minutes.
   for (const [tid, list] of Object.entries(state?.messages || {})) for (const m of list) for (const ap of m.approvals || []) {
@@ -779,7 +865,8 @@ const CP_FILE = path.join(DATA_DIR, 'checkpoints.json');
 let checkpoints = {};
 try { checkpoints = JSON.parse(fs.readFileSync(CP_FILE, 'utf8')); } catch { }
 let cpTimer = null;
-function saveCheckpoints() { clearTimeout(cpTimer); cpTimer = setTimeout(() => { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(CP_FILE + '.tmp', JSON.stringify(checkpoints)); fs.renameSync(CP_FILE + '.tmp', CP_FILE); } catch { } }, 300); }
+function saveCheckpointsNow() { try { fs.mkdirSync(DATA_DIR, { recursive: true }); fs.writeFileSync(CP_FILE + '.tmp', JSON.stringify(checkpoints), { mode: 0o600 }); fs.renameSync(CP_FILE + '.tmp', CP_FILE); } catch { } }
+function saveCheckpoints() { clearTimeout(cpTimer); cpTimer = setTimeout(saveCheckpointsNow, 300); }
 function turnOwnerMessage(threadId, msg) {
   const list = state.messages[threadId] || [];
   const i = list.indexOf(msg);
@@ -788,7 +875,8 @@ function turnOwnerMessage(threadId, msg) {
 }
 function checkpointFile(threadId, msg, file, cwd) {
   if (!file) return;
-  const abs = path.isAbsolute(file) ? file : path.join(cwd, file);
+  const abs = path.resolve(cwd, file);
+  try { safeJoin(cwd, path.relative(path.resolve(cwd), abs)); } catch { return; }   // outside the workspace: not Crew's to restore
   const owner = turnOwnerMessage(threadId, msg); if (!owner) return;
   const cp = checkpoints[owner.id] ||= { threadId, ts: owner.ts, files: {} };
   if (abs in cp.files) return;
@@ -860,7 +948,8 @@ function termInput(w, input, mode) {
   if (input.startsWith('!')) {
     const cmd = input.slice(1).trim();
     termOut(w.id, 'cmd', '! ' + cmd);
-    const proc = spawn(process.env.SHELL || 'bash', ['-lc', cmd], { cwd: w.dir, env: childEnv() });
+    // Its own process group, so Esc stops the whole command line ("cmd1; cmd2", pipes, sub-shells).
+    const proc = track(spawn(process.env.SHELL || 'bash', ['-lc', cmd], { cwd: w.dir, env: childEnv(), detached: POSIX }), 'shell', true);
     t.proc = proc;
     const out = k => d => String(d).replace(/\r/g, '').split('\n').forEach((l, i, arr) => { if (l || i < arr.length - 1) termOut(w.id, k, l); });
     proc.stdout.on('data', out('out'));
@@ -873,7 +962,7 @@ function termInput(w, input, mode) {
   if (DEMO) { termOut(w.id, 'text', 'Demo mode: the Claude Code CLI was not found. Lines starting with ! still run in your shell.'); return; }
   const args = ['-p', input, '--output-format', 'stream-json', '--verbose', '--permission-mode', PERMISSION_MODES[t.mode] || 'auto'];
   if (t.sessionId) args.push('--resume', t.sessionId);
-  const proc = spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'] });
+  const proc = track(spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: POSIX }), 'cli', true);
   t.proc = proc;
   broadcast('termStatus', { wsId: w.id, busy: true });
   let buf = '';
@@ -923,11 +1012,18 @@ async function readBody(req, limit = 25 * 1024 * 1024) {
   for await (const c of req) { size += c.length; if (size > limit) throw new Error('Body too large'); chunks.push(c); }
   return Buffer.concat(chunks);
 }
-async function json(req) { const b = await readBody(req, 2 * 1024 * 1024); return b.length ? JSON.parse(b.toString('utf8')) : {}; }
-function safeJoin(root, p) {
+async function json(req) { const b = await readBody(req, 2 * 1024 * 1024); if (!b.length) return {}; const v = JSON.parse(b.toString('utf8')); return v && typeof v === 'object' ? v : {}; }
+function safeJoin(root0, p) {
+  const root = path.resolve(root0);
   const full = path.resolve(root, p || '.');
   if (full !== root && !full.startsWith(root + path.sep)) throw new Error('Path outside workspace');
-  return full;
+  // Follow symlinks too: a link inside the workspace that points outside it is refused.
+  let realRoot; try { realRoot = fs.realpathSync(root); } catch { return full; }
+  let probe = full, rest = '';
+  while (true) {
+    try { const real = path.join(fs.realpathSync(probe), rest); if (real !== realRoot && !real.startsWith(realRoot + path.sep)) throw Object.assign(new Error('Path outside workspace'), { outside: true }); return full; }
+    catch (e) { if (e.outside) throw e; const up = path.dirname(probe); if (up === probe) return full; rest = path.join(path.basename(probe), rest); probe = up; }
+  }
 }
 const slug = s => String(s || '').trim().toLowerCase().replace(/[^\p{L}\p{N}_-]+/gu, '-').replace(/^-+|-+$/g, '').slice(0, 60);
 
@@ -1008,7 +1104,7 @@ route('POST', '/api/threads/:tid/rewind', async (req, res, p) => {
     const target = {};
     for (const m of owners) { const cp = checkpoints[m.id]; if (cp) for (const [abs, before] of Object.entries(cp.files)) if (!(abs in target) && !(before && before.tooLarge)) target[abs] = before; }
     for (const [abs, before] of Object.entries(target)) {
-      if (!abs.startsWith(f.w.dir + path.sep)) continue;   // only inside the workspace
+      try { safeJoin(f.w.dir, path.relative(path.resolve(f.w.dir), path.resolve(abs))); } catch { continue; }   // only inside the workspace (no "..", no symlinks out)
       try { if (before == null) { if (fs.existsSync(abs)) fs.unlinkSync(abs); } else { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, before); } restored.push(path.relative(f.w.dir, abs)); } catch { }
     }
   }
@@ -1150,7 +1246,7 @@ route('DELETE', '/api/rules/:id', (req, res, p) => {
   for (const list of Object.values(state.rules || {})) { const i = list.findIndex(r => r.id === p.id); if (i >= 0) list.splice(i, 1); }
   save(); send(res, 200, { ok: true });
 });
-route('GET', '/api/connectors', (req, res, p, q) => send(res, 200, state.connectors?.[q.get('wsId')] || []));
+route('GET', '/api/connectors', (req, res, p, q) => send(res, 200, (state.connectors?.[q.get('wsId')] || []).map(({ headers, ...c }) => ({ ...c, headers: Object.keys(headers || {}) }))));
 route('POST', '/api/connectors', async (req, res) => {
   const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
   const name = String(b.name || '').trim().slice(0, 40); if (!name) return send(res, 400, { error: 'Name required' });
@@ -1176,7 +1272,9 @@ route('GET', '/api/routines', (req, res, p, q) => send(res, 200, routinesOf(q.ge
 route('POST', '/api/routines', async (req, res) => {
   const b = await json(req); const w = ws(b.wsId); if (!w) return send(res, 404, {});
   if (routinesOf(w.id).filter(r => r.agentId === b.agentId).length >= 50) return send(res, 400, { error: 'A member can have up to 50 routines' });
-  const r = { id: uid('rt_'), name: String(b.name || 'Routine').slice(0, 60), agentId: b.agentId, channelId: b.channelId, instruction: String(b.instruction || '').slice(0, 4000), schedule: b.schedule || { kind: 'daily', time: '09:00' }, mode: b.mode || 'auto', enabled: true, createdAt: now(), runs: [] };
+  const sc = cleanSchedule(b.schedule || { kind: 'daily', time: '09:00' }); if (sc.error) return send(res, 400, { error: sc.error });
+  if (!agent(b.agentId) || agent(b.agentId).wsId !== w.id) return send(res, 400, { error: 'Pick a member of this workspace.' });
+  const r = { id: uid('rt_'), name: String(b.name || 'Routine').slice(0, 60), agentId: b.agentId, channelId: b.channelId, instruction: String(b.instruction || '').slice(0, 4000), schedule: sc.schedule, mode: b.mode || 'auto', enabled: true, createdAt: now(), runs: [] };
   if (!r.instruction.trim()) return send(res, 400, { error: 'Instruction required' });
   r.nextAt = nextRunAt(r.schedule);
   routinesOf(w.id).push(r);
@@ -1187,8 +1285,13 @@ route('POST', '/api/routines', async (req, res) => {
 });
 route('PATCH', '/api/routines/:id', async (req, res, p) => {
   const b = await json(req); const f = findRoutine(p.id); if (!f) return send(res, 404, {});
-  for (const k of ['name', 'instruction', 'agentId', 'channelId', 'mode']) if (k in b) f.r[k] = b[k];
-  if ('schedule' in b) f.r.schedule = b.schedule;
+  // Check everything first, change nothing until it's all valid.
+  let sched = f.r.schedule;
+  if ('schedule' in b) { const sc = cleanSchedule(b.schedule); if (sc.error) return send(res, 400, { error: sc.error }); sched = sc.schedule; }
+  if ('instruction' in b && !String(b.instruction || '').trim()) return send(res, 400, { error: 'Instruction required' });
+  if ('agentId' in b && !agent(b.agentId)) return send(res, 400, { error: 'No such member' });
+  for (const k of ['name', 'instruction', 'agentId', 'channelId', 'mode']) if (k in b) f.r[k] = k === 'name' ? String(b[k] || 'Routine').slice(0, 60) : k === 'instruction' ? String(b[k]).slice(0, 4000) : b[k];
+  f.r.schedule = sched;
   if ('enabled' in b) f.r.enabled = !!b.enabled;
   f.r.nextAt = nextRunAt(f.r.schedule);
   save(); emitStructure(); send(res, 200, f.r);
@@ -1317,11 +1420,13 @@ route('POST', '/api/agents/:id/reset', (req, res, p) => {
 
 route('POST', '/api/workspaces', async (req, res) => {
   const b = await json(req);
-  const name = String(b.name || 'New workspace').trim().slice(0, 40);
-  const dir = untildify(String(b.dir || path.join(os.homedir(), name.replace(/[^\w.-]+/g, ''))));
+  const name = String(b.name || 'New workspace').trim().slice(0, 40) || 'New workspace';
+  const folder = name.normalize('NFC').replace(/[^\p{L}\p{N}._ -]+/gu, '').trim().replace(/\s+/g, '-') || 'workspace';
+  const dir = cleanDir(b.dir || path.join(os.homedir(), folder));
+  if (dir.error) return send(res, 400, { error: dir.error });
   const palette = ['#e06c47', '#c94f87', '#8a5cf0', '#4f8de0', '#3fae7a', '#d9a23a', '#5a5a5a'];
-  const w = { id: uid('ws_'), name, initials: initials(name), color: b.color || palette[state.workspaces.length % palette.length], dir, categories: [], channels: [], createdAt: now() };
-  ensureDir(dir);
+  const w = { id: uid('ws_'), name, initials: initials(name), color: b.color || palette[state.workspaces.length % palette.length], dir: dir.dir, categories: [], channels: [], createdAt: now() };
+  ensureDir(w.dir);
   const cat = { id: uid('cat_'), name: 'Company', color: 'blue', collapsed: false };
   w.categories.push(cat);
   const lead = { id: uid('ag_'), wsId: w.id, name: 'Ops', role: 'Operations lead. Coordinates the team and delegates to the right member.', instructions: '', color: '#e06c47', model: 'sonnet', createdAt: now() };
@@ -1335,7 +1440,7 @@ route('POST', '/api/workspaces', async (req, res) => {
 route('PATCH', '/api/workspaces/:id', async (req, res, p) => {
   const b = await json(req); const w = ws(p.id); if (!w) return send(res, 404, {});
   if (b.name) { w.name = String(b.name).slice(0, 40); w.initials = initials(w.name); }
-  if (b.dir) { w.dir = untildify(String(b.dir)); ensureDir(w.dir); }
+  if (b.dir) { const d = cleanDir(b.dir); if (d.error) return send(res, 400, { error: d.error }); w.dir = d.dir; ensureDir(w.dir); }
   if (b.color) w.color = b.color;
   if ('agentsCollapsed' in b) w.agentsCollapsed = !!b.agentsCollapsed;
   save(); emitStructure(); send(res, 200, w);
@@ -1347,6 +1452,14 @@ route('PATCH', '/api/user', async (req, res) => {
   if (b.status) state.user.status = String(b.status).slice(0, 32);
   save(); emitStructure(); send(res, 200, state.user);
 });
+// A workspace folder: an absolute path without a trailing slash, and not your home folder or the disk's root.
+function cleanDir(d) {
+  const dir = path.resolve(untildify(String(d || '').trim()));
+  if (!String(d || '').trim()) return { error: 'Choose a folder for this workspace.' };
+  const home = path.resolve(os.homedir());
+  if (dir === home || dir === path.parse(dir).root) return { error: 'Pick a folder inside your home folder (members can change everything in it), not the home folder itself.' };
+  return { dir };
+}
 function initials(name) {
   const parts = name.trim().split(/\s+/);
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).replace(/^./, c => c.toUpperCase());
@@ -1354,7 +1467,7 @@ function initials(name) {
 
 route('GET', '/api/files', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
-  const dir = safeJoin(w.dir, q.get('path') || '.');
+  let dir; try { dir = safeJoin(w.dir, q.get('path') || '.'); } catch (e) { return send(res, 400, { error: e.message }); }
   try {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
     const list = entries.filter(e => !['.git', 'node_modules', '.DS_Store'].includes(e.name))
@@ -1406,7 +1519,11 @@ route('POST', '/api/terminal', async (req, res) => {
 });
 route('POST', '/api/terminal/stop', async (req, res) => {
   const b = await json(req); const t = term(b.wsId);
-  try { t.proc?.kill('SIGINT'); } catch { }
+  const pr = t.proc;
+  if (pr?.pid) {
+    killKid(pr.pid, POSIX, 'SIGINT');
+    setTimeout(() => { if (t.proc === pr) { killKid(pr.pid, POSIX, 'SIGTERM'); setTimeout(() => { if (t.proc === pr) killKid(pr.pid, POSIX, 'SIGKILL'); }, 1500); } }, 1500);
+  }
   send(res, 200, { ok: true });
 });
 route('GET', '/api/docx', async (req, res, p, q) => {
@@ -1440,11 +1557,17 @@ function noteClaudeInfo(wsId, ev) {
     mcp: (ev.mcp_servers || []).map(m => ({ name: m.name, status: m.status })), plugins: (ev.plugins || []).map(p => p.name), version: ev.claude_code_version || claudeVersion, ts: now() };
 }
 const DEMO_CC = { slash: ['clear', 'compact', 'config', 'context', 'cost', 'init', 'mcp', 'model', 'review', 'security-review', 'usage', 'agents', 'memory', 'pr-comments', 'release-notes', 'simplify', 'code-review'], terminal: ['doctor', 'login', 'logout', 'permissions', 'hooks', 'plugin', 'resume', 'theme', 'vim'], skills: ['code-review', 'simplify'], agents: ['general-purpose', 'Explore', 'Plan'], mcp: [], plugins: [], version: claudeVersion || 'demo', ts: now() };
+const probing = new Map();
 function probeClaude(w) {
+  if (probing.has(w.id)) return probing.get(w.id);   // one at a time, however often the page asks
+  const pr = probeClaudeOnce(w).finally(() => probing.delete(w.id));
+  probing.set(w.id, pr); return pr;
+}
+function probeClaudeOnce(w) {
   // Start Claude Code just long enough to hear its start-up report (before any model call), then stop it.
   return new Promise(resolve => {
     ensureDir(w.dir);
-    const p = spawn(CLAUDE_BIN, ['-p', '/cost', '--output-format', 'stream-json', '--verbose'], { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'] });
+    const p = track(spawn(CLAUDE_BIN, ['-p', '/cost', '--output-format', 'stream-json', '--verbose'], { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'ignore'] }), 'probe');
     let buf = ''; const done = () => { clearTimeout(t); try { p.kill(); } catch { } resolve(ccInfo[w.id] || null); };
     const t = setTimeout(done, 25000);
     p.stdout.on('data', d => { buf += d; let i; while ((i = buf.indexOf('\n')) >= 0) { const l = buf.slice(0, i); buf = buf.slice(i + 1); try { const ev = JSON.parse(l); if (ev.type === 'system' && ev.subtype === 'init') { noteClaudeInfo(w.id, ev); return done(); } } catch { } } });
@@ -1473,13 +1596,18 @@ route('POST', '/api/pty', async (req, res) => {
   if (!py) return send(res, 400, { error: process.platform === 'win32' ? 'The Claude Code terminal inside Crew needs macOS or Linux (on Windows, use WSL).' : 'The Claude Code terminal inside Crew needs Python 3.' });
   const sid = b.threadId && b.agentId ? state.sessions[`${b.threadId}:${b.agentId}`] : null;
   const a = agent(b.agentId);
-  const args = [path.join(__dirname, 'pty-helper.py'), String(Math.max(20, b.cols | 0 || 100)), String(Math.max(5, b.rows | 0 || 30)), '--', CLAUDE_BIN,
+  const args = [path.join(__dirname, 'pty-helper.py'), String(Math.min(500, Math.max(20, b.cols | 0 || 100))), String(Math.min(300, Math.max(5, b.rows | 0 || 30))), '--', CLAUDE_BIN,
     ...(sid ? ['--resume', sid, '--fork-session'] : []), ...(a?.model ? ['--model', a.model] : [])];
   ensureDir(w.dir);
-  const proc = spawn(py, args, { cwd: w.dir, env: { ...childEnv(), TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] });
+  // At most 4 at once: opening another closes the oldest.
+  const live = [...ptys.values()].filter(x => !x.exited);
+  while (live.length >= 4) { const old = live.shift(); try { old.proc.kill('SIGTERM'); } catch { } }
+  const proc = track(spawn(py, args, { cwd: w.dir, env: { ...childEnv(), TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }), 'pty');
+  for (const st of [proc.stdin, proc.stdio[3]]) st?.on('error', () => { });   // writes after it closed are ignored
   const id = uid('pty_');
-  const t = { id, proc, chunks: [], size: 0, watchers: new Set(), exited: false, wsId: w.id, typed: false };
+  const t = { id, proc, chunks: [], size: 0, watchers: new Set(), exited: false, wsId: w.id, typed: false, idle: null };
   ptys.set(id, t);
+  ptyIdle(t);
   const emit = (ev, data) => { for (const r of t.watchers) r.write(`event: ${ev}\ndata: ${data}\n\n`); };
   let quiet = null, seen = '';
   const started = now();
@@ -1503,14 +1631,16 @@ route('POST', '/api/pty', async (req, res) => {
   proc.on('close', code => { t.exited = true; emit('exit', JSON.stringify({ code })); setTimeout(() => ptys.delete(id), 10 * 60 * 1000); });
   send(res, 200, { id, resumed: !!sid });
 });
+// Nobody has the panel open for 2 minutes (the page closed or reloaded and didn't come back): stop it.
+function ptyIdle(t) { clearTimeout(t.idle); if (!t.exited && !t.watchers.size) t.idle = setTimeout(() => { if (!t.watchers.size && !t.exited) { try { t.proc.kill('SIGTERM'); } catch { } } }, 120000); }
 route('GET', '/api/pty/:id/stream', (req, res, p) => {
   const t = ptys.get(p.id); if (!t) return send(res, 404, { error: 'This terminal has closed' });
   res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-store', Connection: 'keep-alive' });
   res.write('retry: 2000\n\n');
   if (t.chunks.length) res.write(`event: out\ndata: ${Buffer.concat(t.chunks).toString('base64')}\n\n`);
   if (t.exited) res.write('event: exit\ndata: {}\n\n');
-  t.watchers.add(res);
-  req.on('close', () => t.watchers.delete(res));
+  t.watchers.add(res); clearTimeout(t.idle);
+  req.on('close', () => { t.watchers.delete(res); ptyIdle(t); });
 });
 route('POST', '/api/pty/:id/input', async (req, res, p) => {
   const t = ptys.get(p.id); if (!t || t.exited) return send(res, 404, { error: 'This terminal has closed' });
@@ -1518,7 +1648,11 @@ route('POST', '/api/pty/:id/input', async (req, res, p) => {
 });
 route('POST', '/api/pty/:id/resize', async (req, res, p) => {
   const t = ptys.get(p.id); if (!t || t.exited) return send(res, 200, { ok: false });
-  const b = await json(req); try { t.proc.stdio[3].write(`${Math.max(20, b.cols | 0)} ${Math.max(5, b.rows | 0)}\n`); } catch { }
+  const b = await json(req); try { t.proc.stdio[3].write(`${Math.min(500, Math.max(20, b.cols | 0))} ${Math.min(300, Math.max(5, b.rows | 0))}\n`); } catch { }
+  send(res, 200, { ok: true });
+});
+route('POST', '/api/pty/:id/close', (req, res, p) => {   // sent as the page closes
+  const t = ptys.get(p.id); if (t && !t.exited) { try { t.proc.kill('SIGTERM'); } catch { } }
   send(res, 200, { ok: true });
 });
 route('DELETE', '/api/pty/:id', (req, res, p) => {
@@ -1624,10 +1758,13 @@ server.listen(PORT, HOST, () => {
   console.log(DEMO ? '  Demo mode (Claude Code CLI not found — agents are simulated)\n'
     : `  Claude Code ${claudeVersion} — every member runs as a real session\n`);
 });
-process.on('exit', () => { try { clearTimeout(saveTimer); saveNow(); } catch { } });
+process.on('exit', () => { try { clearTimeout(saveTimer); saveTimer = null; saveNow(); saveCheckpointsNow(); } catch (e) { console.error('  Save on exit failed:', e.message); } killAllKids('SIGTERM'); try { fs.unlinkSync(KIDS_FILE); } catch { } });
 for (const sig of ['SIGINT', 'SIGTERM', 'SIGHUP']) process.on(sig, () => {
   for (const r of running.values()) { try { r.proc?.kill('SIGINT'); } catch { } }
   chrome.shutdown();
   for (const t of ptys.values()) { try { t.proc.kill('SIGTERM'); } catch { } }
-  saveNow(); process.exit(0);
+  process.exit(0);   // 'exit' saves and stops everything else
 });
+// One bad request or file must never take Crew down: log it and keep going.
+process.on('uncaughtException', e => { console.error('  Unexpected error (Crew keeps running):', e && e.stack || e); });
+process.on('unhandledRejection', e => { console.error('  Unexpected error (Crew keeps running):', e && e.stack || e); });

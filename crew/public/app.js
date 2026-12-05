@@ -15,7 +15,7 @@ function flushPrefs(beacon) {
   if (beacon && navigator.sendBeacon) navigator.sendBeacon('/api/prefs', new Blob([body], { type: 'application/json' }));
   else fetch('/api/prefs', { method: 'PUT', headers: { 'Content-Type': 'application/json' }, body }).catch(() => { });
 }
-addEventListener('pagehide', () => flushPrefs(true));
+addEventListener('pagehide', () => { flushPrefs(true); if (S?.cc?.id && navigator.sendBeacon) navigator.sendBeacon(`/api/pty/${S.cc.id}/close`, new Blob(['{}'], { type: 'application/json' })); });
 const store = {
   get(k, d) {
     try { const v = localStorage.getItem('crew:' + k); if (v != null) return JSON.parse(v); } catch { }
@@ -294,18 +294,25 @@ function chanRow(c, opts = {}) {
     prev = `<span class="prev" dir="auto">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
     if (unread && !opts.dot) opts = { ...opts, dot: '<span class="sdot unread" title="Unread"></span>' };
   }
-  return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}">
+  return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}" role="link" tabindex="0" ${active ? 'aria-current="page"' : ''}>
       ${lead}<span class="name">${esc(opts.label || c.name)}</span>${prev}${opts.dot || ''}<button class="row-more" data-row-more="${c.id}" title="Channel options" aria-label="Options for ${esc(c.name)}">${icon('dots', 16)}</button>
     </div>${live}`;
 }
 function renderSidebar() {
+  // Keep keyboard focus on the same row when the list redraws.
+  const fk = document.activeElement?.closest?.('#sidebar [data-chan-id], #sidebar [data-cat-toggle], #sidebar [data-agent-dm]');
+  const fsel = fk && (fk.dataset.chanId ? `[data-chan-id="${fk.dataset.chanId}"]` : fk.dataset.catToggle ? `[data-cat-toggle="${fk.dataset.catToggle}"]` : `[data-agent-dm="${fk.dataset.agentDm}"]`);
+  renderSidebarNow();
+  if (fsel) $('#sidebar ' + fsel)?.focus({ preventScroll: true });
+}
+function renderSidebarNow() {
   const w = W();
   const keep = $('#sidebar .tree')?.scrollTop || 0;
   const cats = w.categories.map(cat => {
     const [pill, ink] = catColor(cat.color);
     const chans = w.channels.filter(c => c.catId === cat.id && !c.dmAgentId);
     return `<div class="cat ${cat.collapsed ? 'collapsed' : ''}" data-cat="${cat.id}" style="--pill:${pill};--pill-ink:${ink}">
-      <div class="cat-head" data-cat-toggle="${cat.id}">
+      <div class="cat-head" data-cat-toggle="${cat.id}" role="button" tabindex="0" aria-expanded="${!cat.collapsed}">
         <span class="icon-btn chev">${icon(cat.collapsed ? 'chevronRight' : 'chevronDown', 14)}</span>
         <span class="cat-pill">${esc(cat.name)}</span>${cat.collapsed && chans.some(c => unreadChannels().some(u => u.id === c.id)) ? '<span class="cat-dot"></span>' : ''}<span class="grow"></span>
         <button class="icon-btn add" data-add-chan="${cat.id}" title="New channel">${icon('plus', 15)}</button>
@@ -320,7 +327,7 @@ function renderSidebar() {
     const working = isAgentWorking(a.id);
     const dot = `<span class="dot ${working ? 'working' : 'idle'}"></span>`;
     if (dm) return chanRow(dm, { dm: true, label: a.name, dot, cls: 'agent-row', av: a });
-    return `<div class="chan agent-row" data-agent-dm="${a.id}">${bloub(a, 24, { state: liveState(a.id), key: 'sb:' + a.id })}<span class="name ${working ? 'shimmer' : ''}">${esc(a.name)}</span>${dot}</div>`;
+    return `<div class="chan agent-row" data-agent-dm="${a.id}" role="link" tabindex="0">${bloub(a, 24, { state: liveState(a.id), key: 'sb:' + a.id })}<span class="name ${working ? 'shimmer' : ''}">${esc(a.name)}</span>${dot}</div>`;
   }).join('');
   $('#sidebar').innerHTML = `
     <div class="ws-head">
@@ -387,7 +394,7 @@ function renderTabs() {
   el.classList.toggle('single', c.threads.length === 1);
   el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
     const working = isThreadWorking(th.id);
-    return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}">
+    return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}" role="tab" tabindex="${th.id === t.id ? 0 : -1}" aria-selected="${th.id === t.id}">
       ${icon(th.main ? chanIcon(c) : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
       ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
     </div>`;
@@ -750,6 +757,7 @@ function msgHtml(m, c, forked = false) {
   const needTui = m.status !== 'working' && tail.match(/^\s*(\/[\w:.-]+) isn't available in this environment/);
   const ccOpen = needTui ? `<button class="cc-open" data-cc-cmd="${esc(needTui[1])}" data-mid="${m.id}">${clawdHtml()}<span><b>Open ${esc(needTui[1])} in Claude Code</b><small>It has its own screen, so it runs in the Claude Code terminal</small></span>${icon('chevronRight', 16)}</button>` : '';
   const approvals = (m.approvals || []).map(ap => approvalHtml(m, ap)).join('');
+  const limitNote = m.handoffLimit ? `<div class="handoff-limit">${icon('alert', 14)}<span>More hand-offs were held back: one message can wake up to 8 members in turn, so a chain of replies can't keep running up cost.</span></div>` : '';
   const resume = m.status === 'stopped' && m.interrupted ? `<div class="resume-row"><span>${esc(a?.name || 'The member')} was part way through this when Crew closed. Its session is saved.</span><button class="btn primary" data-continue="${m.id}">${icon('forward', 15)}Continue</button></div>` : '';
   const connected = m.connect && (D().connectors?.[W().id] || []).some(x => x.name.toLowerCase() === m.connect.toLowerCase());
   // Grok Bot's connect card: the app's logo and what it does; once connected it reads "Added" in place.
@@ -758,7 +766,7 @@ function msgHtml(m, c, forked = false) {
     ${connected ? `<span class="cn-added">${icon('check', 15)}Added</span>` : `<button class="cn-go" data-connect-app="${esc(m.connect)}" data-mid="${m.id}">Connect</button>`}</div>`;
   const err = m.status === 'error' ? `<div class="err">${esc(m.error || 'Something went wrong')}<button class="err-retry" data-msg-act="retry" data-mid="${m.id}">${icon('reset', 14)}Try again</button></div>` : '';
   const meta = (!forked && m.status === 'done' && m.costUsd != null) ? `<div class="meta" title="${esc(m.model || '')}">${m.model ? esc(prettyModel(m.model)) + ' · ' : ''}${costLabel(m.costUsd)}${m.turns ? ` · ${m.turns} turn${m.turns > 1 ? 's' : ''}` : ''}</div>` : '';
-  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${ccOpen}${todos}${canvasCard}${resume}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
+  return `<div class="m-agent ${isOpen(m) ? 'open' : ''} ${working ? 'is-working' : ''} ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked || working || queued ? '' : toolbarHtml(m)}${replyQuote(m)}${header}${sumLine}${progress}<div class="steps-wrap"><div class="steps">${stepHtml}${meta}</div></div>${body}${ccOpen}${limitNote}${todos}${canvasCard}${resume}${approvals}${connect}${err}${reactsHtml(m)}</div>`;
 }
 
 function prettyModel(id) { return id.replace(/^claude-/, '').replace(/-(\d)-(\d)$/, ' $1.$2').replace(/-(\d)$/, ' $1').replace(/^./, c => c.toUpperCase()); }
@@ -2875,7 +2883,7 @@ async function refreshHome() {
   const w = W(); const ags = agents();
   const run = D().running.filter(r => ags.some(a => a.id === r.agentId));
   const busy = new Set(run.map(r => r.agentId));
-  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const unread = S.inbox.filter(it => it.status === 'waiting' || it.ts > (D().reads[it.channelId] || 0));   // an OK still to give stays until you give it
   const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
   const today = S.inbox.filter(it => it.ts >= +dayStart);
   const files = new Map();
@@ -3036,7 +3044,7 @@ function agentCard(a) {
 }
 async function renderInbox(main) {
   await loadInbox();
-  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const unread = S.inbox.filter(it => it.status === 'waiting' || it.ts > (D().reads[it.channelId] || 0));   // an OK still to give stays until you give it
   main.innerHTML = `<div class="view"><div class="page"><div class="page-inner">
     <div style="display:flex;align-items:center;gap:12px"><h1 style="flex:1">Inbox</h1>${unread.length ? `<button class="btn" data-act="read-all">Mark all read</button>` : ''}</div>
     <p class="lead">Replies from your members across ${esc(W().name)}.</p>
@@ -3056,9 +3064,9 @@ function menu(anchor, items, opts = {}) {
   if (isPhone()) return sheet(items, opts);
   closeMenus();
   const m = document.createElement('div');
-  m.className = 'menu pop';
-  m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep"></div>' : it.label && !it.run ? `<div class="label">${esc(it.label)}</div>`
-    : `<button class="mi ${it.danger ? 'danger' : ''}" data-i="${i}">${it.av ? bloub(it.av, 22) : it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.text)}</span>${it.checked ? `<span class="check">${icon('check', 15)}</span>` : it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</button>`).join('');
+  m.className = 'menu pop'; m.setAttribute('role', 'menu');
+  m.innerHTML = items.map((it, i) => it === '-' ? '<div class="sep" role="separator"></div>' : it.label && !it.run ? `<div class="label" role="presentation">${esc(it.label)}</div>`
+    : `<button class="mi ${it.danger ? 'danger' : ''}" data-i="${i}" role="${it.checked != null ? 'menuitemcheckbox' : 'menuitem'}" ${it.checked != null ? `aria-checked="${!!it.checked}"` : ''} tabindex="-1">${it.av ? bloub(it.av, 22) : it.icon ? icon(it.icon, 16) : ''}<span>${esc(it.text)}</span>${it.checked ? `<span class="check">${icon('check', 15)}</span>` : it.sub ? `<span class="sub">${esc(it.sub)}</span>` : ''}</button>`).join('');
   document.body.appendChild(m);
   const r = anchor instanceof Element ? anchor.getBoundingClientRect() : { left: anchor.x, right: anchor.x, top: anchor.y, bottom: anchor.y };
   const mw = m.offsetWidth, mh = m.offsetHeight;
@@ -3068,8 +3076,23 @@ function menu(anchor, items, opts = {}) {
   if (y < 8) y = 8;
   x = Math.max(8, Math.min(x, innerWidth - mw - 8));
   m.style.left = x + 'px'; m.style.top = y + 'px';
-  m.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { closeMenus(); items[+b.dataset.i].run(); } });
-  setTimeout(() => document.addEventListener('mousedown', function h(e) { if (!m.contains(e.target)) { m.remove(); document.removeEventListener('mousedown', h); } }), 0);
+  const back = anchor instanceof Element ? anchor : document.activeElement;
+  const done = (refocus) => { m.remove(); document.removeEventListener('mousedown', outside); removeEventListener('scroll', onScroll, true); if (refocus && back?.isConnected) back.focus(); };
+  m.addEventListener('click', e => { const b = e.target.closest('[data-i]'); if (b) { done(false); items[+b.dataset.i].run(); } });
+  // Keyboard: arrows move, Home/End jump, Esc closes and returns to where you were, Tab leaves.
+  const its = () => [...m.querySelectorAll('[role^="menuitem"]')];
+  m.addEventListener('keydown', e => {
+    const list = its(); const i = list.indexOf(document.activeElement);
+    if (e.key === 'ArrowDown' || e.key === 'ArrowUp') { e.preventDefault(); list[(i + (e.key === 'ArrowDown' ? 1 : -1) + list.length) % list.length]?.focus(); }
+    else if (e.key === 'Home' || e.key === 'End') { e.preventDefault(); list[e.key === 'Home' ? 0 : list.length - 1]?.focus(); }
+    else if (e.key === 'Escape') { e.preventDefault(); e.stopPropagation(); done(true); }
+    else if (e.key === 'Tab') done(true);
+  });
+  its()[0]?.focus({ preventScroll: true });
+  const outside = e => { if (!m.contains(e.target)) done(false); };
+  // The menu belongs to where it opened: if that scrolls away, the menu closes instead of pointing at the wrong row.
+  const onScroll = e => { if (!m.contains(e.target)) done(false); };
+  setTimeout(() => { document.addEventListener('mousedown', outside); addEventListener('scroll', onScroll, true); }, 0);
 }
 function modal(html, onMount) {
   const bg = document.createElement('div');
@@ -3311,7 +3334,7 @@ function workspaceModal(w) {
     <div class="rv-actions"><button class="rv-btn primary">${isNew ? 'Create workspace' : 'Save'}</button><button type="button" class="rv-btn soft" data-cancel>Cancel</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     const nameIn = f.querySelector('[name=name]'), dirIn = f.querySelector('[name=dir]'), tile = bg.querySelector('#ws-prev');
-    nameIn.addEventListener('input', () => { if (nameIn.value.trim()) tile.textContent = ini(nameIn.value); else tile.innerHTML = icon('folder', 24); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value ? '~/' + nameIn.value.replace(/[^\w.-]+/g, '') : ''; });
+    nameIn.addEventListener('input', () => { if (nameIn.value.trim()) tile.textContent = ini(nameIn.value); else tile.innerHTML = icon('folder', 24); if (isNew && !dirIn.dataset.touched) dirIn.value = nameIn.value.trim() ? '~/' + (nameIn.value.normalize('NFC').replace(/[^\p{L}\p{N}._ -]+/gu, '').trim().replace(/\s+/g, '-') || 'workspace') : ''; });
     dirIn.addEventListener('input', () => dirIn.dataset.touched = 1);
     bg.addEventListener('click', e => { const o = e.target.closest('[data-pick] > button'); if (!o) return; color = o.dataset.v; o.parentElement.querySelectorAll('button').forEach(b => { b.classList.toggle('on', b === o); b.setAttribute('aria-pressed', b === o); }); tile.style.setProperty('--c', color); });
     f.querySelector('[data-cancel]').onclick = close;
@@ -3497,6 +3520,15 @@ document.addEventListener('pointermove', rippleMove, { passive: true, capture: t
 for (const t of ['pointerup', 'pointercancel']) document.addEventListener(t, rippleUp, { passive: true, capture: true });
 document.addEventListener('scroll', () => { for (const [id, p] of pendingTouch) { clearTimeout(p.id); pendingTouch.delete(id); } for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); }, { passive: true, capture: true });
 addEventListener('blur', () => { for (const id of [...ripples.keys()]) rippleEnd({ pointerId: id }); });
+document.addEventListener('keydown', e => {
+  const el = e.target.closest?.('.chan[tabindex], .cat-head[tabindex], .tab[role="tab"], [data-room-agent]');
+  if (!el || e.target.closest('button, a, input, textarea, select') !== null && e.target !== el) return;
+  if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); el.click(); return; }
+  if (el.matches('.tab') && (e.key === 'ArrowRight' || e.key === 'ArrowLeft')) {
+    const tabs = [...el.parentElement.querySelectorAll('.tab')]; const i = tabs.indexOf(el);
+    const n = tabs[(i + (e.key === 'ArrowRight' ? 1 : -1) + tabs.length) % tabs.length]; n?.focus(); e.preventDefault();
+  }
+});
 
 document.addEventListener('submit', e => {
   const f = e.target.closest('[data-job-form]'); if (!f) return;
@@ -3545,7 +3577,7 @@ document.addEventListener('click', async e => {
   if ((el = q('[data-close-thread]'))) {
     e.stopPropagation();
     const tid = el.dataset.closeThread;
-    const msgs = S.messages[tid] || [];
+    const msgs = S.messages[tid] || await api('GET', `/api/threads/${tid}/messages`).catch(() => [{}]);   // not opened since the page loaded: check
     if (msgs.length && !(await ask('Close this thread? Its messages will be deleted.', 'Close thread'))) return;
     await api('DELETE', `/api/threads/${tid}`); return;
   }
@@ -4070,6 +4102,7 @@ const phoneMQ = window.matchMedia('(max-width: 640px)');
 const isPhone = () => phoneMQ.matches;
 S.m = { tab: store.get('mtab', 'home'), inChat: false, sub: null, q: '' };
 function applyPhone() {
+  navSync();
   const app = $('#app');
   const on = isPhone();
   app.classList.toggle('is-phone', on);
@@ -4087,10 +4120,11 @@ function phoneGo(tab) {
 }
 function phoneOpenChat() {
   if (!isPhone()) return;
-  S.m.inChat = true;
+  S.m.inChat = true; navSync();
   applyPhone();
 }
 function phoneBack() {
+  navSync();
   if (S.panel && Object.values(S.panel).some(Boolean) && $('#app').classList.contains('mobile-panel')) {
     for (const k of Object.keys(S.panel)) S.panel[k] = false;
     $('#app').classList.remove('mobile-panel'); persist(); renderPanel(); return;
@@ -4197,7 +4231,7 @@ function primaryFor(it) {
 async function renderActivityTab(el) {
   await loadInbox();
   const run = D().running.filter(r => agents().some(a => a.id === r.agentId));
-  const unread = S.inbox.filter(it => it.ts > (D().reads[it.channelId] || 0));
+  const unread = S.inbox.filter(it => it.status === 'waiting' || it.ts > (D().reads[it.channelId] || 0));   // an OK still to give stays until you give it
   const next = nextUp(unread);
   const waiting = unread.filter(it => it !== next);
   const earlier = S.inbox.filter(it => !unread.includes(it));
@@ -4516,6 +4550,7 @@ function connect() {
     if (isPhone()) { renderTabbar(); if (S.m.tab !== 'home' && !S.m.inChat && !['msearch', 'appsq'].includes(document.activeElement?.id)) renderPhoneTab(); }
     if (S.panel.members) renderMembers();
   });
+  es.addEventListener('saveError', e => { const d = JSON.parse(e.data); notify({ title: 'Crew can\'t save right now', body: d.error, kind: 'error' }); });
   es.addEventListener('threadReset', async e => {
     const { threadId } = JSON.parse(e.data);
     S.messages[threadId] = await api('GET', `/api/threads/${threadId}/messages`).catch(() => S.messages[threadId] || []);
@@ -4573,6 +4608,40 @@ function connect() {
     renderAll();
   };
 }
+
+// ---------------------------------------------------------------- phone: Back closes what's on top
+// On a phone, the Back button or back gesture closes the top layer (a sheet, a dialog, a full-screen panel,
+// the open chat) instead of leaving Crew. Crew keeps one history entry per open layer.
+const nav = { depth: 0, silent: 0, raf: 0 };
+function navLayers() {
+  if (!isPhone()) return 0;
+  return document.querySelectorAll('.sheet-bg:not(.out)').length + document.querySelectorAll('#overlay .modal-bg:not(.out)').length
+    + ($('#app')?.classList.contains('mobile-panel') ? 1 : 0) + (S.m?.inChat ? 1 : 0);
+}
+function navSync() {
+  cancelAnimationFrame(nav.raf);
+  nav.raf = requestAnimationFrame(() => {
+    const want = navLayers();
+    while (nav.depth < want) { history.pushState({ crew: ++nav.depth }, ''); }
+    if (nav.depth > want) { const n = nav.depth - want; nav.depth = want; nav.silent++; history.go(-n); }   // closed by a tap: drop those entries
+  });
+}
+addEventListener('popstate', () => {
+  if (nav.silent) { nav.silent--; return; }
+  if (nav.depth > 0) nav.depth--;
+  if (!isPhone()) return;
+  const sh = [...document.querySelectorAll('.sheet-bg:not(.out)')].pop();
+  if (sh) return closeSheets();
+  const mb = [...document.querySelectorAll('#overlay .modal-bg:not(.out)')].pop();
+  if (mb) return mb.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true }));
+  if ($('#app').classList.contains('mobile-panel')) { if (S.panel.canvas) return closeCanvas(); if (S.panel.cc) return closeCC(); return phoneBack(); }
+  if (S.m?.inChat) return phoneBack();
+});
+new MutationObserver(navSync).observe(document.body, { childList: true, subtree: false });
+(function watchLayers() {
+  const go = () => { const o = $('#overlay'), a = $('#app'); if (o) new MutationObserver(navSync).observe(o, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] }); if (a) new MutationObserver(navSync).observe(a, { attributes: true, attributeFilter: ['class'] }); };
+  if (document.readyState === 'loading') addEventListener('DOMContentLoaded', go); else go();
+})();
 
 (async function boot() {
   S.data = await api('GET', '/api/state');

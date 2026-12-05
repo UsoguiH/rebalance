@@ -22,6 +22,15 @@ npm start            # http://127.0.0.1:4545
 
 It needs Node 18+ (Node 22+ for the live Chrome) and the [Claude Code CLI](https://code.claude.com/docs) (`claude`), logged in. There are no npm dependencies.
 
+### Limits that keep Crew safe and affordable
+
+- **Hand-offs:** one message from you can wake up to 8 members in turn (`CREW_MAX_HANDOFFS`), and each member at most once for it, so replies that @mention each other can't snowball into hundreds of runs.
+- **Members' context:** each prompt includes everything said in the thread since that member last started, including messages posted while it was working, and the message it's answering only once.
+- **Files:** everything Crew reads, writes, previews or restores (Files, Canvas, uploads, Rewind) stays inside the workspace folder, also through symlinks. Workspace folders can't be your home folder or the disk's root. Crew's own data (`data/`) is readable by your user account only, and connector keys are never sent back to the page.
+- **Programs Crew starts** (members' Claude Code runs, shell commands, the Claude Code panel, Chrome) stop with Crew, however it stops; ones left over after a crash or power cut are stopped at the next start. Esc in the terminal stops the whole command line. The Claude Code panel closes when its page does, after 2 minutes with nobody watching, and at most 4 run at once.
+- **Bad input never stops Crew:** routines with impossible schedules are refused (or paused if one was saved before), only regular files are served, Word previews read in one pass and never unpack more than 25 MB, and any unexpected error is logged while Crew keeps running.
+- **Saving:** within 400ms of any change, even while members keep working; a full disk never damages the saved copy, and Crew tells you.
+
 ### Closing Crew, or turning off your computer
 
 Everything stays: channels, threads, messages, each member's Claude Code session, your workspace folders, the Grid, the channel you had open, Canvas (open or minimized) and unsent drafts. Nothing runs while Crew is closed; when it starts again, members continue the same sessions with all their context, so there is nothing to set up again.

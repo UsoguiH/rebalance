@@ -34,21 +34,27 @@ export function canvasKind(file) {
 }
 
 // ---------------------------------------------------------------- raw files
-export async function serveRaw(res, root, rel) {
+export async function serveRaw(res, root0, rel) {
+  const root = path.resolve(root0);
   const full = path.resolve(root, rel || '.');
   if (full !== root && !full.startsWith(root + path.sep)) { res.writeHead(403); return res.end('Path outside workspace'); }
+  try { const real = await fsp.realpath(full), realRoot = await fsp.realpath(root); if (real !== realRoot && !real.startsWith(realRoot + path.sep)) { res.writeHead(403); return res.end('Path outside workspace'); } } catch { res.writeHead(404); return res.end('Not found'); }
   let st; try { st = await fsp.stat(full); } catch { res.writeHead(404); return res.end('Not found'); }
-  if (st.isDirectory()) { res.writeHead(404); return res.end('Not found'); }
+  if (!st.isFile()) { res.writeHead(404); return res.end('Not found'); }   // sockets, pipes, devices, folders
   const ext = path.extname(full).toLowerCase();
   const type = RAW_MIME[ext] || 'application/octet-stream';
   const headers = { 'Content-Type': type, 'Content-Length': st.size, 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff' };
   // Pages a member wrote run sandboxed: scripts work, but they can't act as Crew.
   if (/html|svg/.test(type)) headers['Content-Security-Policy'] = 'sandbox allow-scripts allow-forms allow-popups allow-modals';
-  res.writeHead(200, headers);
-  fs.createReadStream(full).pipe(res);
+  const stream = fs.createReadStream(full);
+  stream.once('error', () => { if (!res.headersSent) { res.writeHead(404); res.end('Not found'); } else res.destroy(); });
+  stream.once('open', () => { res.writeHead(200, headers); stream.pipe(res); });
 }
 
 // ---------------------------------------------------------------- .docx → HTML
+// Read in one pass over the XML (time grows with the file, never faster), and never unpack more than
+// 25 MB, so a malformed or "zip bomb" document can't freeze Crew or fill its memory.
+const DOCX_MAX = 25 * 1024 * 1024;
 function unzip(buf) {
   let eocd = -1;
   for (let i = buf.length - 22; i >= Math.max(0, buf.length - 65557); i--) if (buf.readUInt32LE(i) === 0x06054b50) { eocd = i; break; }
@@ -56,64 +62,82 @@ function unzip(buf) {
   const count = buf.readUInt16LE(eocd + 10);
   let p = buf.readUInt32LE(eocd + 16);
   const files = {};
-  for (let n = 0; n < count && buf.readUInt32LE(p) === 0x02014b50; n++) {
-    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20);
+  for (let n = 0; n < count && p + 46 <= buf.length && buf.readUInt32LE(p) === 0x02014b50; n++) {
+    const method = buf.readUInt16LE(p + 10), size = buf.readUInt32LE(p + 20), full = buf.readUInt32LE(p + 24);
     const nameLen = buf.readUInt16LE(p + 28), extraLen = buf.readUInt16LE(p + 30), commentLen = buf.readUInt16LE(p + 32);
     const local = buf.readUInt32LE(p + 42);
     const name = buf.toString('utf8', p + 46, p + 46 + nameLen);
     files[name] = () => {
+      if (full > DOCX_MAX) throw new Error('This document is too large to preview. Download it to open it.');
       const start = local + 30 + buf.readUInt16LE(local + 26) + buf.readUInt16LE(local + 28);
       const data = buf.subarray(start, start + size);
-      return method === 8 ? zlib.inflateRawSync(data) : data;
+      if (method === 0) return data;
+      if (method !== 8) throw new Error('This document uses a compression Crew can\'t read.');
+      try { return zlib.inflateRawSync(data, { maxOutputLength: DOCX_MAX }); }
+      catch (e) { throw new Error(/max|buffer|range/i.test(e.message) ? 'This document is too large to preview. Download it to open it.' : 'This document is damaged.'); }
     };
     p += 46 + nameLen + extraLen + commentLen;
   }
   return files;
 }
-const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&amp;/g, '&');
+const xmlText = s => s.replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&apos;/g, "'").replace(/&#(\d+);/g, (m, n) => String.fromCodePoint(+n)).replace(/&amp;/g, '&');
 const escHtml = s => String(s).replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-function docxParagraph(p) {
-  const style = p.match(/<w:pStyle w:val="([^"]+)"/)?.[1] || '';
-  const list = /<w:numPr>/.test(p);
-  let html = '';
-  for (const r of p.match(/<w:r\b[\s\S]*?<\/w:r>/g) || []) {
-    const on = tag => { const m = r.match(new RegExp(`<w:${tag}(?: w:val="([^"]*)")?\\s*/>`)); return !!m && !/^(0|false|none)$/.test(m[1] || ''); };
-    let t = '';
-    for (const piece of r.match(/<w:t\b[^>]*>[\s\S]*?<\/w:t>|<w:tab\/>|<w:br\/>/g) || []) {
-      if (piece === '<w:tab/>') t += '\t'; else if (piece === '<w:br/>') t += '\n';
-      else t += xmlText(piece.replace(/<[^>]+>/g, ''));
-    }
-    if (!t) continue;
-    t = escHtml(t).replace(/\n/g, '<br>');
-    if (on('b')) t = `<strong>${t}</strong>`;
-    if (on('i')) t = `<em>${t}</em>`;
-    if (on('u')) t = `<u>${t}</u>`;
-    html += t;
-  }
-  const h = /^(Title)$/i.test(style) ? 1 : +(style.match(/^Heading(\d)$/i)?.[1] || 0);
-  return { html, tag: h ? `h${Math.min(h + (/^Title$/i.test(style) ? 0 : 1), 4)}` : list ? 'li' : 'p', ordered: /List ?Number/i.test(style) };
-}
 export async function docxToHtml(full) {
+  const st = await fsp.stat(full);
+  if (st.size > DOCX_MAX) throw new Error('This document is too large to preview. Download it to open it.');
   const files = unzip(await fsp.readFile(full));
   if (!files['word/document.xml']) throw new Error('Not a Word document');
   const xml = files['word/document.xml']().toString('utf8');
-  const body = xml.match(/<w:body>([\s\S]*)<\/w:body>/)?.[1] || '';
-  let out = '', inList = null;
-  const closeList = () => { if (inList) { out += `</${inList}>`; inList = null; } };
-  for (const node of body.match(/<w:tbl>[\s\S]*?<\/w:tbl>|<w:p\b[\s\S]*?<\/w:p>|<w:p\b[^>]*\/>/g) || []) {
-    if (node.startsWith('<w:tbl>')) {
-      closeList();
-      const rows = (node.match(/<w:tr\b[\s\S]*?<\/w:tr>/g) || []).map(tr => (tr.match(/<w:tc>[\s\S]*?<\/w:tc>/g) || [])
-        .map(tc => (tc.match(/<w:p\b[\s\S]*?<\/w:p>/g) || []).map(p => docxParagraph(p).html).join('<br>')));
-      out += `<table>${rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table>`;
-      continue;
+  // One pass over tags and text with a small state machine.
+  const TOK = /<(\/?)([\w:]+)([^>]*?)(\/?)>|([^<]+)/g;
+  const on = attrs => { const v = attrs.match(/w:val="([^"]*)"/)?.[1]; return v == null || !/^(0|false|none)$/i.test(v); };
+  let out = '', list = null, inBody = false;
+  let para = null, run = null, inRPr = false, inT = false;
+  const tables = [];   // stack of { rows, row, cell }
+  const closeList = () => { if (list) { out += `</${list}>`; list = null; } };
+  const flushRun = () => {
+    if (!run || !para || !run.text) { run = null; return; }
+    let t = escHtml(run.text).replace(/\n/g, '<br>');
+    if (run.b) t = `<strong>${t}</strong>`; if (run.i) t = `<em>${t}</em>`; if (run.u) t = `<u>${t}</u>`;
+    para.html += t; run = null;
+  };
+  const emitPara = () => {
+    if (!para) return; flushRun();
+    const style = para.style, h = /^Title$/i.test(style) ? 1 : +(style.match(/^Heading(\d)$/i)?.[1] || 0);
+    const tag = h ? `h${Math.min(h + (/^Title$/i.test(style) ? 0 : 1), 4)}` : para.list ? 'li' : 'p';
+    const html = para.html; const ordered = /List ?Number/i.test(style); para = null;
+    const tb = tables[tables.length - 1];
+    if (tb) { if (tb.cell) tb.cell.push(html); return; }
+    if (tag === 'li') { const want = ordered ? 'ol' : 'ul'; if (list !== want) { closeList(); out += `<${want}>`; list = want; } out += `<li>${html}</li>`; return; }
+    closeList(); if (html) out += `<${tag}>${html}</${tag}>`;
+  };
+  let m;
+  while ((m = TOK.exec(xml))) {
+    if (m[5] != null) { if (inT && run) run.text += xmlText(m[5]); continue; }
+    const close = m[1] === '/', name = m[2], attrs = m[3], self = m[4] === '/';
+    if (name === 'w:body') { inBody = !close; continue; }
+    if (!inBody) continue;
+    switch (name) {
+      case 'w:p': if (close) emitPara(); else { emitPara(); para = { style: '', list: false, html: '' }; if (self) emitPara(); } break;
+      case 'w:pStyle': if (para) para.style = attrs.match(/w:val="([^"]+)"/)?.[1] || ''; break;
+      case 'w:numPr': if (para && !close) para.list = true; break;
+      case 'w:r': if (close) flushRun(); else if (!self) { flushRun(); run = { text: '', b: false, i: false, u: false }; } break;
+      case 'w:rPr': inRPr = !close && !self; break;
+      case 'w:b': if (run && inRPr) run.b = on(attrs); break;
+      case 'w:i': if (run && inRPr) run.i = on(attrs); break;
+      case 'w:u': if (run && inRPr) run.u = on(attrs); break;
+      case 'w:t': inT = !close && !self; break;
+      case 'w:tab': if (run) run.text += '\t'; break;
+      case 'w:br': case 'w:cr': if (run) run.text += '\n'; break;
+      case 'w:tbl':
+        if (!close) { emitPara(); closeList(); tables.push({ rows: [], row: null, cell: null }); }
+        else { emitPara(); const tb = tables.pop(); if (!tb) break; const html = `<table>${tb.rows.map((r, i) => `<tr>${r.map(c => i ? `<td>${c}</td>` : `<th>${c}</th>`).join('')}</tr>`).join('')}</table>`; const outer = tables[tables.length - 1]; if (outer?.cell) outer.cell.push(html); else out += html; }
+        break;
+      case 'w:tr': { const tb = tables[tables.length - 1]; if (!tb) break; if (!close) tb.row = []; else if (tb.row) { tb.rows.push(tb.row); tb.row = null; } break; }
+      case 'w:tc': { const tb = tables[tables.length - 1]; if (!tb) break; if (!close) tb.cell = []; else { emitPara(); if (tb.row && tb.cell) tb.row.push(tb.cell.join('<br>')); tb.cell = null; } break; }
     }
-    const p = docxParagraph(node);
-    if (p.tag === 'li') { const want = p.ordered ? 'ol' : 'ul'; if (inList !== want) { closeList(); out += `<${want}>`; inList = want; } out += `<li>${p.html}</li>`; continue; }
-    closeList();
-    if (p.html) out += `<${p.tag}>${p.html}</${p.tag}>`;
   }
-  closeList();
+  emitPara(); closeList();
   return out;
 }
 
@@ -189,7 +213,7 @@ export function findChrome() {
 
 const KEYS = { Enter: 13, Backspace: 8, Tab: 9, Escape: 27, ArrowLeft: 37, ArrowUp: 38, ArrowRight: 39, ArrowDown: 40, Delete: 46, Home: 36, End: 35, PageUp: 33, PageDown: 34 };
 
-export function createChrome({ dataDir, log = () => { } }) {
+export function createChrome({ dataDir, log = () => { }, onSpawn = () => { } }) {
   const bin = findChrome();
   const port = Number(process.env.CREW_CDP_PORT || 9333);
   const base = `http://127.0.0.1:${port}`;
@@ -215,6 +239,7 @@ export function createChrome({ dataDir, log = () => { } }) {
       if (process.getuid?.() === 0) args.push('--no-sandbox');
       if (process.platform === 'linux') args.push('--disable-dev-shm-usage');
       proc = spawn(bin, [...args, 'about:blank'], { stdio: 'ignore' });
+      onSpawn(proc);
       proc.on('exit', () => { proc = null; });
       for (let i = 0; i < 60 && !(await up()); i++) await sleep(200);
       starting = null;
