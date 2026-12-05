@@ -43,7 +43,7 @@ export function writeSave(s) {
   s.lastSeen = Date.now();
   try { localStorage.setItem(KEY, JSON.stringify(s)); } catch (e) { /* ignore */ }
 }
-export function wipeSave() { localStorage.removeItem(KEY); }
+export function wipeSave() { try { localStorage.removeItem(KEY); } catch (e) { /* ignore */ } }
 
 export const xpToNext = (l) => Math.round(10 * Math.pow(1.245, l - 1));
 
