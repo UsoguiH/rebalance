@@ -1,0 +1,48 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>TIDEMAW</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="c" tabindex="0" aria-label="TIDEMAW game view"></canvas>
+<div id="fx-layer"></div>
+<div id="hud"></div>
+<div id="den"></div>
+
+<div id="title">
+  <div class="t-logo">
+    <div class="t-fin"></div>
+    <h1>TIDEMAW</h1>
+    <p>Born small. Grow monstrous.</p>
+  </div>
+  <div class="t-start">CLICK TO DIVE</div>
+  <div class="t-foot">WASD swim · Mouse look · LMB bite · RMB tail whip · Shift burst · Q dodge · F sonar · Esc pause</div>
+</div>
+
+<div id="pause">
+  <div class="p-card">
+    <h2>PAUSED</h2>
+    <label>Mouse sensitivity <input type="range" name="sens" min="0.3" max="2.5" step="0.05"></label>
+    <label>Sound volume <input type="range" name="vol" min="0" max="1" step="0.05"></label>
+    <label>Music volume <input type="range" name="music" min="0" max="1" step="0.05"></label>
+    <label>Screen shake <input type="range" name="shake" min="0" max="1.5" step="0.05"></label>
+    <label class="chk">Invert Y <input type="checkbox" name="invert"></label>
+    <label>Graphics <select name="quality"><option value="high">High</option><option value="med">Medium</option><option value="low">Low</option></select> <small id="p-qnote"></small></label>
+    <div class="p-keys">
+      <div><kbd>W A S D</kbd> swim</div><div><kbd>Space</kbd>/<kbd>C</kbd> rise / dive</div><div><kbd>Shift</kbd> burst</div>
+      <div><kbd>LMB</kbd> bite (hold to thrash)</div><div><kbd>RMB</kbd>/<kbd>E</kbd> tail whip · parry</div><div><kbd>Q</kbd> dodge</div>
+      <div><kbd>F</kbd> sonar</div><div><kbd>R</kbd> ability</div><div><kbd>Tab</kbd> lock on</div><div><kbd>X</kbd> (in den) bank</div>
+    </div>
+    <div class="p-btns"><button data-a="resume">RESUME</button><button data-a="abandon" class="ghost">ABANDON DIVE (keep 70%)</button></div>
+  </div>
+</div>
+
+<div id="pack"></div>
+<div id="results"></div>
+<div id="loading"><div class="spin"></div>Flooding the ocean…</div>
+<script src="game.js"></script>
+</body>
+</html>

@@ -1,0 +1,14 @@
+{
+  "name": "tidemaw",
+  "version": "1.0.0",
+  "private": true,
+  "description": "TIDEMAW - an incremental open-water shark game (original)",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --format=iife --minify --sourcemap=external --outfile=game.js",
+    "watch": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=game.js --watch"
+  },
+  "devDependencies": {
+    "esbuild": "^0.28.2",
+    "three": "^0.187.0"
+  }
+}
