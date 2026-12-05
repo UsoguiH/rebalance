@@ -32,7 +32,16 @@ export async function loadAssets(renderer, onProgress) {
       }));
     }
   }
-  jobs.push(new HDRLoader().loadAsync('assets/sky_1k.hdr').then((t) => {
+  // binary assets come base64-packed in assets/pack.js (see tools/pack.mjs)
+  const PK = window.TIDEMAW_PACK;
+  if (!PK) throw new Error('assets/pack.js missing');
+  const bytes = (b64) => { const s = atob(b64), u = new Uint8Array(s.length); for (let i = 0; i < s.length; i++) u[i] = s.charCodeAt(i); return u.buffer; };
+  const hdrTex = () => new Promise((res) => setTimeout(() => {
+    const hl = new HDRLoader(), t = new THREE.DataTexture();
+    hl._applyTexData(t, hl.parse(bytes(PK.sky)));
+    res(t);
+  }, 0));
+  jobs.push(hdrTex().then((t) => {
     t.mapping = THREE.EquirectangularReflectionMapping;
     A.hdr = t;
     // locate the sun (brightest texel) so lights, shafts and highlights match the sky
@@ -50,7 +59,7 @@ export async function loadAssets(renderer, onProgress) {
   }));
   const gl = new GLTFLoader();
   for (const [key, name] of Object.entries(MODELS)) {
-    jobs.push(gl.loadAsync(`assets/models/${name}/${name}.gltf`).then((g) => { A.models[key] = g.scene; step(); }));
+    jobs.push(gl.parseAsync(bytes(PK.models[name]), `assets/models/${name}/`).then((g) => { A.models[key] = g.scene; step(); }));
   }
   await Promise.all(jobs);
   return A;

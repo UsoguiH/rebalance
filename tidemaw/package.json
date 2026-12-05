@@ -4,6 +4,7 @@
   "private": true,
   "description": "TIDEMAW - an incremental open-water shark game (original)",
   "scripts": {
+    "pack": "node tools/pack.mjs",
     "build": "esbuild src/main.js --bundle --format=iife --minify --sourcemap=external --outfile=game.js",
     "watch": "esbuild src/main.js --bundle --format=iife --sourcemap --outfile=game.js --watch"
   },
