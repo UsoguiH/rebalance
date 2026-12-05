@@ -492,3 +492,5 @@ body.touch .combo { top: 34%; right: 24px; }
 
 /* touch: hide keyboard-only hints */
 body.touch .den-hint, body.touch .den-nav kbd, body.touch .btn-dive small, body.touch .p-keys { display: none; }
+.tc-fs { top: calc(env(safe-area-inset-top) + 64px); right: calc(env(safe-area-inset-right) + 12px); width: 44px; height: 44px; border-radius: 50%; }
+body.fs .tc-fs { display: none; }

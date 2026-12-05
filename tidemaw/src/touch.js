@@ -6,6 +6,15 @@ export function isTouchDevice() {
   return (typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches) || 'ontouchstart' in window;
 }
 
+// Fullscreen + landscape lock. Browsers only allow this from a tap, so it is requested
+// from the tap that starts the game or a dive, and from the fullscreen button.
+export function goFullscreen() {
+  const d = document, el = d.documentElement;
+  if (d.fullscreenElement || d.webkitFullscreenElement) return;
+  const req = el.requestFullscreen ? el.requestFullscreen({ navigationUI: 'hide' }) : el.webkitRequestFullscreen ? el.webkitRequestFullscreen() : null;
+  Promise.resolve(req).then(() => screen.orientation?.lock?.('landscape')).catch(() => { /* not allowed here */ });
+}
+
 export class TouchControls {
   constructor(game) {
     this.game = game;
@@ -23,6 +32,7 @@ export class TouchControls {
       <button class="tc-btn tc-burst" data-hold="ShiftLeft" aria-label="Burst"><span>BURST</span></button>
       <button class="tc-btn tc-lock" data-tap="Tab" aria-label="Lock on"><span>LOCK</span></button>
       <button class="tc-btn tc-pause" data-act="pause" aria-label="Pause"><svg viewBox="0 0 24 24"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z"/></svg></button>
+      <button class="tc-btn tc-fs" data-act="fs" aria-label="Full screen"><svg viewBox="0 0 24 24"><path d="M4 9V4h5v2H6v3zm11-5h5v5h-2V6h-3zM4 15h2v3h3v2H4zm14 0h2v5h-5v-2h3z"/></svg></button>
       <button class="tc-btn tc-bank" data-hold="KeyX" aria-label="Bank haul"><span>HOLD TO BANK</span></button>`;
     document.body.appendChild(root);
     this.stick = root.querySelector('.tc-stick');
@@ -46,6 +56,10 @@ export class TouchControls {
     // keep the page from scrolling, zooming or selecting while playing
     document.addEventListener('touchmove', (e) => { if (game.mode === 'dive') e.preventDefault(); }, { passive: false });
     document.addEventListener('gesturestart', (e) => e.preventDefault());
+    // go fullscreen from the taps that start play
+    document.addEventListener('click', (e) => { if (e.target.closest('#title, #d-dive, #results button, #pause [data-a=resume]')) goFullscreen(); }, true);
+    const fsSync = () => document.body.classList.toggle('fs', !!(document.fullscreenElement || document.webkitFullscreenElement));
+    document.addEventListener('fullscreenchange', fsSync); document.addEventListener('webkitfullscreenchange', fsSync);
   }
 
   press(code) { this.input.down.add(code); this.input.pressed.add(code); }
@@ -58,6 +72,7 @@ export class TouchControls {
     const btn = e.target.closest('[data-hold],[data-tap],[data-act]');
     if (btn) {
       btn.classList.add('on');
+      if (btn.dataset.act === 'fs') { goFullscreen(); setTimeout(() => btn.classList.remove('on'), 120); return; }
       if (btn.dataset.act === 'pause') { if (g.mode === 'dive') g.setPaused(true); return; }
       if (btn.dataset.tap) { this.press(btn.dataset.tap); setTimeout(() => btn.classList.remove('on'), 120); return; }
       this.press(btn.dataset.hold);
