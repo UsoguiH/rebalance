@@ -26,8 +26,8 @@ body { font-size: 0.875rem; }
   --red: #f0716a;
   --amber: #e9b558;
   --term-orange: #d9845f;
-  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, monospace;
-  --sans: 'Inter', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
+  --mono: 'JetBrains Mono', ui-monospace, 'SF Mono', Menlo, 'IBM Plex Sans Arabic', monospace;
+  --sans: 'Inter', 'IBM Plex Sans Arabic', -apple-system, BlinkMacSystemFont, 'SF Pro Text', 'Segoe UI', system-ui, sans-serif;
   --rail-w: 68px;
   --side-w: 260px;
   --panel-w: 440px;
@@ -226,7 +226,7 @@ a { color: var(--link); }
 /* markdown */
 .md p { margin: 0 0 10px; }
 .md p:last-child, .md ul:last-child, .md ol:last-child, .md pre:last-child { margin-bottom: 0; }
-.md ul, .md ol { margin: 0 0 10px; padding-left: 20px; }
+.md ul, .md ol { margin: 0 0 10px; padding-inline-start: 20px; }
 .md li { margin: 4px 0; padding-left: 2px; }
 .md li::marker { color: #6a6a6a; }
 .md h1, .md h2, .md h3, .md h4 { font-size: 0.9375rem; margin: 14px 0 6px; font-weight: 600; color: #f0f0f0; }
@@ -234,11 +234,11 @@ a { color: var(--link); }
 .md code { font-family: var(--mono); font-size: 0.75rem; background: #262626; padding: 1.5px 5px; border-radius: 5px; color: #e6c3a8; }
 .md pre { background: #121212; border: 1px solid #242424; border-radius: 10px; padding: 11px 13px; overflow-x: auto; margin: 0 0 10px; }
 .md pre code { background: none; padding: 0; color: #d4d4d4; font-size: 0.75rem; line-height: 1.55; }
-.md blockquote { margin: 0 0 10px; padding-left: 12px; border-left: 3px solid #353535; color: #a9a9a9; }
+.md blockquote { margin: 0 0 10px; padding-inline-start: 12px; border-inline-start: 3px solid #353535; color: #a9a9a9; }
 .md a, .md .flink { color: var(--link); text-decoration: underline; text-decoration-color: rgba(142,166,243,.45); text-underline-offset: 2.5px; cursor: pointer; }
 .md strong { color: #f5f5f5; font-weight: 600; }
 .md table { border-collapse: collapse; margin: 0 0 10px; font-size: 0.8125rem; }
-.md th, .md td { border: 1px solid #2c2c2c; padding: 5px 10px; text-align: left; }
+.md th, .md td { border: 1px solid #2c2c2c; padding: 5px 10px; text-align: start; }
 .md hr { border: 0; border-top: 1px solid #2a2a2a; margin: 12px 0; }
 .mention { color: #c9d4ff; background: rgba(108,125,240,.22); padding: 0 3px; border-radius: 4px; font-weight: 500; cursor: pointer; }
 .chref { color: #c9d4ff; background: rgba(108,125,240,.16); padding: 0 3px; border-radius: 4px; cursor: pointer; }
@@ -853,7 +853,7 @@ textarea:focus-visible, input:focus-visible { outline: none; }
 @media (max-width: 640px) {
   .phone-only { display: grid !important; }
   .desk-only { display: none !important; }
-  .app.is-phone { display: block; position: relative; height: 100%; overflow: hidden; --tabbar: calc(60px + env(safe-area-inset-bottom, 0px)); }
+  .app.is-phone { display: block; position: relative; height: 100%; overflow: hidden; overflow: clip; --tabbar: calc(60px + env(safe-area-inset-bottom, 0px)); }
   .app.is-phone > .rail { display: flex; position: absolute; left: 0; top: 0; bottom: var(--tabbar); width: 72px; padding: 12px 0 10px; gap: 8px; }
   .app.is-phone .rail-btn, .app.is-phone .rail-sep { display: none; }
   .app.is-phone .ws-avatar { width: 48px; height: 48px; }
@@ -2159,3 +2159,16 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
 .handoff-limit .ic { flex: none; margin-top: 2px; color: #f2c86a; }
 .chan[tabindex]:focus-visible, .cat-head[tabindex]:focus-visible, .tab[role="tab"]:focus-visible, .menu .mi:focus-visible { outline: 2px solid #8ea6f3; outline-offset: -2px; }
 .menu .mi:focus { background: #2a2a2a; outline: none; }
+
+/* ---------------------------------------------------------------- Arabic and other right-to-left text */
+/* An Arabic table sits on the right of the message, like the text around it. */
+.md table[dir="rtl"] { margin-left: auto; }
+/* Arabic letters sit higher and lower than English ones: a little more line height keeps marks (ً ُ ِ) clear. */
+.md [dir="rtl"], .bubble[dir="rtl"], textarea[dir="rtl"] { line-height: 1.7; }
+/* A file name, path or @name inside Arabic keeps its own order ("src/app.ts" never turns into "ts.app/src"). */
+.md code, .md .flink, .md .mention, .md .chref, .prev bdi { unicode-bidi: isolate; }
+.md .mention, .md .chref { white-space: nowrap; }
+.chan .prev.pv2 { display: flex; }
+.prev.pv2 > .pn { flex: 0 1 auto; min-width: 2.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.prev.pv2 > .pc { flex: none; margin-inline-end: .3em; }
+.prev.pv2 > .pt { flex: 1 1 0; min-width: 1.5em; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

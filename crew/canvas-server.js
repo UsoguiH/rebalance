@@ -146,7 +146,8 @@ const LOCAL_URL = /\bhttps?:\/\/(?:localhost|127\.0\.0\.1|0\.0\.0\.0|\[::1?\])(?
 export function localUrls(text) {
   return [...new Set((String(text || '').match(LOCAL_URL) || []).map(u => u.replace(/[.,;:]+$/, '').replace('0.0.0.0', 'localhost').replace(/\[::1?\]/, 'localhost')))];
 }
-const OUT_FILE = /(?:^|[\s'"=(>])((?:\.{0,2}\/)?[\w@~.\/-]*[\w-]\.(?:pdf|docx|html?|png|jpe?g|gif|webp|svg|md))(?=$|[\s'")<;,&|])/gi;
+// File names in any language: "Saved تقرير.pdf" counts as much as "Saved report.pdf".
+const OUT_FILE = /(?:^|[\s'"=(>])((?:\.{0,2}\/)?[\p{L}\p{M}\p{N}_@~.\/-]*[\p{L}\p{M}\p{N}_-]\.(?:pdf|docx|html?|png|jpe?g|gif|webp|svg|md))(?=$|[\s'")<;,&|،؛؟])/giu;
 // Files and previews a turn made: written files, files a shell command produced (a PDF printed
 // by a script, a simulator screenshot), localhost URLs from a dev server, and Chrome use.
 export function canvasItems(msg, cwd, crewPort) {

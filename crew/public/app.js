@@ -8,7 +8,7 @@ const $$ = (s, el = document) => [...el.querySelectorAll(s)];
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 // What you leave open (the channel, Grid, Canvas, drafts) is kept in this browser and also by Crew itself,
 // so it comes back after a restart even in a new browser or when the desktop app opens on another port.
-const SYNCED = /^(view|chan|thread|asker|grid:|cvWin|cvDevice|draft:|verbose|sounds|canvas|cvMin|mtab)/;
+const SYNCED = /^(view|chan|thread|asker|grid:|cvWin|cvDevice|draft:|verbose|sounds|canvas|cvMin|mtab|dictLang)/;
 let prefQ = null, prefT = null;
 function flushPrefs(beacon) {
   if (!prefQ) return; const body = JSON.stringify(prefQ); prefQ = null; clearTimeout(prefT);
@@ -70,7 +70,7 @@ const MODES = [
 ];
 const modeOf = m => MODES.find(x => x[0] === m) || MODES[0];
 const modeLabel = m => (MODES.find(x => x[0] === m) || MODES[0])[1];
-const initials = n => (n || '?').slice(0, 2).replace(/^./, c => c.toUpperCase());
+const initials = n => { const w = String(n || '?').trim(); return (/^ال[\u0620-\u064a]{2}/.test(w) ? w.slice(2) : w).slice(0, 2).replace(/^./, c => c.toUpperCase()); };
 
 // ---------------------------------------------------------------- state
 const S = {
@@ -133,13 +133,39 @@ function persist() {
   store.set('asker', S.asker); store.set('panel', S.panel);
 }
 
+// ---------------------------------------------------------------- Arabic and other right-to-left text
+// Which way a piece of text reads. Counts words rather than trusting the first letter, so an
+// Arabic sentence that starts with an English name, @mention, file or `code` still reads right to left.
+const RTL_CH = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
+function textDir(s) {
+  const t = String(s || '').replace(/```[\s\S]*?```|`[^`\n]*`|https?:\/\/\S+|[@#][\p{L}\p{M}\p{N}_-]+|\S+\.[a-z]{1,5}\b/giu, ' ');
+  let r = 0, l = 0;
+  for (const w of t.split(/\s+/)) { if (RTL_CH.test(w)) r++; else if (/\p{L}/u.test(w)) l++; }
+  return r && r >= l ? 'rtl' : l ? 'ltr' : 'auto';
+}
+// Search that ignores the ways Arabic is typed differently: أ إ آ ا, ة ه, ى ي, ؤ ئ, short vowels,
+// the stretching ـ and Arabic-Indic digits. "اطلاق" finds "إطلاق", "ساره" finds "سارة".
+function fold(s) {
+  return String(s || '').normalize('NFC').toLowerCase()
+    .replace(/[ً-ٰٟـۖ-ۭ]/g, '')
+    .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىی]/g, 'ي').replace(/ؤ/g, 'و').replace(/ئ/g, 'ي').replace(/ک/g, 'ك')
+    .replace(/[٠-٩]/g, d => String(d.charCodeAt(0) - 0x660)).replace(/[۰-۹]/g, d => String(d.charCodeAt(0) - 0x6f0));
+}
+const fhas = (hay, q) => fold(hay).includes(fold(q));
+// Keeps a name in its own direction inside English text: "Ask in #إطلاق-المنتج" keeps the # next to the name's start.
+const iso = s => '\u2068' + s + '\u2069';
+// Text boxes follow what you type: Arabic flows right to left even when it starts with "@Frontend" or a file name.
+document.addEventListener('input', e => { const t = e.target; if (t.matches?.('textarea[dir], input[dir]')) t.dir = textDir(t.value); }, true);
+// Markdown marks don't belong in one-line previews ("## Plan", "**bold**").
+const plainLine = s => String(s || '').replace(/```[\s\S]*?(```|$)/g, ' ').replace(/^\s{0,3}(#{1,6}\s+|>\s?|[-*•]\s+|\d+[.)]\s+|\|)/gm, '').replace(/\*\*|__|`|\|/g, '').replace(/\s+/g, ' ').trim();
+
 // ---------------------------------------------------------------- markdown
 function md(src, opts = {}) {
   const lines = String(src || '').replace(/\r/g, '').split('\n');
   const out = [];
   let i = 0;
   const para = [];
-  const flush = () => { if (para.length) { out.push(`<p dir="auto">${inline(para.join('\n')).replace(/\n/g, '<br>')}</p>`); para.length = 0; } };
+  const flush = () => { if (para.length) { out.push(`<p dir="${textDir(para.join('\n'))}">${inline(para.join('\n')).replace(/\n/g, '<br>')}</p>`); para.length = 0; } };
   while (i < lines.length) {
     const l = lines[i];
     const fence = l.match(/^\s*```(\w*)/);
@@ -153,12 +179,12 @@ function md(src, opts = {}) {
     }
     if (/^\s*$/.test(l)) { flush(); i++; continue; }
     const h = l.match(/^(#{1,4})\s+(.*)/);
-    if (h) { flush(); out.push(`<h${h[1].length} dir="auto">${inline(h[2])}</h${h[1].length}>`); i++; continue; }
+    if (h) { flush(); out.push(`<h${h[1].length} dir="${textDir(h[2])}">${inline(h[2])}</h${h[1].length}>`); i++; continue; }
     if (/^\s*(---|\*\*\*)\s*$/.test(l)) { flush(); out.push('<hr>'); i++; continue; }
     if (/^\s*>/.test(l)) {
       flush(); const buf = [];
       while (i < lines.length && /^\s*>/.test(lines[i])) buf.push(lines[i++].replace(/^\s*>\s?/, ''));
-      out.push(`<blockquote dir="auto">${md(buf.join('\n'))}</blockquote>`); continue;
+      out.push(`<blockquote dir="${textDir(buf.join('\n'))}">${md(buf.join('\n'))}</blockquote>`); continue;
     }
     if (/^\s*\|.*\|\s*$/.test(l) && i + 1 < lines.length && /^\s*\|[\s:|-]+\|\s*$/.test(lines[i + 1])) {
       flush();
@@ -166,7 +192,7 @@ function md(src, opts = {}) {
       const head = row(l); i += 2;
       const body = [];
       while (i < lines.length && /^\s*\|.*\|\s*$/.test(lines[i])) body.push(row(lines[i++]));
-      out.push(`<table dir="auto"><thead><tr>${head.map(c => `<th dir="auto">${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td dir="auto">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
+      out.push(`<table dir="${textDir([head, ...body].flat().join(' '))}"><thead><tr>${head.map(c => `<th dir="${textDir(c)}">${inline(c)}</th>`).join('')}</tr></thead><tbody>${body.map(r => `<tr>${r.map(c => `<td dir="${textDir(c)}">${inline(c)}</td>`).join('')}</tr>`).join('')}</tbody></table>`);
       continue;
     }
     const li = l.match(/^(\s*)([-*•]|\d+[.)])\s+(.*)/);
@@ -181,7 +207,7 @@ function md(src, opts = {}) {
         else break;
       }
       const tag = ordered ? 'ol' : 'ul';
-      out.push(`<${tag} dir="auto">${items.map(t => `<li dir="auto">${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
+      out.push(`<${tag} dir="${textDir(items.join('\n'))}">${items.map(t => `<li dir="${textDir(t)}">${inline(t).replace(/\n/g, '<br>')}</li>`).join('')}</${tag}>`);
       continue;
     }
     para.push(l); i++;
@@ -196,17 +222,18 @@ function inline(s) {
   s = s.replace(/\[([^\]]+)\]\((https?:\/\/[^)\s]+)\)/g, (_, t, u) => `<a href="${u}" data-url="${u}">${t}</a>`);
   s = s.replace(/(^|[\s(])(https?:\/\/[^\s<)]+)/g, (_, p, u) => `${p}<a href="${u}" data-url="${u}">${u}</a>`);
   s = s.replace(/\*\*([^*]+)\*\*/g, '<strong>$1</strong>').replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
-  s = s.replace(/(^|[\s(])((?:[\w.-]+\/)*[\w.-]+\.(?:md|mdx|txt|js|jsx|ts|tsx|json|css|scss|html|py|rb|go|rs|java|kt|swift|yml|yaml|toml|sh|sql|csv|env|lock|svg|vue|svelte|c|h|cpp))(?=$|[\s,.;:)!?])/g,
+  s = s.replace(/(^|[\s(])((?:[\p{L}\p{M}\p{N}_.-]+\/)*[\p{L}\p{M}\p{N}_.-]+\.(?:md|mdx|txt|js|jsx|ts|tsx|json|css|scss|html|py|rb|go|rs|java|kt|swift|yml|yaml|toml|sh|sql|csv|env|lock|svg|vue|svelte|c|h|cpp))(?=$|[\s,.;:)!?،؛؟])/gu,
     (_, p, f) => `${p}<span class="flink" data-file="${f}">${f}</span>`);
-  const names = D() ? agents().map(a => a.name) : [];
-  if (names.length) {
-    const re = new RegExp(`(^|[^\\w@])@(${names.map(n => n.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('|')})\\b`, 'gi');
-    s = s.replace(re, (_, p, n) => `${p}<span class="mention" data-agent="${esc(n)}">@${n}</span>`);
-  }
-  s = s.replace(/(^|\s)#([a-z0-9][\w-]{1,40})\b/gi, (m, p, n) => (D() && W().channels.some(c => c.name === n.toLowerCase() && !c.dmAgentId)) ? `${p}<span class="chref" data-chan="${n.toLowerCase()}">#${n}</span>` : m);
+  // @Name, matched the way people type it: any case, and Arabic with or without hamza or short vowels (@احمد is أحمد).
+  const byName = D() ? new Map(agents().map(a => [fold(a.name), a.name])) : new Map();
+  if (byName.size) s = s.replace(/(^|[^\p{L}\p{N}_@&/]|(?<![\p{L}\p{N}])و)@([\p{L}\p{M}\p{N}_-]+)/gu, (m, p, n) => {
+    let hit = n; while (hit && !byName.has(fold(hit))) hit = hit.replace(/[-_]?[^-_]*$/, '');   // "@Frontend-team" → Frontend
+    return hit ? `${p}<span class="mention" dir="auto" data-agent="${esc(byName.get(fold(hit)))}">@${hit}</span>${n.slice(hit.length)}` : m;
+  });
+  s = s.replace(/(^|\s)#([\p{L}\p{N}][\p{L}\p{M}\p{N}_-]{0,59})(?![\p{L}\p{N}_-])/giu, (m, p, n) => (D() && W().channels.some(c => c.name === n.toLowerCase() && !c.dmAgentId)) ? `${p}<span class="chref" dir="auto" data-chan="${n.toLowerCase()}">#${n}</span>` : m);
   s = s.replace(/\u0000(\d+)\u0000/g, (_, k) => {
     const c = codes[k];
-    if (/^(?:[\w.-]+\/)*[\w.-]+\.\w{1,6}$/.test(c) && !c.includes('..')) return `<code class="flink" data-file="${esc(c)}">${esc(c)}</code>`;
+    if (/^(?:[\p{L}\p{M}\p{N}_.-]+\/)*[\p{L}\p{M}\p{N}_.-]+\.\w{1,6}$/u.test(c) && !c.includes('..')) return `<code class="flink" data-file="${esc(c)}">${esc(c)}</code>`;
     return `<code>${esc(c)}</code>`;
   });
   return s;
@@ -291,7 +318,11 @@ function chanRow(c, opts = {}) {
   } else if (p && !opts.dm) {
     // The last reply, "Ops: Frontend. The…"; a blue dot while it's unread.
     const a = agentById(p.agentId);
-    prev = `<span class="prev" dir="auto">${esc(a ? a.name + ': ' : '')}${esc(p.text)}</span>`;
+    const pt = plainLine(p.text);
+    // Name and text are separate, so only the text is shortened with "…", whichever way it reads.
+    prev = textDir(pt) === 'rtl'
+      ? `<span class="prev pv2" dir="rtl">${a ? `<bdi class="pn">${esc(a.name)}</bdi><span class="pc">:</span>` : ''}<span class="pt">${esc(pt)}</span></span>`
+      : `<span class="prev" dir="ltr">${a ? `<bdi>${esc(a.name)}</bdi>: ` : ''}${esc(pt)}</span>`;
     if (unread && !opts.dot) opts = { ...opts, dot: '<span class="sdot unread" title="Unread"></span>' };
   }
   return `<div class="chan ${active ? 'active' : ''} ${unread ? 'unread' : ''} ${working ? 'working' : ''} ${opts.cls || ''}" data-chan-id="${c.id}" title="${esc(c.name)}" role="link" tabindex="0" ${active ? 'aria-current="page"' : ''}>
@@ -615,7 +646,7 @@ function replyQuote(m) {
   const q = msgById(m.replyTo);
   if (!q) return `<div class="rq gone">${icon('reply', 13)}Original message was deleted</div>`;
   const a = q.role === 'agent' ? agentById(q.agentId) : null;
-  return `<button class="rq" data-jump="${q.id}">${icon('reply', 13)}${a ? avHtml(a, 16) : ''}<b style="${a ? `color:${a.color}` : ''}">${esc(a ? a.name : 'You')}</b><span>${esc(plainText(q).replace(/\s+/g, ' ').slice(0, 120))}</span></button>`;
+  return `<button class="rq" data-jump="${q.id}">${icon('reply', 13)}${a ? avHtml(a, 16) : ''}<b style="${a ? `color:${a.color}` : ''}"><bdi>${esc(a ? a.name : 'You')}</bdi></b>${(t => `<span dir="${textDir(t) === 'rtl' ? 'rtl' : 'ltr'}">${esc(t)}</span>`)(plainText(q).replace(/\s+/g, ' ').slice(0, 120))}</button>`;
 }
 function relTime(ts) {
   const s = (Date.now() - ts) / 1000;
@@ -723,7 +754,7 @@ function msgHtml(m, c, forked = false) {
     const cvq = String(m.text || '').match(/^In Canvas \((.+?)\): ([\s\S]+)$/);
     if (cvq) return `<div class="m-user cv-req" data-mid="${m.id}"><div class="bubble">${icon('sparkle', 14)}<span><b>${esc(cvq[1])}</b> · ${esc(firstLine(cvq[2], 140))}</span></div><span class="when">${relTime(m.ts)}</span></div>`;
     if (CANVAS_ASK.test(m.text || '')) m = { ...m, text: m.text.replace(CANVAS_ASK, ''), canvasAsk: true };
-    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md ${isLong(m.text) ? 'clamp' : ''}" dir="auto">${md(m.text)}</div>${isLong(m.text) ? moreBtn() : ''}${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
+    return `<div class="m-user ${m.pinned ? 'is-pinned' : ''}" data-mid="${m.id}">${forked ? '' : toolbarHtml(m)}${m.routine ? `<div class="rt-tag">${icon('o-clock', 14)}${m.routine.test ? 'Test run · ' : 'Routine · '}${esc(m.routine.name)}</div>` : ''}${replyQuote(m)}<div class="bubble md ${isLong(m.text) ? 'clamp' : ''}" dir="${textDir(m.text)}">${md(m.text)}</div>${isLong(m.text) ? moreBtn() : ''}${m.canvasAsk ? `<span class="cv-tag">${icon('edit', 12)}Canvas</span>` : ''}${reactsHtml(m)}<span class="when" title="${esc(new Date(m.ts).toLocaleString())}">${pinned}${relTime(m.ts)}</span></div>`;
   }
   const a = agentById(m.agentId);
   const blocks = m.blocks || [];
@@ -2068,7 +2099,7 @@ function gridMountPane(p) {
   el.setAttribute('aria-label', `${x.a.name}, ${x.c.dmAgentId ? 'direct' : '#' + x.c.name}`);
   el.innerHTML = `<header class="gp-head" data-gp-drag>${paneHeadHtml(p)}</header>
     <div class="gp-scroll"><div class="feed gp-feed"></div></div>
-    <form class="gp-comp"><textarea rows="1" dir="auto" maxlength="100000" placeholder="Message ${esc(x.a.name)}…" aria-label="Message ${esc(x.a.name)}"></textarea><span class="gp-esc" hidden><kbd>Esc</kbd> stops</span><button class="gp-send" aria-label="Send">${icon('arrowUpThin', 17)}</button></form>`;
+    <form class="gp-comp"><textarea rows="1" dir="auto" maxlength="100000" placeholder="Message ${esc(iso(x.a.name))}…" aria-label="Message ${esc(x.a.name)}"></textarea><span class="gp-esc" hidden><kbd>Esc</kbd> stops</span><button class="gp-send" aria-label="Send">${icon('arrowUpThin', 17)}</button></form>`;
   S.gridEls.set(p.id, el);
   gridFillPane(p);
   gridPaneSend(p);
@@ -2284,8 +2315,8 @@ function gridPicker(replace) {
     <div class="gd-pick-list" id="gdpl"></div></div>`, (bg, closeFn) => {
     const draw = () => {
       const q = ($('#gdq')?.value || '').trim().toLowerCase();
-      const mem = agents().filter(a => !q || a.name.toLowerCase().includes(q) || (a.role || '').toLowerCase().includes(q));
-      const ch = chans.filter(c => !q || c.name.toLowerCase().includes(q));
+      const mem = agents().filter(a => !q || fhas(a.name, q) || fhas(a.role, q));
+      const ch = chans.filter(c => !q || fhas(c.name, q));
       $('#gdpl').innerHTML = `${mem.length ? `<div class="gd-pick-l">Members</div>${mem.map(a => { const dm = W().channels.find(c => c.dmAgentId === a.id); const on = dm && inGrid(dm.threads.find(t => t.main)?.id, a.id);
         return `<div class="gd-pick-row"><button class="gd-pick-main" data-pk-agent="${a.id}">${bloub(a, 30, { key: 'pk:' + a.id })}<span><b style="color:${a.color}">${esc(a.name)}</b><small>${esc(firstLine(a.role || 'Member', 70))}</small></span>${on ? `<em>${icon('check', 15)}In Grid</em>` : ''}</button><button class="gd-pick-new" data-pk-new="${a.id}" title="A fresh session with ${esc(a.name)}">${icon('plus', 15)}<span>New session</span></button></div>`; }).join('')}` : ''}
         ${ch.length ? `<div class="gd-pick-l">Channels</div>${ch.map(c => { const ag = agentById(c.agentId);
@@ -2481,7 +2512,7 @@ function renderComposer() {
   const el = $('#composer'); if (!el) return;
   const c = curChannel(); const t = curThread();
   const asker = agentById(S.asker[c.id]) || agentById(c.agentId) || agents()[0];
-  const placeholder = c.dmAgentId ? `Message ${agentById(c.dmAgentId)?.name || ''}` : `Ask in ${t.main ? '#' + c.name : t.title}`;
+  const placeholder = c.dmAgentId ? `Message ${iso(agentById(c.dmAgentId)?.name || '')}` : `Ask in ${iso(t.main ? '#' + c.name : t.title)}`;
   const [mv, ml, md2, risk] = modeOf(S.mode);
   el.innerHTML = `
     <div class="typing" id="typing" aria-live="polite"></div>
@@ -2536,7 +2567,7 @@ function updateSend() {
   const key = (has ? 'send' : working ? 'stop' : 'mic') + (recog ? ':rec' : '');
   if (slot.dataset.state === key && slot.childElementCount) return;
   slot.dataset.state = key;
-  const mic = `<button class="gbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate" aria-label="Dictate">${icon('micThin', 24)}</button>`;
+  const mic = `<button class="gbtn ${recog ? 'rec' : ''}" data-act="mic" title="Dictate · right-click to choose the language" aria-label="Dictate">${icon('micThin', 24)}</button>`;
   slot.innerHTML = has ? mic + `<button class="gsend" data-act="send" title="Send message (Enter)" aria-label="Send message">${icon('arrowUpThin', 22)}</button>`
     : working ? `<button class="gsend stop" data-act="stop" title="Stop (Esc)" aria-label="Stop">${icon('stop', 18)}</button>`
       : mic;
@@ -2585,10 +2616,10 @@ const mention = { open: false, items: [], sel: 0, start: 0 };
 function mentionPopup(ta) {
   const pos = ta.selectionStart;
   const before = ta.value.slice(0, pos);
-  const m = before.match(/(^|\s)@(\w*)$/);
+  const m = before.match(/(^|\s|(?<![\p{L}\p{N}])و)@([\p{L}\p{M}\p{N}_-]*)$/u);   // "و@سا…" is "and @Sa…"
   if (!m) return closeMention();
-  const q = m[2].toLowerCase();
-  mention.items = agents().filter(a => a.name.toLowerCase().startsWith(q));
+  const q = fold(m[2]);
+  mention.items = agents().filter(a => fold(a.name).startsWith(q));
   if (!mention.items.length) return closeMention();
   mention.start = pos - m[2].length - 1;
   mention.sel = Math.min(mention.sel, mention.items.length - 1);
@@ -2618,11 +2649,27 @@ function handleMentionKey(e, ta) {
 
 // dictation
 let recog = null;
+// Which language to listen for. "Auto" follows what you write: Arabic if your draft or your last
+// messages here are Arabic, or if your browser's first language is Arabic. Right-click or long-press the mic to pick.
+const DICT_LANGS = [['auto', 'Auto'], ['ar', 'العربية'], ['en-US', 'English']];
+function dictLang() {
+  const pick = store.get('dictLang') || 'auto';
+  const arabic = () => (navigator.languages || []).find(l => /^ar\b/i.test(l)) || 'ar-SA';
+  if (pick === 'ar') return arabic();
+  if (pick !== 'auto') return pick;
+  const mine = [$('#input')?.value, ...[...document.querySelectorAll('#feed .m-user .bubble')].slice(-5).map(e => e.textContent)].join(' ');
+  if (textDir(mine) === 'rtl' || /^ar\b/i.test(navigator.language || '')) return arabic();
+  return navigator.language || 'en-US';
+}
+function dictMenu(anchor) {
+  const cur = store.get('dictLang') || 'auto';
+  menu(anchor, [{ label: 'Dictation language' }, ...DICT_LANGS.map(([v, l]) => ({ text: l, icon: v === cur ? 'check' : undefined, run: () => { store.set('dictLang', v); toast(v === 'auto' ? 'Dictation follows the language you write in' : 'Dictation: ' + l); } }))]);
+}
 function toggleMic() {
   const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
   if (!SR) return toast('Dictation is not supported in this browser');
   if (recog) { recog.stop(); return; }
-  recog = new SR(); recog.interimResults = true; recog.continuous = true;
+  recog = new SR(); recog.interimResults = true; recog.continuous = true; recog.lang = dictLang();
   const ta = $('#input'); const base = ta.value;
   recog.onresult = e => { ta.value = base + [...e.results].map(r => r[0].transcript).join(''); autosize(ta); };
   recog.onend = () => { recog = null; updateSend(); };
@@ -2688,7 +2735,7 @@ function renderBrowser() {
     let sel = 0;
     const items = () => {
       const q = inp.value.trim();
-      const hist = D().browserHistory.filter(h => !q || (h.title + ' ' + h.url).toLowerCase().includes(q.toLowerCase())).slice(0, 6)
+      const hist = D().browserHistory.filter(h => !q || fhas(h.title + ' ' + h.url, q)).slice(0, 6)
         .map(h => ({ kind: 'url', title: h.title, url: h.url }));
       if (!q) return hist;
       const list = [];
@@ -3388,7 +3435,7 @@ function switcher() {
   }
   modal(`<div class="modal switcher"><input placeholder="Jump to a channel or member…" id="swq"><div class="list" id="swl"></div></div>`, (bg, close) => {
     const q = $('#swq', bg); let sel = 0;
-    const filtered = () => items.filter(i => (i.label + ' ' + i.sub).toLowerCase().includes(q.value.toLowerCase().replace(/^[#@]/, ''))).slice(0, 40);
+    const filtered = () => items.filter(i => fhas(i.label + ' ' + i.sub, q.value.replace(/^[#@]/, ''))).slice(0, 40);
     const draw = () => {
       const f = filtered(); sel = Math.min(sel, Math.max(f.length - 1, 0));
       $('#swl', bg).innerHTML = f.map((i, k) => `<button class="mi ${k === sel ? 'sel' : ''}" data-k="${k}">${icon(i.ic, 16)}${esc(i.label)}<span class="sub">${esc(i.sub)}</span></button>`).join('') || '<div class="muted-note">No matches</div>';
@@ -3537,7 +3584,7 @@ document.addEventListener('submit', e => {
 document.addEventListener('keydown', e => {
   if (!document.querySelector('.gi-card') || e.metaKey || e.ctrlKey || e.altKey) return;
   if (/^(INPUT|TEXTAREA)$/.test(document.activeElement?.tagName) || document.activeElement?.isContentEditable) return;
-  const k = 'abcd'.indexOf(e.key.toLowerCase()); if (k < 0) return;
+  const k = ['a', 'b', 'c', 'd'].findIndex(x => keyIs(e, x)); if (k < 0) return;
   const b = document.querySelectorAll('.gi-opt')[k]; if (b) { e.preventDefault(); b.click(); }
 });
 document.addEventListener('click', async e => {
@@ -3780,6 +3827,8 @@ document.addEventListener('contextmenu', e => {
   if (openContext(e.target, { x: e.clientX, y: e.clientY })) e.preventDefault();
 });
 function openContext(target, pos) {
+  const mic = target.closest('[data-act="mic"]');
+  if (mic) { dictMenu(mic); return true; }
   const e = { target, preventDefault() { } };
   const ch = e.target.closest('[data-chan-id]');
   const cat = e.target.closest('[data-cat-toggle]');
@@ -3828,14 +3877,17 @@ document.addEventListener('dblclick', e => {
   const tab = e.target.closest('[data-thread]');
   if (tab) { const t = curChannel().threads.find(x => x.id === tab.dataset.thread); if (t) renameThreadModal(t); }
 });
+// Shortcuts match the physical key as well as the letter, so they work with an Arabic (or any) keyboard layout.
+// The physical key counts only when the layout types a non-English letter, so Dvorak and AZERTY keep their own letters.
+const keyIs = (e, k) => (e.key || '').toLowerCase() === k || (!/^[\x20-\x7e]$/.test(e.key || '') && e.code === (/^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { '/': 'Slash', '`': 'Backquote' }[k]));
 document.addEventListener('keydown', e => {
-  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); switcher(); }
+  if ((e.metaKey || e.ctrlKey) && keyIs(e, 'k')) { e.preventDefault(); switcher(); }
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
-  if (((e.metaKey || e.ctrlKey) && e.key === '/') || (e.key === '?' && !typing)) { e.preventDefault(); shortcutsSheet(); }
-  if (e.ctrlKey && !e.metaKey && e.key.toLowerCase() === 'o' && S.view === 'chat') { e.preventDefault(); toggleVerbose(); }
-  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'd') { e.preventDefault(); togglePanel('changes'); }
-  if ((e.metaKey || e.ctrlKey) && e.shiftKey && e.key.toLowerCase() === 'p' && S.view === 'chat') { e.preventDefault(); const b = $('[data-act="pins"]'); if (b) pinsMenu(b); }
-  if ((e.metaKey || e.ctrlKey) && e.key === '`') { e.preventDefault(); S.panel.terminal = !S.panel.terminal; persist(); renderPanel(); renderHead(); }
+  if (((e.metaKey || e.ctrlKey) && keyIs(e, '/')) || ((e.key === '?' || e.key === '؟') && !typing)) { e.preventDefault(); shortcutsSheet(); }
+  if (e.ctrlKey && !e.metaKey && keyIs(e, 'o') && S.view === 'chat') { e.preventDefault(); toggleVerbose(); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && keyIs(e, 'd')) { e.preventDefault(); togglePanel('changes'); }
+  if ((e.metaKey || e.ctrlKey) && e.shiftKey && keyIs(e, 'p') && S.view === 'chat') { e.preventDefault(); const b = $('[data-act="pins"]'); if (b) pinsMenu(b); }
+  if ((e.metaKey || e.ctrlKey) && keyIs(e, '`')) { e.preventDefault(); S.panel.terminal = !S.panel.terminal; persist(); renderPanel(); renderHead(); }
   if (e.altKey && (e.key === 'ArrowDown' || e.key === 'ArrowUp') && S.view === 'chat') {
     e.preventDefault();
     const list = W().channels.filter(c => !c.dmAgentId);
@@ -4192,7 +4244,7 @@ function dmPreview(a) {
 function renderMessagesTab(el) {
   const ags = agents();
   const q = S.m.q.toLowerCase();
-  const rows = ags.filter(a => !q || a.name.toLowerCase().includes(q) || a.role.toLowerCase().includes(q))
+  const rows = ags.filter(a => !q || fhas(a.name, q) || fhas(a.role, q))
     .map(a => ({ a, ...dmPreview(a) }))
     .sort((x, y) => (y.p?.ts || 0) - (x.p?.ts || 0));
   const run = new Map(D().running.map(r => [r.agentId, r]));
@@ -4378,7 +4430,7 @@ function appTile(name, color = appColor(name), size = 40) {
 function renderAppsPage(el, opts = {}) {
   const q = (S.appsQ || '').toLowerCase();
   const installed = connectorsOf();
-  const sugg = SUGGESTED_APPS.filter(([n, d]) => !installed.some(c => c.name.toLowerCase() === n.toLowerCase()) && (!q || (n + d).toLowerCase().includes(q)));
+  const sugg = SUGGESTED_APPS.filter(([n, d]) => !installed.some(c => c.name.toLowerCase() === n.toLowerCase()) && (!q || fhas(n + ' ' + d, q)));
   el.innerHTML = `<div class="view">${opts.back ? '' : phoneBackBar('Connect apps')}<div class="page"><div class="page-inner apps">
     ${opts.back ? `<button class="m-subback" data-act="m-subback">${icon('back', 20)}You</button>` : ''}
     <h1>Connect apps</h1>

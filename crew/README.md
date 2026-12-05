@@ -181,6 +181,21 @@ Claude Code has more than a hundred `/` commands and keeps adding them, so Crew 
 
 You can also open the terminal any time from ⋯ › **Open in Claude Code**, or from a Grid pane's ⋯. It runs through `pty-helper.py`, a small Python 3 script with no packages, and continues the member's session as a fork, so Crew's own copy of the session is never written by two programs at once. It needs macOS or Linux (on Windows, run Crew in WSL). The terminal display (xterm.js) loads from jsDelivr the first time you open it.
 
+## Arabic (and other right-to-left languages)
+
+Talk to members in Arabic the same way as in English. Tested with real Claude Code members named سارة and أحمد.
+
+- **Replies come back in your language.** Members answer in the language you write in, even when another member handed them the work in English. Code, file paths, commands and @Names stay as they are.
+- **Text flows right to left.** This holds for messages, headings, lists, quotes and tables, even when a sentence starts with an English word, `@Frontend` or a file name. List bullets, the quote bar and tables sit on the right. The text box follows what you type.
+- **Arabic font.** Arabic text uses IBM Plex Sans Arabic, which sits well next to Inter. It's downloaded only when Arabic appears.
+- **Arabic names everywhere.** You can give members, channels, folders and uploaded files Arabic names. For example, `تقرير المبيعات.pdf` is saved as `تقرير-المبيعات.pdf`.
+- **@mentions and #channels.** `@سارة` and `#إطلاق-المنتج` are highlighted and clickable, and typing `@سا` opens the member list.
+- **Hand-offs.** A line such as `@سارة، @أحمد: …` or `@سارة و@أحمد …` wakes both members. The invisible direction marks some Arabic keyboards add don't get in the way.
+- **Forgiving spelling.** Search and @mentions ignore hamza, ة/ه, ى/ي, short vowels and ـ. So `@احمد` reaches أحمد, and searching `اطلاق` finds إطلاق.
+- **Keyboard shortcuts** (Ctrl/⌘+K, Ctrl+O, ⌘⇧D, ⌘⇧P, and A–D for answers) work with the Arabic keyboard layout.
+- **Dictation** listens for Arabic when you write Arabic. Right-click (or long-press) the mic to choose Auto, العربية or English.
+- **Canvas** picks up files with Arabic names that a member's command produced.
+
 ## Grid
 
 Work with many members at once. The Grid button in the rail (or ⌃⌄ › Grid, ⋯ › Add to Grid in a chat, right-click a channel › Open in Grid) puts sessions side by side. Each pane is a live chat with its own message box: Enter sends, Esc stops a member that's working, and a thin line runs along the top of a pane while its member works.

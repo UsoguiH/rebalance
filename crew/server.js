@@ -358,8 +358,9 @@ function systemPromptFor(a, w, c) {
         : `When a room member hands you a piece, do it, then reply in one or two lines with what you did and where it is, so the others can build on it.`);
     })() : '',
     `Other members you can hand work to:\n${others || '(none yet)'}`,
-    `To hand work to another member, put their @Name at the START of a line in your final reply, followed by a clear, self-contained ask, e.g.\n@Frontend please fix the date picker in src/DatePicker.tsx — it shows the wrong day for UTC-5 users.\nThat line wakes them up and they start working. Mentioning someone mid-sentence ("@Writer already updated it") is just a reference and does not notify them. Never hand work back to whoever handed it to you; just report what you did.`,
+    `To hand work to another member, put their @Name at the START of a line in your final reply, followed by a clear, self-contained ask, e.g.\n@Frontend please fix the date picker in src/DatePicker.tsx — it shows the wrong day for UTC-5 users.\nThat line wakes them up and they start working. Mentioning someone mid-sentence ("@Writer already updated it") is just a reference and does not notify them. Never hand work back to whoever handed it to you; just report what you did. Write the @Name exactly as the member list spells it, in any language (in an Arabic reply too: "@Frontend، أصلح منتقي التاريخ…").`,
     canvasPrompt(),
+    `Language: reply in the language the owner writes in (if they write Arabic, answer in Arabic), even when a member handed you the work in English. Keep code, file paths, commands and @Names exactly as they are.`,
     `Style: this is chat. Do the work with your tools, then reply briefly — a sentence or a short list, like a teammate posting an update. Reference files by their path relative to the workspace (e.g. docs/decisions.md). No preamble, no headings unless needed.`,
   ].filter(Boolean).join('\n\n');
 }
@@ -474,28 +475,38 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, all
 
 // A hand-off is a line that starts with @Name(s): "@Frontend please fix the date picker".
 // Mentions in the middle of a sentence are just references and don't wake anyone up.
+// Names compare the way people type them: any case, with or without short vowels or the
+// stretching ـ, and أ/إ/آ/ا, ة/ه, ى/ي written either way ("@احمد" reaches أحمد).
+const foldName = s => String(s || '').normalize('NFC').toLowerCase().replace(/[\u064b-\u065f\u0670\u0640]/g, '')
+  .replace(/[أإآٱ]/g, 'ا').replace(/ة/g, 'ه').replace(/[ىی]/g, 'ي');
+// Invisible direction marks that Arabic keyboards and copy-paste leave in front of a line.
+const BIDI_MARKS = /[\u200e\u200f\u061c\u202a-\u202e\u2066-\u2069\ufeff]/g;
+// "@سارة، @أحمد: …", "@سارة و @أحمد …", "@Frontend and @Backend: …"
+// "and"/"و" join names only when another @name follows: "@سارة وضعت…" keeps its first word.
+const MENTION_RUN = '((?:@[\\p{L}\\p{M}\\p{N}_-]+[\\s,،]*(?:(?:and\\s+|و\\s*)(?=@))?)+)';
+const mentionNames = run => [...run.matchAll(/@([\p{L}\p{M}\p{N}_-]+)/gu)].map(x => foldName(x[1]));
 function handoffs(text, wsId, exceptId) {
-  const lines = String(text).split('\n');
+  const lines = String(text).replace(BIDI_MARKS, '').split('\n');
   const out = new Map();
-  const re = /^\s*(?:[-*•]\s+|\d+[.)]\s+)?\**((?:@[\p{L}\p{N}_-]+[\s,]*(?:and\s+)?)+)\**[:,—-]?\s*(.*)$/u;
+  const re = new RegExp('^\\s*(?:[-*•]\\s+|\\d+[.)]\\s+)?\\**' + MENTION_RUN + '\\**[:،,—-]?\\s*(.*)$', 'u');
   for (let i = 0; i < lines.length; i++) {
     const m = lines[i].match(re);
     if (!m) continue;
-    const names = [...m[1].matchAll(/@([\p{L}\p{N}_-]+)/gu)].map(x => x[1].toLowerCase());
+    const names = mentionNames(m[1]);
     let ask = m[2];
     for (let j = i + 1; j < lines.length && lines[j].trim() && !re.test(lines[j]) && !/^\s*([-*•]|\d+[.)])\s/.test(lines[j]); j++) ask += '\n' + lines[j];
     for (const a of state.agents) {
-      if (a.wsId !== wsId || a.id === exceptId || !names.includes(a.name.toLowerCase())) continue;
+      if (a.wsId !== wsId || a.id === exceptId || !names.includes(foldName(a.name))) continue;
       out.set(a.id, { agent: a, ask: (out.get(a.id)?.ask ? out.get(a.id).ask + '\n' : '') + ask.trim() });
     }
   }
   return [...out.values()].filter(h => h.ask);
 }
 function leadingMentions(text, wsId) {
-  const m = text.match(/^\s*((?:@[\p{L}\p{N}_-]+[\s,]*)+)/u);
+  const m = String(text).replace(BIDI_MARKS, '').match(new RegExp('^\\s*' + MENTION_RUN, 'u'));
   if (!m) return [];
-  const names = [...m[1].matchAll(/@([\p{L}\p{N}_-]+)/gu)].map(x => x[1].toLowerCase());
-  return state.agents.filter(a => a.wsId === wsId && names.includes(a.name.toLowerCase()));
+  const names = mentionNames(m[1]);
+  return state.agents.filter(a => a.wsId === wsId && names.includes(foldName(a.name)));
 }
 
 function childEnv() {
@@ -504,6 +515,10 @@ function childEnv() {
   delete env.CLAUDECODE;
   delete env.CLAUDE_CODE_CHILD_SESSION;
   delete env.CLAUDE_CODE_SESSION_ID;   // started from inside a Claude Code session? members are their own
+  // The same for a cloud Claude Code session: without this every member resumed the host's one
+  // conversation (all members shared a session id, and one answered as another).
+  for (const k of ['CLAUDE_CODE_REMOTE_SESSION_ID', 'CLAUDE_CODE_SYNC_SESSION_REFS', 'CLAUDE_SESSION_INGRESS_TOKEN_FILE',
+    'CLAUDE_CODE_MESSAGING_SOCKET', 'CLAUDE_CODE_MESSAGING_TOKEN', 'CLAUDE_CODE_SESSION_ATTENDED', 'CLAUDE_AFTER_LAST_COMPACT', 'CLAUDE_PID']) delete env[k];
   // Claude Code's task list (TaskCreate / TaskUpdate), shown live in Crew.
   if (env.CLAUDE_CODE_ENABLE_TASKS == null) env.CLAUDE_CODE_ENABLE_TASKS = '1';
   if (chrome.bin) env.CREW_CHROME = chrome.bin;
@@ -1461,7 +1476,9 @@ function cleanDir(d) {
   return { dir };
 }
 function initials(name) {
-  const parts = name.trim().split(/\s+/);
+  // "ال" is Arabic's "the": فريق التصميم → فت, not فا.
+  const parts = name.trim().split(/\s+/).map(w => /^ال[\u0620-\u064a]{2}/.test(w) ? w.slice(2) : w);
+  name = parts.join(' ');
   return (parts.length > 1 ? parts[0][0] + parts[1][0] : name.slice(0, 2)).replace(/^./, c => c.toUpperCase());
 }
 
@@ -1498,7 +1515,8 @@ route('PUT', '/api/file', async (req, res, p, q) => {
 });
 route('POST', '/api/upload', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
-  const name = path.basename(q.get('name') || 'file').replace(/[^\w.-]+/g, '_');
+  // Keep names in any language (تقرير المبيعات.pdf → تقرير-المبيعات.pdf); only spaces and symbols change.
+  const name = path.basename(String(q.get('name') || 'file').normalize('NFC')).replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
   const relPath = path.join('uploads', `${Date.now().toString(36)}-${name}`);
   const full = safeJoin(w.dir, relPath);
   ensureDir(path.dirname(full));
