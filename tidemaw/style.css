@@ -225,7 +225,7 @@ button { font-family: var(--d); cursor: pointer; }
 
 /* ================================================================ Den */
 #den { position: fixed; inset: 0; display: none; grid-template-columns: 96px minmax(520px, 600px) 1fr 360px; grid-template-rows: 92px 1fr 120px; pointer-events: none;
-  background: linear-gradient(90deg, rgba(2,8,12,0.86) 0, rgba(2,8,12,0.66) 700px, rgba(2,8,12,0) 980px), linear-gradient(270deg, rgba(2,8,12,0.55), transparent 420px); }
+  background: linear-gradient(90deg, rgba(2,8,12,0.86) 0, rgba(2,8,12,0.66) 700px, rgba(2,8,12,0) 980px), linear-gradient(270deg, rgba(2,8,12,0.78), rgba(2,8,12,0.5) 380px, transparent 520px); }
 #den > * { pointer-events: auto; }
 .den-top { grid-column: 1 / 5; display: flex; align-items: center; padding: 0 40px; border-bottom: 1px solid var(--hair); }
 .den-brand { display: flex; align-items: baseline; gap: 16px; }

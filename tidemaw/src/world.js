@@ -906,14 +906,14 @@ export class World {
   }
 
   buildDen() {
-    const rock = patchCaustics(new THREE.MeshStandardMaterial({ color: 0xd0c8b8, roughness: 0.95 }), { tex: 'rock', scale: 0.12, nrm: 1.5 });
+    const rock = patchCaustics(new THREE.MeshStandardMaterial({ color: 0xffffff, roughness: 0.95 }), { tex: 'rock', scale: 0.2, nrm: 1.6 });
     const parts = [];
     const rnd = mulberry32(8);
     for (let i = 0; i < 14; i++) {
       const a = (i / 14) * Math.PI * 2;
       const r = 24 + rnd() * 4;
       const x = Math.cos(a) * r, z = Math.sin(a) * r, h = heightAt(x, z);
-      const g = displacedRock(100 + i, 1, 0.35);
+      const g = displacedRock(100 + i, 3, 0.3);
       const s = 4 + rnd() * 4;
       g.scale(s, s * (1.2 + rnd()), s); g.translate(x, h + s * 0.3, z);
       parts.push(g);

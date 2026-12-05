@@ -286,7 +286,8 @@ class Game {
     this.ents.resetDive();
     this.refreshStats(false);
     this.player.alive = true; this.player.mesh.visible = true;
-    this.player.pos.set(8, this.world.denY + 5, 0);
+    this.player.pos.set(0, this.world.denY + 3 + this.player.len * 0.7, 0);
+    this.cam.yaw = 2.5; this.cam.pitch = -0.14; this.denOrbit = 0;
     this.den.show(true);
     this.audio.intensity = 0; this.audio.boss = 0;
   }
@@ -554,28 +555,29 @@ class Game {
       this.updateCamera(dt);
       this.hud.update(rdt);
     } else if (this.mode === 'den' || this.mode === 'results') {
-      // shark circles in the den, camera orbits
+      // hero shot: the shark hangs in the open middle of the den on a lazy figure-eight,
+      // the camera holds a 3/4 view at a distance scaled to its size
       this.denOrbit += rdt * 0.35;
-      const a = this.denOrbit, R = 7 + P.len * 1.5;
-      const ty = this.world.denY + 4 + P.len * 0.6 + Math.sin(a * 1.3) * 1.2;
-      const want = new THREE.Vector3(Math.cos(a) * R, ty, Math.sin(a) * R);
-      const dir = want.clone().sub(P.pos);
-      if (dir.lengthSq() > 1e-4) { P.dir.lerp(dir.normalize(), 1 - Math.exp(-3 * rdt)).normalize(); }
+      const a = this.denOrbit, L = P.len;
+      const base = new THREE.Vector3(0, this.world.denY + 3 + L * 0.7, 0);
+      const want = base.clone().add(new THREE.Vector3(Math.sin(a) * L * 0.9, Math.sin(a * 1.3) * L * 0.15, Math.sin(a * 2) * L * 0.35));
+      const vel = new THREE.Vector3(Math.cos(a) * 0.9, Math.cos(a * 1.3) * 0.2, Math.cos(a * 2) * 0.7).normalize();
+      P.dir.lerp(vel, 1 - Math.exp(-2.5 * rdt)).normalize();
       P.pos.lerp(want, 1 - Math.exp(-2 * rdt));
-      P.speed = P.stats.speed * 0.5; P.bend = -0.12; P.roll = -0.3;
+      P.speed = P.stats.speed * 0.35; P.bend = -0.08 * Math.cos(a); P.roll = -0.2 * Math.cos(a);
       P.syncMesh(rdt);
       if (this.input.mouse[0] && this.mode === 'den') { this.cam.yaw -= this.input.mdx * 0.005; this.cam.pitch -= this.input.mdy * 0.004; }
-      else this.cam.yaw += rdt * 0.05;
-      this.cam.pitch = clamp(this.cam.pitch, -0.6, 0.6);
-      const cd = Math.min(R * 1.5 + 6 + P.len * 2, 18 + P.len * 0.8);
+      else this.cam.yaw += rdt * 0.04;
+      this.cam.pitch = clamp(this.cam.pitch, -0.5, 0.45);
+      const cd = 2.2 + L * 3.4;
       this.cam.forward.set(Math.sin(this.cam.yaw) * Math.cos(this.cam.pitch), Math.sin(this.cam.pitch), Math.cos(this.cam.yaw) * Math.cos(this.cam.pitch));
-      const center = new THREE.Vector3(0, this.world.denY + 4 + P.len * 0.5, 0);
+      const center = base;
       this.cam.pos.copy(center).addScaledVector(this.cam.forward, -cd);
-      this.cam.pos.y = Math.max(this.cam.pos.y, heightAt(this.cam.pos.x, this.cam.pos.z) + 1.5);
-      this.world.colliders.resolve(this.cam.pos, 1.5);
+      this.cam.pos.y = Math.max(this.cam.pos.y, heightAt(this.cam.pos.x, this.cam.pos.z) + 0.8);
+      this.world.colliders.resolve(this.cam.pos, 0.8);
       this.camera.position.copy(this.cam.pos);
       this.camera.lookAt(center);
-      this.camera.fov = 50;
+      this.camera.fov = 42;
       this.focusDist = this.camera.position.distanceTo(P.pos);
       if (this.mode === 'den' && Math.random() < rdt * 2) this.den.renderLeftLight?.();
     } else if (this.mode === 'title') {
@@ -591,7 +593,7 @@ class Game {
       this.focusDist = this.camera.position.distanceTo(P.pos);
     }
     // menus frame the hero shark off-centre so the UI panel sits beside it
-    const offX = this.mode === 'den' ? -0.2 : this.mode === 'title' ? 0.0 : 0;
+    const offX = this.mode === 'den' ? -0.16 : this.mode === 'title' ? 0.0 : 0;
     if (offX) this.camera.setViewOffset(innerWidth, innerHeight, offX * innerWidth, 0, innerWidth, innerHeight); else this.camera.clearViewOffset();
     this.camera.updateProjectionMatrix();
     if (P.growPulse > 0) { P.growPulse -= rdt * 1.5; P.mesh.scale.setScalar(P.len * (1 + Math.sin(P.growPulse * Math.PI) * 0.12)); }
