@@ -14,6 +14,9 @@ attribute float aGlow;
 uniform float uTime, uPhase, uAmp, uFreq, uBend, uJaw, uFlap, uPulse;
 uniform vec3 uHinge;
 varying float vGlow;
+varying vec3 vObj;
+varying float vSp;
+varying float vPart;
 #ifdef USE_INSTANCING
 attribute float aIPhase;
 #endif
@@ -25,6 +28,7 @@ float ph = uPhase;
 ph += aIPhase;
 #endif
 vGlow = aGlow;
+vObj = position; vSp = aSpine; vPart = aPart;
 if (aPart > 0.5 && aPart < 1.5) {
   vec3 p = transformed - uHinge;
   float c = cos(uJaw), s = sin(uJaw);
@@ -56,7 +60,45 @@ uniform vec3 uGlowCol;
 uniform vec3 uRim;
 uniform float uHit;
 uniform float uFreeze;
+uniform float uGill, uDetail, uScar;
 varying float vGlow;
+varying vec3 vObj;
+varying float vSp;
+varying float vPart;
+float h3(vec3 p) { return fract(sin(dot(p, vec3(127.1, 311.7, 74.7))) * 43758.5453); }
+float n3(vec3 p) {
+  vec3 i = floor(p), f = fract(p); f = f * f * (3.0 - 2.0 * f);
+  return mix(mix(mix(h3(i), h3(i + vec3(1,0,0)), f.x), mix(h3(i + vec3(0,1,0)), h3(i + vec3(1,1,0)), f.x), f.y),
+             mix(mix(h3(i + vec3(0,0,1)), h3(i + vec3(1,0,1)), f.x), mix(h3(i + vec3(0,1,1)), h3(i + vec3(1,1,1)), f.x), f.y), f.z);
+}
+// Surface height: skin wrinkles, fine denticles, gill slits, healed scars.
+float skinH(vec3 p, out float slit) {
+  float h = n3(p * 38.0) * 0.5 + n3(p * 90.0) * 0.25 + n3(p * vec3(30.0, 60.0, 10.0)) * 0.35;
+  slit = 0.0;
+  if (uGill > 0.5 && vPart < 0.5 && vSp > 0.235 && vSp < 0.34 && abs(p.x) > 0.02 && abs(p.y + 0.005) < 0.05) {
+    float f = fract((vSp - 0.235) / 0.021);
+    slit = smoothstep(0.3, 0.5, f) * smoothstep(0.7, 0.5, f) * smoothstep(0.05, 0.02, abs(p.y + 0.005));
+    h -= slit * 2.2;
+  }
+  if (uScar > 0.0 && vPart < 0.5) {
+    float sc = 0.0;
+    for (int i = 0; i < 3; i++) {
+      float fi = float(i);
+      float d = abs(p.y - 0.02 + sin(p.z * 30.0 + fi * 2.0) * 0.006 - (fi - 1.0) * 0.018 + p.z * 0.15);
+      sc += smoothstep(0.004, 0.0, d) * step(0.0, p.z - 0.05 - fi * 0.04) * step(p.z, 0.2 - fi * 0.03) * step(fi, uScar - 0.5);
+    }
+    h += sc * 1.4; slit += sc * 0.3;
+  }
+  return h;
+}
+vec3 skinBump(vec3 surf_pos, vec3 surf_norm, float h, float scale) {
+  vec3 sx = dFdx(surf_pos), sy = dFdy(surf_pos);
+  vec3 r1 = cross(sy, surf_norm), r2 = cross(surf_norm, sx);
+  float det = dot(sx, r1);
+  vec2 dh = vec2(dFdx(h), dFdy(h)) * scale;
+  vec3 grad = sign(det) * (dh.x * r1 + dh.y * r2);
+  return normalize(abs(det) * surf_norm - grad);
+}
 `;
 const FRAG_EMIS = /* glsl */`
 #include <emissivemap_fragment>
@@ -76,11 +118,15 @@ export function makeSwimMaterial(opts = {}) {
     uGlowCol: { value: new THREE.Color(opts.glow ?? 0x000000) },
     uRim: { value: new THREE.Color(opts.rim ?? 0x2a6f9a) },
     uHit: { value: 0 }, uFreeze: { value: 0 },
+    uGill: { value: opts.gill ? 1 : 0 }, uDetail: { value: opts.detail ?? 1 }, uScar: { value: 0 },
   };
-  const m = new THREE.MeshStandardMaterial({
+  const base = {
     vertexColors: true, roughness: opts.rough ?? 0.48, metalness: opts.metal ?? 0.05, side: THREE.DoubleSide,
     transparent: !!opts.transparent, opacity: opts.opacity ?? 1, depthWrite: !opts.transparent,
-  });
+  };
+  const m = opts.physical
+    ? new THREE.MeshPhysicalMaterial({ ...base, clearcoat: 0.55, clearcoatRoughness: 0.28, sheen: 0.0 })
+    : new THREE.MeshStandardMaterial(base);
   m.userData.u = u;
   m.onBeforeCompile = (sh) => {
     Object.assign(sh.uniforms, u);
@@ -89,9 +135,15 @@ export function makeSwimMaterial(opts = {}) {
       .replace('#include <begin_vertex>', VERT_BEGIN);
     sh.fragmentShader = sh.fragmentShader
       .replace('#include <common>', '#include <common>\n' + FRAG_HEAD)
+      .replace('#include <normal_fragment_maps>', `#include <normal_fragment_maps>
+        float skSlit; float skH = skinH(vObj, skSlit);
+        float skFade = 1.0 - smoothstep(0.004, 0.02, length(fwidth(vObj)));
+        normal = skinBump(-vViewPosition, normal, skH * uDetail * skFade, 0.012);
+        diffuseColor.rgb *= (0.9 + 0.2 * n3(vObj * 22.0)) * (1.0 - skSlit * 0.65);
+        roughnessFactor = clamp(roughnessFactor + (n3(vObj * 14.0) - 0.5) * 0.25, 0.15, 1.0);`)
       .replace('#include <emissivemap_fragment>', FRAG_EMIS);
   };
-  m.customProgramCacheKey = () => 'swim-v3' + (opts.transparent ? 't' : '');
+  m.customProgramCacheKey = () => 'swim-v4' + (opts.transparent ? 't' : '') + (opts.physical ? 'p' : '');
   return m;
 }
 
@@ -389,7 +441,7 @@ export function sharkSpec(aspect = null) {
       if (u > 0.21 && u < 0.27 && ca > -0.1 && ca < 0.55) c.lerp(C(0x9aacb6), 0.25);
       return c;
     },
-    glowFn: stripe,
+    glowFn: stripe, segs: 80, rings: 30,
     jaw: { u: 0.19, teeth: 9, tooth: 0.022 },
     eye: { u: 0.095, ang: 1.15, r: 0.014, glow: aspect === 'abyssal' ? 1.2 : aspect === 'storm' ? 0.8 : 0.15 },
     fins: [
@@ -644,7 +696,9 @@ export const ANIM = {
 
 export function makeCreatureMesh(modelKey, opts = {}) {
   const m = getModel(modelKey);
-  const mat = makeSwimMaterial({ glow: opts.glow ?? m.glow ?? 0xffffff, rim: opts.rim ?? m.rim, rough: opts.rough });
+  const kind = modelKey.split(':')[0];
+  const sharky = kind === 'shark' || kind === 'hammer';
+  const mat = makeSwimMaterial({ glow: opts.glow ?? m.glow ?? 0xffffff, rim: opts.rim ?? m.rim, rough: opts.rough, gill: sharky, physical: kind === 'shark' || opts.physical, detail: kind === 'jelly' ? 0.2 : 1 });
   if (m.hinge) mat.userData.u.uHinge.value.copy(m.hinge);
   const a = ANIM[modelKey.split(':')[0]] || ANIM.shark;
   mat.userData.u.uAmp.value = a.amp; mat.userData.u.uFreq.value = a.freq;
@@ -652,5 +706,6 @@ export function makeCreatureMesh(modelKey, opts = {}) {
   if (modelKey === 'jelly') { mat.transparent = true; mat.opacity = 0.75; mat.depthWrite = false; }
   const mesh = new THREE.Mesh(m.geo, mat);
   mesh.frustumCulled = true;
+  mesh.castShadow = modelKey !== 'jelly';
   return mesh;
 }

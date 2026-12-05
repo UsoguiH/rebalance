@@ -52,6 +52,8 @@ export class Player {
     const fam = aspect ? FAMILIES[aspect] : null;
     this.mesh = makeCreatureMesh(key, { glow: fam ? fam.glow : 0x000000, rim: 0x3a86b8, rough: 0.42 });
     this.u = this.mesh.material.userData.u;
+    // battle scars accumulate as apex predators fall
+    this.u.uScar.value = Math.min(3, Object.values(this.game.save.bosses || {}).filter(Boolean).length);
     this.game.scene.add(this.mesh);
   }
 

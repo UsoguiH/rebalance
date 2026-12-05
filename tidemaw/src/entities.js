@@ -1,5 +1,6 @@
 // Creatures, AI, bosses, schools of baitfish, resource orbs, caches and crystals, spawner.
 import * as THREE from 'three';
+import { A } from './assets.js';
 import { SPECIES, ZONES, BOSSES, LVK, RES } from './config.js';
 import { makeCreatureMesh, getModel, makeSwimMaterial, ANIM } from './models.js';
 import { heightAt, zoneAt, levelAt, WORLD_R, DEN } from './world.js';
@@ -523,18 +524,28 @@ class Orbs {
 }
 
 // ---------------------------------------------------------------- caches + crystals
+let _glowTex = null;
+function glowTex() {
+  if (_glowTex) return _glowTex;
+  const cv = document.createElement('canvas'); cv.width = cv.height = 64;
+  const c = cv.getContext('2d'); const g = c.createRadialGradient(32, 32, 0, 32, 32, 32);
+  g.addColorStop(0, 'rgba(255,255,255,1)'); g.addColorStop(0.3, 'rgba(255,255,255,0.35)'); g.addColorStop(1, 'rgba(255,255,255,0)');
+  c.fillStyle = g; c.fillRect(0, 0, 64, 64);
+  return (_glowTex = new THREE.CanvasTexture(cv));
+}
 function makeChestMesh() {
+  // scanned CC0 treasure chest; the lid node hinges open, a glow strip leaks from the seam
   const grp = new THREE.Group();
-  const wood = new THREE.MeshStandardMaterial({ color: 0x6a4a2a, roughness: 0.85 });
-  const metal = new THREE.MeshStandardMaterial({ color: 0x8a7a50, roughness: 0.4, metalness: 0.7 });
-  const glow = new THREE.MeshBasicMaterial({ color: 0xffd36a });
-  const body = new THREE.Mesh(new THREE.BoxGeometry(1.6, 0.9, 1.0), wood); body.position.y = 0.45; grp.add(body);
-  for (const x of [-0.6, 0.6]) { const b = new THREE.Mesh(new THREE.BoxGeometry(0.12, 0.95, 1.05), metal); b.position.set(x, 0.47, 0); grp.add(b); }
-  const lidPivot = new THREE.Group(); lidPivot.position.set(0, 0.9, -0.5); grp.add(lidPivot);
-  const lid = new THREE.Mesh(new THREE.CylinderGeometry(0.5, 0.5, 1.6, 10, 1, false, 0, Math.PI), wood);
-  lid.rotation.z = Math.PI / 2; lid.position.set(0, 0, 0.5); lidPivot.add(lid);
-  const seam = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.06, 0.95), glow); seam.position.y = 0.9; grp.add(seam);
-  grp.userData.lid = lidPivot; grp.userData.seam = seam;
+  const model = A.models.chest.clone(true);
+  model.scale.setScalar(1.7);
+  model.traverse((o) => { if (o.isMesh) { o.castShadow = true; o.receiveShadow = true; } });
+  grp.add(model);
+  const lid = model.getObjectByName('treasure_chest_lid');
+  const glow = new THREE.MeshBasicMaterial({ color: 0xffd36a, transparent: true, opacity: 0.9, blending: THREE.AdditiveBlending, depthWrite: false });
+  const seam = new THREE.Mesh(new THREE.BoxGeometry(1.5, 0.05, 0.84), glow); seam.position.y = 0.71; grp.add(seam);
+  const halo = new THREE.Sprite(new THREE.SpriteMaterial({ map: glowTex(), color: 0xffc860, transparent: true, blending: THREE.AdditiveBlending, depthWrite: false, opacity: 0.6 }));
+  halo.position.y = 1.0; halo.scale.set(4.5, 3, 1); grp.add(halo);
+  grp.userData.lid = lid; grp.userData.seam = seam; grp.userData.halo = halo;
   return grp;
 }
 function makeCrystalMesh() {
@@ -564,7 +575,7 @@ export class Entities {
     this.crystals = [];
     this.bosses = {};
     for (const c of game.world.caches) {
-      const m = makeChestMesh(); m.position.set(c.x, c.y - 0.1, c.z); m.rotation.y = Math.random() * 6; m.scale.setScalar(1.3);
+      const m = makeChestMesh(); m.position.set(c.x, c.y - 0.15, c.z); m.rotation.set((Math.random() - 0.5) * 0.25, Math.random() * 6, (Math.random() - 0.5) * 0.25);
       game.scene.add(m);
       this.caches.push({ ...c, mesh: m, opened: false, pos: new THREE.Vector3(c.x, c.y + 0.7, c.z), seen: false, lvl: levelAt(c.x, c.z, () => 0.5) });
     }
@@ -580,7 +591,7 @@ export class Entities {
     for (const s of this.schools) s.remove();
     this.creatures = []; this.schools = []; this.bosses = {};
     this.orbs.clear();
-    for (const c of this.caches) { c.opened = false; c.mesh.userData.lid.rotation.x = 0; c.mesh.userData.seam.visible = true; }
+    for (const c of this.caches) { c.opened = false; c.mesh.userData.lid.rotation.x = 0; c.mesh.userData.seam.visible = true; c.mesh.userData.halo.visible = true; }
     for (const c of this.crystals) { c.broken = false; c.hp = 3; c.mesh.visible = true; }
   }
 
@@ -673,8 +684,10 @@ export class Entities {
     this.orbs.update(dt, P);
     const t = this.game.time;
     for (const c of this.caches) {
-      if (c.opened) { c.mesh.userData.lid.rotation.x = damp(c.mesh.userData.lid.rotation.x, -1.9, 4, dt); continue; }
-      c.mesh.userData.seam.material.color.setHSL(0.12, 1, 0.55 + 0.2 * Math.sin(t * 3));
+      const ud = c.mesh.userData;
+      if (c.opened) { ud.lid.rotation.x = damp(ud.lid.rotation.x, -1.9, 4, dt); ud.halo.visible = false; continue; }
+      ud.seam.material.opacity = 0.6 + 0.35 * Math.sin(t * 3 + c.x);
+      ud.halo.material.opacity = 0.4 + 0.25 * Math.sin(t * 3 + c.x);
     }
     for (const c of this.crystals) if (!c.broken) c.mesh.userData.mat.emissiveIntensity = 1.1 + 0.6 * Math.sin(t * 2.5 + c.x);
   }

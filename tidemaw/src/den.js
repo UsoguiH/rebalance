@@ -26,20 +26,29 @@ export class Den {
     this.root = $('den');
     this.tab = 'upgrades';
     this.buyMode = 1;
+    const ico = {
+      upgrades: '<svg viewBox="0 0 24 24"><path d="M12 3l7 7h-4v8H9v-8H5z"/></svg>',
+      packs: '<svg viewBox="0 0 24 24"><path d="M5 4h10l4 4v12H5z" opacity=".35"/><path d="M8 7h9v13H8z"/></svg>',
+      colony: '<svg viewBox="0 0 24 24"><circle cx="7" cy="15" r="3"/><circle cx="16" cy="9" r="4"/><circle cx="17" cy="18" r="2.2"/></svg>',
+      apex: '<svg viewBox="0 0 24 24"><path d="M3 8l4 4 5-8 5 8 4-4-2 11H5z"/></svg>',
+    };
     this.root.innerHTML = `
       <div class="den-top">
-        <div class="den-title"><b>THE DEN</b><span>Rest, grow, and mutate</span></div>
+        <div class="den-brand"><b>TIDEMAW</b><span>THE DEN</span></div>
         <div class="den-res" id="d-res"></div>
-        <button class="btn-dive" id="d-dive">DIVE <small>Space</small></button>
       </div>
-      <div class="den-left" id="d-left"></div>
-      <div class="den-right">
-        <div class="tabs" id="d-tabs">
-          <button data-t="upgrades">Upgrades</button><button data-t="packs">Mutations</button><button data-t="colony">Colony</button><button data-t="apex">Apex</button>
-        </div>
-        <div class="tab-body" id="d-body"></div>
-      </div>
-      <div class="den-hint">Drag to orbit your shark · Space to dive · Esc for settings</div>`;
+      <nav class="den-nav" id="d-tabs">
+        ${[['upgrades', 'Evolve'], ['packs', 'Mutations'], ['colony', 'Colony'], ['apex', 'Apex']].map(([t, n], i) => `<button data-t="${t}"><i>${ico[t]}</i><span>${n}</span><kbd>${i + 1}</kbd></button>`).join('')}
+      </nav>
+      <section class="den-main"><header class="dm-head" id="d-head"></header><div class="tab-body" id="d-body"></div></section>
+      <aside class="den-side" id="d-left"></aside>
+      <div class="den-cta"><button class="btn-dive" id="d-dive"><span>DIVE</span><small>SPACE</small></button></div>
+      <div class="den-hint">Drag to orbit · <kbd>Space</kbd> dive · <kbd>1</kbd>–<kbd>4</kbd> tabs · <kbd>Esc</kbd> settings</div>`;
+    addEventListener('keydown', (e) => {
+      if (this.root.style.display !== 'grid' || this.packEl.style.display === 'flex') return;
+      const t = ['upgrades', 'packs', 'colony', 'apex'][Number(e.key) - 1];
+      if (t) { this.tab = t; game.audio.play('click'); this.render(); }
+    });
     $('d-dive').onclick = () => { game.audio.play('click'); game.startDive(); };
     for (const b of this.root.querySelectorAll('#d-tabs button')) b.onclick = () => { this.tab = b.dataset.t; game.audio.play('click'); this.render(); };
     this.root.addEventListener('click', (e) => this.onClick(e));
@@ -52,8 +61,10 @@ export class Den {
 
   render() {
     const g = this.game, s = g.save;
-    $('d-res').innerHTML = RES_KEYS.map((k) => `<div class="dres"><i class="gem ${k}"></i><b>${fmt(s.res[k])}</b><span>${RES[k].name}</span></div>`).join('');
+    $('d-res').innerHTML = RES_KEYS.map((k) => `<div class="dres"><i class="gem ${k}"></i><div><b>${fmt(s.res[k])}</b><span>${RES[k].name}</span></div></div>`).join('');
     for (const b of this.root.querySelectorAll('#d-tabs button')) b.classList.toggle('on', b.dataset.t === this.tab);
+    const heads = { upgrades: ['EVOLVE', 'Spend what you hunted on permanent growth.'], packs: ['MUTATIONS', 'Crack mutation packs. Duplicate strands level a mutation up.'], colony: ['COLONY', 'Your brood forages while you dive and while you are away.'], apex: ['APEX PREDATORS', 'Each fallen apex unlocks the next stage of your evolution.'] };
+    $('d-head').innerHTML = `<h2>${heads[this.tab][0]}</h2><p>${heads[this.tab][1]}</p>`;
     this.renderLeft();
     const body = $('d-body');
     if (this.tab === 'upgrades') body.innerHTML = this.upgradesHtml();

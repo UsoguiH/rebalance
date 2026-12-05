@@ -5,6 +5,8 @@ import { RenderPass } from 'three/examples/jsm/postprocessing/RenderPass.js';
 import { UnrealBloomPass } from 'three/examples/jsm/postprocessing/UnrealBloomPass.js';
 import { ShaderPass } from 'three/examples/jsm/postprocessing/ShaderPass.js';
 import { OutputPass } from 'three/examples/jsm/postprocessing/OutputPass.js';
+import { BokehPass } from 'three/examples/jsm/postprocessing/BokehPass.js';
+import { loadAssets, A } from './assets.js';
 import { World, heightAt, zoneAt, zoneWeights, DEN } from './world.js';
 import { FX } from './fx.js';
 import { Audio } from './audio.js';
@@ -43,6 +45,32 @@ const FINAL_SHADER = {
     }`,
 };
 
+// Screen-space light shafts: radial blur of bright pixels toward the projected sun.
+const RAYS_SHADER = {
+  uniforms: { tDiffuse: { value: null }, uSun: { value: new THREE.Vector2(0.5, 1.2) }, uStr: { value: 0.0 }, uThr: { value: 0.55 }, uTint: { value: new THREE.Color(0.75, 0.95, 1.0) } },
+  vertexShader: `varying vec2 vUv; void main(){ vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position,1.0); }`,
+  fragmentShader: /* glsl */`
+    uniform sampler2D tDiffuse; uniform vec2 uSun; uniform float uStr, uThr; uniform vec3 uTint; varying vec2 vUv;
+    float hash(vec2 p){ return fract(sin(dot(p, vec2(41.3, 289.1))) * 43758.5453); }
+    void main(){
+      vec3 base = texture2D(tDiffuse, vUv).rgb;
+      if (uStr <= 0.001) { gl_FragColor = vec4(base, 1.0); return; }
+      vec2 d = (vUv - uSun) * (1.0 / 40.0) * 0.9;
+      vec2 uv = vUv - d * hash(vUv * 731.0);
+      float decay = 1.0, acc = 0.0;
+      vec3 sum = vec3(0.0);
+      for (int i = 0; i < 40; i++) {
+        uv -= d;
+        vec3 c = texture2D(tDiffuse, uv).rgb;
+        float l = max(dot(c, vec3(0.3, 0.55, 0.15)) - uThr, 0.0);
+        sum += c * l * decay;
+        decay *= 0.965;
+      }
+      sum /= 40.0;
+      gl_FragColor = vec4(base + sum * uTint * uStr, 1.0);
+    }`,
+};
+
 class Game {
   constructor() {
     this.canvas = document.getElementById('c');
@@ -53,7 +81,9 @@ class Game {
     if (params.get('q')) this.quality = params.get('q');
     this.params = params;
 
-    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: this.quality !== 'low', powerPreference: 'high-performance' });
+    const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
+    r.shadowMap.enabled = this.quality !== 'low';
+    r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
     this.pxRatio = Math.min(devicePixelRatio, this.quality === 'high' ? 1.5 : this.quality === 'med' ? 1.15 : 0.85);
@@ -64,9 +94,27 @@ class Game {
     this.camera = new THREE.PerspectiveCamera(68, 1, 0.1, 5000);
     this.scene.add(this.camera);
 
-    this.composer = new EffectComposer(r);
+    const bar = document.querySelector('#loading .ld-fill'), pct = document.querySelector('#loading .ld-pct');
+    loadAssets(r, (p) => { if (bar) bar.style.transform = `scaleX(${p})`; if (pct) pct.textContent = Math.round(p * 100) + '%'; })
+      .then(() => this.init())
+      .catch((e) => fail(e));
+  }
+
+  init() {
+    const r = this.renderer, params = this.params;
+    this.scene.environment = A.env;
+    this.scene.environmentIntensity = 0.6;
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4 });
+    this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
-    if (this.quality !== 'low') { this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.82); this.composer.addPass(this.bloom); }
+    if (this.quality !== 'low') {
+      this.bokeh = new BokehPass(this.scene, this.camera, { focus: 12, aperture: 0.004, maxblur: 0.008 });
+      this.bokeh.enabled = false;
+      this.composer.addPass(this.bokeh);
+      this.rays = new ShaderPass(RAYS_SHADER);
+      this.composer.addPass(this.rays);
+      this.bloom = new UnrealBloomPass(new THREE.Vector2(256, 256), 0.5, 0.55, 0.82); this.composer.addPass(this.bloom);
+    }
     this.final = new ShaderPass(FINAL_SHADER);
     this.composer.addPass(this.final);
     this.composer.addPass(new OutputPass());
@@ -96,7 +144,7 @@ class Game {
     addEventListener('resize', () => this.resize());
     this.resize();
     this.setupMenus();
-    document.getElementById('loading').style.display = 'none';
+    const ld = document.getElementById('loading'); ld.classList.add('done'); setTimeout(() => { ld.style.display = 'none'; }, 900);
     this.hud.show(false);
     this.last = performance.now();
     window.__game = this;
@@ -465,6 +513,7 @@ class Game {
   // ---------------------------------------------------------------- loop
   frame(now) {
     requestAnimationFrame((t) => this.frame(t));
+    this.frameNo = (this.frameNo || 0) + 1;
     let rdt = Math.min(0.05, (now - this.last) / 1000);
     this.last = now;
     // time scale: hitstop & slowmo
@@ -518,14 +567,16 @@ class Game {
       if (this.input.mouse[0] && this.mode === 'den') { this.cam.yaw -= this.input.mdx * 0.005; this.cam.pitch -= this.input.mdy * 0.004; }
       else this.cam.yaw += rdt * 0.05;
       this.cam.pitch = clamp(this.cam.pitch, -0.6, 0.6);
-      const cd = R * 1.6 + 10 + P.len * 2;
+      const cd = Math.min(R * 1.5 + 6 + P.len * 2, 18 + P.len * 0.8);
       this.cam.forward.set(Math.sin(this.cam.yaw) * Math.cos(this.cam.pitch), Math.sin(this.cam.pitch), Math.cos(this.cam.yaw) * Math.cos(this.cam.pitch));
       const center = new THREE.Vector3(0, this.world.denY + 4 + P.len * 0.5, 0);
       this.cam.pos.copy(center).addScaledVector(this.cam.forward, -cd);
-      this.cam.pos.y = Math.max(this.cam.pos.y, heightAt(this.cam.pos.x, this.cam.pos.z) + 1);
+      this.cam.pos.y = Math.max(this.cam.pos.y, heightAt(this.cam.pos.x, this.cam.pos.z) + 1.5);
+      this.world.colliders.resolve(this.cam.pos, 1.5);
       this.camera.position.copy(this.cam.pos);
       this.camera.lookAt(center);
-      this.camera.fov = 55; this.camera.updateProjectionMatrix();
+      this.camera.fov = 50;
+      this.focusDist = this.camera.position.distanceTo(P.pos);
       if (this.mode === 'den' && Math.random() < rdt * 2) this.den.renderLeftLight?.();
     } else if (this.mode === 'title') {
       // cinematic drift past the reef
@@ -536,13 +587,39 @@ class Game {
       P.syncMesh(rdt);
       this.camera.position.copy(P.pos).addScaledVector(P.dir, 3.5).add(new THREE.Vector3(Math.sin(t * 2) * 3 - 2.5, 0.6, 2.5));
       this.camera.lookAt(P.pos.clone().addScaledVector(P.dir, -0.3));
-      this.camera.fov = 50; this.camera.updateProjectionMatrix();
+      this.camera.fov = 50;
+      this.focusDist = this.camera.position.distanceTo(P.pos);
     }
+    // menus frame the hero shark off-centre so the UI panel sits beside it
+    const offX = this.mode === 'den' ? -0.2 : this.mode === 'title' ? 0.0 : 0;
+    if (offX) this.camera.setViewOffset(innerWidth, innerHeight, offX * innerWidth, 0, innerWidth, innerHeight); else this.camera.clearViewOffset();
+    this.camera.updateProjectionMatrix();
     if (P.growPulse > 0) { P.growPulse -= rdt * 1.5; P.mesh.scale.setScalar(P.len * (1 + Math.sin(P.growPulse * Math.PI) * 0.12)); }
 
     // environment
+    this.world.shadowFocus.copy(P.pos);
+    this.world.shadowSpan = Math.round(clamp(28 + P.len * 7, 36, 150) / 4) * 4;
     this.world.update(rdt, this.time, this.camera, this.scene);
     const under = this.camera.position.y < 0;
+    const depthK = clamp(-this.camera.position.y / 110, 0, 1);
+    this.scene.environmentIntensity = under ? lerp(0.5, 0.1, depthK) : 1.0;
+    if (this.bokeh) {
+      const menu = this.mode === 'den' || this.mode === 'results' || this.mode === 'title';
+      this.bokeh.enabled = menu;
+      if (menu) { const u = this.bokeh.uniforms; u.focus.value = this.focusDist || 12; u.aperture.value = 0.0035 / Math.max(1, (this.focusDist || 12) / 12); u.maxblur.value = 0.007; }
+    }
+    if (this.rays) {
+      const sp = this._sunP || (this._sunP = new THREE.Vector3());
+      sp.copy(this.camera.position).addScaledVector(this.world.lightDir, 1000).project(this.camera);
+      const facing = this._camF || (this._camF = new THREE.Vector3());
+      this.camera.getWorldDirection(facing);
+      const vis = clamp(facing.dot(this.world.lightDir) * 1.5 + 0.9, 0, 1);
+      const ru = this.rays.uniforms;
+      ru.uSun.value.set(sp.x * 0.5 + 0.5, clamp(sp.y * 0.5 + 0.5, -1, 2.2));
+      ru.uStr.value = (under ? lerp(1.5, 0.0, clamp(depthK * 1.3, 0, 1)) * (1 - zoneWeights(this.camera.position.x, this.camera.position.z).abyss) : 0.45) * vis;
+      ru.uThr.value = under ? 0.32 : 0.75;
+      ru.uTint.value.setRGB(under ? 0.7 : 1.0, under ? 0.95 : 0.95, under ? 1.0 : 0.85);
+    }
     this.audio.setUnderwater(under);
     if (this.audio.ctx) this.audio.schedule();
     this.fx.setFog(this.scene.fog.color, this.scene.fog.density, this.pxRatio * innerHeight / 900);
@@ -558,9 +635,10 @@ class Game {
   }
 }
 
+function fail(e) {
+  console.error(e);
+  document.getElementById('loading').innerHTML = '<div class="ld-err"><b>TIDEMAW failed to start</b><br>' + String(e && e.message || e) + '<br><small>WebGL 2 is required, and the game must be served over http (not opened as a file).</small></div>';
+}
 window.addEventListener('DOMContentLoaded', () => {
-  try { new Game(); } catch (e) {
-    console.error(e);
-    document.getElementById('loading').innerHTML = '<b>TIDEMAW failed to start</b><br>' + String(e && e.message || e) + '<br><small>WebGL is required.</small>';
-  }
+  try { new Game(); } catch (e) { fail(e); }
 });
