@@ -82,7 +82,7 @@ class Game {
     this.params = params;
 
     const r = this.renderer = new THREE.WebGLRenderer({ canvas: this.canvas, antialias: false, powerPreference: 'high-performance' });
-    r.shadowMap.enabled = this.quality !== 'low';
+    r.shadowMap.enabled = this.quality !== 'low' && params.get('shadows') !== '0';
     r.shadowMap.type = THREE.PCFShadowMap;
     r.toneMapping = THREE.ACESFilmicToneMapping;
     r.toneMappingExposure = 1.05;
@@ -104,7 +104,7 @@ class Game {
     const r = this.renderer, params = this.params;
     this.scene.environment = A.env;
     this.scene.environmentIntensity = 0.6;
-    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: this.quality === 'low' ? 0 : 4 });
+    const rt = new THREE.WebGLRenderTarget(innerWidth, innerHeight, { type: THREE.HalfFloatType, samples: this.quality === 'low' || params.get('msaa') === '0' ? 0 : 4 });
     this.composer = new EffectComposer(r, rt);
     this.composer.addPass(new RenderPass(this.scene, this.camera));
     if (this.quality !== 'low') {

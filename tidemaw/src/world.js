@@ -565,7 +565,7 @@ export class World {
     // light direction follows the HDR sun, kept high enough to light the sea floor
     this.lightDir = A.sunDir.clone(); if (this.lightDir.y < 0.75) { this.lightDir.y = 0.75; this.lightDir.normalize(); }
     this.sun.position.copy(this.lightDir).multiplyScalar(300);
-    if (this.q !== 'low') {
+    if (this.q !== 'low' && !/shadows=0/.test(location.search)) {
       this.sun.castShadow = true;
       const S = this.sun.shadow;
       S.mapSize.set(this.q === 'high' ? 2048 : 1024, this.q === 'high' ? 2048 : 1024);
