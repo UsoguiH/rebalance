@@ -76,6 +76,7 @@ const initials = n => { const w = String(n || '?').trim(); return (/^ال[\u0620
 const S = {
   data: null,
   view: store.get('view', 'chat'),
+  sideOff: store.get('sideOff', false),   // side panel hidden on a computer (Ctrl B)
   chan: store.get('chan', {}),            // wsId -> channelId
   thread: store.get('thread', {}),        // channelId -> threadId
   asker: store.get('asker', {}),          // channelId -> agentId (composer selection)
@@ -242,7 +243,11 @@ function inline(s) {
 // ---------------------------------------------------------------- render: rail
 function renderRail() {
   const unread = unreadChannels().length;
+  // The side panel can be hidden on a computer for more room; the button stays here in the rail.
+  const sideOff = !!S.sideOff && S.view !== 'grid';
+  $('#app').classList.toggle('side-off', sideOff);
   $('#rail').innerHTML = `
+    ${S.view === 'grid' ? '' : `<button class="rail-btn side-tg" data-act="side-toggle" title="${sideOff ? 'Show' : 'Hide'} side panel (Ctrl B)" aria-label="${sideOff ? 'Show' : 'Hide'} side panel" aria-pressed="${!sideOff}">${icon('sidebarLeft', 22)}</button>`}
     <button class="rail-btn ${S.view === 'home' ? 'active' : ''}" data-view="home" title="Home">${icon('home')}</button>
     <button class="rail-btn ${S.view === 'chat' ? 'active' : ''}" data-view="chat" title="Channels">${icon(S.view === 'chat' ? 'folderFill' : 'folder')}</button>
     <button class="rail-btn ${S.view === 'inbox' ? 'active' : ''}" data-view="inbox" title="Inbox">${icon('chat')}${unread ? `<span class="badge">${unread > 99 ? '99+' : unread}</span>` : ''}</button>
@@ -1682,7 +1687,7 @@ function applyCvWin() {
   app.classList.toggle('cv-max', on && !!S.cvWin.max);
   if (!on) { app.style.removeProperty('--panel-w'); app.classList.remove('cv-fold'); return; }
   const cs = getComputedStyle(app);
-  const rail = parseFloat(cs.getPropertyValue('--rail-w')) || 68, side = parseFloat(cs.getPropertyValue('--side-w')) || 260;
+  const rail = parseFloat(cs.getPropertyValue('--rail-w')) || 68, side = S.sideOff ? 0 : parseFloat(cs.getPropertyValue('--side-w')) || 260;
   const most = innerWidth - rail - 380, least = Math.min(360, most);
   const w = Math.round(Math.max(least, Math.min(most, S.cvWin.w || Math.min(innerWidth * .64, innerWidth - rail - 400))));
   app.style.setProperty('--panel-w', w + 'px');
@@ -3898,6 +3903,7 @@ document.addEventListener('click', async e => {
     case 'user-settings': return userModal();
     case 'user-status': return menu(btn, ['Online', 'Idle', 'Do not disturb'].map(s => ({ text: s, checked: D().user.status === s, run: () => api('PATCH', '/api/user', { status: s }) })), { above: true });
     case 'new-thread': return newThread();
+    case 'side-toggle': return toggleSide();
     case 'chat-dir': return changeChatDir(curThread());   // straight to the picker: one click
     case 'launch': return launchSheet();
     case 'chan-agent': {
@@ -4046,6 +4052,7 @@ document.addEventListener('dblclick', e => {
 const keyIs = (e, k) => (e.key || '').toLowerCase() === k || (!/^[\x20-\x7e]$/.test(e.key || '') && e.code === (/^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { '/': 'Slash', '`': 'Backquote' }[k]));
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && keyIs(e, 'k')) { e.preventDefault(); switcher(); }
+  if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && keyIs(e, 'b') && !isPhone() && innerWidth > 640 && S.view !== 'grid') { e.preventDefault(); toggleSide(); }
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (((e.metaKey || e.ctrlKey) && keyIs(e, '/')) || ((e.key === '?' || e.key === '؟') && !typing)) { e.preventDefault(); shortcutsSheet(); }
   if (e.ctrlKey && !e.metaKey && keyIs(e, 'o') && S.view === 'chat') { e.preventDefault(); toggleVerbose(); }
@@ -4272,9 +4279,15 @@ function welcome() {
     draw();
   });
 }
+function toggleSide() {
+  S.sideOff = !S.sideOff; store.set('sideOff', S.sideOff);
+  const app = $('#app'); app.classList.add('side-anim'); clearTimeout(toggleSide.t); toggleSide.t = setTimeout(() => app.classList.remove('side-anim'), 320);
+  renderRail(); applyCvWin();
+  $('[data-act="side-toggle"]')?.focus({ preventScroll: true });
+}
 function shortcutsSheet() {
   const rows = [
-    ['⌘/Ctrl K', 'Jump to a channel or member'], ['⌘/Ctrl /  or  ?', 'This list'], ['Alt ↑ / ↓', 'Previous / next channel'],
+    ['⌘/Ctrl K', 'Jump to a channel or member'], ['⌘/Ctrl B', 'Hide or show the side panel'], ['⌘/Ctrl /  or  ?', 'This list'], ['Alt ↑ / ↓', 'Previous / next channel'],
     ['Enter · Shift Enter', 'Send · new line'], ['Esc', 'Stop the member, or cancel a reply'], ['↑ (empty box)', 'Edit your last message'],
     ['/', 'Commands: /catchup /status /plan /handoff /thread'], ['@', 'Mention or hand to a member'],
     ['Ctrl O', 'Switch Normal / Verbose view'], ['⌘/Ctrl `', 'Terminal'], ['⌘/Ctrl Shift D', 'Changes'], ['⌘/Ctrl Shift P', 'Pinned messages'],

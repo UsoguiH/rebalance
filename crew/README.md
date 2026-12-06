@@ -197,6 +197,10 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 - **Dictation** listens for Arabic when you write Arabic. Right-click (or long-press) the mic to choose Auto, العربية or English.
 - **Canvas** picks up files with Arabic names that a member's command produced.
 
+## Hide the side panel
+
+On a computer, the button at the top of the left rail (or **Ctrl B** / **⌘B**) hides the channel list so the chat gets the full width. Press it again to bring the list back. Crew remembers your choice. Phones keep their own channel screen and aren't affected.
+
 ## Folder per chat
 
 Claude Code always works inside one folder, so every chat has one too.

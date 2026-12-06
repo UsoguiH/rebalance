@@ -2229,3 +2229,18 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   .ln-n button { height: 54px; }
   .fp-actions .btn { flex: 1; }
 }
+
+/* ------------------------------------------------------------------ hide the side panel (computer) */
+.rail-btn.side-tg { margin-bottom: 2px; }
+.rail-btn.side-tg .ic { width: 22px; height: 22px; }
+@media (min-width: 641px) {
+  .app.side-off { --side-w: 0px; }
+  .app.side-off > .sidebar, .app.side-off > .userbar { display: none; }
+  .app.side-off > .rail { grid-row: 1 / 3; }
+  .app.side-anim { transition: grid-template-columns .28s var(--ease-out); }
+}
+@media (min-width: 641px) and (max-width: 900px) {
+  .app.side-off:not(.mobile-panel), .app.side-off.no-panel:not(.mobile-panel) { grid-template-columns: 60px 0 1fr 0; }
+}
+@media (max-width: 640px) { .rail-btn.side-tg { display: none; } }
+@media (prefers-reduced-motion: reduce) { .app.side-anim { transition: none; } }
