@@ -199,7 +199,7 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 ## Hide the side panel
 
-On a computer, the button at the top of the left rail (or **Ctrl B** / **⌘B**) hides the channel list so the chat gets the full width. Press it again to bring the list back. Crew remembers your choice. Phones keep their own channel screen and aren't affected.
+On a computer, the button at the top of the left rail (or **Ctrl B** / **⌘B**) hides the channel list; the messages and the message box then widen to use the room (about 1040px instead of 720px). Press it again to bring the list back. Crew remembers your choice. Phones keep their own channel screen and aren't affected.
 
 ## Folder per chat
 
