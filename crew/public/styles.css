@@ -2241,6 +2241,17 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   /* With the list hidden the chat column itself gets wider, not just the empty space around it. */
   .app.side-off .feed { max-width: 1040px; }
   .app.side-off .composer { max-width: 1080px; }
+  /* …and the words get bigger, so the wider lines stay easy to read (14 → 16px, like Gemini and ChatGPT). */
+  .app.side-off .feed .m-agent, .app.side-off .feed .bubble { font-size: 1rem; line-height: 1.65; }
+  .app.side-off .feed .who { font-size: 0.9375rem; }
+  .app.side-off .feed .worked { font-size: 0.9375rem; }
+  .app.side-off .feed .step, .app.side-off .feed .step-note { font-size: 0.875rem; }
+  .app.side-off .feed .md code, .app.side-off .feed .md pre code, .app.side-off .feed .step .cmd, .app.side-off .feed .step .res { font-size: 0.8125rem; }
+  .app.side-off .feed .md table { font-size: 0.9375rem; }
+  .app.side-off .feed .md h1 { font-size: 1.1875rem; }
+  .app.side-off .feed .md h2, .app.side-off .feed .md h3, .app.side-off .feed .md h4 { font-size: 1.0625rem; }
+  .app.side-off .feed .day { font-size: 0.8125rem; }
+  .app.side-off #input { font-size: 1.0625rem; }
 }
 @media (min-width: 641px) and (max-width: 900px) {
   .app.side-off:not(.mobile-panel), .app.side-off.no-panel:not(.mobile-panel) { grid-template-columns: 60px 0 1fr 0; }
