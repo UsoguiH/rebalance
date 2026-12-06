@@ -199,11 +199,10 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 ## Folder per chat
 
-Claude Code always works inside one folder, so every chat has one too, and it comes first.
+Claude Code always works inside one folder, so every chat has one too.
 
-- **The folder bar** sits on top of the message box and shows the folder this chat works in (the workspace folder until you pick one). One click opens the folder picker.
-- **A new, empty chat** shows a big **Working in …** card in the middle with **Change folder**, so you pick the folder before you start.
-- **The picker** lists your recent and workspace folders first. Tap a folder to open it, or tap its **Use** button to pick it in one tap. You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
+- **The folder chip** under the box (next to Canvas) shows the folder this chat works in. By default that's the workspace folder. One click opens the folder picker.
+- **The picker** keeps choices few, so picking is quick: up to 4 recent and workspace folders on top, then the folders inside the current one. Click a folder to open it, then press **Use** (the button names the folder, e.g. **Use web-app**). You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
 - Changing a chat's folder makes its members start new Claude Code sessions there, because Claude Code keeps each session in one folder. They still see the chat's messages. Crew asks first if members have already answered, and refuses while a member is working.
 - **New tabs stay in the folder** of the chat you were in. **⋯ → New chat in another folder…** starts a fresh tab in a folder you pick, and **⋯ → Back to the workspace folder** undoes a chat's own folder. You can also right-click a tab and pick **Change folder…**.
 - **Files**, Canvas, uploads and file links all follow the chat's folder.

@@ -570,7 +570,6 @@ function emptyState(c) {
   return `<div class="g-empty">
     <div class="g-hero enter">${avCircle(a, 44)}
       <h2 class="g-hello">What's next${name ? `, ${esc(name)}` : ''}?</h2>
-      ${(() => { const t = curThread(); const d = tilde(chatDir(t)); return `<button class="g-folder" data-act="chat-dir" aria-label="Folder: ${esc(d)}. Change folder"><span class="gfo-i">${icon('folder', 26)}</span><span class="gfo-t"><span class="gfo-l">Working in</span><b dir="auto">${esc(folderName(d))}</b><span class="gfo-p" dir="ltr">${esc(d)}</span></span><span class="gfo-c">Change folder</span></button>`; })()}
       ${c.dmAgentId && !a?.role ? `<p class="g-who">Give <b style="color:${a?.color}">${esc(a?.name)}</b> its job: what to work on, which sources to use and what to ask you first.</p>` : ''}
       <p class="g-who" ${c.dmAgentId && !a?.role ? 'hidden' : ''}>${c.dmAgentId ? `A direct line to <b style="color:${a?.color}">${esc(a?.name)}</b>` : `<b style="color:${a?.color}">${esc(a?.name)}</b> answers in #${esc(c.name)}`} · ${esc((a?.role || '').split('.')[0])}</p>
     </div>
@@ -2525,7 +2524,6 @@ function renderComposer() {
   el.innerHTML = `
     <div class="typing" id="typing" aria-live="polite"></div>
     <div class="replybar" id="replybar" hidden></div>
-    ${folderBar(t)}
     <div class="gbox">
       <div class="chips" id="chips"></div>
       <div class="grow-row">
@@ -2533,6 +2531,7 @@ function renderComposer() {
         <textarea id="input" rows="1" dir="auto" maxlength="100000" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+          ${chatDirChip(curThread())}
           <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
           <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
           <span id="sendslot" class="sendslot"></span>
@@ -3477,30 +3476,30 @@ function pickFolder({ title = 'Choose a folder', start, action = 'Use this folde
     let done = false, cur = start || '~', first = null;
     modal(`<div class="modal fp" role="dialog" aria-labelledby="fp-t">
       <h2 id="fp-t">${esc(title)}</h2>
-      <p class="fp-sub">Claude Code works inside this folder: members read, change and run things there.</p>
-      <form class="fp-path"><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path"><button type="submit" class="icon-btn" title="Go" aria-label="Go">${icon('enter', 19)}</button></form>
-      <div class="fp-bar"><button class="fp-up" data-fp="up">${icon('back', 18)}<span>Up</span></button><span class="fp-where" dir="ltr"></span><button class="fp-new" data-fp="new">${icon('folderPlus', 18)}<span>New folder</span></button></div>
+      <p class="fp-sub">Claude Code works inside this folder.</p>
+      <form class="fp-path"><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path"><button type="submit" class="icon-btn" title="Go" aria-label="Go">${icon('enter', 17)}</button></form>
+      <div class="fp-bar"><button class="fp-up" data-fp="up">${icon('back', 16)}<span>Up</span></button><span class="fp-where" dir="ltr"></span><button class="fp-new" data-fp="new">${icon('folderPlus', 16)}<span>New folder</span></button></div>
       <div class="fp-list" role="listbox" aria-label="Folders"></div>
       <div class="fp-actions"><button class="btn" data-fp="cancel">Cancel</button><button class="btn primary" data-fp="use">${esc(action)}</button></div>
     </div>`, (bg, close) => {
       const finish = v => { if (done) return; done = true; close(); resolve(v); };
-      const list = $('.fp-list', bg), inp = bg.querySelector('[name=p]'), where = $('.fp-where', bg), up = $('.fp-up', bg);
+      const list = $('.fp-list', bg), inp = bg.querySelector('[name=p]'), where = $('.fp-where', bg), up = $('.fp-up', bg), useBtn = bg.querySelector('[data-fp="use"]');
       let data = null;
       const load = async p => {
         list.innerHTML = '<div class="muted-note">Loading…</div>';
         data = await api('GET', '/api/dirs?path=' + encodeURIComponent(p)).catch(e => ({ path: p, dirs: [], error: e.message }));
-        cur = data.path; first ??= cur; inp.value = cur; where.textContent = folderName(cur) || cur; up.disabled = !data.parent;
-        // A row opens the folder; its Use button picks it straight away (one tap instead of two).
-        const row = (path, name, sub, ic = 'folder') => `<div class="fp-row" role="option"><button class="fp-go" data-fp-go="${esc(path)}" title="Open ${esc(path)}">${icon(ic, 22)}<span class="fp-n" dir="auto">${esc(name)}</span>${sub ? `<span class="fp-s" dir="ltr">${esc(sub)}</span>` : ''}${icon('chevronRight', 16)}</button><button class="fp-use" data-fp-pick="${esc(path)}" aria-label="Use ${esc(name)}">Use</button></div>`;
+        cur = data.path; first ??= cur; inp.value = cur; if (action === 'Use this folder') useBtn.textContent = 'Use ' + (folderName(cur) === '~' ? 'Home' : folderName(cur)); where.textContent = folderName(cur) || cur; up.disabled = !data.parent;
+        const row = (path, name, sub, ic = 'folder') => `<button class="fp-row" data-fp-go="${esc(path)}" role="option">${icon(ic, 19)}<span class="fp-n" dir="auto">${esc(name)}</span>${sub ? `<span class="fp-s" dir="ltr">${esc(sub)}</span>` : ''}${icon('chevronRight', 15)}</button>`;
         // Where you opened it, and your home folder, also list your recent and workspace folders and Home.
-        const quick = [...new Set([...(data.recent || []), ...(data.workspaces || []), data.home || '~'])].filter(d => d !== cur).slice(0, 7);
+        // Few choices decide fastest (Hick's law): at most 4 recent and workspace folders, then this folder's own.
+        const quick = [...new Set([...(data.recent || []), ...(data.workspaces || []), data.home || '~'])].filter(d => d !== cur).slice(0, 4);
         const showQuick = quick.length && (cur === first || cur === data.home);
         list.innerHTML = (showQuick ? `<div class="fp-l">Recent and workspace folders</div>` + quick.map(d => d === (data.home || '~') ? row(d, 'Home', d, 'home') : row(d, folderName(d), d.replace(/\/[^/]*$/, '') || '/', 'o-clock')).join('') + `<div class="fp-l">In ${esc(folderName(cur) || cur)}</div>` : '')
           + (data.error ? `<div class="muted-note">${esc(data.error)}</div>` : '')
           + (data.dirs || []).map(d => row((cur.replace(/\/$/, '')) + '/' + d.name, d.name, d.project ? 'project' : '')).join('')
           + (!data.error && !(data.dirs || []).length ? '<div class="muted-note">No folders inside. You can use this one, or make a new folder.</div>' : '');
       };
-      list.addEventListener('click', e => { const u = e.target.closest('[data-fp-pick]'); if (u) return finish(u.dataset.fpPick); const b = e.target.closest('[data-fp-go]'); if (b) load(b.dataset.fpGo); });
+      list.addEventListener('click', e => { const b = e.target.closest('[data-fp-go]'); if (b) load(b.dataset.fpGo); });
       bg.querySelector('.fp-path').addEventListener('submit', e => { e.preventDefault(); if (inp.value.trim()) load(inp.value.trim()); });
       bg.addEventListener('click', async e => {
         const k = e.target.closest('[data-fp]')?.dataset.fp; if (!k) return;
@@ -3534,24 +3533,10 @@ function promptText(title, label, value = '') {
     });
   });
 }
-// The folder bar above the box: the first thing you see and set, as in Claude Code.
-function folderBar(t) {
-  const d = tilde(chatDir(t));
-  return `<div class="gfolder"><button class="gf-btn ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(d)}. Click to change." aria-label="Folder: ${esc(d)}. Change folder">${icon('folder', 20)}<b dir="auto">${esc(folderName(d))}</b><span class="gf-p" dir="ltr">${esc(d)}</span>${icon('chevronDown', 16)}</button></div>`;
-}
 // The folder chip: which folder this chat's Claude Code sessions work in.
 function chatDirChip(t) {
   const d = chatDir(t);
-  return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 17)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
-}
-function chatDirMenu(anchor, t = curThread()) {
-  const d = chatDir(t);
-  menu(anchor, [{ label: tilde(d) },
-    { text: 'Choose another folder…', icon: 'folder', run: () => changeChatDir(t) },
-    ...(t.dir ? [{ text: 'Back to the workspace folder', icon: 'reset', sub: tilde(W().dir), run: () => setChatDir(t, '') }] : []),
-    { text: 'Show its files', icon: 'file', run: () => { if (!S.panel.files) togglePanel('files'); } },
-    '-', { text: 'New chat in another folder…', icon: 'folderPlus', run: () => newThreadIn() },
-  ]);
+  return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 14)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
 }
 async function changeChatDir(t) {
   const dir = await pickFolder({ title: 'Folder for this chat', start: tilde(chatDir(t)) });
