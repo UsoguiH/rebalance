@@ -199,7 +199,11 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 ## Hide the side panel
 
-On a computer, the button at the top of the left rail (or **Ctrl B** / **⌘B**) hides the channel list; the messages and the message box then widen to use the room (about 1040px instead of 720px) and the text gets bigger (16px instead of 14px). Press it again to bring the list back. Crew remembers your choice. Phones keep their own channel screen and aren't affected.
+On a computer, the button at the top of the left rail (or **Ctrl B** / **⌘B**) hides the channel list; the messages and the message box then widen to use the room (about 1040px instead of 720px). Press it again to bring the list back. Crew remembers your choice. Phones keep their own channel screen and aren't affected.
+
+## Text size
+
+Pick **Small 14**, **Default 15** or **Large 16** in Settings (the gear next to your name), or press **Ctrl +** / **Ctrl −** (**⌘ +** / **⌘ −** on a Mac) anywhere; **Ctrl 0** goes back to Default. Code, steps and headings keep their size relative to the text. Grid panes stay compact so more fits side by side, and the phone's message box never goes under 16px so the iPhone doesn't zoom. Crew remembers your choice.
 
 ## Folder per chat
 

@@ -2241,20 +2241,28 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   /* With the list hidden the chat column itself gets wider, not just the empty space around it. */
   .app.side-off .feed { max-width: 1040px; }
   .app.side-off .composer { max-width: 1080px; }
-  /* …and the words get bigger, so the wider lines stay easy to read (14 → 16px, like Gemini and ChatGPT). */
-  .app.side-off .feed .m-agent, .app.side-off .feed .bubble { font-size: 1rem; line-height: 1.65; }
-  .app.side-off .feed .who { font-size: 0.9375rem; }
-  .app.side-off .feed .worked { font-size: 0.9375rem; }
-  .app.side-off .feed .step, .app.side-off .feed .step-note { font-size: 0.875rem; }
-  .app.side-off .feed .md code, .app.side-off .feed .md pre code, .app.side-off .feed .step .cmd, .app.side-off .feed .step .res { font-size: 0.8125rem; }
-  .app.side-off .feed .md table { font-size: 0.9375rem; }
-  .app.side-off .feed .md h1 { font-size: 1.1875rem; }
-  .app.side-off .feed .md h2, .app.side-off .feed .md h3, .app.side-off .feed .md h4 { font-size: 1.0625rem; }
-  .app.side-off .feed .day { font-size: 0.8125rem; }
-  .app.side-off #input { font-size: 1.0625rem; }
 }
 @media (min-width: 641px) and (max-width: 900px) {
   .app.side-off:not(.mobile-panel), .app.side-off.no-panel:not(.mobile-panel) { grid-template-columns: 60px 0 1fr 0; }
 }
 @media (max-width: 640px) { .rail-btn.side-tg { display: none; } }
 @media (prefers-reduced-motion: reduce) { .app.side-anim { transition: none; } }
+
+/* ------------------------------------------------------------------ text size (Small 14 · Default 15 · Large 16) */
+/* One number drives the chat; everything else keeps its step from it. Small 14 is the original look.
+   Grid panes keep their compact size so more fits side by side. */
+.app { --chat-fs: 15px; }
+.feed:not(.gp-feed) .m-agent, .feed:not(.gp-feed) .m-user:not(.cv-req) .bubble { font-size: var(--chat-fs); }
+.feed:not(.gp-feed) .worked .who { font-size: var(--chat-fs); }
+.feed:not(.gp-feed) .worked, .feed:not(.gp-feed) .step, .feed:not(.gp-feed) .step-note, .feed:not(.gp-feed) .md table { font-size: calc(var(--chat-fs) - 1px); }
+.feed:not(.gp-feed) .md code, .feed:not(.gp-feed) .md pre code, .feed:not(.gp-feed) .step .cmd, .feed:not(.gp-feed) .step .res, .feed:not(.gp-feed) .day { font-size: calc(var(--chat-fs) - 2px); }
+.feed:not(.gp-feed) .md h1 { font-size: calc(var(--chat-fs) + 3px); }
+.feed:not(.gp-feed) .md h2, .feed:not(.gp-feed) .md h3, .feed:not(.gp-feed) .md h4 { font-size: calc(var(--chat-fs) + 1px); }
+#input { font-size: calc(var(--chat-fs) + 2px); }
+.ts-seg { display: grid; grid-template-columns: repeat(3, 1fr); gap: 4px; padding: 4px; border-radius: 14px; background: #141414; }
+.ts-seg button { height: 44px; border-radius: 10px; color: #a8a8a8; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 1px; line-height: 1.1; }
+.ts-seg button span { font-size: 0.6875rem; color: #6f6f6f; }
+.ts-seg button:hover { background: #1f1f1f; color: #e6e6e6; }
+.ts-seg button[aria-checked="true"] { background: #2b3a5c; color: #f0f0f0; }
+.ts-seg button[aria-checked="true"] span { color: #a8c7fa; }
+.ts-seg button:focus-visible { outline: 2px solid #8ea6f3; outline-offset: 1px; }

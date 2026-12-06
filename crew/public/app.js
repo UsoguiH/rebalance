@@ -76,6 +76,7 @@ const initials = n => { const w = String(n || '?').trim(); return (/^ال[\u0620
 const S = {
   data: null,
   view: store.get('view', 'chat'),
+  textSize: [14, 15, 16].includes(store.get('textSize', 15)) ? store.get('textSize', 15) : 15,   // chat text size in px
   sideOff: store.get('sideOff', false),   // side panel hidden on a computer (Ctrl B)
   chan: store.get('chan', {}),            // wsId -> channelId
   thread: store.get('thread', {}),        // channelId -> threadId
@@ -3413,11 +3414,13 @@ function userModal() {
   modal(`<form class="modal"><h2>Your profile</h2>
     <div class="field"><label>Display name</label><input name="name" value="${esc(u.name)}"></div>
     <div class="field"><label>Status</label><select name="status">${['Online', 'Idle', 'Do not disturb'].map(s => `<option ${s === u.status ? 'selected' : ''}>${s}</option>`).join('')}</select></div>
+    <div class="field"><label id="ts-l">Text size</label><div class="ts-seg" role="radiogroup" aria-labelledby="ts-l">${TEXT_SIZES.map(([px, n]) => `<button type="button" role="radio" data-ts="${px}" aria-checked="${px === S.textSize}" style="font-size:${px}px">${n}<span>${px}</span></button>`).join('')}</div></div>
     <div class="sub" style="margin-top:8px">${D().meta.demo ? 'Demo mode: Claude Code CLI not found.' : `Claude Code ${esc(D().meta.claudeVersion)} · sessions run on this machine.`}</div>
     <div class="phone-link" id="phonelink"></div>
     <div class="actions"><button type="button" class="btn" data-cancel>Cancel</button><button class="btn primary">Save</button></div></form>`, (bg, close) => {
     const f = bg.querySelector('form');
     f.querySelector('[data-cancel]').onclick = close;
+    f.querySelectorAll('[data-ts]').forEach(b => b.onclick = () => setTextSize(+b.dataset.ts));
     f.onsubmit = async e => { e.preventDefault(); await api('PATCH', '/api/user', Object.fromEntries(new FormData(f))); close(); };
     // Open on your phone: the private access link, when Crew is reachable from other devices.
     api('GET', '/api/access').then(a => {
@@ -4052,6 +4055,11 @@ document.addEventListener('dblclick', e => {
 const keyIs = (e, k) => (e.key || '').toLowerCase() === k || (!/^[\x20-\x7e]$/.test(e.key || '') && e.code === (/^[a-z]$/.test(k) ? 'Key' + k.toUpperCase() : { '/': 'Slash', '`': 'Backquote' }[k]));
 document.addEventListener('keydown', e => {
   if ((e.metaKey || e.ctrlKey) && keyIs(e, 'k')) { e.preventDefault(); switcher(); }
+  if ((e.metaKey || e.ctrlKey) && !e.altKey) {
+    const c = e.code, k = e.key;
+    const up = k === '+' || k === '=' || c === 'Equal' || c === 'NumpadAdd', down = k === '-' || k === '_' || c === 'Minus' || c === 'NumpadSubtract', reset = (k === '0' || c === 'Digit0' || c === 'Numpad0') && !e.shiftKey;
+    if (up || down || reset) { e.preventDefault(); setTextSize(reset ? 15 : S.textSize + (up ? 1 : -1), true); }
+  }
   if ((e.metaKey || e.ctrlKey) && !e.shiftKey && !e.altKey && keyIs(e, 'b') && !isPhone() && innerWidth > 640 && S.view !== 'grid') { e.preventDefault(); toggleSide(); }
   const typing = /INPUT|TEXTAREA/.test(document.activeElement?.tagName || '');
   if (((e.metaKey || e.ctrlKey) && keyIs(e, '/')) || ((e.key === '?' || e.key === '؟') && !typing)) { e.preventDefault(); shortcutsSheet(); }
@@ -4279,6 +4287,16 @@ function welcome() {
     draw();
   });
 }
+// Text size for the chat: Small 14, Default 15, Large 16. Settings has the choice; Ctrl + / Ctrl − / Ctrl 0 change it quickly.
+const TEXT_SIZES = [[14, 'Small'], [15, 'Default'], [16, 'Large']];
+function applyTextSize() { document.getElementById('app')?.style.setProperty('--chat-fs', S.textSize + 'px'); }
+function setTextSize(px, say) {
+  px = Math.max(14, Math.min(16, px));
+  const same = px === S.textSize; S.textSize = px; store.set('textSize', px); applyTextSize();
+  document.querySelectorAll('[data-ts]').forEach(b => b.setAttribute('aria-checked', String(+b.dataset.ts === px)));
+  if (say) toast(same ? `Text size is already ${TEXT_SIZES.find(t => t[0] === px)[1]}` : `Text size: ${TEXT_SIZES.find(t => t[0] === px)[1]} (${px})`);
+}
+applyTextSize();
 function toggleSide() {
   S.sideOff = !S.sideOff; store.set('sideOff', S.sideOff);
   const app = $('#app'); app.classList.add('side-anim'); clearTimeout(toggleSide.t); toggleSide.t = setTimeout(() => app.classList.remove('side-anim'), 320);
@@ -4287,7 +4305,7 @@ function toggleSide() {
 }
 function shortcutsSheet() {
   const rows = [
-    ['⌘/Ctrl K', 'Jump to a channel or member'], ['⌘/Ctrl B', 'Hide or show the side panel'], ['⌘/Ctrl /  or  ?', 'This list'], ['Alt ↑ / ↓', 'Previous / next channel'],
+    ['⌘/Ctrl K', 'Jump to a channel or member'], ['⌘/Ctrl B', 'Hide or show the side panel'], ['⌘/Ctrl + / −', 'Bigger or smaller text (Ctrl 0: default)'], ['⌘/Ctrl /  or  ?', 'This list'], ['Alt ↑ / ↓', 'Previous / next channel'],
     ['Enter · Shift Enter', 'Send · new line'], ['Esc', 'Stop the member, or cancel a reply'], ['↑ (empty box)', 'Edit your last message'],
     ['/', 'Commands: /catchup /status /plan /handoff /thread'], ['@', 'Mention or hand to a member'],
     ['Ctrl O', 'Switch Normal / Verbose view'], ['⌘/Ctrl `', 'Terminal'], ['⌘/Ctrl Shift D', 'Changes'], ['⌘/Ctrl Shift P', 'Pinned messages'],
