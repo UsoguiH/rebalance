@@ -199,13 +199,13 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 ## Folder per chat
 
-Claude Code always works inside one folder, so every chat has one too.
+Claude Code always works inside one folder, so every chat has one too, and it comes first.
 
-- **The folder chip** under the box (next to Canvas) shows the folder this chat works in. By default that's the workspace folder.
-- **Choose another folder…** opens a big picker of your computer's folders. Recent and workspace folders are listed first. Tap a folder to open it, or its **Use** button to pick it in one tap. You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
+- **The folder bar** sits on top of the message box and shows the folder this chat works in (the workspace folder until you pick one). One click opens the folder picker.
+- **A new, empty chat** shows a big **Working in …** card in the middle with **Change folder**, so you pick the folder before you start.
+- **The picker** lists your recent and workspace folders first. Tap a folder to open it, or tap its **Use** button to pick it in one tap. You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
 - Changing a chat's folder makes its members start new Claude Code sessions there, because Claude Code keeps each session in one folder. They still see the chat's messages. Crew asks first if members have already answered, and refuses while a member is working.
-- **New tabs stay in the folder** of the chat you were in. **New chat in another folder…** starts a fresh tab in a folder you pick.
-- You can also change a tab's folder by right-clicking it (**Change folder…**). The tab then shows a folder icon, and its tooltip shows the path.
+- **New tabs stay in the folder** of the chat you were in. **⋯ → New chat in another folder…** starts a fresh tab in a folder you pick, and **⋯ → Back to the workspace folder** undoes a chat's own folder. You can also right-click a tab and pick **Change folder…**.
 - **Files**, Canvas, uploads and file links all follow the chat's folder.
 
 ## Launch sessions
@@ -213,7 +213,7 @@ Claude Code always works inside one folder, so every chat has one too.
 Start 2, 3, 4 or 5 Claude Code sessions with one click. They open side by side in Grid, each one empty and waiting for its own message.
 
 - **Launch** is in the Grid top bar and the Grid welcome screen, and under **⋯ → Launch sessions…** in any chat.
-- Pick how many, which member, and the folder (it starts as the current chat's folder). Then press **Launch N**.
+- First the folder (it starts as the current chat's folder), then how many, then which member. Then press **Launch N**.
 - Each session is a new tab in the channel ("Ops 1", "Ops 2", …) with its own Claude Code session, so they never share memory. Use the bar at the bottom of Grid to send one message to all of them.
 
 ## Grid

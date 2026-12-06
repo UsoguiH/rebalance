@@ -2218,12 +2218,13 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
 .ln-a { display: flex; flex-wrap: wrap; gap: 6px; margin-bottom: 16px; max-height: 128px; overflow: auto; }
 .ln-a button { display: inline-flex; align-items: center; gap: 7px; height: 36px; padding: 0 12px 0 6px; border-radius: 18px; background: #232323; color: #d6d6d6; font-size: 0.8125rem; border: 1px solid transparent; }
 .ln-a button.on { background: #2a2a2a; border-color: #8a8a8a; color: #fff; }
-.ln-dir { width: 100%; display: flex; align-items: center; gap: 10px; min-height: 52px; padding: 8px 12px; border-radius: 12px; background: #161616; border: 1px solid #2d2d2d; margin-bottom: 20px; text-align: start; }
-.ln-dir:hover { border-color: #444; }
-.ln-dir > .ic { color: #8ab4f8; flex: none; }
-.ln-dn { font-weight: 600; color: #ececec; font-size: 0.875rem; white-space: nowrap; }
-.ln-dp { flex: 1; min-width: 0; color: #777; font-size: 0.75rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.ln-ch { color: #a8c7fa; font-size: 0.8125rem; font-weight: 500; }
+.ln-dir { width: 100%; display: flex; align-items: center; gap: 14px; min-height: 76px; padding: 12px 16px; border-radius: 18px; background: linear-gradient(180deg, #1b2537, #18202e); border: 1px solid #2f4466; margin-bottom: 20px; text-align: start; }
+.ln-dir:hover { border-color: #4f78c4; }
+.ln-dt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.ln-dn { font-weight: 600; color: #f1f3f4; font-size: 1.125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ln-dp { color: #9aa7bd; font-size: 0.8125rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.ln-ch { flex: none; height: 38px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 19px; background: #a8c7fa; color: #0b1d3a; font-size: 0.875rem; font-weight: 600; }
+.ln-l { margin: 4px 0 10px; color: #b0b0b0; font-size: 0.8125rem; font-weight: 600; }
 .gd-acts { display: flex; flex-wrap: wrap; justify-content: center; gap: 8px; }
 @media (max-width: 640px) {
   .modal.fp, .modal.ln { width: 100%; }
@@ -2234,4 +2235,29 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   .fp-bar button span { display: inline; }
   .ln-n button { height: 54px; }
   .fp-actions .btn { flex: 1; }
+}
+
+/* The chat's folder comes first and stands out: a bar above the box, and a big card on a new chat. */
+.gfolder { display: flex; margin: 0 0 8px; padding: 0 6px; }
+.gf-btn { display: inline-flex; align-items: center; gap: 9px; max-width: 100%; height: 44px; padding: 0 14px 0 12px; border-radius: 22px; background: #18202e; border: 1px solid #2f4466; color: #e8eaed; font-size: 0.9375rem; transition: background .15s, border-color .15s; }
+.gf-btn:hover { background: #1d2940; border-color: #4f78c4; }
+.gf-btn > .ic:first-child { color: #8ab4f8; flex: none; }
+.gf-btn b { font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.gf-btn .gf-p { color: #8f9bb0; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 1 1 auto; }
+.gf-btn > .ic:last-child { color: #8f9bb0; flex: none; }
+.gf-btn.own { background: #1c2a45; border-color: #4f78c4; }
+.g-folder { display: flex; align-items: center; gap: 14px; width: min(460px, 100%); margin: 6px auto 0; padding: 14px 14px 14px 16px; border-radius: 22px; background: linear-gradient(180deg, #1b2537, #18202e); border: 1px solid #2f4466; text-align: start; transition: border-color .15s, transform .15s; }
+.g-folder:hover { border-color: #4f78c4; }
+.g-folder:active { transform: scale(.99); }
+.gfo-i { flex: none; width: 48px; height: 48px; border-radius: 14px; background: rgba(138,180,248,.14); color: #8ab4f8; display: grid; place-items: center; }
+.gfo-t { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 2px; }
+.gfo-l { color: #9aa7bd; font-size: 0.75rem; font-weight: 600; letter-spacing: .02em; }
+.gfo-t b { color: #f1f3f4; font-size: 1.125rem; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gfo-p { color: #8f9bb0; font-size: 0.8125rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.gfo-c { flex: none; height: 40px; display: inline-flex; align-items: center; padding: 0 16px; border-radius: 20px; background: #a8c7fa; color: #0b1d3a; font-size: 0.875rem; font-weight: 600; }
+@media (max-width: 640px) {
+  .gfolder { padding: 0 2px; margin-bottom: 6px; }
+  .gf-btn { height: 44px; }
+  .g-folder { padding: 12px; gap: 12px; }
+  .gfo-c { padding: 0 13px; }
 }

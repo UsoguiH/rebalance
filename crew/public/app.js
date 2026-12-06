@@ -570,6 +570,7 @@ function emptyState(c) {
   return `<div class="g-empty">
     <div class="g-hero enter">${avCircle(a, 44)}
       <h2 class="g-hello">What's next${name ? `, ${esc(name)}` : ''}?</h2>
+      ${(() => { const t = curThread(); const d = tilde(chatDir(t)); return `<button class="g-folder" data-act="chat-dir" aria-label="Folder: ${esc(d)}. Change folder"><span class="gfo-i">${icon('folder', 26)}</span><span class="gfo-t"><span class="gfo-l">Working in</span><b dir="auto">${esc(folderName(d))}</b><span class="gfo-p" dir="ltr">${esc(d)}</span></span><span class="gfo-c">Change folder</span></button>`; })()}
       ${c.dmAgentId && !a?.role ? `<p class="g-who">Give <b style="color:${a?.color}">${esc(a?.name)}</b> its job: what to work on, which sources to use and what to ask you first.</p>` : ''}
       <p class="g-who" ${c.dmAgentId && !a?.role ? 'hidden' : ''}>${c.dmAgentId ? `A direct line to <b style="color:${a?.color}">${esc(a?.name)}</b>` : `<b style="color:${a?.color}">${esc(a?.name)}</b> answers in #${esc(c.name)}`} · ${esc((a?.role || '').split('.')[0])}</p>
     </div>
@@ -2524,6 +2525,7 @@ function renderComposer() {
   el.innerHTML = `
     <div class="typing" id="typing" aria-live="polite"></div>
     <div class="replybar" id="replybar" hidden></div>
+    ${folderBar(t)}
     <div class="gbox">
       <div class="chips" id="chips"></div>
       <div class="grow-row">
@@ -2531,7 +2533,6 @@ function renderComposer() {
         <textarea id="input" rows="1" dir="auto" maxlength="100000" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
-          ${chatDirChip(curThread())}
           <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
           <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
           <span id="sendslot" class="sendslot"></span>
@@ -3533,7 +3534,12 @@ function promptText(title, label, value = '') {
     });
   });
 }
-// The folder chip under the box: which folder this chat's Claude Code sessions work in.
+// The folder bar above the box: the first thing you see and set, as in Claude Code.
+function folderBar(t) {
+  const d = tilde(chatDir(t));
+  return `<div class="gfolder"><button class="gf-btn ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(d)}. Click to change." aria-label="Folder: ${esc(d)}. Change folder">${icon('folder', 20)}<b dir="auto">${esc(folderName(d))}</b><span class="gf-p" dir="ltr">${esc(d)}</span>${icon('chevronDown', 16)}</button></div>`;
+}
+// The folder chip: which folder this chat's Claude Code sessions work in.
 function chatDirChip(t) {
   const d = chatDir(t);
   return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 17)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
@@ -3576,13 +3582,13 @@ function launchSheet() {
   let n = store.get('launchN', 3), aId = pickA?.id, dir = tilde(chatDir(curThread()));
   modal(`<div class="modal ln" role="dialog" aria-labelledby="ln-t">
     <h2 id="ln-t">Launch sessions</h2>
-    <p class="fp-sub">Start several Claude Code sessions at once. They open side by side in Grid, each ready for its own message.</p>
-    <div class="ln-l">How many</div>
+    <p class="fp-sub">Pick the folder, then how many. The sessions open side by side in Grid, each ready for its own message.</p>
+    <div class="ln-l">1 · Folder</div>
+    <button class="ln-dir" data-ln="dir"><span class="gfo-i">${icon('folder', 24)}</span><span class="ln-dt"><b class="ln-dn" dir="auto"></b><span class="ln-dp" dir="ltr"></span></span><span class="ln-ch">Change</span></button>
+    <div class="ln-l">2 · How many</div>
     <div class="ln-n" role="radiogroup" aria-label="How many sessions">${[2, 3, 4, 5].map(k => `<button role="radio" data-ln-n="${k}">${k}</button>`).join('')}</div>
-    <div class="ln-l">Member</div>
+    <div class="ln-l">3 · Member</div>
     <div class="ln-a">${agents().map(a => `<button data-ln-a="${a.id}" title="${esc(a.role || '')}">${bloub(a, 22, { key: 'ln:' + a.id })}<span>${esc(a.name)}</span></button>`).join('')}</div>
-    <div class="ln-l">Folder</div>
-    <button class="ln-dir" data-ln="dir">${icon('folder', 17)}<span class="ln-dn" dir="auto"></span><span class="ln-dp" dir="ltr"></span><span class="ln-ch">Change</span></button>
     <div class="fp-actions"><button class="btn" data-ln="cancel">Cancel</button><button class="btn primary" data-ln="go"></button></div>
   </div>`, (bg, close) => {
     const draw = () => {
@@ -3893,7 +3899,7 @@ document.addEventListener('click', async e => {
     case 'user-settings': return userModal();
     case 'user-status': return menu(btn, ['Online', 'Idle', 'Do not disturb'].map(s => ({ text: s, checked: D().user.status === s, run: () => api('PATCH', '/api/user', { status: s }) })), { above: true });
     case 'new-thread': return newThread();
-    case 'chat-dir': return chatDirMenu(btn);
+    case 'chat-dir': return changeChatDir(curThread());   // straight to the picker: one click
     case 'launch': return launchSheet();
     case 'chan-agent': {
       const c = curChannel();
@@ -4286,6 +4292,8 @@ function moreMenu(anchor) {
     { text: 'Add to Grid', icon: 'panes', run: () => { const c = curChannel(); gridAdd(curThread().id, c.dmAgentId || S.asker[c.id] || c.agentId); } },
     { text: 'Launch sessions…', icon: 'sparkle', sub: '3 or 5 at once', run: () => launchSheet() },
     { text: 'Chat folder…', icon: 'folder', sub: folderName(tilde(chatDir(curThread()))), run: () => changeChatDir(curThread()) },
+    ...(curThread()?.dir ? [{ text: 'Back to the workspace folder', icon: 'reset', sub: folderName(tilde(W().dir)), run: () => setChatDir(curThread(), '') }] : []),
+    { text: 'New chat in another folder…', icon: 'folderPlus', run: () => newThreadIn() },
     '-',
     { label: 'Panels' },
     { text: 'Canvas', icon: 'edit', checked: !!S.panel.canvas, run: () => S.panel.canvas ? closeCanvas() : canvasMenu(anchor) },
