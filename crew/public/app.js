@@ -2532,13 +2532,12 @@ function renderComposer() {
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
           ${chatDirChip(curThread())}
-          <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
-          <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
+          ${S.canvasMode ? `<button class="gpick cv-mode on" data-act="canvas-mode" aria-pressed="true" title="Canvas is on: the answer is written as a document. Click to turn off.">${icon('edit', 14)}<span>Canvas</span></button>` : ''}
+          ${risk === 'danger' ? `<button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>` : ''}
           <span id="sendslot" class="sendslot"></span>
         </div>
       </div>
     </div>
-    <div class="ghint"><b>/</b> commands · <b>@</b> mention · Members can make mistakes, so review changes before you ship.</div>
     <input type="file" id="filepick" multiple hidden>`;
   const ta = $('#input');
   const draftKey = 'draft:' + t.id;
@@ -3895,10 +3894,7 @@ document.addEventListener('click', async e => {
       return menu(btn, [{ label: 'Ask' }, ...agents().map(a => ({ text: a.name, av: a, sub: isAgentWorking(a.id) ? 'working' : (MODELS.find(m => m[0] === a.model) || [0, a.model])[1], checked: a.id === cur, run: () => { S.asker[c.id] = a.id; persist(); renderComposer(); if (S.panel.browser) renderBrowser(); } })), '-', { text: 'New agent…', icon: 'plus', run: () => agentModal() }], { above: true });
     }
     case 'mode-sheet':
-    case 'mode': return menu(btn, [{ label: 'How careful should members be?' }, ...MODES.map(([v, l, d, risk]) => ({ text: l, sub: d, icon: risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', danger: risk === 'danger', checked: v === S.mode, run: async () => {
-      if (risk === 'danger' && !(await ask('Bypass permissions lets every member run any command and change any file with no checks. Use it only in a sandbox or a throwaway folder.', 'Turn on Bypass'))) return;
-      S.mode = v; store.set('mode', v); renderComposer(); if (isPhone()) applyPhone();
-    } }))], { above: true, title: 'Safety mode' });
+    case 'mode': return modeMenu(btn);
     case 'send': return send();
     case 'cancel-reply': S.replyTo = null; return renderReplyBar();
     case 'pins': return pinsMenu(btn);
@@ -3938,7 +3934,8 @@ document.addEventListener('click', async e => {
       { text: 'Hand to a member', icon: 'bot', run: () => { const ta = $('#input'); ta.value = '@'; ta.focus(); ta.setSelectionRange(1, 1); mentionPopup(ta); } },
       { text: 'Start a thread', icon: 'branch', run: () => newThread() },
       { text: 'Plan first', icon: 'shield', sub: 'Members propose a plan and change nothing', run: () => runSlash('plan') },
-      { text: S.canvasMode ? 'Canvas is on' : 'Canvas', icon: 'edit', sub: 'Write the answer as a document you can edit', checked: !!S.canvasMode, run: () => toggleCanvasMode() },
+      { text: 'Safety mode', icon: modeOf(S.mode)[3] === 'danger' ? 'shieldAlert' : modeOf(S.mode)[3] === 'safe' ? 'shieldCheck' : 'shield', sub: modeOf(S.mode)[1], run: () => modeMenu(btn) },
+      { text: S.canvasMode ? 'Canvas is on' : 'Canvas', icon: 'edit', sub: 'Write the answer as a document', checked: !!S.canvasMode, run: () => toggleCanvasMode() },
       { text: 'Rewind', icon: 'reload', sub: 'Go back to before an earlier message', run: () => openRewind() },
     ], { title: 'Add to your message', above: true });
     case 'm-composer-settings': {
@@ -4270,6 +4267,13 @@ function shortcutsSheet() {
   modal(`<div class="modal"><h2>Keyboard shortcuts</h2><div class="sub">Long-press a message, channel or tab on a phone to get the same menus as right-click.</div>
     <div class="kbd-list">${rows.map(([k, d]) => `<div class="kr"><span>${esc(d)}</span><kbd>${esc(k)}</kbd></div>`).join('')}</div>
     <div class="actions"><button class="btn primary" data-ok>Done</button></div></div>`, (bg, close) => { bg.querySelector('[data-ok]').onclick = close; });
+}
+// How careful members are (Claude Code's permission mode). In the + menu; a chip shows only for Bypass.
+function modeMenu(btn) {
+  return menu(btn, [{ label: 'How careful should members be?' }, ...MODES.map(([v, l, d, risk]) => ({ text: l, sub: d, icon: risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', danger: risk === 'danger', checked: v === S.mode, run: async () => {
+      if (risk === 'danger' && !(await ask('Bypass permissions lets every member run any command and change any file with no checks. Use it only in a sandbox or a throwaway folder.', 'Turn on Bypass'))) return;
+      S.mode = v; store.set('mode', v); renderComposer(); if (isPhone()) applyPhone();
+    } }))], { above: true, title: 'Safety mode' });
 }
 function moreMenu(anchor) {
   menu(anchor, [

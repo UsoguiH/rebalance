@@ -69,7 +69,7 @@ These follow Discord and Claude Code patterns.
 - **Pinned messages**: the pin button in the header. ⌘/Ctrl Shift P.
 - **Changes pane**: click `+12 −1` on a reply, or press ⌘/Ctrl Shift D, to see a diff of every file that reply changed.
 - **While a member works**, its avatar moves next to a shimmering phrase that cycles: "Working on it", "Making progress", "Getting it done", "Handling it". Tap it, or hover on desktop, to see the current step and the ones before it.
-- **Permission mode chip** under the box: green Auto, amber Accept edits, blue Plan. Bypass permissions asks you to confirm first.
+- **A calm message box.** The bar holds only what you use every time: **+**, your message, who answers, the chat's folder and the mic/send button. Everything else is in **+**: Upload a file, Commands, Hand to a member, Start a thread, Plan first, **Safety mode** (Auto, Accept edits, Plan, Bypass) and **Canvas**. Canvas shows a chip in the bar only while it's on, and Bypass permissions shows a red chip so you always know (it asks you to confirm first).
 - **Cost** shows on each reply's header, and Home shows what was spent today.
 - **Ctrl O** switches between Normal (steps folded) and Verbose (every step) views. **?** or ⌘/Ctrl / opens the shortcuts list.
 - **New threads** are named after their first message. Their copied history is folded into "Show N earlier messages".
@@ -201,7 +201,7 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 Claude Code always works inside one folder, so every chat has one too.
 
-- **The folder chip** under the box (next to Canvas) shows the folder this chat works in. By default that's the workspace folder. One click opens the folder picker.
+- **The folder chip** in the message box shows the folder this chat works in. By default that's the workspace folder. One click opens the folder picker.
 - **The picker** keeps choices few, so picking is quick: up to 4 recent and workspace folders on top, then the folders inside the current one. Click a folder to open it, then press **Use** (the button names the folder, e.g. **Use web-app**). You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
 - Changing a chat's folder makes its members start new Claude Code sessions there, because Claude Code keeps each session in one folder. They still see the chat's messages. Crew asks first if members have already answered, and refuses while a member is working.
 - **New tabs stay in the folder** of the chat you were in. **⋯ → New chat in another folder…** starts a fresh tab in a folder you pick, and **⋯ → Back to the workspace folder** undoes a chat's own folder. You can also right-click a tab and pick **Change folder…**.
