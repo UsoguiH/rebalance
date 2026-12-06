@@ -3477,8 +3477,8 @@ function pickFolder({ title = 'Choose a folder', start, action = 'Use this folde
     modal(`<div class="modal fp" role="dialog" aria-labelledby="fp-t">
       <h2 id="fp-t">${esc(title)}</h2>
       <p class="fp-sub">Claude Code works inside this folder: members read, change and run things there.</p>
-      <form class="fp-path"><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path"><button type="submit" class="icon-btn" title="Go" aria-label="Go">${icon('enter', 16)}</button></form>
-      <div class="fp-bar"><button class="fp-up" data-fp="up">${icon('back', 15)}<span>Up</span></button><span class="fp-where" dir="ltr"></span><button class="fp-new" data-fp="new">${icon('folderPlus', 15)}<span>New folder</span></button></div>
+      <form class="fp-path"><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path"><button type="submit" class="icon-btn" title="Go" aria-label="Go">${icon('enter', 19)}</button></form>
+      <div class="fp-bar"><button class="fp-up" data-fp="up">${icon('back', 18)}<span>Up</span></button><span class="fp-where" dir="ltr"></span><button class="fp-new" data-fp="new">${icon('folderPlus', 18)}<span>New folder</span></button></div>
       <div class="fp-list" role="listbox" aria-label="Folders"></div>
       <div class="fp-actions"><button class="btn" data-fp="cancel">Cancel</button><button class="btn primary" data-fp="use">${esc(action)}</button></div>
     </div>`, (bg, close) => {
@@ -3489,7 +3489,8 @@ function pickFolder({ title = 'Choose a folder', start, action = 'Use this folde
         list.innerHTML = '<div class="muted-note">Loading…</div>';
         data = await api('GET', '/api/dirs?path=' + encodeURIComponent(p)).catch(e => ({ path: p, dirs: [], error: e.message }));
         cur = data.path; first ??= cur; inp.value = cur; where.textContent = folderName(cur) || cur; up.disabled = !data.parent;
-        const row = (path, name, sub, ic = 'folder') => `<button class="fp-row" data-fp-go="${esc(path)}" role="option">${icon(ic, 17)}<span class="fp-n" dir="auto">${esc(name)}</span>${sub ? `<span class="fp-s" dir="ltr">${esc(sub)}</span>` : ''}${icon('chevronRight', 14)}</button>`;
+        // A row opens the folder; its Use button picks it straight away (one tap instead of two).
+        const row = (path, name, sub, ic = 'folder') => `<div class="fp-row" role="option"><button class="fp-go" data-fp-go="${esc(path)}" title="Open ${esc(path)}">${icon(ic, 22)}<span class="fp-n" dir="auto">${esc(name)}</span>${sub ? `<span class="fp-s" dir="ltr">${esc(sub)}</span>` : ''}${icon('chevronRight', 16)}</button><button class="fp-use" data-fp-pick="${esc(path)}" aria-label="Use ${esc(name)}">Use</button></div>`;
         // Where you opened it, and your home folder, also list your recent and workspace folders and Home.
         const quick = [...new Set([...(data.recent || []), ...(data.workspaces || []), data.home || '~'])].filter(d => d !== cur).slice(0, 7);
         const showQuick = quick.length && (cur === first || cur === data.home);
@@ -3498,7 +3499,7 @@ function pickFolder({ title = 'Choose a folder', start, action = 'Use this folde
           + (data.dirs || []).map(d => row((cur.replace(/\/$/, '')) + '/' + d.name, d.name, d.project ? 'project' : '')).join('')
           + (!data.error && !(data.dirs || []).length ? '<div class="muted-note">No folders inside. You can use this one, or make a new folder.</div>' : '');
       };
-      list.addEventListener('click', e => { const b = e.target.closest('[data-fp-go]'); if (b) load(b.dataset.fpGo); });
+      list.addEventListener('click', e => { const u = e.target.closest('[data-fp-pick]'); if (u) return finish(u.dataset.fpPick); const b = e.target.closest('[data-fp-go]'); if (b) load(b.dataset.fpGo); });
       bg.querySelector('.fp-path').addEventListener('submit', e => { e.preventDefault(); if (inp.value.trim()) load(inp.value.trim()); });
       bg.addEventListener('click', async e => {
         const k = e.target.closest('[data-fp]')?.dataset.fp; if (!k) return;
@@ -3535,7 +3536,7 @@ function promptText(title, label, value = '') {
 // The folder chip under the box: which folder this chat's Claude Code sessions work in.
 function chatDirChip(t) {
   const d = chatDir(t);
-  return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 14)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
+  return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 17)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
 }
 function chatDirMenu(anchor, t = curThread()) {
   const d = chatDir(t);
