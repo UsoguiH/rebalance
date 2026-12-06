@@ -201,8 +201,9 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 
 Claude Code always works inside one folder, so every chat has one too.
 
-- **The folder chip** in the message box shows the folder this chat works in. By default that's the workspace folder. One click opens the folder picker.
-- **The picker** keeps choices few, so picking is quick: up to 4 recent and workspace folders on top, then the folders inside the current one. Click a folder to open it, then press **Use** (the button names the folder, e.g. **Use web-app**). You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
+- **The folder chip** in the message box shows the folder this chat works in. By default that's the workspace folder.
+- **One click opens your computer's own folder window**, as in Claude Code's desktop app: File Explorer's *Select Folder* on Windows, Finder on a Mac, the desktop's folder dialog on Linux (`zenity` or `kdialog`). Pick a folder and the chat works there. Cancel changes nothing. This only happens in a browser on the computer Crew runs on. From your phone or another device, Crew never opens a window on the computer; you get Crew's own picker instead. Set `CREW_NATIVE_PICKER=0` to always use Crew's picker.
+- **Crew's own picker** (phone, or a computer without a folder window) keeps choices few, so picking is quick: up to 4 recent and workspace folders on top, then the folders inside the current one. Click a folder to open it, then press **Use** (the button names the folder, e.g. **Use web-app**). You can also type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
 - Changing a chat's folder makes its members start new Claude Code sessions there, because Claude Code keeps each session in one folder. They still see the chat's messages. Crew asks first if members have already answered, and refuses while a member is working.
 - **New tabs stay in the folder** of the chat you were in. **⋯ → New chat in another folder…** starts a fresh tab in a folder you pick, and **⋯ → Back to the workspace folder** undoes a chat's own folder. You can also right-click a tab and pick **Change folder…**.
 - **Files**, Canvas, uploads and file links all follow the chat's folder.

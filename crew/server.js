@@ -326,7 +326,7 @@ function publicState() {
     connectors: Object.fromEntries(Object.entries(state.connectors || {}).map(([k, list]) => [k, list.map(({ headers, ...c }) => ({ ...c, headers: Object.keys(headers || {}) }))])),
     rules: state.rules || {},
     running: runningList(),
-    meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform, chrome: BROWSER_ON },
+    meta: { demo: DEMO, claudeVersion, home: os.homedir(), platform: process.platform, chrome: BROWSER_ON, nativeFolders: !!NATIVE_PICKER },
   };
 }
 function previewOf(m) {
@@ -1574,6 +1574,116 @@ route('GET', '/api/dirs', (req, res, p, q) => {
     recent: (state.recentDirs || []).filter(d => fs.existsSync(d)).map(tildify),
     workspaces: [...new Set(state.workspaces.map(w => tildify(w.dir)))],
   });
+});
+// ---------------------------------------------------------------- the computer's own folder window
+// "Select folder" opens the real folder window of the computer Crew runs on (File Explorer on Windows,
+// Finder on a Mac, the desktop's dialog on Linux), as Claude Code's desktop app does. Only for a page
+// opened on that same computer: from a phone, the window would pop up on a screen nobody is looking at.
+const WIN_PICKER = String.raw`
+$ErrorActionPreference = 'Stop'
+[Console]::OutputEncoding = New-Object System.Text.UTF8Encoding $false   # UTF-8 without a BOM
+$title = $env:CREW_PICK_TITLE; $start = $env:CREW_PICK_START
+Add-Type -AssemblyName System.Windows.Forms
+$owner = New-Object System.Windows.Forms.Form
+$owner.TopMost = $true; $owner.ShowInTaskbar = $false; $owner.Opacity = 0
+$owner.StartPosition = 'CenterScreen'; $owner.Size = New-Object System.Drawing.Size(1, 1)
+$owner.Show(); $owner.Activate()
+$picked = $null
+try {
+  Add-Type -TypeDefinition @'
+using System;
+using System.Runtime.InteropServices;
+public static class CrewFolderPicker {
+  [ComImport, Guid("DC1C5A9C-E88A-4dde-A5A1-60F82A20AEF7")] class FileOpenDialogCls {}
+  [ComImport, Guid("42f85136-db7e-439c-85f1-e4075d135fc8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IFileDialog {
+    [PreserveSig] int Show(IntPtr parent);
+    void SetFileTypes(uint c, IntPtr specs); void SetFileTypeIndex(uint i); void GetFileTypeIndex(out uint i);
+    void Advise(IntPtr sink, out uint cookie); void Unadvise(uint cookie);
+    void SetOptions(uint fos); void GetOptions(out uint fos);
+    void SetDefaultFolder(IShellItem si); void SetFolder(IShellItem si); void GetFolder(out IShellItem si);
+    void GetCurrentSelection(out IShellItem si);
+    void SetFileName([MarshalAs(UnmanagedType.LPWStr)] string name); void GetFileName([MarshalAs(UnmanagedType.LPWStr)] out string name);
+    void SetTitle([MarshalAs(UnmanagedType.LPWStr)] string title); void SetOkButtonLabel([MarshalAs(UnmanagedType.LPWStr)] string text);
+    void SetFileNameLabel([MarshalAs(UnmanagedType.LPWStr)] string label); void GetResult(out IShellItem si);
+  }
+  [ComImport, Guid("43826D1E-E718-42EE-BC55-A1E261C37BFE"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+  interface IShellItem {
+    void BindToHandler(IntPtr pbc, ref Guid bhid, ref Guid riid, out IntPtr ppv); void GetParent(out IShellItem si);
+    void GetDisplayName(uint sigdn, [MarshalAs(UnmanagedType.LPWStr)] out string name);
+  }
+  [DllImport("shell32.dll", CharSet = CharSet.Unicode, PreserveSig = false)]
+  static extern void SHCreateItemFromParsingName([MarshalAs(UnmanagedType.LPWStr)] string path, IntPtr pbc, ref Guid riid, out IShellItem si);
+  public static string Pick(string title, string start, IntPtr owner) {
+    IFileDialog d = (IFileDialog)new FileOpenDialogCls();
+    uint o; d.GetOptions(out o); d.SetOptions(o | 0x20 | 0x40 | 0x800);   // pick folders, file system only, must exist
+    if (!string.IsNullOrEmpty(title)) d.SetTitle(title);
+    d.SetOkButtonLabel("Select Folder");
+    if (!string.IsNullOrEmpty(start) && System.IO.Directory.Exists(start)) {
+      try { Guid g = typeof(IShellItem).GUID; IShellItem si; SHCreateItemFromParsingName(start, IntPtr.Zero, ref g, out si); d.SetFolder(si); } catch { }
+    }
+    if (d.Show(owner) != 0) return null;   // cancelled
+    IShellItem r; d.GetResult(out r); string p; r.GetDisplayName(0x80058000, out p); return p;
+  }
+}
+'@
+  $picked = [CrewFolderPicker]::Pick($title, $start, $owner.Handle)
+} catch {
+  # Older Windows or a locked-down PowerShell: the classic folder window instead.
+  $fb = New-Object System.Windows.Forms.FolderBrowserDialog
+  $fb.Description = $title; $fb.ShowNewFolderButton = $true
+  if ($start -and (Test-Path -LiteralPath $start)) { $fb.SelectedPath = $start }
+  if ($fb.ShowDialog($owner) -eq [System.Windows.Forms.DialogResult]::OK) { $picked = $fb.SelectedPath }
+}
+$owner.Close()
+if ($picked) { [Console]::Out.Write('PICKED:' + $picked) } else { [Console]::Out.Write('CANCELLED') }
+`;
+const hasCmd = c => { try { execFileSync(process.platform === 'win32' ? 'where' : 'which', [c], { stdio: 'ignore' }); return true; } catch { return false; } };
+// Which folder window this computer can show, decided once at start (null: none, the page uses its own).
+const NATIVE_PICKER = process.env.CREW_NATIVE_PICKER === '0' ? null
+  : process.env.CREW_NATIVE_PICKER_CMD ? 'custom'   // tests: a stand-in command that prints a folder
+  : process.platform === 'win32' ? 'windows'
+  : process.platform === 'darwin' ? 'mac'
+  : (process.env.DISPLAY || process.env.WAYLAND_DISPLAY) ? (hasCmd('zenity') ? 'zenity' : hasCmd('kdialog') ? 'kdialog' : null) : null;
+let pickerOpen = null;
+function nativePick(title, start) {
+  return new Promise((resolve, reject) => {
+    let cmd, args, env = { ...process.env, CREW_PICK_TITLE: title, CREW_PICK_START: start };
+    if (NATIVE_PICKER === 'windows') { cmd = 'powershell.exe'; args = ['-NoProfile', '-NonInteractive', '-STA', '-ExecutionPolicy', 'Bypass', '-EncodedCommand', Buffer.from(WIN_PICKER, 'utf16le').toString('base64')]; }
+    else if (NATIVE_PICKER === 'mac') { cmd = 'osascript'; args = ['-e', 'on run argv', '-e', 'activate', '-e', 'set f to choose folder with prompt (item 1 of argv) default location (POSIX file (item 2 of argv))', '-e', 'return "PICKED:" & POSIX path of f', '-e', 'end run', title, start]; }
+    else if (NATIVE_PICKER === 'zenity') { cmd = 'zenity'; args = ['--file-selection', '--directory', '--title=' + title, '--filename=' + start.replace(/\/?$/, '/')]; }
+    else if (NATIVE_PICKER === 'kdialog') { cmd = 'kdialog'; args = ['--getexistingdirectory', start, '--title', title]; }
+    else if (NATIVE_PICKER === 'custom') { cmd = process.env.SHELL || 'sh'; args = ['-c', process.env.CREW_NATIVE_PICKER_CMD]; }
+    else return reject(new Error('no folder window on this computer'));
+    let out = '', err = '';
+    const p = spawn(cmd, args, { env, stdio: ['ignore', 'pipe', 'pipe'], windowsHide: false });
+    pickerOpen = p;
+    const timer = setTimeout(() => { try { p.kill(); } catch { } }, 15 * 60 * 1000);   // nobody answered in 15 minutes
+    p.stdout.on('data', d => out += d); p.stderr.on('data', d => err += d);
+    p.on('error', e => { clearTimeout(timer); pickerOpen = null; reject(e); });
+    p.on('close', code => {
+      clearTimeout(timer); pickerOpen = null;
+      const s = out.replace(/^\uFEFF/, '').replace(/\r?\n$/, '').trim();
+      if (s.startsWith('PICKED:')) return resolve(s.slice(7).replace(/(.)[\\/]+$/, '$1'));
+      if (s === 'CANCELLED' || (code === 1 && (NATIVE_PICKER !== 'windows')) || /-128|User canceled/i.test(err)) return resolve(null);
+      if (code === 0 && s && NATIVE_PICKER !== 'windows') return resolve(s.replace(/(.)[\\/]+$/, '$1'));   // zenity/kdialog print the path
+      reject(new Error((err || s || 'the folder window closed').trim().split('\n').slice(-1)[0].slice(0, 200)));
+    });
+  });
+}
+route('POST', '/api/dirs/native', async (req, res) => {
+  const b = await json(req);
+  if (!NATIVE_PICKER) return send(res, 200, { unsupported: true });
+  if (!isLocalAddr(req.socket.remoteAddress)) return send(res, 200, { unsupported: true, reason: 'remote' });
+  if (pickerOpen) return send(res, 409, { error: 'A folder window is already open on this computer.' });
+  const start = path.resolve(untildify(String(b.start || '~')));
+  try {
+    const picked = await nativePick(String(b.title || 'Choose a folder').slice(0, 100), fs.existsSync(start) ? start : os.homedir());
+    if (!picked) return send(res, 200, { cancelled: true });
+    const d = cleanDir(picked); if (d.error) return send(res, 400, { error: d.error });
+    rememberDir(d.dir); save();
+    send(res, 200, { path: tildify(d.dir) });
+  } catch (e) { send(res, 200, { unsupported: true, error: e.message }); }
 });
 route('POST', '/api/dirs', async (req, res) => {
   const b = await json(req);

@@ -979,7 +979,7 @@ function chanOfThread(tid) {
 const threadById = tid => chanOfThread(tid)?.t || null;
 const chatDir = t => (t && t.dir) || W().dir;
 const tq = tid => (threadById(tid)?.dir ? `&t=${tid}` : '');      // file calls for a chat with its own folder
-const folderName = d => String(d || '').replace(/\/+$/, '').split('/').pop() || String(d || '');
+const folderName = d => String(d || '').replace(/[\\/]+$/, '').split(/[\\/]/).pop() || String(d || '');   // works for C:\\Users\\… too
 function whereLabel(c, t) {
   if (!c) return '';
   const base = c.dmAgentId ? 'DM' : '#' + c.name;
@@ -3517,6 +3517,21 @@ function pickFolder({ title = 'Choose a folder', start, action = 'Use this folde
     });
   });
 }
+// Choose a folder: on the computer Crew runs on, its own folder window (File Explorer, Finder…), as in
+// Claude Code's desktop app. On a phone, or where there is no such window, Crew's own picker.
+const nativeFolders = () => D().meta.nativeFolders && !S.noNativeFolders && !isPhone() && /^(localhost|127\.0\.0\.1|\[::1\])$/.test(location.hostname);
+async function chooseFolder(opts = {}) {
+  if (!nativeFolders()) return pickFolder(opts);
+  const note = setTimeout(() => toast('Choose a folder in the window that opened on your computer'), 900);
+  try {
+    const r = await api('POST', '/api/dirs/native', { title: opts.title, start: opts.start || '~' });
+    if (r.path) return r.path;
+    if (r.cancelled) return null;
+    S.noNativeFolders = true;   // no folder window here after all: use Crew's picker from now on
+    return pickFolder(opts);
+  } catch (e) { toast(e.message); return null; }
+  finally { clearTimeout(note); }
+}
 // A one-line text question in a small sheet. Resolves to the text, or null.
 function promptText(title, label, value = '') {
   return new Promise(resolve => {
@@ -3538,7 +3553,7 @@ function chatDirChip(t) {
   return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 14)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
 }
 async function changeChatDir(t) {
-  const dir = await pickFolder({ title: 'Folder for this chat', start: tilde(chatDir(t)) });
+  const dir = await chooseFolder({ title: 'Folder for this chat', start: tilde(chatDir(t)) });
   if (dir) await setChatDir(t, dir);
 }
 async function setChatDir(t, dir) {
@@ -3549,7 +3564,7 @@ async function setChatDir(t, dir) {
 }
 // A new chat (tab) that starts fresh Claude Code sessions in a folder you pick.
 async function newThreadIn(dir) {
-  dir ||= await pickFolder({ title: 'New chat in a folder', action: 'Start the chat here' });
+  dir ||= await chooseFolder({ title: 'New chat in a folder', action: 'Start the chat here' });
   if (!dir) return;
   const c = curChannel();
   try {
@@ -3587,7 +3602,7 @@ function launchSheet() {
       const ab = t.closest('[data-ln-a]'); if (ab) { aId = ab.dataset.lnA; return draw(); }
       const k = t.closest('[data-ln]')?.dataset.ln;
       if (k === 'cancel') return close();
-      if (k === 'dir') { const d = await pickFolder({ title: 'Folder for the sessions', start: dir }); if (d) { dir = d; draw(); } return; }
+      if (k === 'dir') { const d = await chooseFolder({ title: 'Folder for the sessions', start: dir }); if (d) { dir = d; draw(); } return; }
       if (k === 'go') {
         const go = $('[data-ln="go"]', bg); go.disabled = true; go.textContent = 'Launching…';
         try {
