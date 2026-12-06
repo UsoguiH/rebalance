@@ -197,6 +197,25 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 - **Dictation** listens for Arabic when you write Arabic. Right-click (or long-press) the mic to choose Auto, العربية or English.
 - **Canvas** picks up files with Arabic names that a member's command produced.
 
+## Folder per chat
+
+Claude Code always works inside one folder, so every chat has one too.
+
+- **The folder chip** under the box (next to Canvas) shows the folder this chat works in. By default that's the workspace folder.
+- **Choose another folder…** opens a picker of your computer's folders. Recent and workspace folders are listed first. You can type a path, go Up, or make a **New folder**. Folders with a `.git`, `package.json` or `CLAUDE.md` are marked *project*.
+- Changing a chat's folder makes its members start new Claude Code sessions there, because Claude Code keeps each session in one folder. They still see the chat's messages. Crew asks first if members have already answered, and refuses while a member is working.
+- **New tabs stay in the folder** of the chat you were in. **New chat in another folder…** starts a fresh tab in a folder you pick.
+- You can also change a tab's folder by right-clicking it (**Change folder…**). The tab then shows a folder icon, and its tooltip shows the path.
+- **Files**, Canvas, uploads and file links all follow the chat's folder.
+
+## Launch sessions
+
+Start 2, 3, 4 or 5 Claude Code sessions with one click. They open side by side in Grid, each one empty and waiting for its own message.
+
+- **Launch** is in the Grid top bar and the Grid welcome screen, and under **⋯ → Launch sessions…** in any chat.
+- Pick how many, which member, and the folder (it starts as the current chat's folder). Then press **Launch N**.
+- Each session is a new tab in the channel ("Ops 1", "Ops 2", …) with its own Claude Code session, so they never share memory. Use the bar at the bottom of Grid to send one message to all of them.
+
 ## Grid
 
 Work with many members at once. The Grid button in the rail (or ⌃⌄ › Grid, ⋯ › Add to Grid in a chat, right-click a channel › Open in Grid) puts sessions side by side. Each pane is a live chat with its own message box: Enter sends, Esc stops a member that's working, and a thin line runs along the top of a pane while its member works.

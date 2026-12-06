@@ -425,8 +425,8 @@ function renderTabs() {
   el.classList.toggle('single', c.threads.length === 1);
   el.innerHTML = `<span class="drag">${icon('drag', 16)}</span><div class="tabs">${c.threads.map(th => {
     const working = isThreadWorking(th.id);
-    return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}" role="tab" tabindex="${th.id === t.id ? 0 : -1}" aria-selected="${th.id === t.id}">
-      ${icon(th.main ? chanIcon(c) : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
+    return `<div class="tab ${th.id === t.id ? 'active' : ''} ${working ? 'working' : ''}" data-thread="${th.id}" title="${esc(th.title + (th.dir ? ' · ' + tilde(th.dir) : ''))}" role="tab" tabindex="${th.id === t.id ? 0 : -1}" aria-selected="${th.id === t.id}">
+      ${icon(th.main ? chanIcon(c) : th.dir ? 'folder' : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
       ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
     </div>`;
   }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button><span class="tab-grow"></span><div id="activity">${activityHtml()}</div>`;
@@ -974,6 +974,12 @@ function chanOfThread(tid) {
   for (const c of W().channels) { const t = c.threads.find(t => t.id === tid); if (t) return { c, t }; }
   return null;
 }
+// ---------------------------------------------------------------- folders
+// Claude Code works in one folder per session. Every chat works in a folder: its own, or the workspace's.
+const threadById = tid => chanOfThread(tid)?.t || null;
+const chatDir = t => (t && t.dir) || W().dir;
+const tq = tid => (threadById(tid)?.dir ? `&t=${tid}` : '');      // file calls for a chat with its own folder
+const folderName = d => String(d || '').replace(/\/+$/, '').split('/').pop() || String(d || '');
 function whereLabel(c, t) {
   if (!c) return '';
   const base = c.dmAgentId ? 'DM' : '#' + c.name;
@@ -1398,7 +1404,7 @@ async function openCanvas(path, mid) {
 async function loadCanvas(highlight) {
   const cv = S.canvas; if (!cv) return;
   try {
-    const r = await api('GET', `/api/file?wsId=${W().id}&path=${encodeURIComponent(cv.path)}`);
+    const r = await api('GET', `/api/file?wsId=${W().id}${tq(cv.threadId)}&path=${encodeURIComponent(cv.path)}`);
     const prev = cv.md;
     cv.md = r.content || ''; (S.canvasCache ||= {})[cv.path] = cv.md;
     renderCanvas();
@@ -1511,7 +1517,7 @@ function wireCanvas(el) {
       const cv = S.canvas; if (!cv) return;
       const mdText = cvHtmlToMd(page);
       cv.md = mdText; page.dataset.loaded = mdText; (S.canvasCache ||= {})[cv.path] = mdText;
-      try { await api('PUT', `/api/file?wsId=${W().id}`, { path: cv.path, content: mdText }); saved.classList.remove('saving'); saved.title = 'Saved'; el.querySelector('.cv-title').textContent = docTitle(cv.path, mdText); }
+      try { await api('PUT', `/api/file?wsId=${W().id}${tq(cv.threadId)}`, { path: cv.path, content: mdText }); saved.classList.remove('saving'); saved.title = 'Saved'; el.querySelector('.cv-title').textContent = docTitle(cv.path, mdText); }
       catch (e) { saved.title = 'Not saved: ' + e.message; }
     }, 700);
   });
@@ -1613,7 +1619,7 @@ function markCanvasChanges(before, after) {
 // Besides documents, Canvas opens PDFs, Word files, HTML pages and images from the workspace,
 // a member's dev server live (in a desktop window or a phone frame, for mobile apps), and the
 // real Chrome the members drive, streamed live, which you can click and type into yourself.
-const rawUrl = p => `/raw/${W().id}/${String(p).split('/').map(encodeURIComponent).join('/')}`;
+const rawUrl = (p, tid = S.canvas?.threadId) => `/raw/${threadById(tid)?.dir ? tid : W().id}/${String(p).split('/').map(encodeURIComponent).join('/')}`;
 async function rawSrc(p, bust) {
   // The preview has no server behind it: files come through the mock as data: URLs.
   if (D().meta.preview) { const b = await (await fetch(rawUrl(p))).blob(); return await new Promise(r => { const fr = new FileReader(); fr.onload = () => r(fr.result); fr.readAsDataURL(b); }); }
@@ -1807,7 +1813,7 @@ async function cvLoadBody(root, cv, reload) {
       if (navigator.pdfViewerEnabled && !D().meta.preview) body.innerHTML = `<iframe class="cvx-frame" title="${esc(cv.path)}" src="${esc(await rawSrc(cv.path, reload))}#view=FitH"></iframe>`;
       else await cvPdf(body, cv);   // phones and browsers without a built-in PDF viewer
     } else if (cv.kind === 'docx') {
-      const r = await api('GET', `/api/docx?wsId=${W().id}&path=${encodeURIComponent(cv.path)}`);
+      const r = await api('GET', `/api/docx?wsId=${W().id}${tq(cv.threadId)}&path=${encodeURIComponent(cv.path)}`);
       body.innerHTML = `<div class="cvx-scroll"><article class="cv-page cvx-doc">${r.html || '<p><em>This document is empty.</em></p>'}</article></div>`;
     } else if (cv.kind === 'html') {
       const sb = 'allow-scripts allow-forms allow-popups allow-modals';
@@ -2046,6 +2052,7 @@ function gridTopHtml(working = G().panes.filter(p => paneState(p).k === 'working
       <span class="gd-dots mobile-only" id="gd-dots"></span>
       <span class="head-grow"></span>
       ${n > 1 ? `<button class="gd-btn wide-only" data-gd="even" title="Make every pane the same size">${icon('panes', 16)}<span>Even out</span></button>` : ''}
+      <button class="gd-btn" data-gd="launch" title="Start several new Claude Code sessions at once">${icon('sparkle', 16)}<span>Launch</span></button>
       <button class="gd-btn primary" data-gd="add">${icon('plus', 16)}<span>Add</span></button>`;
 }
 // The toolbar and the bar for every pane follow the number of panes.
@@ -2066,7 +2073,7 @@ function gridEmptyHtml() {
     <h2>Work with many at once</h2>
     <p>Put members or sessions side by side. Each one keeps working in its own pane while you talk to the others.</p>
     <div class="gd-quick">${list.map(a => `<button class="gd-q" data-gd-agent="${a.id}">${bloub(a, 26, { key: 'gq:' + a.id })}<span>${esc(a.name)}</span></button>`).join('')}</div>
-    <button class="gd-btn" data-gd="add">${icon('plus', 16)}<span>Add a channel or session</span></button>
+    <div class="gd-acts"><button class="gd-btn primary" data-gd="launch">${icon('sparkle', 16)}<span>Launch 3 or 5 sessions</span></button><button class="gd-btn" data-gd="add">${icon('plus', 16)}<span>Add a channel or session</span></button></div>
   </div>`;
 }
 function gridAllBar() {
@@ -2081,7 +2088,7 @@ function paneHeadHtml(p) {
   const x = paneCtx(p); if (!x) return '';
   const { a, c, t } = x; const st = paneState(p);
   const model = (MODELS.find(m => m[0] === a.model) || [0, a.model || 'Default'])[1];
-  const where = c.dmAgentId ? (t.main ? '' : t.title) : `#${c.name}${t.main ? '' : ' · ' + t.title}`;
+  const where = (c.dmAgentId ? (t.main ? '' : t.title) : `#${c.name}${t.main ? '' : ' · ' + t.title}`) + (t.dir ? ` · ${folderName(tilde(t.dir))}` : '');
   const state = st.k === 'working' ? `<span class="gp-st on"><i></i><span class="shimmer">${esc(st.r.activity || 'Working')}</span><span class="gp-t" data-start="${st.r.startedAt || Date.now()}">${fmtDur(Date.now() - (st.r.startedAt || Date.now()))}</span></span>`
     : st.k === 'waiting' ? `<span class="gp-st wait">${icon('alert', 13)}Needs you</span>` : st.k === 'error' ? `<span class="gp-st bad">Blocked</span>` : '';
   return `${bloub(a, 22, { state: st.k === 'working' ? 'busy' : 'idle', key: 'gp:' + p.id })}
@@ -2378,7 +2385,7 @@ async function gridSendAll(text) {
 document.addEventListener('click', e => {
   if (S.view !== 'grid') return;
   const t = e.target;
-  const gd = t.closest('[data-gd]'); if (gd) { const k = gd.dataset.gd; if (k === 'add') return gridPicker(); if (k === 'even') return gridEven(); }
+  const gd = t.closest('[data-gd]'); if (gd) { const k = gd.dataset.gd; if (k === 'add') return gridPicker(); if (k === 'even') return gridEven(); if (k === 'launch') return launchSheet(); }
   const qa = t.closest('[data-gd-agent]'); if (qa) { const id = qa.dataset.gdAgent; return (async () => { const c = await api('POST', '/api/dm', { agentId: id }); await refreshState(); const ch = W().channels.find(x => x.id === c.id); await gridAdd(ch.threads.find(x => x.main).id, id); })().catch(err => toast(err.message)); }
   const mini = t.closest('[data-gd-mini]'); if (mini) { const id = mini.dataset.gdMini; if (G().max) { G().max = id; saveGrid(); gridLayout(true); } return gridFocusPane(id, true); }
   const to = t.closest('[data-gd-to]'); if (to) { const off = S.gridOff ||= new Set(); const id = to.dataset.gdTo; off.has(id) ? off.delete(id) : off.add(id); gridChrome(); $('#gd-all')?.q.focus(); return; }
@@ -2524,6 +2531,7 @@ function renderComposer() {
         <textarea id="input" rows="1" dir="auto" maxlength="100000" placeholder="${esc(placeholder)}"></textarea>
         <div class="gtools">
           ${c.dmAgentId ? '' : `<button class="gpick desk-only" data-act="asker" title="Who answers your next message"><span class="to">To</span>${bloub(asker, 22)}${esc(asker?.name || '')}${icon('chevronDown', 14)}</button>`}
+          ${chatDirChip(curThread())}
           <button class="gpick cv-mode ${S.canvasMode ? 'on' : ''}" data-act="canvas-mode" aria-pressed="${!!S.canvasMode}" title="Write the answer as a document in Canvas">${icon('edit', 14)}<span>Canvas</span></button>
           <button class="gpick mode-chip ${risk} desk-only" data-act="mode" title="${esc(md2)}">${icon(risk === 'danger' ? 'shieldAlert' : risk === 'safe' ? 'shieldCheck' : 'shield', 14)}${esc(ml)}${icon('chevronDown', 14)}</button>
           <span id="sendslot" class="sendslot"></span>
@@ -2580,7 +2588,7 @@ function renderChips() {
 async function upload(files) {
   for (const f of files) {
     try {
-      const r = await api('POST', `/api/upload?wsId=${W().id}&name=${encodeURIComponent(f.name)}`, f, true);
+      const r = await api('POST', `/api/upload?wsId=${W().id}${tq(curThread()?.id)}&name=${encodeURIComponent(f.name)}`, f, true);
       S.attachments.push({ name: f.name, path: r.path });
     } catch (e) { toast('Upload failed: ' + e.message); }
   }
@@ -2839,19 +2847,20 @@ async function loadTerminal() {
 // files
 async function renderFiles() {
   const el = $('#card-files'); if (!el) return;
-  const w = W();
-  el.innerHTML = `<div class="t-head">${icon('folder', 16)}<span class="ttl">Files</span><span class="sub">${esc(tilde(w.dir))}</span><span class="grow"></span>${cardTools('files', `<button class="icon-btn" data-act="files-refresh" title="Refresh">${icon('reload', 16)}</button>`)}</div><div class="files-body" id="fbody"><div class="muted-note">Loading…</div></div>`;
+  const w = W(); const ft = curThread(); const root = chatDir(ft);
+  if (S.files.root !== root) { S.files.root = root; S.files.path = ''; S.files.file = null; }   // another chat, another folder
+  el.innerHTML = `<div class="t-head">${icon('folder', 16)}<span class="ttl">Files</span><span class="sub">${esc(tilde(root))}</span><span class="grow"></span>${cardTools('files', `<button class="icon-btn" data-act="files-refresh" title="Refresh">${icon('reload', 16)}</button>`)}</div><div class="files-body" id="fbody"><div class="muted-note">Loading…</div></div>`;
   const body = $('#fbody');
   if (S.files.file) {
-    const r = await api('GET', `/api/file?wsId=${w.id}&path=${encodeURIComponent(S.files.file)}`).catch(e => ({ error: e.message }));
+    const r = await api('GET', `/api/file?wsId=${w.id}${tq(ft?.id)}&path=${encodeURIComponent(S.files.file)}`).catch(e => ({ error: e.message }));
     const parts = S.files.file.split('/');
-    body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(w.dir))}</button>${parts.map((p, i) => ` / ${i === parts.length - 1 ? `<span style="color:#eee">${esc(p)}</span>` : `<button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`}`).join('')}</div>
+    body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(root))}</button>${parts.map((p, i) => ` / ${i === parts.length - 1 ? `<span style="color:#eee">${esc(p)}</span>` : `<button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`}`).join('')}</div>
       <div class="fview">${r.error ? `<div class="muted-note">${esc(r.error)}</div>` : r.tooLarge ? `<div class="muted-note">File is too large to preview.</div>` : /\.mdx?$/i.test(S.files.file) ? `<div class="md">${md(r.content)}</div>` : `<pre>${esc(r.content)}</pre>`}</div>`;
     return;
   }
-  const r = await api('GET', `/api/files?wsId=${w.id}&path=${encodeURIComponent(S.files.path)}`).catch(e => ({ entries: [], error: e.message }));
+  const r = await api('GET', `/api/files?wsId=${w.id}${tq(ft?.id)}&path=${encodeURIComponent(S.files.path)}`).catch(e => ({ entries: [], error: e.message }));
   const parts = S.files.path ? S.files.path.split('/') : [];
-  body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(w.dir))}</button>${parts.map((p, i) => ` / <button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</div>
+  body.innerHTML = `<div class="fcrumb"><button data-fpath="">${esc(tilde(root))}</button>${parts.map((p, i) => ` / <button data-fpath="${esc(parts.slice(0, i + 1).join('/'))}">${esc(p)}</button>`).join('')}</div>
     <div class="flist">${r.entries.length ? r.entries.map(e => {
       const p = (S.files.path ? S.files.path + '/' : '') + e.name;
       return `<button class="fitem" ${e.dir ? `data-fpath="${esc(p)}"` : `data-fopen="${esc(p)}"`}>${icon(e.dir ? 'folder' : 'file', 16)}${esc(e.name)}</button>`;
@@ -3459,6 +3468,153 @@ function switcher() {
   });
 }
 
+// ---------------------------------------------------------------- folder picker
+// Browse this computer's folders (recent ones and workspace folders first), or type a path.
+// Resolves to the chosen path ("~/projects/app"), or null when cancelled.
+function pickFolder({ title = 'Choose a folder', start, action = 'Use this folder' } = {}) {
+  return new Promise(resolve => {
+    let done = false, cur = start || '~', first = null;
+    modal(`<div class="modal fp" role="dialog" aria-labelledby="fp-t">
+      <h2 id="fp-t">${esc(title)}</h2>
+      <p class="fp-sub">Claude Code works inside this folder: members read, change and run things there.</p>
+      <form class="fp-path"><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path"><button type="submit" class="icon-btn" title="Go" aria-label="Go">${icon('enter', 16)}</button></form>
+      <div class="fp-bar"><button class="fp-up" data-fp="up">${icon('back', 15)}<span>Up</span></button><span class="fp-where" dir="ltr"></span><button class="fp-new" data-fp="new">${icon('folderPlus', 15)}<span>New folder</span></button></div>
+      <div class="fp-list" role="listbox" aria-label="Folders"></div>
+      <div class="fp-actions"><button class="btn" data-fp="cancel">Cancel</button><button class="btn primary" data-fp="use">${esc(action)}</button></div>
+    </div>`, (bg, close) => {
+      const finish = v => { if (done) return; done = true; close(); resolve(v); };
+      const list = $('.fp-list', bg), inp = bg.querySelector('[name=p]'), where = $('.fp-where', bg), up = $('.fp-up', bg);
+      let data = null;
+      const load = async p => {
+        list.innerHTML = '<div class="muted-note">Loading…</div>';
+        data = await api('GET', '/api/dirs?path=' + encodeURIComponent(p)).catch(e => ({ path: p, dirs: [], error: e.message }));
+        cur = data.path; first ??= cur; inp.value = cur; where.textContent = folderName(cur) || cur; up.disabled = !data.parent;
+        const row = (path, name, sub, ic = 'folder') => `<button class="fp-row" data-fp-go="${esc(path)}" role="option">${icon(ic, 17)}<span class="fp-n" dir="auto">${esc(name)}</span>${sub ? `<span class="fp-s" dir="ltr">${esc(sub)}</span>` : ''}${icon('chevronRight', 14)}</button>`;
+        // Where you opened it, and your home folder, also list your recent and workspace folders and Home.
+        const quick = [...new Set([...(data.recent || []), ...(data.workspaces || []), data.home || '~'])].filter(d => d !== cur).slice(0, 7);
+        const showQuick = quick.length && (cur === first || cur === data.home);
+        list.innerHTML = (showQuick ? `<div class="fp-l">Recent and workspace folders</div>` + quick.map(d => d === (data.home || '~') ? row(d, 'Home', d, 'home') : row(d, folderName(d), d.replace(/\/[^/]*$/, '') || '/', 'o-clock')).join('') + `<div class="fp-l">In ${esc(folderName(cur) || cur)}</div>` : '')
+          + (data.error ? `<div class="muted-note">${esc(data.error)}</div>` : '')
+          + (data.dirs || []).map(d => row((cur.replace(/\/$/, '')) + '/' + d.name, d.name, d.project ? 'project' : '')).join('')
+          + (!data.error && !(data.dirs || []).length ? '<div class="muted-note">No folders inside. You can use this one, or make a new folder.</div>' : '');
+      };
+      list.addEventListener('click', e => { const b = e.target.closest('[data-fp-go]'); if (b) load(b.dataset.fpGo); });
+      bg.querySelector('.fp-path').addEventListener('submit', e => { e.preventDefault(); if (inp.value.trim()) load(inp.value.trim()); });
+      bg.addEventListener('click', async e => {
+        const k = e.target.closest('[data-fp]')?.dataset.fp; if (!k) return;
+        if (k === 'cancel') return finish(null);
+        if (k === 'use') return finish(cur);
+        if (k === 'up' && data?.parent) return load(data.parent);
+        if (k === 'new') {
+          const name = await promptText('New folder', 'Folder name', '');
+          if (!name) return;
+          try { const r = await api('POST', '/api/dirs', { path: cur, name }); await load(r.path); } catch (err) { toast(err.message); }
+        }
+      });
+      bg.addEventListener('mousedown', e => { if (e.target === bg) finish(null); });
+      bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); finish(null); } });
+      load(cur);
+    });
+  });
+}
+// A one-line text question in a small sheet. Resolves to the text, or null.
+function promptText(title, label, value = '') {
+  return new Promise(resolve => {
+    let done = false;
+    modal(`<div class="modal pt-sheet" role="dialog" aria-labelledby="pt-t"><h2 id="pt-t">${esc(title)}</h2>
+      <form><input name="v" dir="auto" autocomplete="off" aria-label="${esc(label)}" placeholder="${esc(label)}" value="${esc(value)}">
+      <div class="fp-actions"><button type="button" class="btn" data-no>Cancel</button><button class="btn primary">OK</button></div></form></div>`, (bg, close) => {
+      const finish = v => { if (done) return; done = true; close(); resolve(v); };
+      const f = bg.querySelector('form'); setTimeout(() => f.v.focus(), 40);
+      f.addEventListener('submit', e => { e.preventDefault(); finish(f.v.value.trim() || null); });
+      bg.querySelector('[data-no]').onclick = () => finish(null);
+      bg.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); finish(null); } });
+    });
+  });
+}
+// The folder chip under the box: which folder this chat's Claude Code sessions work in.
+function chatDirChip(t) {
+  const d = chatDir(t);
+  return `<button class="gpick dir-chip ${t.dir ? 'own' : ''}" data-act="chat-dir" title="Claude Code works in ${esc(tilde(d))}${t.dir ? '' : ' (the workspace folder)'}">${icon('folder', 14)}<span dir="auto">${esc(folderName(tilde(d)))}</span></button>`;
+}
+function chatDirMenu(anchor, t = curThread()) {
+  const d = chatDir(t);
+  menu(anchor, [{ label: tilde(d) },
+    { text: 'Choose another folder…', icon: 'folder', run: () => changeChatDir(t) },
+    ...(t.dir ? [{ text: 'Back to the workspace folder', icon: 'reset', sub: tilde(W().dir), run: () => setChatDir(t, '') }] : []),
+    { text: 'Show its files', icon: 'file', run: () => { if (!S.panel.files) togglePanel('files'); } },
+    '-', { text: 'New chat in another folder…', icon: 'folderPlus', run: () => newThreadIn() },
+  ]);
+}
+async function changeChatDir(t) {
+  const dir = await pickFolder({ title: 'Folder for this chat', start: tilde(chatDir(t)) });
+  if (dir) await setChatDir(t, dir);
+}
+async function setChatDir(t, dir) {
+  const has = (S.messages[t.id] || []).some(m => m.role === 'agent');
+  if (has && !(await ask('Members in this chat start new Claude Code sessions in the new folder (Claude Code keeps a session in one folder). They still see this chat\'s messages.', 'Change folder'))) return;
+  try { await api('PATCH', `/api/threads/${t.id}`, { dir }); await refreshState(); renderMain(); if (S.panel.files) renderPanel(); toast(dir ? 'This chat now works in ' + folderName(dir) : 'Back to the workspace folder'); }
+  catch (e) { toast(e.message); }
+}
+// A new chat (tab) that starts fresh Claude Code sessions in a folder you pick.
+async function newThreadIn(dir) {
+  dir ||= await pickFolder({ title: 'New chat in a folder', action: 'Start the chat here' });
+  if (!dir) return;
+  const c = curChannel();
+  try {
+    const t = await api('POST', `/api/channels/${c.id}/threads`, { title: folderName(dir), dir, fresh: true });
+    await refreshState(); S.thread[c.id] = t.id; persist(); if (S.view !== 'chat') setView('chat'); else renderMain();
+  } catch (e) { toast(e.message); }
+}
+
+// ---------------------------------------------------------------- launch
+// One click: 3 or 5 fresh Claude Code sessions in one folder, side by side in Grid, ready for you.
+function launchSheet() {
+  const c = curChannel(); if (!c) return;
+  const pickA = agentById(c.dmAgentId) || agentById(S.asker?.[c.id]) || agentById(c.agentId) || agents()[0];
+  let n = store.get('launchN', 3), aId = pickA?.id, dir = tilde(chatDir(curThread()));
+  modal(`<div class="modal ln" role="dialog" aria-labelledby="ln-t">
+    <h2 id="ln-t">Launch sessions</h2>
+    <p class="fp-sub">Start several Claude Code sessions at once. They open side by side in Grid, each ready for its own message.</p>
+    <div class="ln-l">How many</div>
+    <div class="ln-n" role="radiogroup" aria-label="How many sessions">${[2, 3, 4, 5].map(k => `<button role="radio" data-ln-n="${k}">${k}</button>`).join('')}</div>
+    <div class="ln-l">Member</div>
+    <div class="ln-a">${agents().map(a => `<button data-ln-a="${a.id}" title="${esc(a.role || '')}">${bloub(a, 22, { key: 'ln:' + a.id })}<span>${esc(a.name)}</span></button>`).join('')}</div>
+    <div class="ln-l">Folder</div>
+    <button class="ln-dir" data-ln="dir">${icon('folder', 17)}<span class="ln-dn" dir="auto"></span><span class="ln-dp" dir="ltr"></span><span class="ln-ch">Change</span></button>
+    <div class="fp-actions"><button class="btn" data-ln="cancel">Cancel</button><button class="btn primary" data-ln="go"></button></div>
+  </div>`, (bg, close) => {
+    const draw = () => {
+      bg.querySelectorAll('[data-ln-n]').forEach(b => { const on = +b.dataset.lnN === n; b.classList.toggle('on', on); b.setAttribute('aria-checked', on); });
+      bg.querySelectorAll('[data-ln-a]').forEach(b => b.classList.toggle('on', b.dataset.lnA === aId));
+      $('.ln-dn', bg).textContent = folderName(dir); $('.ln-dp', bg).textContent = dir;
+      $('[data-ln="go"]', bg).textContent = `Launch ${n}`;
+    };
+    bg.addEventListener('click', async e => {
+      const t = e.target;
+      const nb = t.closest('[data-ln-n]'); if (nb) { n = +nb.dataset.lnN; store.set('launchN', n); return draw(); }
+      const ab = t.closest('[data-ln-a]'); if (ab) { aId = ab.dataset.lnA; return draw(); }
+      const k = t.closest('[data-ln]')?.dataset.ln;
+      if (k === 'cancel') return close();
+      if (k === 'dir') { const d = await pickFolder({ title: 'Folder for the sessions', start: dir }); if (d) { dir = d; draw(); } return; }
+      if (k === 'go') {
+        const go = $('[data-ln="go"]', bg); go.disabled = true; go.textContent = 'Launching…';
+        try {
+          const r = await api('POST', `/api/channels/${c.id}/launch`, { count: n, agentId: aId, dir });
+          await refreshState(); close();
+          const g = G(); g.panes = []; g.max = null; g.rowW = []; saveGrid();
+          for (const th of r.threads) { S.messages[th.id] = []; g.panes.push({ id: uid(), threadId: th.id, agentId: r.agentId, w: 1 }); }
+          saveGrid(); S.gridFocus = g.panes[0]?.id;
+          if (S.view === 'grid') renderMain(); else setView('grid');
+          toast(`${n} sessions ready in ${folderName(dir)}`);
+          setTimeout(() => S.gridEls?.get(S.gridFocus)?.querySelector('.gp-comp textarea')?.focus(), 350);
+        } catch (err) { toast(err.message); go.disabled = false; draw(); }
+      }
+    });
+    draw();
+  });
+}
+
 // ---------------------------------------------------------------- navigation
 function setView(v) {
   S.view = v; persist();
@@ -3486,7 +3642,8 @@ async function openDM(agentId) {
 async function newThread() {
   const c = curChannel();
   const n = c.threads.filter(t => !t.main).length;
-  const t = await api('POST', `/api/channels/${c.id}/threads`, { title: n ? `New thread ${n + 1}` : 'New thread' });
+  const own = curThread()?.dir;   // a new tab stays in the folder of the chat you were in
+  const t = await api('POST', `/api/channels/${c.id}/threads`, { title: n ? `New thread ${n + 1}` : 'New thread', ...(own ? { dir: own } : {}) });
   await refreshState();
   S.thread[c.id] = t.id; persist();
   renderMain();
@@ -3735,6 +3892,8 @@ document.addEventListener('click', async e => {
     case 'user-settings': return userModal();
     case 'user-status': return menu(btn, ['Online', 'Idle', 'Do not disturb'].map(s => ({ text: s, checked: D().user.status === s, run: () => api('PATCH', '/api/user', { status: s }) })), { above: true });
     case 'new-thread': return newThread();
+    case 'chat-dir': return chatDirMenu(btn);
+    case 'launch': return launchSheet();
     case 'chan-agent': {
       const c = curChannel();
       return menu(btn, [{ label: `Default member for #${c.name}` }, ...agents().map(a => ({ text: a.name, av: a, checked: a.id === c.agentId, run: () => { S.asker[c.id] = a.id; persist(); api('PATCH', `/api/channels/${c.id}`, { agentId: a.id }); } }))], { alignRight: true });
@@ -3862,6 +4021,7 @@ function openContext(target, pos) {
     return !menu(pos, [
       { text: 'Rename', icon: 'edit', run: () => renameThreadModal(t) },
       { text: 'New thread', icon: 'branch', run: () => newThread() },
+      { text: 'Change folder…', icon: 'folder', sub: folderName(tilde(chatDir(t))), run: () => changeChatDir(t) },
       ...(t.main ? [] : ['-', { text: 'Close thread', icon: 'close', danger: true, run: () => api('DELETE', `/api/threads/${t.id}`) }]),
     ]);
   }
@@ -4123,6 +4283,8 @@ function moreMenu(anchor) {
   menu(anchor, [
     { text: 'Open in Claude Code', icon: 'terminal', sub: 'Its own screens: /login, /doctor…', run: () => openClaudeCode() },
     { text: 'Add to Grid', icon: 'panes', run: () => { const c = curChannel(); gridAdd(curThread().id, c.dmAgentId || S.asker[c.id] || c.agentId); } },
+    { text: 'Launch sessions…', icon: 'sparkle', sub: '3 or 5 at once', run: () => launchSheet() },
+    { text: 'Chat folder…', icon: 'folder', sub: folderName(tilde(chatDir(curThread()))), run: () => changeChatDir(curThread()) },
     '-',
     { label: 'Panels' },
     { text: 'Canvas', icon: 'edit', checked: !!S.panel.canvas, run: () => S.panel.canvas ? closeCanvas() : canvasMenu(anchor) },

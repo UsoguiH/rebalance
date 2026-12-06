@@ -238,6 +238,17 @@ function tildify(p) { const h = os.homedir(); return p.startsWith(h) ? '~' + p.s
 function untildify(p) { return p.startsWith('~') ? path.join(os.homedir(), p.slice(1)) : p; }
 
 const ws = id => state.workspaces.find(w => w.id === id);
+// The folder Claude Code works in for a chat: the chat's own folder if it has one, else the workspace's.
+const dirOf = (w, t) => (t && t.dir) || w.dir;
+// For routes that take ?wsId=…&t=<thread>: the chat's folder when the thread belongs to that workspace.
+function rootFor(w, q) {
+  const tid = q && q.get && q.get('t'); if (!tid) return w.dir;
+  const f = findThread(tid); return f && f.w.id === w.id ? dirOf(f.w, f.t) : w.dir;
+}
+// Folders you picked recently, newest first (for the folder picker).
+function rememberDir(d) {
+  if (!d) return; state.recentDirs = [d, ...(state.recentDirs || []).filter(x => x !== d)].slice(0, 8);
+}
 const agent = id => state.agents.find(a => a.id === id);
 function findChannel(chId) {
   for (const w of state.workspaces) {
@@ -342,13 +353,13 @@ const chains = new Map();    // `${threadId}:${agentId}` -> Promise (serialize t
 
 const PERMISSION_MODES = { auto: 'auto', edits: 'acceptEdits', plan: 'plan', bypass: 'bypassPermissions', ask: 'dontAsk' };
 
-function systemPromptFor(a, w, c) {
+function systemPromptFor(a, w, c, dir = w.dir) {
   const others = state.agents.filter(x => x.wsId === w.id && x.id !== a.id)
     .map(x => `- @${x.name}: ${x.role}`).join('\n');
   const cat = w.categories.find(k => k.id === c.catId);
   const where = c.dmAgentId ? 'a direct message with the human owner' : `#${c.name}${cat ? ` (category ${cat.name})` : ''}`;
   return [
-    `You are ${a.name}, a member of the "${w.name}" workspace in Crew — a Discord-like team chat where every member is an AI agent (a Claude Code session) that ships real work in the shared folder ${w.dir}.`,
+    `You are ${a.name}, a member of the "${w.name}" workspace in Crew — a Discord-like team chat where every member is an AI agent (a Claude Code session) that ships real work in the folder ${dir}.`,
     a.role ? `Your role: ${a.role}` : `You don't have a job yet. Ask the owner what they want you to own, which sources to use and what to check with them first, then remember it.`,
     a.instructions ? `Extra instructions from the owner:\n${a.instructions}` : '',
     `You are talking in ${where}. Messages from the human owner arrive as user turns. Messages from other members are quoted with their name.`,
@@ -469,7 +480,7 @@ async function runTurn({ found, a, msg, text, mode, fromLabel, depth, chain, all
   } finally {
     running.delete(runKey);
     if (msg.status === 'working') msg.status = 'done';
-    try { msg.canvas = canvasItems(msg, w.dir, PORT); } catch { }
+    try { msg.canvas = canvasItems(msg, dirOf(w, t), PORT); } catch { }
     if (msg.status === 'done' && (msg.approvals || []).some(x => x.status === 'pending')) msg.status = 'waiting';
     msg.durationMs = now() - msg.startedAt;
     if (msg.routineId) noteRoutineRun(msg);
@@ -555,7 +566,7 @@ function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
     const { msg } = entry;
     const key = `${t.id}:${a.id}`;
     const args = ['-p', prompt, '--output-format', 'stream-json', '--verbose', '--include-partial-messages',
-      '--append-system-prompt', systemPromptFor(a, w, c),
+      '--append-system-prompt', systemPromptFor(a, w, c, dirOf(w, t)),
       '--permission-mode', PERMISSION_MODES[mode] || 'auto'];
     if (a.model) args.push('--model', a.model);
     // Custom rules (saved with "Always allow") plus anything approved for this one turn.
@@ -566,14 +577,15 @@ function claudeRun(entry, { w, c, t, a, prompt, mode, allow = [] }) {
     if (mcp) args.push('--mcp-config', mcp);
     const existing = state.sessions[key];
     if (existing) args.push('--resume', existing);
-    else if (t.forkFrom && state.sessions[`${t.forkFrom}:${a.id}`]) args.push('--resume', state.sessions[`${t.forkFrom}:${a.id}`], '--fork-session');
+    else if (t.forkFrom && !t.dir && state.sessions[`${t.forkFrom}:${a.id}`]) args.push('--resume', state.sessions[`${t.forkFrom}:${a.id}`], '--fork-session');
     // A brand-new conversation gets an id Crew picks, so no member can ever end up in another
     // member's (or the host Claude Code's) conversation, whatever the environment says.
     else { entry.newSession = crypto.randomUUID(); args.push('--session-id', entry.newSession); }
-    ensureDir(w.dir);
-    const proc = track(spawn(CLAUDE_BIN, args, { cwd: w.dir, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: POSIX }), 'member', true);
+    const cwd = dirOf(w, t);
+    ensureDir(cwd);
+    const proc = track(spawn(CLAUDE_BIN, args, { cwd, env: childEnv(), stdio: ['ignore', 'pipe', 'pipe'], detached: POSIX }), 'member', true);
     entry.proc = proc;
-    const parser = makeStreamParser(entry, t.id, key, w.dir);
+    const parser = makeStreamParser(entry, t.id, key, cwd);
     let buf = '';
     let stderr = '';
     proc.stdout.on('data', d => {
@@ -1105,7 +1117,7 @@ route('POST', '/api/threads/:tid/messages', async (req, res, p) => {
   if (!targets.length && replied?.role === 'agent' && agent(replied.agentId)) targets = [agent(replied.agentId)];
   const quote = replied ? `(Replying to ${replied.role === 'user' ? 'my earlier message' : agent(replied.agentId)?.name + "'s message"}: "${(replied.role === 'user' ? replied.text : finalText(replied)).replace(/\s+/g, ' ').slice(0, 400)}")\n\n` : '';
   if (!targets.length) {
-    const a = agent(body.agentId) || agent(found.c.dmAgentId) || agent(found.c.agentId)
+    const a = agent(body.agentId) || agent(found.t.agentId) || agent(found.c.dmAgentId) || agent(found.c.agentId)
       || state.agents.find(x => x.wsId === found.w.id);
     if (a) targets = [a];
   }
@@ -1130,7 +1142,7 @@ route('GET', '/api/inbox', (req, res, p, q) => {
 route('POST', '/api/threads/:tid/stop', (req, res, p) => { const n = stopThread(p.tid); emitStructure(); send(res, 200, { stopped: n }); });
 route('GET', '/api/threads/:tid/rewind', (req, res, p) => {
   const f = findThread(p.tid); if (!f) return send(res, 404, {});
-  send(res, 200, { points: rewindPoints(p.tid, f.w.dir) });
+  send(res, 200, { points: rewindPoints(p.tid, dirOf(f.w, f.t)) });
 });
 route('POST', '/api/threads/:tid/rewind', async (req, res, p) => {
   const b = await json(req); const f = findThread(p.tid); if (!f) return send(res, 404, {});
@@ -1144,7 +1156,7 @@ route('POST', '/api/threads/:tid/rewind', async (req, res, p) => {
     const target = {};
     for (const m of owners) { const cp = checkpoints[m.id]; if (cp) for (const [abs, before] of Object.entries(cp.files)) if (!(abs in target) && !(before && before.tooLarge)) target[abs] = before; }
     for (const [abs, before] of Object.entries(target)) {
-      try { safeJoin(f.w.dir, path.relative(path.resolve(f.w.dir), path.resolve(abs))); } catch { continue; }   // only inside the workspace (no "..", no symlinks out)
+      try { const root = dirOf(f.w, f.t); safeJoin(root, path.relative(path.resolve(root), path.resolve(abs))); } catch { continue; }   // only inside the workspace (no "..", no symlinks out)
       try { if (before == null) { if (fs.existsSync(abs)) fs.unlinkSync(abs); } else { fs.mkdirSync(path.dirname(abs), { recursive: true }); fs.writeFileSync(abs, before); } restored.push(path.relative(f.w.dir, abs)); } catch { }
     }
   }
@@ -1166,19 +1178,61 @@ route('POST', '/api/channels/:cid/threads', async (req, res, p) => {
   const found = findChannel(p.cid);
   if (!found) return send(res, 404, { error: 'channel not found' });
   const main = found.c.threads.find(t => t.main) || found.c.threads[0];
-  const t = { id: uid('th_'), title: String(body.title || 'New thread').slice(0, 60), main: false, createdAt: now(), forkFrom: main.id, forkAt: (state.messages[main.id] || []).length };
+  // A chat can work in its own folder (Claude Code works in one folder per session). Then, or when
+  // asked for a fresh start, it begins new Claude Code sessions instead of continuing the main chat's.
+  let dir = null;
+  if (body.dir) { const d = cleanDir(body.dir); if (d.error) return send(res, 400, { error: d.error }); if (d.dir !== found.w.dir) dir = d.dir; }
+  const t = { id: uid('th_'), title: String(body.title || 'New thread').slice(0, 60), main: false, createdAt: now() };
+  if (dir) { t.dir = dir; ensureDir(dir); rememberDir(dir); }
+  if (!dir && !body.fresh) { t.forkFrom = main.id; t.forkAt = (state.messages[main.id] || []).length; }
   found.c.threads.push(t);
   state.messages[t.id] = [];
   // The forked sessions already know everything said in the main chat.
-  for (const k of Object.keys(state.seen)) if (k.startsWith(main.id + ':')) state.seen[t.id + k.slice(main.id.length)] = 0;
+  if (t.forkFrom) for (const k of Object.keys(state.seen)) if (k.startsWith(main.id + ':')) state.seen[t.id + k.slice(main.id.length)] = 0;
   save(); emitStructure();
   send(res, 200, t);
+});
+// "Launch 3" / "Launch 5": that many fresh Claude Code sessions at once, each its own chat in this channel,
+// in one folder, ready for you to talk to (the page opens them side by side in Grid).
+route('POST', '/api/channels/:cid/launch', async (req, res, p) => {
+  const b = await json(req); const found = findChannel(p.cid);
+  if (!found) return send(res, 404, { error: 'channel not found' });
+  const n = Math.round(Number(b.count));
+  if (!(n >= 1 && n <= 8)) return send(res, 400, { error: 'Launch between 1 and 8 sessions.' });
+  const a = agent(b.agentId) || agent(found.c.dmAgentId) || agent(found.c.agentId);
+  if (!a || a.wsId !== found.w.id) return send(res, 400, { error: 'Pick a member for the sessions.' });
+  let dir = null;
+  if (b.dir) { const d = cleanDir(b.dir); if (d.error) return send(res, 400, { error: d.error }); dir = d.dir; ensureDir(dir); rememberDir(dir); }
+  const used = new Set(found.c.threads.map(t => t.title));
+  let k = 1; const threads = [];
+  for (let i = 0; i < n; i++) {
+    while (used.has(`${a.name} ${k}`)) k++;
+    const t = { id: uid('th_'), title: `${a.name} ${k}`, main: false, createdAt: now(), agentId: a.id, launch: true };
+    used.add(t.title);
+    if (dir && dir !== found.w.dir) t.dir = dir;
+    found.c.threads.push(t); state.messages[t.id] = []; threads.push(t);
+  }
+  save(); emitStructure();
+  send(res, 200, { agentId: a.id, threads });
 });
 route('PATCH', '/api/threads/:tid', async (req, res, p) => {
   const body = await json(req); const f = findThread(p.tid);
   if (!f) return send(res, 404, {});
   if (body.title) f.t.title = String(body.title).slice(0, 60);
   if ('pinned' in body) f.t.pinned = !!body.pinned;
+  if ('dir' in body) {
+    let dir = null;
+    if (body.dir) { const d = cleanDir(body.dir); if (d.error) return send(res, 400, { error: d.error }); if (d.dir !== f.w.dir) dir = d.dir; }
+    if ((dir || null) !== (f.t.dir || null)) {
+      if ([...running.values()].some(r => r.threadId === f.t.id)) return send(res, 409, { error: 'Stop the members working in this chat first.' });
+      // Claude Code keeps a session in the folder it started in: members here start new sessions,
+      // with this chat's messages so far as context.
+      for (const k of Object.keys(state.sessions)) if (k.startsWith(f.t.id + ':')) delete state.sessions[k];
+      for (const k of Object.keys(state.seen)) if (k.startsWith(f.t.id + ':')) state.seen[k] = 0;
+      delete f.t.forkFrom; delete f.t.forkAt;
+      if (dir) { f.t.dir = dir; ensureDir(dir); rememberDir(dir); } else delete f.t.dir;
+    }
+  }
   save(); emitStructure(); send(res, 200, f.t);
 });
 route('DELETE', '/api/threads/:tid', (req, res, p) => {
@@ -1480,7 +1534,15 @@ route('POST', '/api/workspaces', async (req, res) => {
 route('PATCH', '/api/workspaces/:id', async (req, res, p) => {
   const b = await json(req); const w = ws(p.id); if (!w) return send(res, 404, {});
   if (b.name) { w.name = String(b.name).slice(0, 40); w.initials = initials(w.name); }
-  if (b.dir) { const d = cleanDir(b.dir); if (d.error) return send(res, 400, { error: d.error }); w.dir = d.dir; ensureDir(w.dir); }
+  if (b.dir) {
+    const d = cleanDir(b.dir); if (d.error) return send(res, 400, { error: d.error });
+    if (d.dir !== w.dir) {
+      // Chats that follow the workspace folder start new Claude Code sessions there (a session lives in one folder).
+      const follow = new Set(w.channels.flatMap(c => c.threads).filter(t => !t.dir).map(t => t.id + ':'));
+      for (const k of Object.keys(state.sessions)) if (follow.has(k.slice(0, k.indexOf(':') + 1))) { delete state.sessions[k]; state.seen[k] = 0; }
+      w.dir = d.dir; ensureDir(w.dir); rememberDir(w.dir);
+    }
+  }
   if (b.color) w.color = b.color;
   if ('agentsCollapsed' in b) w.agentsCollapsed = !!b.agentsCollapsed;
   save(); emitStructure(); send(res, 200, w);
@@ -1493,6 +1555,34 @@ route('PATCH', '/api/user', async (req, res) => {
   save(); emitStructure(); send(res, 200, state.user);
 });
 // A workspace folder: an absolute path without a trailing slash, and not your home folder or the disk's root.
+// The folder picker: folders on this computer (not hidden ones), recent picks and workspace folders.
+route('GET', '/api/dirs', (req, res, p, q) => {
+  const home = os.homedir();
+  const abs = path.resolve(untildify(String(q.get('path') || '~')));
+  let dirs = [], error = null;
+  try {
+    dirs = fs.readdirSync(abs, { withFileTypes: true })
+      .filter(e => !e.name.startsWith('.') && (e.isDirectory() || (e.isSymbolicLink() && (() => { try { return fs.statSync(path.join(abs, e.name)).isDirectory(); } catch { return false; } })())))
+      .map(e => e.name).filter(n => !['node_modules', '__pycache__'].includes(n))
+      .sort((x, y) => x.localeCompare(y, undefined, { sensitivity: 'base', numeric: true })).slice(0, 500);
+  } catch (e) { error = e.code === 'ENOENT' ? 'This folder does not exist yet. Crew creates it when you pick it.' : e.message; }
+  const parent = path.dirname(abs) !== abs ? tildify(path.dirname(abs)) : null;
+  const isProject = n => { try { return fs.existsSync(path.join(abs, n, '.git')) || fs.existsSync(path.join(abs, n, 'package.json')) || fs.existsSync(path.join(abs, n, 'CLAUDE.md')); } catch { return false; } };
+  send(res, 200, {
+    path: tildify(abs), parent, home: tildify(home), error,
+    dirs: dirs.map(n => ({ name: n, project: dirs.length <= 200 && isProject(n) })),
+    recent: (state.recentDirs || []).filter(d => fs.existsSync(d)).map(tildify),
+    workspaces: [...new Set(state.workspaces.map(w => tildify(w.dir)))],
+  });
+});
+route('POST', '/api/dirs', async (req, res) => {
+  const b = await json(req);
+  const name = String(b.name || '').trim();
+  if (!name || /[\/\0]/.test(name) || name === '.' || name === '..') return send(res, 400, { error: 'Give the new folder a name (no slashes).' });
+  const d = cleanDir(path.join(untildify(String(b.path || '~')), name)); if (d.error) return send(res, 400, { error: d.error });
+  try { fs.mkdirSync(d.dir, { recursive: true }); } catch (e) { return send(res, 400, { error: e.message }); }
+  send(res, 200, { path: tildify(d.dir) });
+});
 function cleanDir(d) {
   const dir = path.resolve(untildify(String(d || '').trim()));
   if (!String(d || '').trim()) return { error: 'Choose a folder for this workspace.' };
@@ -1509,19 +1599,20 @@ function initials(name) {
 
 route('GET', '/api/files', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
-  let dir; try { dir = safeJoin(w.dir, q.get('path') || '.'); } catch (e) { return send(res, 400, { error: e.message }); }
+  const root = rootFor(w, q);
+  let dir; try { dir = safeJoin(root, q.get('path') || '.'); } catch (e) { return send(res, 400, { error: e.message }); }
   try {
     const entries = await fsp.readdir(dir, { withFileTypes: true });
     const list = entries.filter(e => !['.git', 'node_modules', '.DS_Store'].includes(e.name))
       .map(e => ({ name: e.name, dir: e.isDirectory() }))
       .sort((a, b) => (b.dir - a.dir) || a.name.localeCompare(b.name));
-    send(res, 200, { root: tildify(w.dir), path: path.relative(w.dir, dir), entries: list });
-  } catch (e) { send(res, 200, { root: tildify(w.dir), path: '', entries: [], error: e.message }); }
+    send(res, 200, { root: tildify(root), path: path.relative(root, dir), entries: list });
+  } catch (e) { send(res, 200, { root: tildify(root), path: '', entries: [], error: e.message }); }
 });
 route('GET', '/api/file', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
   try {
-    const full = safeJoin(w.dir, q.get('path'));
+    const full = safeJoin(rootFor(w, q), q.get('path'));
     const st = await fsp.stat(full);
     if (st.size > 512 * 1024) return send(res, 200, { path: q.get('path'), tooLarge: true, size: st.size });
     send(res, 200, { path: q.get('path'), content: await fsp.readFile(full, 'utf8'), size: st.size });
@@ -1531,7 +1622,7 @@ route('PUT', '/api/file', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
   const b = await json(req);
   try {
-    const full = safeJoin(w.dir, b.path);
+    const full = safeJoin(rootFor(w, q), b.path);
     if (typeof b.content !== 'string' || b.content.length > 2 * 1024 * 1024) return send(res, 400, { error: 'Too large' });
     await fsp.mkdir(path.dirname(full), { recursive: true });
     await fsp.writeFile(full, b.content);
@@ -1543,7 +1634,7 @@ route('POST', '/api/upload', async (req, res, p, q) => {
   // Keep names in any language (تقرير المبيعات.pdf → تقرير-المبيعات.pdf); only spaces and symbols change.
   const name = path.basename(String(q.get('name') || 'file').normalize('NFC')).replace(/\s+/g, '-').replace(/[^\p{L}\p{M}\p{N}._-]+/gu, '_').replace(/^\.+/, '').slice(0, 120) || 'file';
   const relPath = path.join('uploads', `${Date.now().toString(36)}-${name}`);
-  const full = safeJoin(w.dir, relPath);
+  const full = safeJoin(rootFor(w, q), relPath);
   ensureDir(path.dirname(full));
   await fsp.writeFile(full, await readBody(req));
   send(res, 200, { path: relPath });
@@ -1571,7 +1662,7 @@ route('POST', '/api/terminal/stop', async (req, res) => {
 });
 route('GET', '/api/docx', async (req, res, p, q) => {
   const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
-  try { send(res, 200, { html: await docxToHtml(safeJoin(w.dir, q.get('path'))) }); } catch (e) { send(res, 400, { error: e.message }); }
+  try { send(res, 200, { html: await docxToHtml(safeJoin(rootFor(w, q), q.get('path'))) }); } catch (e) { send(res, 400, { error: e.message }); }
 });
 // A member's dev server, reachable from the device Crew is open on.
 route('GET', '/api/preview', async (req, res, p, q) => {
@@ -1641,11 +1732,13 @@ route('POST', '/api/pty', async (req, res) => {
   const a = agent(b.agentId);
   const args = [path.join(__dirname, 'pty-helper.py'), String(Math.min(500, Math.max(20, b.cols | 0 || 100))), String(Math.min(300, Math.max(5, b.rows | 0 || 30))), '--', CLAUDE_BIN,
     ...(sid ? ['--resume', sid, '--fork-session'] : []), ...(a?.model ? ['--model', a.model] : [])];
-  ensureDir(w.dir);
+  const ft = b.threadId && findThread(b.threadId);
+  const cwd = ft && ft.w.id === w.id ? dirOf(w, ft.t) : w.dir;
+  ensureDir(cwd);
   // At most 4 at once: opening another closes the oldest.
   const live = [...ptys.values()].filter(x => !x.exited);
   while (live.length >= 4) { const old = live.shift(); try { old.proc.kill('SIGTERM'); } catch { } }
-  const proc = track(spawn(py, args, { cwd: w.dir, env: { ...childEnv(), TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }), 'pty');
+  const proc = track(spawn(py, args, { cwd, env: { ...childEnv(), TERM: 'xterm-256color' }, stdio: ['pipe', 'pipe', 'pipe', 'pipe'] }), 'pty');
   for (const st of [proc.stdin, proc.stdio[3]]) st?.on('error', () => { });   // writes after it closed are ignored
   const id = uid('pty_');
   const t = { id, proc, chunks: [], size: 0, watchers: new Set(), exited: false, wsId: w.id, typed: false, idle: null };
@@ -1767,8 +1860,9 @@ const server = http.createServer(async (req, res) => {
     // Workspace files, served as-is for Canvas (PDFs, HTML pages with their assets, images).
     if (url.pathname.startsWith('/raw/')) {
       const [, , wsId, ...rest] = url.pathname.split('/');
-      const w = ws(wsId); if (!w) return send(res, 404, { error: 'not found' });
-      return await serveRaw(res, w.dir, decodeURIComponent(rest.join('/')));
+      const w = ws(wsId); const ft = !w && findThread(wsId);
+      if (!w && !ft) return send(res, 404, { error: 'not found' });
+      return await serveRaw(res, w ? w.dir : dirOf(ft.w, ft.t), decodeURIComponent(rest.join('/')));
     }
     if (url.pathname.startsWith('/api/')) {
       for (const r of routes) {
