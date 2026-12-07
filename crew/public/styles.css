@@ -2305,3 +2305,36 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
   .modal.fs .fp-actions .btn.primary { flex: 1; max-width: none; }
 }
 .fs-path[hidden] { display: none; }
+
+/* ------------------------------------------------------------------ home: members and Claude sessions */
+.hm-tiles { display: grid; grid-template-columns: repeat(auto-fill, minmax(132px, 1fr)); gap: 8px; }
+.hm-tile { display: flex; flex-direction: column; align-items: center; gap: 6px; min-height: 118px; padding: 14px 8px 12px; border-radius: 18px; background: #1f1f1f; text-align: center; transition: background .15s, transform .1s; }
+.hm-tile:hover { background: #2a2a2a; }
+.hm-tile:active { transform: scale(.98); }
+.hm-tile:focus-visible, .hm-row:focus-visible, .hm-more:focus-visible { outline: 2px solid #8ea6f3; outline-offset: 2px; }
+.hm-n { font-size: 0.9375rem; font-weight: 600; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-s { font-size: 0.75rem; color: #8a8a8a; max-width: 100%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-s.on { color: #c9c9c9; }
+.hm-list { display: flex; flex-direction: column; gap: 2px; margin: 0 -10px; }
+.hm-row { display: flex; align-items: center; gap: 12px; width: 100%; min-height: 60px; padding: 8px 10px; border-radius: 14px; text-align: start; }
+.hm-row:hover { background: #222; }
+.hm-rb { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 3px; }
+.hm-r1 { display: flex; align-items: center; gap: 8px; min-width: 0; font-size: 0.8125rem; color: #8a8a8a; white-space: nowrap; }
+.hm-r1 b { font-size: 0.875rem; font-weight: 600; flex: none; }
+.hm-where { overflow: hidden; text-overflow: ellipsis; min-width: 0; }
+.hm-dir { display: inline-flex; align-items: center; gap: 4px; flex: none; color: #777; padding: 1px 7px; border-radius: 8px; background: #222; font-size: 0.75rem; max-width: 140px; overflow: hidden; }
+.hm-dir span { overflow: hidden; text-overflow: ellipsis; }
+.hm-r2 { font-size: 0.875rem; color: #cfcfcf; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.hm-t { flex: none; font-size: 0.75rem; color: #6f6f6f; font-variant-numeric: tabular-nums; }
+.hm-dot { display: block; width: 8px; height: 8px; border-radius: 50%; background: var(--green); animation: breathe 1.4s ease-in-out infinite; }
+.hm-more { margin-top: 8px; height: 40px; padding: 0 16px; border-radius: 20px; background: #2a2a2a; color: #e6e6e6; font-size: 0.8125rem; font-weight: 500; }
+.hm-more:hover { background: #333; }
+@media (max-width: 640px) {
+  .hm-tiles { grid-template-columns: repeat(3, 1fr); }
+  .hm-tile { min-height: 108px; padding: 12px 6px 10px; }
+  .hm-dir { display: none; }
+  .hm-row { min-height: 64px; }
+}
+@media (prefers-reduced-motion: reduce) { .hm-dot { animation: none; } }
+.hm-tile, .hm-row { animation: rise .35s var(--ease-out) both; animation-delay: calc(min(var(--i, 0), 10) * 40ms + 80ms); }
+@media (prefers-reduced-motion: reduce) { .hm-tile, .hm-row { animation: none; } }

@@ -70,7 +70,7 @@ These follow Discord and Claude Code patterns.
 - **Changes pane**: click `+12 −1` on a reply, or press ⌘/Ctrl Shift D, to see a diff of every file that reply changed.
 - **While a member works**, its avatar moves next to a shimmering phrase that cycles: "Working on it", "Making progress", "Getting it done", "Handling it". Tap it, or hover on desktop, to see the current step and the ones before it.
 - **A calm message box.** The bar holds only what you use every time: **+**, your message, who answers, the chat's folder and the mic/send button. Everything else is in **+**: Upload a file, Commands, Hand to a member, Start a thread, Plan first, **Safety mode** (Auto, Accept edits, Plan, Bypass) and **Canvas**. Canvas shows a chip in the bar only while it's on, and Bypass permissions shows a red chip so you always know (it asks you to confirm first).
-- **Cost** shows on each reply's header, and Home shows what was spent today.
+- **Cost** shows on each reply's header.
 - **Ctrl O** switches between Normal (steps folded) and Verbose (every step) views. **?** or ⌘/Ctrl / opens the shortcuts list.
 - **New threads** are named after their first message. Their copied history is folded into "Show N earlier messages".
 - **Critic** (#ux-audit) is a brutally honest UX tester. Ask it for the top 20 problems. See `UX-AUDIT.md`.
@@ -196,6 +196,16 @@ Talk to members in Arabic the same way as in English. Tested with real Claude Co
 - **Keyboard shortcuts** (Ctrl/⌘+K, Ctrl+O, ⌘⇧D, ⌘⇧P, and A–D for answers) work with the Arabic keyboard layout.
 - **Dictation** listens for Arabic when you write Arabic. Right-click (or long-press) the mic to choose Auto, العربية or English.
 - **Canvas** picks up files with Arabic names that a member's command produced.
+
+## Home
+
+Home keeps to three things, most urgent first, so there is little to scan:
+
+- **Needs you:** up to 3 replies waiting for your OK or still unread (**See all** opens the Inbox).
+- **Members:** every member as a tile, showing where they're working right now, or how many sessions they have, or Free. Click a tile to message them.
+- **Claude sessions:** every Claude Code session in the workspace (one per member per chat), working ones first with a green dot, each with its chat, folder and last line. The first 6 show; **Show all** lists the rest. Click one to open that chat.
+
+Above them are one summary line and a box to give the lead member a task.
 
 ## Hide the side panel
 

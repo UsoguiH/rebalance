@@ -2925,7 +2925,6 @@ async function renderHome(main) {
       <input id="quickin" placeholder="Give ${esc(lead?.name || 'the team')} a task — it lands in #${esc(general?.name || 'general')}" autocomplete="off">
       <button class="cbtn send" title="Send">${icon('send')}</button>
     </form>
-    <div class="quick-hints enter">${['Plan this week', 'What did everyone ship today?', 'What needs my decision?'].map((h, i) => `<button class="hint fu" style="--i:${i}" data-quick="${esc(h)}">${esc(h)}</button>`).join('')}</div>
     <div id="homebody"></div>
   </div></div></div>`;
   const go = async text => {
@@ -2935,57 +2934,68 @@ async function renderHome(main) {
     await api('POST', `/api/threads/${S.thread[general.id]}/messages`, { text, agentId: general.agentId, mode: S.mode });
   };
   $('#quick').addEventListener('submit', e => { e.preventDefault(); go($('#quickin').value); });
-  $$('[data-quick]').forEach(b => b.onclick = () => go(b.dataset.quick));
   await refreshHome();
 }
+// Home shows three things, most urgent first (few choices: Hick's law): what needs you, every member,
+// and every Claude Code session. Long lists show their first few with "Show all".
 async function refreshHome() {
   if (S.view !== 'home' || !$('#homebody')) return;
-  await loadInbox();
   const w = W(); const ags = agents();
+  const [, sess] = await Promise.all([loadInbox(), api('GET', `/api/sessions?wsId=${w.id}`).catch(() => [])]);
+  if (S.view !== 'home' || !$('#homebody')) return;
   const run = D().running.filter(r => ags.some(a => a.id === r.agentId));
   const busy = new Set(run.map(r => r.agentId));
   const unread = S.inbox.filter(it => it.status === 'waiting' || it.ts > (D().reads[it.channelId] || 0));   // an OK still to give stays until you give it
-  const dayStart = new Date(); dayStart.setHours(0, 0, 0, 0);
-  const today = S.inbox.filter(it => it.ts >= +dayStart);
-  const files = new Map();
-  for (const it of today) for (const f of it.files || []) {
-    const cur = files.get(f.file) || { file: f.file, add: 0, del: 0, by: new Set(), ts: 0 };
-    cur.add += f.add || 0; cur.del += f.del || 0; cur.by.add(it.agentId); cur.ts = Math.max(cur.ts, it.ts);
-    files.set(f.file, cur);
-  }
-  const fileList = [...files.values()].sort((a, b) => b.ts - a.ts);
+  // Sessions: every member in every chat, working ones first (a session that is running may not have a reply yet).
+  const key = x => x.threadId + ':' + x.agentId;
+  const all = new Map((Array.isArray(sess) ? sess : []).map(x => [key(x), x]));
+  for (const r of run) if (!all.has(key(r))) { const f = chanOfThread(r.threadId); if (f) all.set(key(r), { channelId: f.c.id, threadId: r.threadId, threadTitle: f.t.title, agentId: r.agentId, dir: tilde(chatDir(f.t)), ts: r.startedAt || Date.now(), status: 'working', text: '' }); }
+  const list = [...all.values()].map(x => ({ ...x, live: run.find(r => r.threadId === x.threadId && r.agentId === x.agentId) }))
+    .filter(x => agentById(x.agentId)).sort((a, b) => (!!b.live - !!a.live) || b.ts - a.ts);
+  S.homeAll ??= false;
+  const shown = S.homeAll ? list : list.slice(0, 6);
   const parts = [];
   parts.push(run.length ? `${busy.size} ${busy.size === 1 ? 'member is' : 'members are'} working` : 'Everyone is free');
-  if (unread.length) parts.push(`${unread.length} ${unread.length === 1 ? 'reply is' : 'replies are'} waiting for you`);
-  if (fileList.length) parts.push(`${fileList.length} ${fileList.length === 1 ? 'file' : 'files'} changed today`);
+  if (unread.length) parts.push(`${unread.length} ${unread.length === 1 ? 'reply needs' : 'replies need'} you`);
+  parts.push(`${list.length} ${list.length === 1 ? 'session' : 'sessions'}`);
   const hl = $('#headline'); if (hl) hl.textContent = parts.join(' · ') + '.';
-  const minutes = Math.round(today.reduce((s, it) => s + (it.durationMs || 0), 0) / 60000);
-  const spent = today.reduce((s, it) => s + (it.costUsd || 0), 0);
-
+  const nSess = id => list.filter(x => x.agentId === id).length;
+  const memberTile = (a, i) => {
+    const r = run.find(r => r.agentId === a.id); const f = r && chanOfThread(r.threadId); const n = nSess(a.id);
+    return `<button class="hm-tile" style="--i:${i}" data-home-dm="${a.id}" title="Message ${esc(a.name)}">
+      ${bloub(a, 40, { state: r ? liveState(a.id) : 'idle', key: a.id + ':home' })}
+      <span class="hm-n" style="color:${a.color}">${esc(a.name)}</span>
+      <span class="hm-s ${r ? 'on' : ''}">${r ? `<span class="shimmer">${esc(whereLabel(f?.c, f?.t))}</span>` : n ? `${n} ${n === 1 ? 'session' : 'sessions'}` : 'Free'}</span>
+    </button>`;
+  };
+  const sessRow = (x, i) => {
+    const a = agentById(x.agentId); const f = chanOfThread(x.threadId);
+    const line = x.live ? (x.live.activity || 'Working') : x.status === 'waiting' ? 'Needs your OK: ' + x.text : (x.text || 'No reply yet');
+    return `<button class="hm-row" style="--i:${i}" data-go-thread="${x.threadId}">
+      ${avHtml(a, 30, !!x.live)}
+      <span class="hm-rb"><span class="hm-r1"><b style="color:${a.color}">${esc(a.name)}</b><span class="hm-where" dir="auto">${esc(whereLabel(f?.c, f?.t))}</span><span class="hm-dir">${icon('folder', 12)}<span dir="auto">${esc(folderName(x.dir || tilde(chatDir(f?.t))))}</span></span></span>
+      <span class="hm-r2 ${x.live ? 'shimmer' : ''}" dir="auto">${esc(line)}</span></span>
+      <span class="hm-t">${x.live ? '<span class="hm-dot"></span>' : esc(ago(x.ts))}</span>
+    </button>`;
+  };
   $('#homebody').innerHTML = `
+    ${unread.length ? `<section class="hs">
+      <div class="hs-head"><h2>Needs you</h2>${unread.length > 3 ? `<button class="link" data-view="inbox">See all ${unread.length}</button>` : ''}</div>
+      ${unread.slice(0, 3).map(actRow).join('')}
+    </section>` : ''}
     <section class="hs">
-      <div class="hs-head"><h2>Right now</h2><span class="muted">${minutes ? `${minutes} min of work today` : ''}${minutes && spent ? ' · ' : ''}${spent ? `${costLabel(spent)} spent today` : D().meta.preview ? ' · nothing is charged in the preview' : ''}</span></div>
-      ${run.length ? `<div class="live-grid">${run.map((r, i) => {
-        const a = agentById(r.agentId); const f = chanOfThread(r.threadId);
-        return `<button class="live-card fu" style="--i:${i}" data-go-thread="${r.threadId}">
-          <div class="lc-top">${avHtml(a, 34, true)}<div class="lc-meta"><b style="color:${a?.color}">${esc(a?.name)}</b><span class="muted">in ${esc(whereLabel(f?.c, f?.t))}</span></div><span class="muted tnum" data-start="${r.startedAt || Date.now()}">${fmtDur(Date.now() - (r.startedAt || Date.now()))}</span></div>
-          <div class="lc-act shimmer" data-live-act="${r.agentId}">${esc(r.activity || 'Working')}</div>
-          <div class="progress"></div></button>`;
-      }).join('')}</div>` : `<div class="idle-note">Nobody is working right now. Give someone a task above.</div>`}
-      <div class="free">${ags.filter(a => !busy.has(a.id)).map(a => `<button class="free-chip" data-member="${a.id}">${avHtml(a, 20)}${esc(a.name)}</button>`).join('')}</div>
+      <div class="hs-head"><h2>Members</h2><span class="muted">${ags.length}</span></div>
+      <div class="hm-tiles">${ags.map(memberTile).join('')}</div>
     </section>
     <section class="hs">
-      <div class="hs-head"><h2>Waiting for you</h2>${unread.length ? `<button class="link" data-act="read-all">Mark all read</button>` : ''}</div>
-      ${unread.length ? unread.slice(0, 6).map(actRow).join('') : `<div class="idle-note">${icon('check', 15)} You're all caught up.</div>`}
-    </section>
-    ${fileList.length ? `<section class="hs"><div class="hs-head"><h2>Changed today</h2></div>
-      <div class="files-today">${fileList.slice(0, 8).map(f => `<button class="ft" data-file="${esc(f.file)}">${icon('file', 15)}<span class="ft-name">${esc(f.file)}</span>
-        <span class="ft-by">${[...f.by].map(id => avHtml(agentById(id), 18)).join('')}</span>
-        <span class="diff"><span style="color:var(--green)">+${f.add}</span> <span style="color:var(--red)">−${f.del}</span></span></button>`).join('')}</div></section>` : ''}
-    <section class="hs"><div class="hs-head"><h2>Recent activity</h2></div>
-      ${S.inbox.filter(it => !unread.includes(it)).slice(0, 8).map(actRow).join('') || '<div class="idle-note">Nothing yet.</div>'}
+      <div class="hs-head"><h2>Claude sessions</h2><span class="muted">${list.length}${run.length ? ` · ${run.length} working` : ''}</span></div>
+      ${list.length ? `<div class="hm-list">${shown.map(sessRow).join('')}</div>
+        ${list.length > 6 ? `<button class="hm-more" data-home-more>${S.homeAll ? 'Show fewer' : `Show all ${list.length}`}</button>` : ''}`
+        : '<div class="idle-note">No sessions yet. Give someone a task above.</div>'}
     </section>`;
-  $$('#homebody [data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[w.id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); } });
+  document.querySelectorAll('#homebody [data-go-thread]').forEach(b => b.onclick = () => { const f = chanOfThread(b.dataset.goThread); if (f) { S.chan[w.id] = f.c.id; S.thread[f.c.id] = f.t.id; persist(); setView('chat'); } });
+  document.querySelectorAll('#homebody [data-home-dm]').forEach(b => b.onclick = () => openDM(b.dataset.homeDm));
+  document.querySelector('#homebody [data-home-more]')?.addEventListener('click', () => { S.homeAll = !S.homeAll; refreshHome(); });
 }
 
 // ---------------------------------------------------------------- notifications

@@ -1139,6 +1139,24 @@ route('GET', '/api/inbox', (req, res, p, q) => {
   send(res, 200, out.slice(0, 80));
 });
 
+// Every Claude Code session in a workspace: one per member per chat (a chat keeps one session per member).
+route('GET', '/api/sessions', (req, res, p, q) => {
+  const w = ws(q.get('wsId')); if (!w) return send(res, 404, {});
+  const out = [];
+  for (const c of w.channels) for (const t of c.threads) {
+    const last = new Map();
+    for (const m of state.messages[t.id] || []) if (m.role === 'agent' && m.agentId) last.set(m.agentId, m);
+    for (const k of Object.keys(state.sessions || {})) if (k.startsWith(t.id + ':')) { const aid = k.slice(t.id.length + 1); if (!last.has(aid)) last.set(aid, null); }
+    for (const [agentId, m] of last) {
+      if (!state.agents.some(a => a.id === agentId)) continue;
+      out.push({ channelId: c.id, threadId: t.id, threadTitle: t.title, main: !!t.main, agentId, dir: tildify(dirOf(w, t)), ts: m?.ts || t.createdAt || 0, status: m?.status || 'idle',
+        text: m ? (finalText(m) || m.error || '').replace(/\s+/g, ' ').slice(0, 160) : '' });
+    }
+  }
+  out.sort((a, b) => b.ts - a.ts);
+  send(res, 200, out.slice(0, 300));
+});
+
 route('POST', '/api/threads/:tid/stop', (req, res, p) => { const n = stopThread(p.tid); emitStructure(); send(res, 200, { stopped: n }); });
 route('GET', '/api/threads/:tid/rewind', (req, res, p) => {
   const f = findThread(p.tid); if (!f) return send(res, 404, {});

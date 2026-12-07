@@ -338,6 +338,12 @@ Reuse these classes. Don't make near-copies.
 - The active tab is `#262626` with a 1.5px `--accent` border.
 - **+** after the tabs opens the New chat sheet, folder first.
 
+**Home.** Home has the summary line, the task box, and at most three sections: Needs you (≤ 3), Members (tiles) and Claude sessions (first 6, then Show all).
+
+- Member tiles (`.hm-tile`) are `#1f1f1f`, radius 18, no border, `#2a2a2a` on hover. Each tile has a 40px avatar, the name in the member's color, and one grey status line.
+- Session rows (`.hm-row`) are 60px, with no fill until hover (`#222`). Working sessions come first with a green breathing dot.
+- Don't add more sections. Put extra things on their own page.
+
 **Status pill.** 24px, radius 12, `#2f2f2f`, 12px text, with a 7px dot: green for available, the member's color and breathing while working. The working text shimmers.
 
 **Toasts.**
