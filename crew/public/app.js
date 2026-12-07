@@ -3552,7 +3552,7 @@ function folderSheet({ title = 'New chat', start, action = 'Start' } = {}) {
       <p class="fp-sub">Pick the folder Claude Code works in.</p>
       <button class="fs-browse" data-fs="browse">
         <span class="fs-bi">${icon('folder', 30)}</span>
-        <span class="fs-bt"><b>Browse folders…</b><span>${native ? 'Opens File Explorer on this computer' : 'Look through the folders on the computer Crew runs on'}</span></span>
+        <span class="fs-bt"><b>Browse folders…</b><span>${native ? 'Opens File Explorer' : 'Any folder on the computer Crew runs on'}</span></span>
         ${icon('chevronRight', 20)}
       </button>
       <div class="fs-l">Recent</div>
