@@ -2266,3 +2266,41 @@ details.step-note .md { margin: 4px 0 4px 24px; font-size: 0.8125rem; color: #b5
 .ts-seg button[aria-checked="true"] { background: #2b3a5c; color: #f0f0f0; }
 .ts-seg button[aria-checked="true"] span { color: #a8c7fa; }
 .ts-seg button:focus-visible { outline: 2px solid #8ea6f3; outline-offset: 1px; }
+
+/* ------------------------------------------------------------------ new chat: where it works (big Browse) */
+.modal.fs { width: 540px; max-width: 100%; padding: 26px 24px 22px; display: flex; flex-direction: column; }
+.modal.fs h2 { font-size: 1.25rem; }
+.fs-browse { display: flex; align-items: center; gap: 16px; width: 100%; min-height: 96px; padding: 16px 18px 16px 16px; margin: 2px 0 18px; border-radius: 20px; text-align: start;
+  background: linear-gradient(135deg, #1d2a45 0%, #172036 100%); border: 1.5px solid #2f4370; color: #e8eefc; transition: background .15s, border-color .15s, transform .1s; }
+.fs-browse:hover { background: linear-gradient(135deg, #233458 0%, #1a2640 100%); border-color: #4a68a8; }
+.fs-browse:active { transform: scale(.99); }
+.fs-browse:focus-visible { outline: 2px solid #8ea6f3; outline-offset: 2px; }
+.fs-bi { width: 60px; height: 60px; flex: none; border-radius: 17px; background: #a8c7fa; color: #10213f; display: grid; place-items: center; }
+.fs-bt { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 4px; }
+.fs-bt b { font-size: 1.1875rem; font-weight: 600; letter-spacing: -.2px; }
+.fs-bt span { font-size: 0.875rem; color: #9fb3da; }
+.fs-browse > .ic:last-child { color: #7f97c8; flex: none; }
+.fs-l { color: #7d7d7d; font-size: 0.75rem; font-weight: 600; letter-spacing: .02em; padding: 0 4px 6px; }
+.fs-rec { display: flex; flex-direction: column; gap: 2px; margin: 0 -6px; }
+.fs-row { display: flex; align-items: center; gap: 12px; min-height: 48px; padding: 0 12px; border-radius: 12px; color: #d8d8d8; font-size: 0.9375rem; text-align: start; }
+.fs-row:hover, .fs-row:focus-visible { background: #242424; }
+.fs-row > .ic { color: #8a8a8a; flex: none; }
+.fs-row[aria-checked="true"] { background: #1f2a3d; color: #f0f0f0; }
+.fs-row[aria-checked="true"] > .ic { color: #a8c7fa; }
+.fs-row .fp-n { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.fs-row .fp-s { color: #777; font-size: 0.8125rem; max-width: 50%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; direction: ltr; }
+.fs-type { align-self: flex-start; display: inline-flex; align-items: center; gap: 6px; height: 34px; padding: 0 10px; margin: 10px 0 4px -4px; border-radius: 17px; color: #9a9a9a; font-size: 0.8125rem; }
+.fs-type:hover { background: #222; color: #dcdcdc; }
+.fs-path { margin: 4px 0 6px; }
+.modal.fs .fp-actions { margin-top: 16px; }
+.modal.fs .fp-actions .btn { height: 44px; padding: 0 20px; border-radius: 22px; font-size: 0.9375rem; }
+.modal.fs .fp-actions .btn.primary { max-width: 280px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-weight: 600; }
+@media (max-width: 640px) {
+  .modal.fs { width: 100%; padding: 22px 16px calc(16px + env(safe-area-inset-bottom, 0px)); }
+  .fs-browse { min-height: 88px; }
+  .fs-bi { width: 54px; height: 54px; }
+  .fs-row { min-height: 52px; }
+  .modal.fs .fp-actions .btn { flex: none; padding: 0 18px; }
+  .modal.fs .fp-actions .btn.primary { flex: 1; max-width: none; }
+}
+.fs-path[hidden] { display: none; }

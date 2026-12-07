@@ -435,7 +435,7 @@ function renderTabs() {
       ${icon(th.main ? chanIcon(c) : th.dir ? 'folder' : 'branch', 16)}<span class="t ${working ? 'shimmer' : ''}">${esc(th.title)}</span>
       ${th.main ? `<span class="x" title="Pinned">${icon('pin', 13)}</span>` : `<button class="x" data-close-thread="${th.id}" title="Close thread">${icon('close', 13)}</button>`}
     </div>`;
-  }).join('')}</div><button class="add-tab" data-act="new-thread" title="New thread">${icon('plus', 18)}</button><span class="tab-grow"></span><div id="activity">${activityHtml()}</div>`;
+  }).join('')}</div><button class="add-tab" data-act="new-chat" title="New chat: pick its folder">${icon('plus', 18)}</button><span class="tab-grow"></span><div id="activity">${activityHtml()}</div>`;
 }
 function renderHead() {
   const el = $('#chanhead'); if (!el) return;
@@ -3540,6 +3540,62 @@ async function chooseFolder(opts = {}) {
   } catch (e) { toast(e.message); return null; }
   finally { clearTimeout(note); }
 }
+// Where a new chat starts: one big "Browse folders…" button (File Explorer on the computer Crew runs on,
+// Crew's own picker elsewhere), up to 4 recent folders with the current one picked, and a path box behind
+// a small link. Resolves to the chosen path, or null.
+function folderSheet({ title = 'New chat', start, action = 'Start' } = {}) {
+  return new Promise(resolve => {
+    let done = false, sel = start || '~', typing = false, rec = [];
+    const native = nativeFolders();
+    modal(`<div class="modal fs" role="dialog" aria-labelledby="fs-t">
+      <h2 id="fs-t">${esc(title)}</h2>
+      <p class="fp-sub">Pick the folder Claude Code works in.</p>
+      <button class="fs-browse" data-fs="browse">
+        <span class="fs-bi">${icon('folder', 30)}</span>
+        <span class="fs-bt"><b>Browse folders…</b><span>${native ? 'Opens File Explorer on this computer' : 'Look through the folders on the computer Crew runs on'}</span></span>
+        ${icon('chevronRight', 20)}
+      </button>
+      <div class="fs-l">Recent</div>
+      <div class="fs-rec" role="radiogroup" aria-label="Recent folders"></div>
+      <button class="fs-type" data-fs="type">${icon('code', 15)}<span>Type a path</span></button>
+      <form class="fp-path fs-path" hidden><input name="p" class="mono" dir="ltr" spellcheck="false" autocapitalize="off" autocomplete="off" aria-label="Folder path" placeholder="~/projects/my-app"><button type="submit" class="icon-btn" title="Use this path" aria-label="Use this path">${icon('enter', 17)}</button></form>
+      <div class="fp-actions"><button class="btn" data-fs="cancel">Cancel</button><button class="btn primary" data-fs="go"></button></div>
+    </div>`, (bg, close) => {
+      const finish = v => { if (done) return; done = true; close(); resolve(v); };
+      const recEl = $('.fs-rec', bg), go = bg.querySelector('[data-fs="go"]'), form = $('.fs-path', bg);
+      const draw = () => {
+        const list = [sel, ...rec.filter(d => d !== sel)].slice(0, 4);
+        recEl.innerHTML = list.map(d => `<button class="fs-row" role="radio" aria-checked="${d === sel}" data-fs-pick="${esc(d)}">${icon(d === sel ? 'check' : 'folder', 17)}<span class="fp-n" dir="auto">${esc(folderName(d) === '~' ? 'Home' : folderName(d))}</span><span class="fp-s" dir="ltr">${esc(d)}</span></button>`).join('');
+        go.textContent = `${action} in ${folderName(sel) === '~' ? 'Home' : folderName(sel)}`;
+      };
+      api('GET', '/api/dirs?path=' + encodeURIComponent(sel)).then(d => { rec = [...new Set([...(d.recent || []), ...(d.workspaces || [])])]; draw(); }).catch(() => { });
+      draw(); setTimeout(() => bg.querySelector('[data-fs="browse"]')?.focus(), 40);
+      recEl.addEventListener('click', e => { const b = e.target.closest('[data-fs-pick]'); if (b) { sel = b.dataset.fsPick; draw(); } });
+      recEl.addEventListener('dblclick', e => { const b = e.target.closest('[data-fs-pick]'); if (b) finish(b.dataset.fsPick); });
+      form.addEventListener('submit', async e => {
+        e.preventDefault(); const v = form.p.value.trim(); if (!v) return;
+        const r = await api('GET', '/api/dirs?path=' + encodeURIComponent(v)).catch(err => ({ error: err.message }));
+        if (r.error) return toast(r.error);
+        finish(r.path || v);
+      });
+      bg.addEventListener('click', async e => {
+        const k = e.target.closest('[data-fs]')?.dataset.fs; if (!k) return;
+        if (k === 'cancel') return finish(null);
+        if (k === 'go') return finish(sel);
+        if (k === 'type') { typing = !typing; form.hidden = !typing; if (typing) { form.p.value = sel; form.p.focus(); form.p.select(); } return; }
+        if (k === 'browse') {
+          // Browsing picks the folder and starts: no second click needed.
+          bg.style.visibility = native ? 'hidden' : ''; 
+          const d = await chooseFolder({ title, start: sel, action: `${action} here` });
+          bg.style.visibility = '';
+          if (d) finish(d);
+        }
+      });
+      bg.addEventListener('mousedown', e => { if (e.target === bg) finish(null); });
+      bg.addEventListener('keydown', e => { if (e.key === 'Escape' && !e.defaultPrevented) { e.stopPropagation(); finish(null); } });
+    });
+  });
+}
 // A one-line text question in a small sheet. Resolves to the text, or null.
 function promptText(title, label, value = '') {
   return new Promise(resolve => {
@@ -3572,7 +3628,7 @@ async function setChatDir(t, dir) {
 }
 // A new chat (tab) that starts fresh Claude Code sessions in a folder you pick.
 async function newThreadIn(dir) {
-  dir ||= await chooseFolder({ title: 'New chat in a folder', action: 'Start the chat here' });
+  dir ||= await folderSheet({ title: 'New chat in a folder', start: tilde(chatDir(curThread())), action: 'Start chat' });
   if (!dir) return;
   const c = curChannel();
   try {
@@ -3652,6 +3708,14 @@ async function openDM(agentId) {
   const c = await api('POST', '/api/dm', { agentId });
   await refreshState();
   selectChannel(c.id);
+}
+// The + next to the tabs: choose where the new chat works first (the current folder is already picked).
+async function newChatSheet() {
+  const cur = curThread(), from = tilde(chatDir(cur));
+  const dir = await folderSheet({ title: 'New chat', start: from, action: 'Start chat' });
+  if (!dir) return;
+  if (dir === from) return newThread();   // same folder: a thread that keeps this chat's context
+  return newThreadIn(dir);               // another folder: fresh Claude Code sessions there
 }
 async function newThread() {
   const c = curChannel();
@@ -3906,6 +3970,7 @@ document.addEventListener('click', async e => {
     case 'user-settings': return userModal();
     case 'user-status': return menu(btn, ['Online', 'Idle', 'Do not disturb'].map(s => ({ text: s, checked: D().user.status === s, run: () => api('PATCH', '/api/user', { status: s }) })), { above: true });
     case 'new-thread': return newThread();
+    case 'new-chat': return newChatSheet();
     case 'side-toggle': return toggleSide();
     case 'chat-dir': return changeChatDir(curThread());   // straight to the picker: one click
     case 'launch': return launchSheet();
