@@ -119,7 +119,7 @@
   }, { passive: false });
 
   screen.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("a,button")) return;
+    if (e.target.closest("a,button,.credits")) return;
     dragging = true;
     lastY = e.clientY;
     lastT = performance.now();
@@ -143,8 +143,14 @@
     if (e.key === "ArrowUp" || e.key === "PageUp") userVel -= 900;
   });
 
-  menu.addEventListener("click", () => {
-    menu.setAttribute("aria-expanded", menu.getAttribute("aria-expanded") === "true" ? "false" : "true");
+  const credits = document.getElementById("credits");
+  function setMenu(open) {
+    menu.setAttribute("aria-expanded", open ? "true" : "false");
+    if (credits) credits.hidden = !open;
+  }
+  menu.addEventListener("click", () => setMenu(menu.getAttribute("aria-expanded") !== "true"));
+  window.addEventListener("keydown", (e) => {
+    if (e.key === "Escape") setMenu(false);
   });
   menu.setAttribute("aria-expanded", "false");
 
