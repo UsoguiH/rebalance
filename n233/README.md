@@ -12,7 +12,10 @@ phone mockup from the recording; on a phone (≤ 520 px wide) it is full-bleed.
 |---|---|
 | `index.html` | Markup: logo, menu, intro copy, "Let’s Talk" button, the canvas |
 | `styles.css` | Layout measured from the video (1 CSS px = 2.154 video px on a 390 × 844 screen) and the phone mockup |
-| `art.js` | Paints the 13 orb images in code (coffee bean, white chocolate on a lemon, giraffe print, dalmatian, tree canopy, chrome twist, lounger, pomegranate, anthurium, jet nose, moss, blue scoop, brush) |
+| `art.js` | Loads the orb photos |
+| `photos.js` | The orb photos, cropped square and embedded as data URIs (generated) |
+| `photos/` | Source photos, `manifest.json` (order and crop of each orb) and `CREDITS.md` |
+| `tools/build-photos.py` | Crops the photos and regenerates `photos.js` (needs Pillow) |
 | `flow.js` | The curve, the motion, and the WebGL edge-lens pass, with a plain 2D fallback |
 
 How the motion was matched to the recording:
@@ -29,6 +32,10 @@ logo and copy use `mix-blend-mode: difference`, so they invert over any orb that
 underneath.
 
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
+`?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.
 
-The photographs in the original are replaced with procedural paintings, so the page
-needs no image files.
+The orbs are real photographs from Wikimedia Commons, used under the licenses listed in
+`photos/CREDITS.md`. To change them, put images in `photos/src/`, list them in
+`photos/manifest.json` with a crop focus and zoom, and run `python3 tools/build-photos.py`.
+They're embedded as data URIs because images loaded from `file://` would block WebGL from
+reading the canvas.

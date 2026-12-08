@@ -1,0 +1,11 @@
+[
+  {"name": "brush",       "file": "brush.jpg",       "focus": [0.5, 0.42],  "zoom": 1.05},
+  {"name": "moss",        "file": "moss.jpg",        "focus": [0.5, 0.5],   "zoom": 1.1},
+  {"name": "coffee",      "file": "coffee.jpg",      "focus": [0.45, 0.5],  "zoom": 1.2},
+  {"name": "lemon",       "file": "lemon.jpg",       "focus": [0.68, 0.5],  "zoom": 1.0},
+  {"name": "giraffe",     "file": "giraffe.jpg",     "focus": [0.62, 0.56], "zoom": 2.2},
+  {"name": "dalmatian",   "file": "dalmatian.jpg",   "focus": [0.6, 0.55],  "zoom": 1.6},
+  {"name": "tree",        "file": "tree.jpg",        "focus": [0.5, 0.5],   "zoom": 1.0},
+  {"name": "pomegranate", "file": "pomegranate.jpg", "focus": [0.5, 0.5],   "zoom": 1.45},
+  {"name": "anthurium",   "file": "anthurium.jpg",   "focus": [0.46, 0.46], "zoom": 1.0}
+]

@@ -4,7 +4,8 @@
 // through a liquid-glass lens around the screen edge, which stretches anything near
 // the edge into rainbow-fringed goo and magnifies orbs entering or leaving at the corners.
 //
-// Query parameters:  ?t=4.5  freeze the animation at 4.5 s (for comparing stills)
+// Query parameters:  ?t=4.5     freeze the animation at 4.5 s (for comparing stills)
+//                   ?capture   stop the clock; call renderFlowAt(t) to draw any moment
 (function () {
   const screen = document.getElementById("screen");
   const device = document.getElementById("device");
@@ -16,7 +17,7 @@
   const reduced = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
   const items = window.ART.build();
-  const N = items.length;
+  const N = Math.max(1, items.length);
 
   // ---------- layout ----------
   let W = 390, H = 844, DPR = 1;
@@ -167,6 +168,7 @@
       if (s < -spacing * 0.5 || s > L + spacing * 0.5) continue;
       const p = at(Math.max(0, Math.min(L, s)));
       const item = items[((j % N) + N) % N];
+      if (!window.ART.ready(item)) continue;
       // and a swell rolls down the screen every ~4.6 s, so each orb grows and shrinks
       // (~70 px to ~125 px) as it travels
       const yn = p.y / H;
@@ -353,6 +355,12 @@ void main() {
     }
   }
 
+  // Render one exact moment, for recording the page frame by frame.
+  window.renderFlowAt = (t) => {
+    drawScene(t, autoFlow(t));
+    present();
+  };
+
   // ---------- loop ----------
   initGL();
   resize();
@@ -360,7 +368,9 @@ void main() {
 
   const start = performance.now();
   let prev = start;
+  const capturing = params.has("capture");
   function frame(now) {
+    if (capturing) return;
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
     let t = frozenT !== null ? frozenT : ((now - start) / 1000) * (reduced ? 0.35 : 1);
