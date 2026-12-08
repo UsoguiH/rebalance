@@ -7,9 +7,9 @@
 // Query parameters:  ?t=4.5     freeze the animation at 4.5 s (for comparing stills)
 //                   ?capture   stop the clock; call renderFlowAt(t) to draw any moment
 //
-// Clicking (not dragging) an orb sends a Distortion Waves "center" ring out from that
-// orb (waves.js, MIT, Jakub Antalik): the orb squeezes while the ring gathers, then the
-// green ring leaves it and bends the moving chain as it crosses the screen.
+// Clicking (not dragging) an orb sends a Distortion Waves "vertical" wave out from that
+// orb (waves.js, MIT, Jakub Antalik): the orb squeezes while the wave gathers, then the
+// rainbow front leaves it and bends the moving chain as it crosses the screen.
 (function () {
   const screen = document.getElementById("screen");
   const device = document.getElementById("device");
@@ -255,14 +255,14 @@
 
   // ---------- the click wave ----------
   // The screen is the wave's element; the orb canvas inside #flowLayer is its one view.
-  // By default this is the library demo's Center wave with its own green palette (the
-  // Vertical wave, when picked, runs with no lean toward the press). Timing sits between
+  // By default this is the library demo's Vertical wave as its playground runs it, with
+  // no lean toward the press and the wave's own colourful palette. Timing sits between
   // the demo's "Fast" (1.6) and "Original" (1): a 0.22 s gather, then every time divided
   // by the speed. ?wave=center|vertical and ?speed=1.6 (or window.WAVE_CONFIG, or
   // window.setWave(type, speed) at any time) pick another wave or pace.
   const WAVE_TYPES = ["vertical", "center"];
   const config = window.WAVE_CONFIG || {};
-  let waveType = WAVE_TYPES.includes(params.get("wave")) ? params.get("wave") : WAVE_TYPES.includes(config.type) ? config.type : "center";
+  let waveType = WAVE_TYPES.includes(params.get("wave")) ? params.get("wave") : WAVE_TYPES.includes(config.type) ? config.type : "vertical";
   let waveSpeed = parseFloat(params.get("speed")) || config.speed || 1.15;
   let wave = null;
   let waveStyle = null;
