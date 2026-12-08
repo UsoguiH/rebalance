@@ -1,0 +1,10 @@
+{
+  "name": "n233-material-bundle",
+  "private": true,
+  "description": "Bundles Google's Material Web text fields into ../../material.js",
+  "scripts": { "build": "esbuild entry.js --bundle --minify --format=iife --outfile=../../material.js --legal-comments=inline" },
+  "devDependencies": {
+    "@material/web": "^2.2.0",
+    "esbuild": "^0.24.0"
+  }
+}

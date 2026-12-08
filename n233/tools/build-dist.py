@@ -28,7 +28,14 @@ html = html.replace(
     "<style>\n" + (here / "styles.css").read_text() + "\n</style>",
 )
 html = re.sub(r'<script src="([^"]+)"></script>', inline_script, html)
-html = re.sub(r"<title>[^<]*</title>", lambda m: m.group(0) + f'\n<meta name="claude:search" content="{DESCRIPTION}">', html, count=1)
+html = re.sub(
+    r"<title>[^<]*</title>",
+    lambda m: m.group(0)
+    + f'\n<meta name="claude:search" content="{DESCRIPTION}">'
+    + '\n<link rel="artifact-thumbnail" href="thumb.png">',
+    html,
+    count=1,
+)
 
 out = here / "dist" / "orb-onboarding.html"
 out.parent.mkdir(exist_ok=True)
@@ -44,7 +51,7 @@ COMPARE_DESCRIPTION = (
 import json
 
 compare = (here / "compare.html").read_text()
-page = json.dumps(html).replace("</", "<\\/")
+page = json.dumps(html.replace('\n<link rel="artifact-thumbnail" href="thumb.png">', "")).replace("</", "<\\/")
 compare = compare.replace(
     "<title>Orb click wave: side by side</title>",
     "<title>Orb click wave: side by side</title>\n"

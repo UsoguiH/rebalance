@@ -14,7 +14,9 @@ phone mockup from the recording; on a phone (≤ 520 px wide) it is full-bleed.
 | File | What it does |
 |---|---|
 | `index.html` | Markup: logo, menu, intro copy, "Let’s Talk" button, the canvas, the calendar's frame |
-| `book.js` | The booking calendar "Let’s Talk" opens: month grid, time slots, details form, confirmation and an .ics file |
+| `book.js` | The booking calendar "Let’s Talk" opens: day, time, details (Material fields), confirmation, an .ics file and the saved bookings |
+| `material.js` | Material Web's outlined text field and filled button, bundled into one script (generated) |
+| `tools/material/` | Builds `material.js` from `@material/web` with esbuild: `npm install && npm run build` |
 | `styles.css` | Layout measured from the video (1 CSS px = 2.154 video px on a 390 × 844 screen) and the phone mockup |
 | `art.js` | Loads the orb photos |
 | `photos.js` | The orb photos, cropped square and embedded as data URIs (generated) |
@@ -60,18 +62,25 @@ sit above the wave, sharp and clickable, and the logo and copy still invert over
 **Let’s Talk** sends the same rainbow wave up from the button, and this time it
 transforms the page: the calendar is the wave's second view, so the front carries the
 orbs away and leaves the booking calendar behind it. The intro copy and the button fade
-as the front reaches them. The calendar runs the usual B2B scheduler flow:
+as the front reaches them. The calendar follows Hick's law: each screen asks one
+question, with as few choices on it as the question allows.
 
-1. Pick a day on the month grid. Weekdays over the next eight weeks are open, and a few
-   are already taken. The time zone can be changed.
-2. Pick a time, then **Next**.
-3. Leave a name, a work email, a website and the kind of client you want.
-4. **Schedule call** shows the confirmation, with **Add to calendar**, which downloads an
-   .ics file for that slot, and **Back to home**.
+1. **Pick a day** on a large month grid. Weekdays over the next eight weeks are open, and
+   a few are already taken. The time zone sits quietly under the grid and can be changed.
+2. **Pick a time.** The day's times are split into Morning and Afternoon, so only a few
+   show at once. Picking one fills the single **Continue** button below.
+3. **Your details**: name and work email (required), website and ideal client (optional).
+   The fields are Google's own Material Web outlined text fields (`@material/web`,
+   Apache-2.0), themed with Material tokens: rounded 16 px corners, Inter, the page's blue.
+   Errors show in the fields and clear as you type.
+4. **You’re booked** shows a summary, **Add to calendar** (an .ics file for that slot) and
+   **Back to home**.
 
-The back arrow on the first step, **Back to home** and Escape all run the wave backwards
-to the orbs. Nothing is sent anywhere: the calendar is a front end only, ready to be wired
-to a real booking backend.
+The back arrow steps back one screen; on the first screen it, **Back to home** and Escape
+run the wave backwards to the orbs. Published as an artifact with the db capability, a
+booked time is saved under `slots/<start time>` (the time only, no name or email) and
+disappears from everyone's calendar; if two people take the same time, the second is sent
+back to pick another. Opened as a plain file, bookings last until the page reloads.
 
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
 `?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.
