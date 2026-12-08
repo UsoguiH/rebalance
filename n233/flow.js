@@ -7,9 +7,9 @@
 // Query parameters:  ?t=4.5     freeze the animation at 4.5 s (for comparing stills)
 //                   ?capture   stop the clock; call renderFlowAt(t) to draw any moment
 //
-// Clicking (not dragging) an orb sends a Distortion Waves "center" ring out from that
-// orb (waves.js, MIT, Jakub Antalik): the orb squeezes while the ring gathers, the ring
-// leaves it and bends the moving chain as it crosses the screen.
+// Clicking (not dragging) an orb sends a Distortion Waves "vertical" wave out from that
+// orb (waves.js, MIT, Jakub Antalik): the orb squeezes while the wave gathers, then the
+// rainbow front leaves it and bends the moving chain as it crosses the screen.
 (function () {
   const screen = document.getElementById("screen");
   const device = document.getElementById("device");
@@ -255,14 +255,15 @@
 
   // ---------- the click wave ----------
   // The screen is the wave's element; the orb canvas inside #flowLayer is its one view.
-  // Timing is the library demo's "Fast" setting for the Center wave: a 0.22 s gather,
-  // then every time divided by 1.6.
+  // This is the library demo's Vertical wave as its playground runs it: the "Fast"
+  // timing (a 0.22 s gather, then every time divided by 1.6), no lean toward the press,
+  // and the wave's own colourful palette.
   let wave = null;
   let waveStyle = null;
   const DW = window.DistortionWaves;
   if (DW) {
-    const CENTER = DW.defaultStyle("center");
-    const fast = { ...CENTER, anticipation: 0.22 };
+    const VERTICAL = DW.defaultStyle("vertical");
+    const fast = { ...VERTICAL, anticipation: 0.22, orientation: 0 };
     ["anticipation", "travel", "launchGap", "linger", "rimFade", "hairlineLinger", "hairlineFade", "particleLife"].forEach(
       (k) => (fast[k] = fast[k] / 1.6),
     );
@@ -270,7 +271,7 @@
     for (const k in fast) if (k !== "type" && k !== "palette" && k !== "cornerRadius" && typeof fast[k] === "number") waveStyle[k] = fast[k];
     try {
       wave = new DW.WaveController(screen, flowLayer, null);
-      wave.update({ type: "center", waveStyle });
+      wave.update({ type: "vertical", waveStyle });
     } catch (e) {
       console.warn("distortion wave unavailable", e);
       wave = null;

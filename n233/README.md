@@ -36,11 +36,12 @@ logo and copy use `mix-blend-mode: difference`, so they invert over any orb that
 underneath.
 
 Clicking an orb (a press that doesn't move more than 8 px) sends a
-[Distortion Waves](https://libraries.dev/waves) ring out from it. This is the library's
-**Center** wave with its own green palette, on the demo's **Fast** timing (0.22 s gather,
-everything 1.6× quicker). The orb squeezes to 90% while the ring gathers and pops back as
-the ring leaves. The ring then bends the moving chain as it crosses the screen, lights the
-screen's rounded edge and scatters particles.
+[Distortion Waves](https://libraries.dev/waves) wave out from it. This is the library's
+**Vertical** wave with its own colourful palette, set up as the demo playground runs it:
+**Fast** timing (0.22 s gather, everything 1.6× quicker) and no lean toward the press. The
+orb squeezes to 90% while the wave gathers and pops back as the front leaves. The
+rainbow-fringed front then sweeps out across the screen as a flattened arc, bending the
+moving chain, lighting the screen's rounded edge and scattering particles.
 
 The screen is the wave's element and the orb canvas is its one view, marked
 `data-dw-live`, so the wave re-reads it every frame. That's why the lens canvas keeps its
