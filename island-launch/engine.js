@@ -1,0 +1,202 @@
+// Island launch film. The film is a pure function of time: render(t) sets every style from t alone
+// (no CSS animations, no state carried between frames), so it plays live, scrubs both ways, and is
+// captured frame by frame to exactly the same picture.
+//
+// Three acts, each a beat-for-beat rebuild of one reference animation. Each act is drawn on its
+// reference's own clock (`r`), so every key below is the time and place it had in the reference.
+//   A  0.00 - 11.70   "Give your [bot] an island"  (light, bot with headset, the island takes a call)
+//   B 11.70 - 26.25   "Meet Bl●ub"                (wordmark, dive into the eyes, laptop, chat, "Bloubs")
+//   C 26.25 - 40.90   "GLANCE"                    (tab dots + lens, terminal, build meter, NATIVE, logo)
+const W = 1920, H = 1080, DUR = 40.9;
+const stage = document.getElementById('stage');
+
+const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
+const lerp = (a, b, t) => a + (b - a) * t;
+const prog = (t, a, b) => clamp((t - a) / (b - a));
+const E = {
+  lin: x => x,
+  in2: x => x * x, in3: x => x * x * x,
+  out2: x => 1 - (1 - x) * (1 - x), out3: x => 1 - Math.pow(1 - x, 3), out4: x => 1 - Math.pow(1 - x, 4), out5: x => 1 - Math.pow(1 - x, 5),
+  io2: x => x < .5 ? 2 * x * x : 1 - Math.pow(-2 * x + 2, 2) / 2,
+  io3: x => x < .5 ? 4 * x * x * x : 1 - Math.pow(-2 * x + 2, 3) / 2,
+  back: (x, s = 1.7) => 1 + (s + 1) * Math.pow(x - 1, 3) + s * Math.pow(x - 1, 2),
+  bump: x => Math.sin(Math.PI * clamp(x)),
+  // a damped spring settling on 1 (overshoot ~8%)
+  spring: x => x >= 1 ? 1 : 1 - Math.exp(-6.5 * x) * Math.cos(9.5 * x),
+};
+function rng(seed) { let a = seed >>> 0; return () => { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+const hash = (n, s = 0) => { const x = Math.sin(n * 127.1 + s * 311.7) * 43758.5453; return x - Math.floor(x); };
+
+// Keyframes. keys: [[t, v, ease?], ...] where v is a number or an array; the ease on key i shapes the
+// segment that ends at key i. K is piecewise (linear unless eased); KS is a smooth cubic through all keys
+// (Catmull-Rom tangents, time-aware) and is used for paths traced from the reference frame by frame.
+function K(t, keys, ease) {
+  if (t <= keys[0][0]) return keys[0][1];
+  for (let i = 1; i < keys.length; i++) {
+    if (t <= keys[i][0]) {
+      const [t0, v0] = keys[i - 1], [t1, v1, e] = keys[i];
+      let p = (t - t0) / (t1 - t0);
+      const f = e || ease; if (f) p = E[f](p);
+      return Array.isArray(v0) ? v0.map((a, j) => lerp(a, v1[j], p)) : lerp(v0, v1, p);
+    }
+  }
+  return keys[keys.length - 1][1];
+}
+function KS(t, keys) {
+  const n = keys.length;
+  if (t <= keys[0][0]) return keys[0][1];
+  if (t >= keys[n - 1][0]) return keys[n - 1][1];
+  let i = 1; while (t > keys[i][0]) i++;
+  const arr = Array.isArray(keys[0][1]);
+  const V = k => { const q = keys[clamp(k, 0, n - 1)]; return arr ? q[1] : [q[1]]; };
+  const T = k => keys[clamp(k, 0, n - 1)][0];
+  const tan = (k, j) => { const dt = T(k + 1) - T(k - 1) || 1; return (V(k + 1)[j] - V(k - 1)[j]) / dt; };
+  const t0 = T(i - 1), h = T(i) - t0, p = (t - t0) / h, v0 = V(i - 1), v1 = V(i);
+  const h00 = 2 * p * p * p - 3 * p * p + 1, h10 = p * p * p - 2 * p * p + p, h01 = -2 * p * p * p + 3 * p * p, h11 = p * p * p - p * p;
+  const out = v0.map((_, j) => h00 * v0[j] + h10 * h * tan(i - 1, j) + h01 * v1[j] + h11 * h * tan(i, j));
+  return arr ? out : out[0];
+}
+
+function el(cls, parent, html, css) {
+  const d = document.createElement('div');
+  if (cls) d.className = cls;
+  if (html != null) d.innerHTML = html;
+  if (css) d.style.cssText = css;
+  if (parent) parent.appendChild(d);
+  return d;
+}
+// position (top-left in px) / scale / rotate / fade / blur in one call
+function put(e, o) {
+  const x = o.x || 0, y = o.y || 0, s = o.s == null ? 1 : o.s, sx = o.sx == null ? s : o.sx, sy = o.sy == null ? s : o.sy, r = o.r || 0;
+  e.style.transform = `translate(${x.toFixed(2)}px,${y.toFixed(2)}px)` + (r ? ` rotate(${r.toFixed(3)}deg)` : '') + (sx !== 1 || sy !== 1 ? ` scale(${sx.toFixed(5)},${sy.toFixed(5)})` : '');
+  if (o.o != null) e.style.opacity = o.o <= .001 ? 0 : o.o.toFixed(4);
+  if (o.blur != null) e.style.filter = o.blur > .2 ? `blur(${o.blur.toFixed(2)}px)` : 'none';
+}
+// place an element by its centre (needs e.w / e.h, set by text() or by hand)
+function putC(e, cx, cy, o = {}) { put(e, Object.assign({}, o, { x: cx - e.w / 2, y: cy - e.h / 2 })); }
+function show(e, on) { const v = on ? '' : 'none'; if (e.style.display !== v) e.style.display = v; }
+
+// text: a positioned run measured once (fonts are loaded before any scene is built)
+function text(parent, str, css) {
+  const e = el('w', parent, null, css);
+  e.textContent = str;
+  e.w = e.offsetWidth; e.h = e.offsetHeight;
+  return e;
+}
+const mctx = document.createElement('canvas').getContext('2d');
+function measure(str, font, ls = 0) { mctx.font = font; mctx.letterSpacing = ls + 'px'; return mctx.measureText(str).width; }
+
+// a string changing into another one letter at a time: each old letter drops out, then the new one lands
+function morphStr(a, b, p, seed) {
+  const n = Math.max(a.length, b.length); let s = '';
+  for (let i = 0; i < n; i++) {
+    const t0 = .05 + hash(i, seed) * .55, t1 = t0 + .12 + hash(i, seed + 9) * .3;
+    s += p < t0 ? (a[i] || ' ') : p < t1 ? ' ' : (b[i] || ' ');
+  }
+  return s.replace(/\s+$/, '');
+}
+
+// ---------------------------------------------------------------- Bloub, the mascot rig
+// One SVG whose parts are moved by attribute. The body is a circle of radius 48 in a 128-unit box.
+// style 'allo': tilted capsule eyes, optional headset;  style 'grok': upright capsule eyes, wide apart.
+const SVGNS = 'http://www.w3.org/2000/svg';
+function sv(tag, parent, attrs) { const n = document.createElementNS(SVGNS, tag); for (const k in attrs) n.setAttribute(k, attrs[k]); if (parent) parent.appendChild(n); return n; }
+class Bot {
+  constructor(parent, o = {}) {
+    this.o = Object.assign({ body: '#000', eye: '#fff', acc: '#1F4FD8', style: 'allo', headset: false, gap: '#F7F8FD', shape: 'orb' }, o);
+    this.e = el('bot', parent);
+    const svg = this.svg = sv('svg', this.e, { viewBox: '-64 -64 128 128' });
+    const A = this.o;
+    this.micBack = sv('g', svg, {});
+    sv('path', this.micBack, { d: 'M0 0', fill: 'none', stroke: A.acc, 'stroke-width': 5, 'stroke-linecap': 'round' });
+    if (A.shape === 'drop') this.body = sv('path', svg, { d: 'M0 -54 C 18 -30 46 -8 46 14 A 46 40 0 0 1 -46 14 C -46 -8 -18 -30 0 -54 Z', fill: A.body });
+    else if (A.shape === 'heart') this.body = sv('path', svg, { d: 'M0 46 C -30 26 -50 6 -50 -14 C -50 -36 -26 -48 0 -30 C 26 -48 50 -36 50 -14 C 50 6 30 26 0 46 Z', fill: A.body });
+    else if (A.shape === 'cloud') {
+      this.body = sv('g', svg, { fill: A.body });
+      for (const [cx, cy, r] of [[-17, -10, 31], [16, -16, 30], [33, 8, 22], [-33, 13, 21], [-6, 14, 30], [18, 18, 22]]) sv('circle', this.body, { cx, cy, r });
+    }
+    else this.body = sv('circle', svg, { cx: 0, cy: 0, r: 48, fill: A.body });
+    this.band = sv('g', svg, {});
+    sv('path', this.band, { d: 'M-50 -4 A 52 54 0 0 1 50 -4', fill: 'none', stroke: A.gap, 'stroke-width': 16 });
+    sv('path', this.band, { d: 'M-50 -4 A 52 54 0 0 1 50 -4', fill: 'none', stroke: A.acc, 'stroke-width': 9.5, 'stroke-linecap': 'round' });
+    this.eyes = sv('g', svg, {});
+    const ew = A.style === 'grok' ? 14 : 11.5, eh = A.style === 'grok' ? 28 : 23;
+    this.ew = ew; this.eh = eh;
+    this.eyeL = sv('rect', this.eyes, { width: ew, height: eh, rx: ew / 2, fill: A.eye });
+    this.eyeR = sv('rect', this.eyes, { width: ew, height: eh, rx: ew / 2, fill: A.eye });
+    this.cupL = sv('rect', svg, { width: 17, height: 34, rx: 8.5, fill: A.acc });
+    this.cupR = sv('rect', svg, { width: 14, height: 28, rx: 7, fill: A.acc });
+    this.mic = sv('g', svg, {});
+    this.micPath = sv('path', this.mic, { d: 'M0 0', fill: 'none', stroke: A.acc, 'stroke-width': 5, 'stroke-linecap': 'round' });
+    this.micTip = sv('ellipse', this.mic, { rx: 10, ry: 6, fill: A.acc });
+    this.last = {};
+  }
+  // p: x, y (centre, px), d (body diameter px), s, sx/sy along dir, rot, look [dx,dy], blink 0..1, yaw (rad),
+  //    tilt (eye tilt, deg), edge (eyes pushed toward the rotated top, units), hs (headset 0/1), o, blur
+  set(p) {
+    const A = this.o, box = p.d * 128 / 96, s = p.s == null ? 1 : p.s;
+    const sx = p.sx == null ? 1 : p.sx, sy = p.sy == null ? 1 : p.sy, dir = p.dir || 0;
+    this.e.style.width = this.e.style.height = box.toFixed(2) + 'px';
+    this.e.style.transform = `translate(${(p.x - box / 2).toFixed(2)}px,${(p.y - box / 2).toFixed(2)}px) rotate(${dir.toFixed(2)}deg) scale(${sx.toFixed(4)},${sy.toFixed(4)}) rotate(${(-dir + (p.rot || 0)).toFixed(2)}deg) scale(${s.toFixed(4)})`;
+    this.e.style.opacity = p.o == null ? 1 : p.o;
+    this.e.style.filter = p.blur > .2 ? `blur(${p.blur.toFixed(1)}px)` : 'none';
+    this.e.style.display = (p.o != null && p.o <= 0) ? 'none' : '';
+    // eyes
+    const yaw = p.yaw || 0, cy = Math.cos(yaw), sn = Math.sin(yaw);
+    const [lx, ly] = p.look || [0, 0];
+    const vis = clamp(cy * 4), fw = Math.pow(Math.max(0, cy), .6);
+    const blink = clamp(p.blink || 0), edge = p.edge || 0;
+    const gap = A.style === 'grok' ? 13 : 11.5, ey = A.style === 'grok' ? -2 : -5;
+    const ew = this.ew * (1 - .35 * (1 - fw)) * (p.ew || 1), eh = Math.max(this.eh * (1 - blink) * (p.esy || 1), blink > .01 ? 3.2 : 0);
+    const cx = sn * 30 + lx;
+    const place = (r, ox, sc) => {
+      const w = ew * sc, h = eh * sc;
+      r.setAttribute('x', (ox - w / 2).toFixed(2)); r.setAttribute('y', (ey + ly - edge - h / 2).toFixed(2));
+      r.setAttribute('width', w.toFixed(2)); r.setAttribute('height', h.toFixed(2)); r.setAttribute('rx', (Math.min(w, h) / 2).toFixed(2));
+    };
+    const small = A.style === 'grok' ? .97 : .9;
+    place(this.eyeL, cx - gap * fw, 1); place(this.eyeR, cx + gap * fw, small);
+    this.eyes.setAttribute('transform', `rotate(${(p.tilt == null ? (A.style === 'grok' ? 0 : 9) : p.tilt).toFixed(2)} ${cx.toFixed(1)} ${ey})`);
+    this.eyes.style.opacity = vis;
+    // headset
+    const hs = p.hs ? 1 : 0;
+    this.band.style.display = this.cupL.style.display = this.cupR.style.display = hs ? '' : 'none';
+    this.mic.style.display = this.micBack.style.display = hs ? '' : 'none';
+    if (hs) {
+      const lX = -51 * cy + sn * 4, rX = 51 * cy + sn * 4;
+      const big = cy >= 0;
+      this.cupL.setAttribute('x', (lX - 8.5 - (big ? 2 : 0)).toFixed(2)); this.cupL.setAttribute('y', -10);
+      this.cupR.setAttribute('x', (rX - 7).toFixed(2)); this.cupR.setAttribute('y', -7);
+      this.cupL.setAttribute('width', (17 * (.55 + .45 * Math.abs(cy))).toFixed(2));
+      this.cupR.setAttribute('width', (14 * (.55 + .45 * Math.abs(cy))).toFixed(2));
+      const tipX = -24 + sn * 40, tipY = 34;
+      const d = `M${(lX + 2).toFixed(1)} 20 Q ${(lX + 4).toFixed(1)} 36 ${tipX.toFixed(1)} ${tipY}`;
+      this.micPath.setAttribute('d', d); this.micTip.setAttribute('cx', tipX + 4); this.micTip.setAttribute('cy', tipY);
+      this.mic.style.opacity = clamp((cy + .15) * 4);
+      this.micBack.firstChild.setAttribute('d', d); this.micBack.style.opacity = clamp((-cy + .15) * 4);
+    }
+  }
+}
+
+// ---------------------------------------------------------------- acts
+const scenes = [];
+// from/to: film seconds; off: the reference time at the scene's first frame (its own clock is r = t - from + off)
+function scene(id, from, to, off, build) { scenes.push({ id, from, to, off, build, on: false, draw: () => {} }); }
+function buildAll() {
+  for (const s of scenes) {
+    s.root = el('scene', stage); s.root.id = 's' + s.id;
+    s.root.style.display = 'block';
+    s.draw = s.build(s.root) || s.draw;
+    s.root.style.display = 'none';
+  }
+}
+function render(t) {
+  for (const s of scenes) {
+    const on = t >= s.from && t < s.to;
+    if (on !== s.on) { s.root.style.display = on ? 'block' : 'none'; s.on = on; }
+    if (on) s.draw(t - s.from + s.off);
+  }
+}
+
+// Island colours (README: the black pill, the white Bloub, the "glance" blue)
+const ACC = '#1F4FD8', INK = '#0b0b0f';
