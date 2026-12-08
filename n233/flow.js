@@ -255,17 +255,18 @@
 
   // ---------- the click wave ----------
   // The screen is the wave's element; the orb canvas inside #flowLayer is its one view.
-  // This is the library demo's Vertical wave as its playground runs it: the "Fast"
-  // timing (a 0.22 s gather, then every time divided by 1.6), no lean toward the press,
-  // and the wave's own colourful palette.
+  // This is the library demo's Vertical wave as its playground runs it, with no lean
+  // toward the press and the wave's own colourful palette. Timing sits between the
+  // demo's "Fast" and "Original": a 0.22 s gather, then every time divided by SPEED.
   let wave = null;
   let waveStyle = null;
   const DW = window.DistortionWaves;
   if (DW) {
     const VERTICAL = DW.defaultStyle("vertical");
+    const SPEED = 1.15; // the demo's Fast is 1.6, Original 1
     const fast = { ...VERTICAL, anticipation: 0.22, orientation: 0 };
     ["anticipation", "travel", "launchGap", "linger", "rimFade", "hairlineLinger", "hairlineFade", "particleLife"].forEach(
-      (k) => (fast[k] = fast[k] / 1.6),
+      (k) => (fast[k] = fast[k] / SPEED),
     );
     waveStyle = {};
     for (const k in fast) if (k !== "type" && k !== "palette" && k !== "cornerRadius" && typeof fast[k] === "number") waveStyle[k] = fast[k];

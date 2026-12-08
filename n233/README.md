@@ -38,7 +38,8 @@ underneath.
 Clicking an orb (a press that doesn't move more than 8 px) sends a
 [Distortion Waves](https://libraries.dev/waves) wave out from it. This is the library's
 **Vertical** wave with its own colourful palette, set up as the demo playground runs it:
-**Fast** timing (0.22 s gather, everything 1.6× quicker) and no lean toward the press. The
+a 0.22 s gather, everything 1.15× quicker than the original (between the demo's Original and
+1.6× **Fast**; a wave lasts about 2.9 s), and no lean toward the press. The
 orb squeezes to 90% while the wave gathers and pops back as the front leaves. The
 rainbow-fringed front then sweeps out across the screen as a flattened arc, bending the
 moving chain, lighting the screen's rounded edge and scattering particles.
