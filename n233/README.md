@@ -37,13 +37,13 @@ logo and copy use `mix-blend-mode: difference`, so they invert over any orb that
 underneath.
 
 Clicking an orb (a press that doesn't move more than 8 px) sends a
-[Distortion Waves](https://libraries.dev/waves) wave out from it. This is the library's
-**Vertical** wave with its own colourful palette, set up as the demo playground runs it:
-a 0.22 s gather, everything 1.15× quicker than the original (between the demo's Original and
-1.6× **Fast**; a wave lasts about 2.9 s), and no lean toward the press. The
-orb squeezes to 90% while the wave gathers and pops back as the front leaves. The
-rainbow-fringed front then sweeps out across the screen as a flattened arc, bending the
-moving chain, lighting the screen's rounded edge and scattering particles.
+[Distortion Waves](https://libraries.dev/waves) ring out from it. This is the library's
+**Center** wave with its own green palette: a 0.22 s gather, then everything 1.15× quicker
+than the original (between the demo's Original and 1.6× **Fast**; a wave lasts about
+3 s). The orb squeezes to 90% while the ring gathers and pops back as the ring leaves.
+The ring then sweeps out across the screen, bending the moving chain, lighting the
+screen's rounded edge and scattering particles. The library's rainbow **Vertical** wave
+is one switch away (`?wave=vertical`).
 
 The screen is the wave's element and the orb canvas is its one view, marked
 `data-dw-live`, so the wave re-reads it every frame. That's why the lens canvas keeps its
@@ -51,7 +51,7 @@ drawing buffer. The logo, menu, copy, button and credits are marked `data-dw-ski
 sit above the wave, sharp and clickable, and the logo and copy still invert over it.
 
 `?wave=center` or `?wave=vertical` and `?speed=1.6` pick the click wave and its pace
-(default: vertical at 1.15). `compare.html` uses them to show two waves side by side.
+(default: center at 1.15). `compare.html` uses them to show two waves side by side.
 
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
 `?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.

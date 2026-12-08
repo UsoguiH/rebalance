@@ -11,7 +11,7 @@ html = (here / "index.html").read_text()
 DESCRIPTION = (
     "A dark mobile landing page shown in a phone mockup, where a chain of round photo orbs "
     "drifts down a curving path. A liquid-glass lens at the screen edges stretches orbs into "
-    "rainbow-fringed goo and casts warm glows. Click an orb and a rainbow distortion wave "
+    "rainbow-fringed goo and casts warm glows. Click an orb and a green distortion ring "
     "gathers in it and sweeps out across the screen, bending the orbs it passes. Drag or "
     "scroll to push the stream; the menu lists photo credits. Similar to an animated agency "
     "hero or onboarding screen."
