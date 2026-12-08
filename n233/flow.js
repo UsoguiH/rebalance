@@ -255,29 +255,49 @@
 
   // ---------- the click wave ----------
   // The screen is the wave's element; the orb canvas inside #flowLayer is its one view.
-  // This is the library demo's Vertical wave as its playground runs it, with no lean
-  // toward the press and the wave's own colourful palette. Timing sits between the
-  // demo's "Fast" and "Original": a 0.22 s gather, then every time divided by SPEED.
+  // By default this is the library demo's Vertical wave as its playground runs it, with
+  // no lean toward the press and the wave's own colourful palette. Timing sits between
+  // the demo's "Fast" (1.6) and "Original" (1): a 0.22 s gather, then every time divided
+  // by the speed. ?wave=center|vertical and ?speed=1.6 (or window.WAVE_CONFIG, or
+  // window.setWave(type, speed) at any time) pick another wave or pace.
+  const WAVE_TYPES = ["vertical", "center"];
+  const config = window.WAVE_CONFIG || {};
+  let waveType = WAVE_TYPES.includes(params.get("wave")) ? params.get("wave") : WAVE_TYPES.includes(config.type) ? config.type : "vertical";
+  let waveSpeed = parseFloat(params.get("speed")) || config.speed || 1.15;
   let wave = null;
   let waveStyle = null;
   const DW = window.DistortionWaves;
-  if (DW) {
-    const VERTICAL = DW.defaultStyle("vertical");
-    const SPEED = 1.15; // the demo's Fast is 1.6, Original 1
-    const fast = { ...VERTICAL, anticipation: 0.22, orientation: 0 };
+
+  function styleFor(type, speed) {
+    const style = { ...DW.defaultStyle(type), anticipation: 0.22 };
+    if (type === "vertical") style.orientation = 0;
     ["anticipation", "travel", "launchGap", "linger", "rimFade", "hairlineLinger", "hairlineFade", "particleLife"].forEach(
-      (k) => (fast[k] = fast[k] / SPEED),
+      (k) => (style[k] = style[k] / speed),
     );
-    waveStyle = {};
-    for (const k in fast) if (k !== "type" && k !== "palette" && k !== "cornerRadius" && typeof fast[k] === "number") waveStyle[k] = fast[k];
+    const input = {};
+    for (const k in style) if (k !== "type" && k !== "palette" && k !== "cornerRadius" && typeof style[k] === "number") input[k] = style[k];
+    return input;
+  }
+
+  if (DW) {
     try {
+      waveStyle = styleFor(waveType, waveSpeed);
       wave = new DW.WaveController(screen, flowLayer, null);
-      wave.update({ type: "vertical", waveStyle });
+      wave.update({ type: waveType, waveStyle });
     } catch (e) {
       console.warn("distortion wave unavailable", e);
       wave = null;
     }
   }
+
+  window.setWave = (type, speed) => {
+    if (!wave) return;
+    if (WAVE_TYPES.includes(type)) waveType = type;
+    if (speed > 0) waveSpeed = speed;
+    waveStyle = styleFor(waveType, waveSpeed);
+    wave.reset();
+    wave.update({ type: waveType, waveStyle });
+  };
 
   // the screen's CSS px from a pointer's client position (the mockup may be scaled)
   function local(cx, cy) {
@@ -313,7 +333,16 @@
     if (o) burst(o);
     return o;
   };
-  window.orbWave = { get controller() { return wave; }, get orbs() { return orbs; }, style: () => waveStyle };
+  // fire from the orb nearest the middle of the screen (the comparison page's "Fire both")
+  window.waveFromMiddle = () => {
+    let best = null;
+    for (const o of orbs) {
+      const d = Math.hypot(o.x - W * 0.5, o.y - H * 0.45);
+      if (!best || d < best.d) best = { o, d };
+    }
+    if (best) burst(best.o);
+  };
+  window.orbWave = { get controller() { return wave; }, get orbs() { return orbs; }, style: () => waveStyle, type: () => waveType };
 
   // ---------- the liquid-glass edge lens ----------
   const VERT = `

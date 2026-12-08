@@ -37,3 +37,23 @@ out = here / "dist" / "orb-onboarding.html"
 out.parent.mkdir(exist_ok=True)
 out.write_text(html)
 print(out, f"{len(html) / 1024:.0f} KB")
+
+# The side-by-side page: two copies of the page above, each loaded with srcdoc.
+COMPARE_DESCRIPTION = (
+    "Two phone mockups of the orb landing page side by side, each with its own click "
+    "distortion wave: switch each between the green center ring and the vertical rainbow "
+    "wave, and between fast, current and original speed. Fire both at once to compare."
+)
+import json
+
+compare = (here / "compare.html").read_text()
+page = json.dumps(html).replace("</", "<\\/")
+compare = compare.replace(
+    "<title>Orb click wave: side by side</title>",
+    "<title>Orb click wave: side by side</title>\n"
+    f'<meta name="claude:search" content="{COMPARE_DESCRIPTION}">',
+)
+compare = compare.replace("<script>\n/* Two copies", f"<script>window.ORB_PAGE = {page};</script>\n<script>\n/* Two copies", 1)
+out = here / "dist" / "orb-compare.html"
+out.write_text(compare)
+print(out, f"{len(compare) / 1024:.0f} KB")

@@ -1,0 +1,218 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Orb click wave: side by side</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
+<style>
+  :root {
+    --page: #fdfdfd;
+    --ink: #111;
+    --muted: #7a7a7a;
+    --line: #e7e7e7;
+    --chip: #f1f1f1;
+    --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body {
+    margin: 0;
+    height: 100%;
+    background: var(--page);
+    color: var(--ink);
+    font-family: var(--font);
+    -webkit-font-smoothing: antialiased;
+  }
+  body {
+    display: flex;
+    flex-direction: column;
+    min-height: 100%;
+  }
+  header {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 14px;
+    padding: 14px 16px 4px;
+    flex-wrap: wrap;
+  }
+  h1 {
+    margin: 0;
+    font-size: 15px;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+  .hint { font-size: 13px; color: var(--muted); }
+  .fire {
+    appearance: none;
+    border: 0;
+    border-radius: 999px;
+    background: var(--ink);
+    color: #fff;
+    font: 600 13px/1 var(--font);
+    padding: 10px 16px;
+    cursor: pointer;
+  }
+  .fire:focus-visible, .seg button:focus-visible { outline: 2px solid #3b82f6; outline-offset: 2px; }
+  main {
+    flex: 1;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 8px;
+    padding: 8px 12px 12px;
+    min-height: 0;
+  }
+  .col {
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    min-width: 0;
+  }
+  .bar {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    flex-wrap: wrap;
+    padding: 6px 0 4px;
+  }
+  .tag {
+    font-size: 13px;
+    font-weight: 600;
+    min-width: 1.2em;
+    text-align: center;
+  }
+  .seg {
+    display: inline-flex;
+    padding: 3px;
+    gap: 2px;
+    border-radius: 10px;
+    background: var(--chip);
+  }
+  .seg button {
+    appearance: none;
+    border: 0;
+    background: transparent;
+    border-radius: 7px;
+    padding: 6px 10px;
+    font: 500 12.5px/1 var(--font);
+    color: var(--muted);
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .seg button[aria-pressed="true"] {
+    background: #fff;
+    color: var(--ink);
+    box-shadow: 0 1px 2px rgba(0, 0, 0, 0.08), 0 0 0 1px rgba(0, 0, 0, 0.04);
+  }
+  iframe {
+    flex: 1;
+    width: 100%;
+    min-height: 0;
+    border: 0;
+    display: block;
+    background: var(--page);
+  }
+  @media (max-height: 560px), (max-width: 700px) {
+    main { min-height: 640px; }
+  }
+</style>
+</head>
+<body>
+<header>
+  <h1>Click an orb in either phone</h1>
+  <span class="hint">Each phone has its own wave and speed.</span>
+  <button class="fire" type="button" id="fire">Fire both</button>
+</header>
+<main>
+  <section class="col" data-type="center" data-speed="1.15" aria-label="Phone A">
+    <div class="bar">
+      <span class="tag">A</span>
+      <div class="seg" role="group" aria-label="Wave">
+        <button type="button" data-type="center">Center ring</button>
+        <button type="button" data-type="vertical">Vertical rainbow</button>
+      </div>
+      <div class="seg" role="group" aria-label="Speed">
+        <button type="button" data-speed="1.6">Fast</button>
+        <button type="button" data-speed="1.15">Current</button>
+        <button type="button" data-speed="1">Original</button>
+      </div>
+    </div>
+    <iframe title="Phone A"></iframe>
+  </section>
+  <section class="col" data-type="vertical" data-speed="1.15" aria-label="Phone B">
+    <div class="bar">
+      <span class="tag">B</span>
+      <div class="seg" role="group" aria-label="Wave">
+        <button type="button" data-type="center">Center ring</button>
+        <button type="button" data-type="vertical">Vertical rainbow</button>
+      </div>
+      <div class="seg" role="group" aria-label="Speed">
+        <button type="button" data-speed="1.6">Fast</button>
+        <button type="button" data-speed="1.15">Current</button>
+        <button type="button" data-speed="1">Original</button>
+      </div>
+    </div>
+    <iframe title="Phone B"></iframe>
+  </section>
+</main>
+<script>
+/* Two copies of the orb page, each with its own click wave. The single-file build
+   sets window.ORB_PAGE to the whole page and loads it with srcdoc; here it loads
+   index.html with ?wave= and ?speed=. Switching calls the page's setWave(); if the
+   frame can't be reached (file:// in Chrome), it reloads with the new settings. */
+(function () {
+  const cols = [...document.querySelectorAll(".col")];
+
+  function load(col) {
+    const frame = col.querySelector("iframe");
+    const type = col.dataset.type;
+    const speed = parseFloat(col.dataset.speed);
+    if (window.ORB_PAGE) {
+      const config = "<script>window.WAVE_CONFIG=" + JSON.stringify({ type, speed }) + "<\/script>";
+      frame.srcdoc = window.ORB_PAGE.replace("<head>", "<head>" + config);
+    } else {
+      frame.src = "index.html?wave=" + type + "&speed=" + speed;
+    }
+  }
+
+  function mark(col) {
+    col.querySelectorAll("[data-type]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.type === col.dataset.type)));
+    col.querySelectorAll("[data-speed]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.speed === col.dataset.speed)));
+  }
+
+  function apply(col) {
+    mark(col);
+    const frame = col.querySelector("iframe");
+    try {
+      frame.contentWindow.setWave(col.dataset.type, parseFloat(col.dataset.speed));
+    } catch (e) {
+      load(col);
+    }
+  }
+
+  cols.forEach((col) => {
+    mark(col);
+    load(col);
+    col.querySelector(".bar").addEventListener("click", (e) => {
+      const b = e.target.closest("button");
+      if (!b) return;
+      if (b.dataset.type) col.dataset.type = b.dataset.type;
+      if (b.dataset.speed) col.dataset.speed = b.dataset.speed;
+      apply(col);
+    });
+  });
+
+  document.getElementById("fire").addEventListener("click", () => {
+    cols.forEach((col) => {
+      try {
+        col.querySelector("iframe").contentWindow.waveFromMiddle();
+      } catch (e) {}
+    });
+  });
+})();
+</script>
+</body>
+</html>

@@ -20,7 +20,8 @@ phone mockup from the recording; on a phone (≤ 520 px wide) it is full-bleed.
 | `waves.js` | The Distortion Waves engine as one plain script (generated) |
 | `vendor/distortion-waves/` | The engine's TypeScript source, unchanged, and its MIT licence |
 | `tools/build-waves.cjs` | Transpiles the engine into `waves.js` (needs the `typescript` package) |
-| `tools/build-dist.py` | Builds `dist/orb-onboarding.html`, everything inlined in one file |
+| `compare.html` | Two copies of the page side by side, each with its own wave type and speed, and a "Fire both" button |
+| `tools/build-dist.py` | Builds `dist/orb-onboarding.html` and `dist/orb-compare.html`, everything inlined in one file each |
 
 How the motion was matched to the recording:
 
@@ -48,6 +49,9 @@ The screen is the wave's element and the orb canvas is its one view, marked
 `data-dw-live`, so the wave re-reads it every frame. That's why the lens canvas keeps its
 drawing buffer. The logo, menu, copy, button and credits are marked `data-dw-skip`: they
 sit above the wave, sharp and clickable, and the logo and copy still invert over it.
+
+`?wave=center` or `?wave=vertical` and `?speed=1.6` pick the click wave and its pace
+(default: vertical at 1.15). `compare.html` uses them to show two waves side by side.
 
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
 `?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.
