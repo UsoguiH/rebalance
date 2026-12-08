@@ -178,6 +178,58 @@ class Bot {
   }
 }
 
+// ---------------------------------------------------------------- traced tracks (tracks/*.js, made from the references)
+// A track holds one entry per source frame; t[i] is the reference time frame i appears. The film shows, at r,
+// the last source frame that appeared at or before r: the reference's own cadence, frame for frame.
+function trkIdx(tr, r) {
+  const t = tr.t; if (r < t[0] - 1e-4) return -1;
+  let lo = 0, hi = t.length - 1;
+  while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= r + 1e-4) lo = m; else hi = m - 1; }
+  return lo;
+}
+// the value of one tracked element at r; a short dropout in the measurement is bridged
+function trkAt(tr, arr, r, gap = .13) {
+  const i = trkIdx(tr, r); if (i < 0) return null;
+  if (arr[i] != null) return arr[i];
+  let a = i - 1; while (a >= 0 && arr[a] == null) a--;
+  let b = i + 1; while (b < arr.length && arr[b] == null) b++;
+  if (a < 0 || b >= arr.length || tr.t[b] - tr.t[a] > gap) return null;
+  const A = arr[a], B = arr[b];
+  if (Array.isArray(A) && Array.isArray(B) && A.length === B.length && typeof A[0] === 'number') {
+    const p = (tr.t[i] - tr.t[a]) / (tr.t[b] - tr.t[a]); return A.map((v, j) => lerp(v, B[j], p));
+  }
+  return A;
+}
+// a traced orb: the body outline (or the ellipse fitted to it where the reference had it covered) and the eyes
+class Orb {
+  constructor(parent, fill, eyeFill) {
+    this.g = sv('g', parent, {});
+    this.p = sv('path', this.g, { fill }); this.el = sv('ellipse', this.g, { fill }); this.ey = sv('path', this.g, { fill: eyeFill });
+  }
+  set(rec, tf) {
+    if (!rec) { this.g.style.display = 'none'; return; }
+    this.g.style.display = '';
+    if (rec.b) { this.p.setAttribute('d', rec.b); this.p.style.display = ''; this.el.style.display = 'none'; }
+    else {
+      const [cx, cy, a, b, ang] = rec.e;
+      this.el.setAttribute('cx', cx); this.el.setAttribute('cy', cy); this.el.setAttribute('rx', a / 2); this.el.setAttribute('ry', b / 2);
+      this.el.setAttribute('transform', `rotate(${ang} ${cx} ${cy})`); this.el.style.display = ''; this.p.style.display = 'none';
+    }
+    this.ey.setAttribute('d', (rec.y || []).join(''));
+    this.g.setAttribute('transform', tf || '');
+  }
+}
+// where a text run's ink sits: the weighted centre of its glyphs, measured from the top of its line box
+const inkCanvas = document.createElement('canvas');
+function inkCY(str, font) {
+  const c = inkCanvas, x = c.getContext('2d'); x.font = font;
+  const m = x.measureText(str), w = Math.ceil(m.width) + 8, asc = m.fontBoundingBoxAscent, h = Math.ceil(asc + m.fontBoundingBoxDescent) + 8;
+  c.width = w; c.height = h; x.font = font; x.textBaseline = 'alphabetic'; x.fillStyle = '#000'; x.fillText(str, 4, asc + 4);
+  const d = x.getImageData(0, 0, w, h).data; let s = 0, sy = 0;
+  for (let y = 0; y < h; y++) for (let i = 0; i < w; i++) { const a = d[(y * w + i) * 4 + 3]; s += a; sy += a * y; }
+  return sy / s - 4;
+}
+
 // ---------------------------------------------------------------- acts
 const scenes = [];
 // from/to: film seconds; off: the reference time at the scene's first frame (its own clock is r = t - from + off)
