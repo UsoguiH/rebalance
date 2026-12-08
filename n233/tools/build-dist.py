@@ -1,0 +1,39 @@
+#!/usr/bin/env python3
+"""Builds dist/orb-onboarding.html: the page as one self-contained file, with the
+stylesheet and every script inlined, a neutral title and logo ("Orb Co."), for
+sharing as a single page. Run from anywhere: python3 tools/build-dist.py"""
+import pathlib
+import re
+
+here = pathlib.Path(__file__).resolve().parent.parent
+html = (here / "index.html").read_text()
+
+DESCRIPTION = (
+    "A dark mobile landing page shown in a phone mockup, where a chain of round photo orbs "
+    "drifts down a curving path. A liquid-glass lens at the screen edges stretches orbs into "
+    "rainbow-fringed goo and casts warm glows. Click an orb and a green distortion ring "
+    "gathers in it and sweeps out across the screen, bending the orbs it passes. Drag or "
+    "scroll to push the stream; the menu lists photo credits. Similar to an animated agency "
+    "hero or onboarding screen."
+)
+
+
+def inline_script(m):
+    src = (here / m.group(1)).read_text()
+    # keep "</script>" inside a script from ending it early
+    return "<script>\n" + src.replace("</script", "<\\/script") + "\n</script>"
+
+
+html = html.replace(
+    '<link rel="stylesheet" href="styles.css">',
+    "<style>\n" + (here / "styles.css").read_text() + "\n</style>",
+)
+html = re.sub(r'<script src="([^"]+)"></script>', inline_script, html)
+html = html.replace("<title>N2 33.</title>", "<title>Orb onboarding</title>\n"
+                    f'<meta name="claude:search" content="{DESCRIPTION}">')
+html = html.replace('aria-label="N2 33. home">N2<br>33.</a>', 'aria-label="Orb home">Orb<br>Co.</a>')
+
+out = here / "dist" / "orb-onboarding.html"
+out.parent.mkdir(exist_ok=True)
+out.write_text(html)
+print(out, f"{len(html) / 1024:.0f} KB")

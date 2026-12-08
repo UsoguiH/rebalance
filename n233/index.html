@@ -15,13 +15,18 @@
 <div class="stage">
   <div class="device" id="device">
     <div class="screen" id="screen">
-      <canvas class="flow" id="flow" aria-hidden="true"></canvas>
+      <!-- The orbs: the one view the distortion wave bends. The canvas is read
+           live every frame (data-dw-live); everything marked data-dw-skip sits
+           above the wave, sharp and clickable. -->
+      <div class="flow-layer" id="flowLayer">
+        <canvas class="flow" id="flow" aria-hidden="true" data-dw-live></canvas>
+      </div>
 
-      <div class="island" aria-hidden="true"></div>
+      <div class="island" aria-hidden="true" data-dw-skip></div>
 
-      <a class="logo" href="#" aria-label="N2 33. home">N2<br>33.</a>
+      <a class="logo" data-dw-skip href="#" aria-label="N2 33. home">N2<br>33.</a>
 
-      <button class="menu" type="button" aria-label="Photo credits" aria-controls="credits">
+      <button class="menu" data-dw-skip type="button" aria-label="Photo credits" aria-controls="credits">
         <span class="dots" aria-hidden="true">
           <i class="d"></i><i></i><i class="d"></i>
           <i></i><i class="d"></i><i></i>
@@ -29,15 +34,15 @@
         </span>
       </button>
 
-      <p class="intro">
+      <p class="intro" data-dw-skip>
         <strong>We design change-making</strong><br>
         <span class="w">website experiences</span> <span class="g">that reflect</span><br>
         <span class="g2">what you’ve actually built.</span>
       </p>
 
-      <a class="talk" href="#contact">Let’s Talk</a>
+      <a class="talk" data-dw-skip href="#contact">Let’s Talk</a>
 
-      <div class="credits" id="credits" hidden>
+      <div class="credits" id="credits" data-dw-skip hidden>
         <p class="credits-title">Photo credits</p>
         <ul>
           <li><a href="https://commons.wikimedia.org/wiki/File:Paint_brushes_(30804).jpg" target="_blank" rel="noopener">Brush</a> · Rhododendrites · CC BY-SA 4.0</li>
@@ -51,12 +56,14 @@
           <li><a href="https://commons.wikimedia.org/wiki/File:Anthurium_Flower_(8582964123).jpg" target="_blank" rel="noopener">Anthurium</a> · Pius Mahimbi · CC BY-SA 2.0</li>
         </ul>
         <p class="credits-note">From Wikimedia Commons, cropped square.</p>
+        <p class="credits-note">Click wave: <a href="https://libraries.dev/waves" target="_blank" rel="noopener">Distortion Waves</a> · Jakub Antalik · MIT</p>
       </div>
     </div>
   </div>
 </div>
 <script src="photos.js"></script>
 <script src="art.js"></script>
+<script src="waves.js"></script>
 <script src="flow.js"></script>
 </body>
 </html>

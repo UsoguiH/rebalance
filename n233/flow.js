@@ -6,11 +6,16 @@
 //
 // Query parameters:  ?t=4.5     freeze the animation at 4.5 s (for comparing stills)
 //                   ?capture   stop the clock; call renderFlowAt(t) to draw any moment
+//
+// Clicking (not dragging) an orb sends a Distortion Waves "center" ring out from that
+// orb (waves.js, MIT, Jakub Antalik): the orb squeezes while the ring gathers, the ring
+// leaves it and bends the moving chain as it crosses the screen.
 (function () {
   const screen = document.getElementById("screen");
   const device = document.getElementById("device");
   const out = document.getElementById("flow");
   const menu = document.querySelector(".menu");
+  const flowLayer = document.getElementById("flowLayer");
 
   const params = new URLSearchParams(location.search);
   const frozenT = params.has("t") ? parseFloat(params.get("t")) : null;
@@ -112,6 +117,8 @@
   // user input adds momentum, like scrolling the page
   let userFlow = 0, userVel = 0;
   let dragging = false, lastY = 0, lastT = 0;
+  // a press that has not moved far yet may still be a click on an orb
+  let press = null;
 
   screen.addEventListener("wheel", (e) => {
     e.preventDefault();
@@ -123,10 +130,16 @@
     dragging = true;
     lastY = e.clientY;
     lastT = performance.now();
+    // the orb under the press, taken now: the chain keeps moving until release
+    press = { x: e.clientX, y: e.clientY, t: e.timeStamp, flow: userFlow, orb: orbAt(e.clientX, e.clientY) };
     screen.setPointerCapture(e.pointerId);
   });
   screen.addEventListener("pointermove", (e) => {
-    if (!dragging) return;
+    if (!dragging) {
+      if (e.pointerType === "mouse") flowLayer.classList.toggle("over-orb", !!orbAt(e.clientX, e.clientY));
+      return;
+    }
+    if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press = null;
     const now = performance.now();
     const dy = (lastY - e.clientY) / (parseFloat(device.style.getPropertyValue("--fit")) || 1);
     userFlow += dy;
@@ -134,9 +147,20 @@
     lastY = e.clientY;
     lastT = now;
   });
-  const endDrag = () => (dragging = false);
-  screen.addEventListener("pointerup", endDrag);
-  screen.addEventListener("pointercancel", endDrag);
+  screen.addEventListener("pointerup", (e) => {
+    dragging = false;
+    const p = press;
+    press = null;
+    if (!p || !p.orb || e.timeStamp - p.t > 600) return;
+    // a click on an orb, not a drag: give back the few pixels it scrolled and fire
+    userFlow = p.flow;
+    userVel = 0;
+    burst(nearest(p.orb));
+  });
+  screen.addEventListener("pointercancel", () => {
+    dragging = false;
+    press = null;
+  });
 
   window.addEventListener("keydown", (e) => {
     if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") userVel += 900;
@@ -155,7 +179,32 @@
   menu.setAttribute("aria-expanded", "false");
 
   // ---------- painting the chain ----------
+  // where each orb was drawn this frame, in the screen's own CSS px
+  let orbs = [];
+  // the orb that was clicked: squeezes while the wave gathers, then pops back
+  let pressed = null;
+
+  function squeeze(j, t) {
+    if (!pressed || pressed.j !== j) return 1;
+    const e = t - pressed.t0;
+    const down = pressed.down;
+    if (e < 0) return 1;
+    if (e < down) {
+      // ease out to 90%
+      const x = e / down;
+      return 1 - 0.1 * (1 - Math.pow(1 - x, 3));
+    }
+    // and back up with a small overshoot
+    const x = (e - down) / 0.5;
+    if (x >= 1) {
+      pressed = null;
+      return 1;
+    }
+    return 1 - 0.1 * Math.exp(-6 * x) * Math.cos(x * 9.5);
+  }
+
   function drawScene(t, flow) {
+    orbs = [];
     const P = pathParams(t);
     const L = buildPath(P);
     const spacing = 0.38 * W; // ~148 px between centres along the curve
@@ -179,7 +228,8 @@
       // (~70 px to ~125 px) as it travels
       const yn = p.y / H;
       const swell = breathe * (1 + 0.2 * Math.cos(5.46 * yn - 1.365 * t + 3.276)) + 0.03 * Math.sin(j * 2.1);
-      const d = base * swell;
+      const d = base * swell * squeeze(j, t);
+      orbs.push({ x: p.x, y: p.y, r: d / 2, j });
 
       if (item.kind === "disc") {
         sctx.save();
@@ -202,6 +252,66 @@
       }
     }
   }
+
+  // ---------- the click wave ----------
+  // The screen is the wave's element; the orb canvas inside #flowLayer is its one view.
+  // Timing is the library demo's "Fast" setting for the Center wave: a 0.22 s gather,
+  // then every time divided by 1.6.
+  let wave = null;
+  let waveStyle = null;
+  const DW = window.DistortionWaves;
+  if (DW) {
+    const CENTER = DW.defaultStyle("center");
+    const fast = { ...CENTER, anticipation: 0.22 };
+    ["anticipation", "travel", "launchGap", "linger", "rimFade", "hairlineLinger", "hairlineFade", "particleLife"].forEach(
+      (k) => (fast[k] = fast[k] / 1.6),
+    );
+    waveStyle = {};
+    for (const k in fast) if (k !== "type" && k !== "palette" && k !== "cornerRadius" && typeof fast[k] === "number") waveStyle[k] = fast[k];
+    try {
+      wave = new DW.WaveController(screen, flowLayer, null);
+      wave.update({ type: "center", waveStyle });
+    } catch (e) {
+      console.warn("distortion wave unavailable", e);
+      wave = null;
+    }
+  }
+
+  // the screen's CSS px from a pointer's client position (the mockup may be scaled)
+  function local(cx, cy) {
+    const b = screen.getBoundingClientRect();
+    const k = b.width / (screen.clientWidth || 1) || 1;
+    return { x: (cx - b.left) / k, y: (cy - b.top) / k };
+  }
+
+  function orbAt(cx, cy) {
+    const q = local(cx, cy);
+    let best = null;
+    for (const o of orbs) {
+      const d = Math.hypot(q.x - o.x, q.y - o.y);
+      if (d <= o.r + 4 && (!best || d - o.r < best.dist - best.r)) best = { ...o, dist: d };
+    }
+    return best;
+  }
+
+  // the same orb as it is drawn now
+  function nearest(orb) {
+    return orbs.find((o) => o.j === orb.j) || orb;
+  }
+
+  function burst(orb) {
+    if (!wave) return;
+    const r = orb.r;
+    pressed = { j: orb.j, t0: currentT, down: waveStyle.anticipation + waveStyle.travel * 0.03 };
+    wave.play({ source: { x: orb.x - r, y: orb.y - r, w: r * 2, h: r * 2 }, focus: { x: orb.x, y: orb.y } });
+  }
+  // for tests: fire from the i-th orb on screen, or reach the controller and orbs
+  window.waveFromOrb = (i) => {
+    const o = orbs[i ?? 0];
+    if (o) burst(o);
+    return o;
+  };
+  window.orbWave = { get controller() { return wave; }, get orbs() { return orbs; }, style: () => waveStyle };
 
   // ---------- the liquid-glass edge lens ----------
   const VERT = `
@@ -303,7 +413,8 @@ void main() {
   let gl = null, prog, tex, uni = {};
   function initGL() {
     try {
-      gl = out.getContext("webgl", { antialias: false, premultipliedAlpha: false, alpha: false });
+      // the drawing buffer is kept so the click wave can read this canvas every frame
+      gl = out.getContext("webgl", { antialias: false, premultipliedAlpha: false, alpha: false, preserveDrawingBuffer: true });
     } catch (e) {
       gl = null;
     }
@@ -363,6 +474,7 @@ void main() {
 
   // Render one exact moment, for recording the page frame by frame.
   window.renderFlowAt = (t) => {
+    currentT = t;
     drawScene(t, autoFlow(t));
     present();
   };
@@ -375,11 +487,13 @@ void main() {
   const start = performance.now();
   let prev = start;
   const capturing = params.has("capture");
+  let currentT = 0;
   function frame(now) {
     if (capturing) return;
     const dt = Math.min(0.05, (now - prev) / 1000);
     prev = now;
     let t = frozenT !== null ? frozenT : ((now - start) / 1000) * (reduced ? 0.35 : 1);
+    currentT = t;
 
     if (!dragging) {
       userFlow += userVel * dt;

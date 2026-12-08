@@ -77,6 +77,15 @@ html, body {
   -webkit-user-select: none;
 }
 
+/* the view the click wave bends; the wave's own canvas lands above it (z 1),
+   and the logo, menu, copy and button above that (z 2+) */
+.flow-layer {
+  position: absolute;
+  inset: 0;
+  z-index: 0;
+}
+.flow-layer.over-orb { cursor: pointer; }
+
 .flow {
   position: absolute;
   inset: 0;
@@ -167,6 +176,8 @@ html, body {
   color: #fff;
   white-space: nowrap;
   mix-blend-mode: difference;
+  /* clicks fall through to the orbs passing behind the copy */
+  pointer-events: none;
 }
 .intro strong { font-weight: 600; letter-spacing: -0.016em; }
 .intro .w { color: #f6f6f6; }

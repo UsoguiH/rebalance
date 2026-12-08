@@ -16,7 +16,11 @@ phone mockup from the recording; on a phone (≤ 520 px wide) it is full-bleed.
 | `photos.js` | The orb photos, cropped square and embedded as data URIs (generated) |
 | `photos/` | Source photos, `manifest.json` (order and crop of each orb) and `CREDITS.md` |
 | `tools/build-photos.py` | Crops the photos and regenerates `photos.js` (needs Pillow) |
-| `flow.js` | The curve, the motion, and the WebGL edge-lens pass, with a plain 2D fallback |
+| `flow.js` | The curve, the motion, the WebGL edge-lens pass (with a plain 2D fallback) and the click wave |
+| `waves.js` | The Distortion Waves engine as one plain script (generated) |
+| `vendor/distortion-waves/` | The engine's TypeScript source, unchanged, and its MIT licence |
+| `tools/build-waves.cjs` | Transpiles the engine into `waves.js` (needs the `typescript` package) |
+| `tools/build-dist.py` | Builds `dist/orb-onboarding.html`, everything inlined in one file |
 
 How the motion was matched to the recording:
 
@@ -31,6 +35,18 @@ Interaction: wheel, drag, or the arrow and Page keys push the stream like scroll
 logo and copy use `mix-blend-mode: difference`, so they invert over any orb that passes
 underneath.
 
+Clicking an orb (a press that doesn't move more than 8 px) sends a
+[Distortion Waves](https://libraries.dev/waves) ring out from it. This is the library's
+**Center** wave with its own green palette, on the demo's **Fast** timing (0.22 s gather,
+everything 1.6× quicker). The orb squeezes to 90% while the ring gathers and pops back as
+the ring leaves. The ring then bends the moving chain as it crosses the screen, lights the
+screen's rounded edge and scatters particles.
+
+The screen is the wave's element and the orb canvas is its one view, marked
+`data-dw-live`, so the wave re-reads it every frame. That's why the lens canvas keeps its
+drawing buffer. The logo, menu, copy, button and credits are marked `data-dw-skip`: they
+sit above the wave, sharp and clickable, and the logo and copy still invert over it.
+
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
 `?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.
 
@@ -39,3 +55,7 @@ The orbs are real photographs from Wikimedia Commons, used under the licenses li
 `photos/manifest.json` with a crop focus and zoom, and run `python3 tools/build-photos.py`.
 They're embedded as data URIs because images loaded from `file://` would block WebGL from
 reading the canvas.
+
+Distortion Waves is © 2026 Jakub Antalik, MIT licence (`vendor/distortion-waves/LICENSE`,
+also at the top of `waves.js`). To update it, replace the four `.ts` files and run
+`node tools/build-waves.cjs`.
