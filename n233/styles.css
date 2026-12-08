@@ -1,0 +1,229 @@
+/* Measurements come from the screen recording: the phone screen there is 840 video px
+   wide, so 1 CSS px = 2.154 video px on a 390 x 844 screen. */
+
+:root {
+  --screen-w: 390px;
+  --screen-h: 844px;
+  --screen-r: 55px;
+  --bezel: 19px;
+  --page: #fdfdfd;
+  --font: "Inter", ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+}
+
+* { box-sizing: border-box; }
+
+html, body {
+  margin: 0;
+  height: 100%;
+  background: var(--page);
+  font-family: var(--font);
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+  -webkit-tap-highlight-color: transparent;
+  overflow: hidden;
+}
+
+/* ---------- desktop: phone mockup on a white page ---------- */
+
+.stage {
+  position: fixed;
+  inset: 0;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.device {
+  position: relative;
+  flex: none;
+  width: calc(var(--screen-w) + var(--bezel) * 2);
+  height: calc(var(--screen-h) + var(--bezel) * 2);
+  padding: var(--bezel);
+  border-radius: calc(var(--screen-r) + var(--bezel));
+  /* thin outer hairline, a bright rim, then the pale grey bezel */
+  background: #f4f4f4;
+  box-shadow:
+    0 0 0 1px #ececec,
+    inset 0 0 0 5px #fbfbfb,
+    inset 0 0 0 6px #f1f1f1,
+    0 1px 2px rgba(0, 0, 0, 0.015);
+  transform-origin: center center;
+  transform: scale(var(--fit, 1));
+}
+
+.device::after {
+  /* faint inner edge where the bezel meets the glass */
+  content: "";
+  position: absolute;
+  inset: calc(var(--bezel) - 1px);
+  border-radius: calc(var(--screen-r) + 1px);
+  box-shadow: 0 0 0 1px #ebeaed;
+  pointer-events: none;
+}
+
+.screen {
+  position: relative;
+  width: var(--screen-w);
+  height: var(--screen-h);
+  border-radius: var(--screen-r);
+  overflow: hidden;
+  background: #000;
+  color: #fff;
+  isolation: isolate;
+  /* keeps Safari clipping the canvas to the rounded corners */
+  -webkit-mask-image: -webkit-radial-gradient(white, black);
+  touch-action: none;
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.flow {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+/* the mockup's dynamic island: a frosted white pill */
+.island {
+  position: absolute;
+  top: 16px;
+  left: 50%;
+  width: 81px;
+  height: 25px;
+  margin-left: -40.5px;
+  border-radius: 13px;
+  background: rgba(242, 240, 238, 0.97);
+  -webkit-backdrop-filter: blur(6px) saturate(1.6);
+  backdrop-filter: blur(6px) saturate(1.6);
+  box-shadow: inset 0 1px 1px rgba(255, 255, 255, 0.6);
+  z-index: 3;
+  pointer-events: none;
+}
+
+/* ---------- page UI ---------- */
+
+.logo {
+  position: absolute;
+  left: 27px;
+  top: 36px;
+  z-index: 2;
+  color: #fff;
+  text-decoration: none;
+  font-weight: 500;
+  font-size: 25.5px;
+  line-height: 24px;
+  letter-spacing: -0.035em;
+  /* the logo inverts whatever orb slides underneath it */
+  mix-blend-mode: difference;
+}
+
+.menu {
+  position: absolute;
+  top: 34px;
+  right: 29px;
+  width: 56px;
+  height: 56px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: #1f1f1f;
+  z-index: 2;
+  cursor: pointer;
+  display: grid;
+  place-items: center;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s;
+}
+.menu:hover { background: #262626; }
+.menu:active { transform: scale(0.94); }
+.menu:focus-visible { outline: 1.5px solid #fff; outline-offset: 3px; }
+
+.dots {
+  display: grid;
+  grid-template-columns: repeat(3, 3.3px);
+  grid-auto-rows: 3.3px;
+  gap: 3.4px;
+  transition: transform 0.5s cubic-bezier(0.2, 0.8, 0.2, 1);
+}
+.dots i {
+  display: block;
+  border-radius: 50%;
+  background: #fff;
+}
+.dots i.d { background: #6c6c6c; }
+.menu[aria-expanded="true"] .dots { transform: rotate(45deg); }
+
+.intro {
+  position: absolute;
+  left: 22px;
+  top: 403px;
+  margin: 0;
+  z-index: 2;
+  font-size: 12.7px;
+  line-height: 15.5px;
+  font-weight: 400;
+  letter-spacing: -0.012em;
+  color: #fff;
+  white-space: nowrap;
+  mix-blend-mode: difference;
+}
+.intro strong { font-weight: 600; letter-spacing: -0.016em; }
+.intro .w { color: #f6f6f6; }
+.intro .g { color: #6f6f6f; }
+.intro .g2 { color: #6a6a6a; }
+
+.talk {
+  position: absolute;
+  left: 50%;
+  bottom: 58px;
+  width: 100px;
+  height: 40px;
+  margin-left: -50px;
+  border-radius: 20px;
+  background: #fff;
+  color: #111;
+  z-index: 2;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  font-size: 13.2px;
+  font-weight: 600;
+  letter-spacing: -0.01em;
+  text-decoration: none;
+  transition: transform 0.35s cubic-bezier(0.2, 0.8, 0.2, 1), background-color 0.2s;
+}
+.talk:hover { background: #ececec; }
+.talk:active { transform: scale(0.95); }
+.talk:focus-visible { outline: 1.5px solid #fff; outline-offset: 3px; }
+
+/* ---------- phones: the page itself, full-bleed ---------- */
+
+@media (max-width: 520px) {
+  html, body { background: #000; }
+  .stage { display: block; }
+  .device {
+    width: 100%;
+    height: 100%;
+    padding: 0;
+    border-radius: 0;
+    background: #000;
+    box-shadow: none;
+    transform: none;
+  }
+  .device::after, .island { display: none; }
+  .screen {
+    width: 100%;
+    height: 100%;
+    border-radius: 0;
+    -webkit-mask-image: none;
+  }
+  .logo { top: calc(36px + env(safe-area-inset-top, 0px) * 0.4); }
+  .menu { top: calc(34px + env(safe-area-inset-top, 0px) * 0.4); }
+  .intro { top: calc(50% - 19px); }
+  .talk { bottom: calc(58px + env(safe-area-inset-bottom, 0px) * 0.5); }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .menu, .talk, .dots { transition: none; }
+}
