@@ -5,12 +5,10 @@
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <title>boba — motion recreation</title>
 <style>
-  @font-face { font-family: 'Plus Jakarta Sans'; font-weight: 200 800; font-display: block; src: url(assets/fonts/jakarta.woff2) format('woff2'); }
-  @font-face { font-family: 'Inter'; font-weight: 100 900; font-display: block; src: url(assets/fonts/inter.woff2) format('woff2'); }
   :root { color-scheme: dark; }
   html, body { margin: 0; height: 100%; background: #000; overflow: hidden; }
-  body { display: grid; place-items: center; font: 13px/1.3 'Inter', system-ui, sans-serif; color: #ddd; }
-  #stage { position: relative; width: min(100vw, calc(100vh * 16 / 9)); aspect-ratio: 16 / 9; }
+  body { display: grid; place-items: center; font: 13px/1.3 system-ui, sans-serif; color: #ddd; }
+  #stage { position: relative; width: min(100vw, calc(100vh * 884 / 496)); aspect-ratio: 884 / 496; }
   canvas { display: block; width: 100%; height: 100%; }
   #bar { position: absolute; left: 0; right: 0; bottom: 0; display: flex; gap: 10px; align-items: center;
          padding: 10px 14px; background: linear-gradient(transparent, rgba(0,0,0,.55)); opacity: 0; transition: opacity .25s; }
@@ -34,6 +32,6 @@
     <span id="time">0.00 / 11.80</span>
   </div>
 </div>
-<script src="js/promo.js"></script>
+<script src="js/player.js"></script>
 </body>
 </html>
