@@ -468,6 +468,8 @@ html, body {
 }
 .bk-done .bk-title { margin: 12px 0 6px; }
 .bk-done-note { margin: 0; font-size: 14px; line-height: 20px; color: var(--bk-muted); }
+.bk-note { margin: 8px 0 0; min-height: 0; font-size: 13px; line-height: 18px; color: var(--bk-muted); text-align: center; }
+.bk-note:empty { display: none; }
 
 @media (max-width: 520px) {
   .bk-scroll { padding-top: calc(104px + env(safe-area-inset-top, 0px) * 0.4); }

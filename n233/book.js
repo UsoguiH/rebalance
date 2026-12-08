@@ -238,6 +238,7 @@
         <li>${ICON.video}<span>Video call, ${EVENT.minutes} min</span></li>
       </ul>
       <button class="bk-primary" type="button" data-act="ics">Add to calendar</button>
+      <p class="bk-note" role="status"></p>
       <button class="bk-secondary" type="button" data-act="home">Back to home</button>`;
   }
 
@@ -256,6 +257,16 @@
   }
 
   // ---------- the calendar file ----------
+  // resolved early, so the save can run inside the viewer's click
+  let downloads = null;
+  if (window.claude && typeof window.claude.use === "function") {
+    downloads = window.claude.use("downloads").catch(() => null);
+  }
+  function note(text) {
+    const el = inner.querySelector(".bk-note");
+    if (el) el.textContent = text;
+  }
+
   function downloadIcs() {
     const { year: y, month: m, day: d, time: t, tz } = state;
     const start = zoned(y, m, d, Math.floor(t / 60), t % 60, tz);
@@ -278,10 +289,28 @@
       "END:VCALENDAR",
       "",
     ].join("\r\n");
+    const filename = "lead-strategy-call.ics";
+    // Published as a Claude artifact, files go through the viewer's downloads
+    // capability (it asks the viewer first); opened on its own, a plain download.
+    if (window.claude && typeof window.claude.use === "function") {
+      (downloads || window.claude.use("downloads"))
+        .then((ns) => {
+          if (!ns) throw { code: "unavailable" };
+          return ns.save({ filename, data: ics });
+        })
+        .then(() => note(""))
+        .catch((err) => {
+          const code = err && err.code;
+          if (code === "declined") return note("");
+          if (code === "rate_limited") return note("One moment, then try again.");
+          note("Saving files isn’t available here. Open the page in a browser to add it.");
+        });
+      return;
+    }
     const url = URL.createObjectURL(new Blob([ics], { type: "text/calendar" }));
     const a = document.createElement("a");
     a.href = url;
-    a.download = "lead-strategy-call.ics";
+    a.download = filename;
     document.body.appendChild(a);
     a.click();
     a.remove();
