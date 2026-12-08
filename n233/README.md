@@ -1,6 +1,9 @@
-# N2 33. landing page (recreation)
+# Scout 07. onboarding (an agentic client lead finder)
 
-A recreation of the mobile landing page from a screen recording. It's a black page with a
+The onboarding screen for "Scout 07.", an AI agent that finds a company's next clients,
+qualifies them and books the first call. It's built on a recreation of the mobile landing
+page from a screen recording, whose design, fonts and orb animation are unchanged: only
+the words and the photos are new. It's a black page with a
 chain of photo "orbs" that drifts down a bowed curve. A liquid-glass lens around the
 screen edge stretches orbs near the edge into rainbow-fringed goo, magnifies them as they
 enter and leave at the corners, and throws warm blurred reflections along the right edge.
@@ -10,7 +13,8 @@ phone mockup from the recording; on a phone (≤ 520 px wide) it is full-bleed.
 
 | File | What it does |
 |---|---|
-| `index.html` | Markup: logo, menu, intro copy, "Let’s Talk" button, the canvas |
+| `index.html` | Markup: logo, menu, intro copy, "Let’s Talk" button, the canvas, the calendar's frame |
+| `book.js` | The booking calendar "Let’s Talk" opens: month grid, time slots, details form, confirmation and an .ics file |
 | `styles.css` | Layout measured from the video (1 CSS px = 2.154 video px on a 390 × 844 screen) and the phone mockup |
 | `art.js` | Loads the orb photos |
 | `photos.js` | The orb photos, cropped square and embedded as data URIs (generated) |
@@ -52,6 +56,22 @@ sit above the wave, sharp and clickable, and the logo and copy still invert over
 
 `?wave=center` or `?wave=vertical` and `?speed=1.6` pick the click wave and its pace
 (default: vertical at 1.15). `compare.html` uses them to show two waves side by side.
+
+**Let’s Talk** sends the same rainbow wave up from the button, and this time it
+transforms the page: the calendar is the wave's second view, so the front carries the
+orbs away and leaves the booking calendar behind it. The intro copy and the button fade
+as the front reaches them. The calendar runs the usual B2B scheduler flow:
+
+1. Pick a day on the month grid. Weekdays over the next eight weeks are open, and a few
+   are already taken. The time zone can be changed.
+2. Pick a time, then **Next**.
+3. Leave a name, a work email, a website and the kind of client you want.
+4. **Schedule call** shows the confirmation, with **Add to calendar**, which downloads an
+   .ics file for that slot, and **Back to home**.
+
+The back arrow on the first step, **Back to home** and Escape all run the wave backwards
+to the orbs. Nothing is sent anywhere: the calendar is a front end only, ready to be wired
+to a real booking backend.
 
 `?t=6` freezes the animation at 6 s, for comparing stills against the recording.
 `?capture` stops the clock so a script can call `renderFlowAt(t)` and record frame by frame.

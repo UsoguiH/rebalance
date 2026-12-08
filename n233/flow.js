@@ -121,12 +121,14 @@
   let press = null;
 
   screen.addEventListener("wheel", (e) => {
+    // the calendar scrolls itself; the stream sleeps behind it
+    if (calendarOpen || e.target.closest(".book")) return;
     e.preventDefault();
     userVel += e.deltaY * 2.2;
   }, { passive: false });
 
   screen.addEventListener("pointerdown", (e) => {
-    if (e.target.closest("a,button,.credits")) return;
+    if (calendarOpen || e.target.closest("a,button,.credits,.book")) return;
     dragging = true;
     lastY = e.clientY;
     lastT = performance.now();
@@ -136,7 +138,8 @@
   });
   screen.addEventListener("pointermove", (e) => {
     if (!dragging) {
-      if (e.pointerType === "mouse") flowLayer.classList.toggle("over-orb", !!orbAt(e.clientX, e.clientY));
+      // an inline style, not a class: the wave ignores its views' style changes
+      if (e.pointerType === "mouse") flowLayer.style.cursor = !calendarOpen && orbAt(e.clientX, e.clientY) ? "pointer" : "";
       return;
     }
     if (press && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 8) press = null;
@@ -151,7 +154,7 @@
     dragging = false;
     const p = press;
     press = null;
-    if (!p || !p.orb || e.timeStamp - p.t > 600) return;
+    if (!p || !p.orb || calendarOpen || e.timeStamp - p.t > 600) return;
     // a click on an orb, not a drag: give back the few pixels it scrolled and fire
     userFlow = p.flow;
     userVel = 0;
@@ -163,6 +166,7 @@
   });
 
   window.addEventListener("keydown", (e) => {
+    if (calendarOpen || e.target.closest("input,textarea,select,button,a")) return;
     if (e.key === "ArrowDown" || e.key === "PageDown" || e.key === " ") userVel += 900;
     if (e.key === "ArrowUp" || e.key === "PageUp") userVel -= 900;
   });
@@ -174,7 +178,9 @@
   }
   menu.addEventListener("click", () => setMenu(menu.getAttribute("aria-expanded") !== "true"));
   window.addEventListener("keydown", (e) => {
-    if (e.key === "Escape") setMenu(false);
+    if (e.key !== "Escape") return;
+    if (menu.getAttribute("aria-expanded") === "true") setMenu(false);
+    else if (calendarOpen) closeCalendar();
   });
   menu.setAttribute("aria-expanded", "false");
 
@@ -279,11 +285,132 @@
     return input;
   }
 
+  // ---------- "Let's Talk": the wave carries the page into the booking calendar ----------
+  // The same controller runs both waves. For an orb it has one view (the orbs) and the
+  // wave passes over them; for "Let's Talk" the calendar (#book, book.js) is set as its
+  // second view, and the wave leaves from the button and leaves the calendar behind it.
+  // The calendar is set as that second view whenever the page is idle, and pictured
+  // ahead of time, so the press starts the wave at once.
+  const book = document.getElementById("book");
+  const talk = document.querySelector(".talk");
+  const intro = document.querySelector(".intro");
+  // the copy and the button sit above the wave (data-dw-skip), so they fade out as the
+  // front reaches them and back in as it returns
+  const fading = [intro, talk];
+  fading.forEach((el) => (el.style.transition = "opacity .14s ease"));
+  let calendarOpen = false; // where the last "Let's Talk" wave was headed
+  let armed = false; // the calendar is the wave's second view
+  let mode = null; // "orb" or "talk": which wave ran last
+  let prepared = null;
+
+  const running = () => !!(wave && wave.run);
+
+  function opts(extra) {
+    return { type: waveType, waveStyle, revealed: calendarOpen, onFinish: finished, ...extra };
+  }
+
+  function arm() {
+    if (!wave || armed || running()) return;
+    wave.reset();
+    wave.setRevealedLayer(book);
+    armed = true;
+    prepared = wave.prepare().catch(() => {});
+  }
+  function disarm() {
+    if (!wave || !armed || calendarOpen) return;
+    wave.reset();
+    wave.setRevealedLayer(null);
+    armed = false;
+  }
+  const idle = (fn, ms) => setTimeout(() => (window.requestIdleCallback ? requestIdleCallback(fn, { timeout: 800 }) : fn()), ms);
+
+  function finished(revealed) {
+    if (mode === "orb") {
+      idle(arm, 300);
+      return;
+    }
+    settleFades();
+    if (!revealed) {
+      window.Booking && window.Booking.reset();
+    }
+  }
+
+  async function openCalendar(e) {
+    if (calendarOpen) return;
+    setMenu(false);
+    if (!wave) return showCalendar(true);
+    if (running()) wave.reset();
+    if (!armed) arm();
+    mode = "talk";
+    calendarOpen = true;
+    // wait briefly for the pictures, so the lens is there from the first frame
+    await Promise.race([prepared, new Promise((r) => setTimeout(r, 450))]);
+    if (!calendarOpen) return;
+    const at = e && e.detail ? local(e.clientX, e.clientY) : null;
+    wave.update(opts({ source: talk, focus: at }));
+  }
+
+  function closeCalendar() {
+    if (!calendarOpen) return;
+    calendarOpen = false;
+    if (!wave) return showCalendar(false);
+    mode = "talk";
+    wave.update(opts({ source: talk }));
+  }
+
+  // without the wave (no WebGL or no waves.js), the views simply swap
+  function showCalendar(open) {
+    calendarOpen = open;
+    book.style.opacity = open ? "" : "0";
+    book.style.pointerEvents = open ? "" : "none";
+    book.toggleAttribute("inert", !open);
+    book.setAttribute("aria-hidden", String(!open));
+    flowLayer.style.visibility = open ? "hidden" : "";
+    settleFades();
+    if (!open && window.Booking) window.Booking.reset();
+  }
+
+  // where the front is, in CSS px: is this element's middle behind it yet?
+  function covered(el) {
+    const f = wave.front;
+    const g = wave.geom;
+    if (!f || !g) return false;
+    const r = el.getBoundingClientRect();
+    const c = local(r.left + r.width / 2, r.top + r.height / 2);
+    const dx = c.x / g.k - f.ox;
+    const dy = c.y / g.k - f.oy;
+    const cs = Math.cos(f.tilt), sn = Math.sin(f.tilt);
+    const u = Math.max(Math.abs(cs * dx + sn * dy) - f.spine, 0);
+    const v = -sn * dx + cs * dy;
+    // a little ahead of the front, so the fade has finished as it arrives
+    return Math.hypot(u * f.squash, v) < f.radius + 36;
+  }
+
+  function syncFades() {
+    if (mode !== "talk" || !(running() || wave.scrubbing) || !(wave.p > 0 && wave.p < 1)) return;
+    for (const el of fading) el.style.opacity = covered(el) ? "0" : "";
+  }
+
+  function settleFades() {
+    for (const el of fading) {
+      el.style.opacity = calendarOpen ? "0" : "";
+      el.style.visibility = calendarOpen ? "hidden" : "";
+    }
+    talk.tabIndex = calendarOpen ? -1 : 0;
+  }
+
+  talk.addEventListener("click", (e) => {
+    e.preventDefault();
+    openCalendar(e);
+  });
+  if (window.Booking) window.Booking.onClose(closeCalendar);
+
   if (DW) {
     try {
       waveStyle = styleFor(waveType, waveSpeed);
       wave = new DW.WaveController(screen, flowLayer, null);
-      wave.update({ type: waveType, waveStyle });
+      wave.update(opts());
+      idle(arm, 600);
     } catch (e) {
       console.warn("distortion wave unavailable", e);
       wave = null;
@@ -295,8 +422,8 @@
     if (WAVE_TYPES.includes(type)) waveType = type;
     if (speed > 0) waveSpeed = speed;
     waveStyle = styleFor(waveType, waveSpeed);
-    wave.reset();
-    wave.update({ type: waveType, waveStyle });
+    wave.update(opts());
+    if (armed && !running() && !calendarOpen) prepared = wave.prepare().catch(() => {});
   };
 
   // the screen's CSS px from a pointer's client position (the mockup may be scaled)
@@ -322,7 +449,10 @@
   }
 
   function burst(orb) {
-    if (!wave) return;
+    if (!wave || calendarOpen) return;
+    // an orb's wave has the orbs alone as its view
+    disarm();
+    mode = "orb";
     const r = orb.r;
     pressed = { j: orb.j, t0: currentT, down: waveStyle.anticipation + waveStyle.travel * 0.03 };
     wave.play({ source: { x: orb.x - r, y: orb.y - r, w: r * 2, h: r * 2 }, focus: { x: orb.x, y: orb.y } });
@@ -342,7 +472,23 @@
     }
     if (best) burst(best.o);
   };
-  window.orbWave = { get controller() { return wave; }, get orbs() { return orbs; }, style: () => waveStyle, type: () => waveType };
+  window.orbWave = {
+    get controller() { return wave; },
+    get orbs() { return orbs; },
+    style: () => waveStyle,
+    type: () => waveType,
+    get calendarOpen() { return calendarOpen; },
+    openCalendar: () => openCalendar(null),
+    closeCalendar,
+    // for frame-by-frame recording: hold the "Let's Talk" wave at s (0..1)
+    scrubTalk(s) {
+      if (!wave) return;
+      arm();
+      mode = "talk";
+      wave.update(opts({ source: talk, focus: null, scrub: s }));
+      syncFades();
+    },
+  };
 
   // ---------- the liquid-glass edge lens ----------
   const VERT = `
@@ -530,8 +676,12 @@ void main() {
       userFlow += userVel * dt;
       userVel *= Math.exp(-dt * 3.2);
     }
-    drawScene(t, autoFlow(t) + userFlow);
-    present();
+    syncFades();
+    // behind the open calendar the stream sleeps; it wakes as the wave turns back
+    if (!(calendarOpen && !running() && wave && wave.p >= 1)) {
+      drawScene(t, autoFlow(t) + userFlow);
+      present();
+    }
     requestAnimationFrame(frame);
   }
   requestAnimationFrame(frame);

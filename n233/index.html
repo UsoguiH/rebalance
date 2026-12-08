@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="theme-color" content="#000000">
-<title>N2 33.</title>
+<title>Scout 07. — the agent that finds your next clients</title>
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
@@ -22,9 +22,17 @@
         <canvas class="flow" id="flow" aria-hidden="true" data-dw-live></canvas>
       </div>
 
+      <!-- The second view: "Let's Talk" sends the wave up from the button and leaves
+           this booking calendar behind it (book.js fills it in). -->
+      <div class="book" id="book" data-dw-layer="revealed" role="region" aria-label="Book a lead strategy call" style="opacity:0;pointer-events:none" aria-hidden="true" inert>
+        <div class="bk-scroll">
+          <div class="bk-inner" id="bookInner"></div>
+        </div>
+      </div>
+
       <div class="island" aria-hidden="true" data-dw-skip></div>
 
-      <a class="logo" data-dw-skip href="#" aria-label="N2 33. home">N2<br>33.</a>
+      <a class="logo" data-dw-skip href="#" aria-label="Scout 07. home">Scout<br>07.</a>
 
       <button class="menu" data-dw-skip type="button" aria-label="Photo credits" aria-controls="credits">
         <span class="dots" aria-hidden="true">
@@ -35,9 +43,9 @@
       </button>
 
       <p class="intro" data-dw-skip>
-        <strong>We design change-making</strong><br>
-        <span class="w">website experiences</span> <span class="g">that reflect</span><br>
-        <span class="g2">what you’ve actually built.</span>
+        <strong>Our agents find the clients</strong><br>
+        <span class="w">your pipeline is missing,</span> <span class="g">qualify them</span><br>
+        <span class="g2">and book the first call for you.</span>
       </p>
 
       <a class="talk" data-dw-skip href="#contact">Let’s Talk</a>
@@ -45,15 +53,16 @@
       <div class="credits" id="credits" data-dw-skip hidden>
         <p class="credits-title">Photo credits</p>
         <ul>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Paint_brushes_(30804).jpg" target="_blank" rel="noopener">Brush</a> · Rhododendrites · CC BY-SA 4.0</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Green_moss_macro.jpg" target="_blank" rel="noopener">Moss</a> · Unknown author · Public domain</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Coffee_bean_triangle_(49374601652).jpg" target="_blank" rel="noopener">Coffee</a> · John Lodder from Chicago · CC BY 2.0</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Bubblemon_-_a_lemon_immersed_in_water_with_air_bubbles_(189526771).jpg" target="_blank" rel="noopener">Lemon</a> · Luca Florio · CC BY-SA 3.0</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Giraffe_Skin_Disease.jpg" target="_blank" rel="noopener">Giraffe</a> · HutchDoesStuff · CC0</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Dalmatian_in_Croatia.JPG" target="_blank" rel="noopener">Dalmatian</a> · Neoneo13 (per Commons) · Public domain</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Tree_canopy_seen_from_below_in_the_Parc_du_Bois-de-Coulonge.jpg" target="_blank" rel="noopener">Tree</a> · Wilfredo Rodríguez (Wilfredor) · CC0</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Pomegranate_Seeds.JPG" target="_blank" rel="noopener">Pomegranate</a> · Miansari66 · Public domain</li>
-          <li><a href="https://commons.wikimedia.org/wiki/File:Anthurium_Flower_(8582964123).jpg" target="_blank" rel="noopener">Anthurium</a> · Pius Mahimbi · CC BY-SA 2.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Bullzeye_(67568475).jpeg" target="_blank" rel="noopener">Target</a> · Abhimanyu Sirothia · CC BY 3.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Place_Ville_Marie_-_Lit_up_at_Night_-_WINTER_2017.jpg" target="_blank" rel="noopener">Towers</a> · Sarran Hamilton · CC0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Business_man_and_woman_handshake_in_work_office.jpg" target="_blank" rel="noopener">Handshake</a> · perzon seo · CC BY 2.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Magnetic_compass_-_school_laboratory.jpg" target="_blank" rel="noopener">Compass</a> · Kvr.lohith · CC BY-SA 4.0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:C-band_Radar-dish_Antenna.jpg" target="_blank" rel="noopener">Radar dish</a> · NASA · Public domain</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Magnifying_glass2.jpg" target="_blank" rel="noopener">Magnifier</a> · Heptagon · Public domain</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Chess_piece_-_White_king.jpg" target="_blank" rel="noopener">Chess king</a> · MichaelMaggs · CC BY-SA 2.5</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Navy_binoculars.jpg" target="_blank" rel="noopener">Binoculars</a> · U.S. Navy, Airman Ricardo J. Reyes · Public domain</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Laptop_on_a_desk_(Unsplash).jpg" target="_blank" rel="noopener">Laptop</a> · Aleksi Tappura · CC0</li>
+          <li><a href="https://commons.wikimedia.org/wiki/File:Singapore_(SG),_Marina_Bay,_Night_View_--_2019_--_4682.jpg" target="_blank" rel="noopener">City at night</a> · Dietmar Rabich · CC BY-SA 4.0</li>
         </ul>
         <p class="credits-note">From Wikimedia Commons, cropped square.</p>
         <p class="credits-note">Click wave: <a href="https://libraries.dev/waves" target="_blank" rel="noopener">Distortion Waves</a> · Jakub Antalik · MIT</p>
@@ -64,6 +73,7 @@
 <script src="photos.js"></script>
 <script src="art.js"></script>
 <script src="waves.js"></script>
+<script src="book.js"></script>
 <script src="flow.js"></script>
 </body>
 </html>
