@@ -22,7 +22,11 @@
   // big: the spin screen, its own state (the button top right, L, or ?big / #spin in the address).
   // He is the size of the ball in the reference: wider than a phone, rising from the bottom edge.
   let big = /[?&]big\b/.test(location.search) || location.hash === '#spin';
-  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.56, innerHeight * 0.36), 100, 300));
+  // spin screen: as big as fits with all of him in view (body, tail and eyes), below the caption.
+  // (his whole figure, tail included, is about 2.05 radii across and tall)
+  const capBottom = () => innerHeight * 0.23 + 64;
+  const bigAvail = () => innerHeight - capBottom() - 36;
+  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.38, bigAvail() * 0.42, 230), 70, 230));
   // as a symbol on a narrow screen he shrinks a little, so a laptop or the hop dots still fit
   const bigRFor = (raised) => (!raised ? bigR() : Math.min(bigR(), Math.max(agent.state === 'coding' ? 80 : 90, innerWidth * (agent.state === 'coding' ? 0.235 : 0.29))));
   const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : big ? bigRFor(agent && agent.morph) : sizeFor());
@@ -42,7 +46,7 @@
   function bigSpot(raised = agent && agent.morph) {
     const R = bigRFor(raised), H = innerHeight;
     if (raised) return { x: innerWidth / 2 - (agent.state === 'coding' ? R * 0.15 : 0), y: Math.max(64 + R * 1.6, H * 0.52) };
-    return { x: innerWidth / 2, y: Math.max(64 + R * 1.5, H - R * 0.62) };
+    return { x: innerWidth / 2, y: capBottom() + bigAvail() * 0.5 + R * 0.08 };
   }
   const home = () => (big ? bigSpot() : safe(innerWidth / 2, innerHeight * 0.45));
 

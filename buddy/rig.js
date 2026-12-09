@@ -905,8 +905,8 @@
   }
 
   const THEMES = {
-    lime: { body: '#a4f025', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
-    blue: { body: '#4d9bff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
+    lime: { body: '#a4f025', eye: '#010101', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
+    blue: { body: '#4d9bff', eye: '#ffffff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
   };
 
   class Buddy {
@@ -1035,11 +1035,18 @@
       if (on) setA(this.bodyG, 'mask', `url(#${this.id}m)`); else remA(this.bodyG, 'mask');
     }
     // a status dot on his shoulder that stays on through any state (null = off)
-    // colour theme: 'lime' (his own) or 'blue'. Only his colour changes: shape, eyes and motion stay.
+    // colour theme: 'lime' (his own, black eyes) or 'blue' (white eyes). Shape and motion stay.
     setTheme(name) {
       const th = THEMES[name] || THEMES.lime;
       this.theme = THEMES[name] ? name : 'lime';
       this.colors.body = th.body;
+      if (this.colors.eye !== th.eye) {
+        this.colors.eye = th.eye;
+        for (const node of this.eyeEls) node.querySelectorAll('path, rect').forEach((e) => {
+          if (e.getAttribute('fill') && e.getAttribute('fill') !== 'none') e.setAttribute('fill', th.eye);
+          if (e.getAttribute('stroke')) e.setAttribute('stroke', th.eye);
+        });
+      }
       const st = (g, cs) => g.querySelectorAll('stop').forEach((e, i) => e.setAttribute('stop-color', cs[Math.min(i, cs.length - 1)]));
       st(this.glowGrad, th.glow); st(this.armGrad, [th.arm]); st(this.armEdgeGrad, [th.armEdge]);
       for (const d of this.dotPool || []) d.setAttribute('fill', th.body);

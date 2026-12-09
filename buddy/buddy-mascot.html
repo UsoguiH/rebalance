@@ -1154,8 +1154,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
 
   const THEMES = {
-    lime: { body: '#a4f025', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
-    blue: { body: '#4d9bff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
+    lime: { body: '#a4f025', eye: '#010101', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
+    blue: { body: '#4d9bff', eye: '#ffffff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
   };
 
   class Buddy {
@@ -1284,11 +1284,18 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       if (on) setA(this.bodyG, 'mask', `url(#${this.id}m)`); else remA(this.bodyG, 'mask');
     }
     // a status dot on his shoulder that stays on through any state (null = off)
-    // colour theme: 'lime' (his own) or 'blue'. Only his colour changes: shape, eyes and motion stay.
+    // colour theme: 'lime' (his own, black eyes) or 'blue' (white eyes). Shape and motion stay.
     setTheme(name) {
       const th = THEMES[name] || THEMES.lime;
       this.theme = THEMES[name] ? name : 'lime';
       this.colors.body = th.body;
+      if (this.colors.eye !== th.eye) {
+        this.colors.eye = th.eye;
+        for (const node of this.eyeEls) node.querySelectorAll('path, rect').forEach((e) => {
+          if (e.getAttribute('fill') && e.getAttribute('fill') !== 'none') e.setAttribute('fill', th.eye);
+          if (e.getAttribute('stroke')) e.setAttribute('stroke', th.eye);
+        });
+      }
       const st = (g, cs) => g.querySelectorAll('stop').forEach((e, i) => e.setAttribute('stop-color', cs[Math.min(i, cs.length - 1)]));
       st(this.glowGrad, th.glow); st(this.armGrad, [th.arm]); st(this.armEdgeGrad, [th.armEdge]);
       for (const d of this.dotPool || []) d.setAttribute('fill', th.body);
@@ -2411,7 +2418,11 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // big: the spin screen, its own state (the button top right, L, or ?big / #spin in the address).
   // He is the size of the ball in the reference: wider than a phone, rising from the bottom edge.
   let big = /[?&]big\b/.test(location.search) || location.hash === '#spin';
-  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.56, innerHeight * 0.36), 100, 300));
+  // spin screen: as big as fits with all of him in view (body, tail and eyes), below the caption.
+  // (his whole figure, tail included, is about 2.05 radii across and tall)
+  const capBottom = () => innerHeight * 0.23 + 64;
+  const bigAvail = () => innerHeight - capBottom() - 36;
+  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.38, bigAvail() * 0.42, 230), 70, 230));
   // as a symbol on a narrow screen he shrinks a little, so a laptop or the hop dots still fit
   const bigRFor = (raised) => (!raised ? bigR() : Math.min(bigR(), Math.max(agent.state === 'coding' ? 80 : 90, innerWidth * (agent.state === 'coding' ? 0.235 : 0.29))));
   const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : big ? bigRFor(agent && agent.morph) : sizeFor());
@@ -2431,7 +2442,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   function bigSpot(raised = agent && agent.morph) {
     const R = bigRFor(raised), H = innerHeight;
     if (raised) return { x: innerWidth / 2 - (agent.state === 'coding' ? R * 0.15 : 0), y: Math.max(64 + R * 1.6, H * 0.52) };
-    return { x: innerWidth / 2, y: Math.max(64 + R * 1.5, H - R * 0.62) };
+    return { x: innerWidth / 2, y: capBottom() + bigAvail() * 0.5 + R * 0.08 };
   }
   const home = () => (big ? bigSpot() : safe(innerWidth / 2, innerHeight * 0.45));
 
