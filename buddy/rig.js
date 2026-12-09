@@ -733,45 +733,25 @@
     });
   }
 
-  // Blocked / needs help: he looks out at you, worried, and a little arm pops out of his side to wave
-  // for help in bursts: three waves up on tiptoe (with swish marks), then the arm sags, a sweat drop
-  // slides down his head, he glances around for someone... and tries again
+  // Blocked / needs help: he looks out at you, worried, and bounces on tiptoe in little bursts to
+  // get your attention (wiggling side to side); between bursts a sweat drop slides down his head and
+  // he glances around for someone... and tries again. (The orange status dot is set by the app.)
   const sweat = (r) => {
     const q = (x, y) => f2(x * r * U) + ' ' + f2(y * r * U);
     return `M${q(0, -1.75)}C${q(0.42, -1.05)} ${q(1, -0.5)} ${q(1, 0)}C${q(1, 0.56)} ${q(0.56, 1)} ${q(0, 1)}C${q(-0.56, 1)} ${q(-1, 0.56)} ${q(-1, 0)}C${q(-1, -0.5)} ${q(-0.42, -1.05)} ${q(0, -1.75)}Z`;
   };
-  const dir2 = (a) => [Math.cos(rad(a)), Math.sin(rad(a))];
   function blockedPose(t) {
     const T = 2.9, cyc = t < 0.55 ? -1 : (t - 0.55) % T;
-    const grow = Ease.outBack(seg(t, 0.08, 0.5), 1.4);
-    // how high the arm is: up for the burst, sagging while he waits
-    const up = cyc < 0 ? Ease.outCubic(seg(t, 0.15, 0.55))
-      : cyc < 1.35 ? 1 : cyc < 1.75 ? 1 - 0.75 * Ease.inOutCubic(seg(cyc, 1.35, 1.75)) : cyc < 2.55 ? 0.25 : 0.25 + 0.75 * Ease.inOutCubic(seg(cyc, 2.55, 2.9));
     const wu = cyc < 0 ? 0 : seg(cyc, 0, 1.35), env = cyc >= 0 && cyc < 1.35 ? Math.sqrt(Math.sin(Math.PI * wu)) : 0;
-    const wv = Math.sin(wu * 3 * TAU) * env; // three waves
-    const bounce = env * Math.abs(Math.sin(wu * 3 * Math.PI)); // a little tiptoe hop on every wave
-    // the arm comes out of his right side: the upper arm stays low, the forearm swings up beside him
-    const S = [0.84, 0.2], a1 = lerp(30, -6, up), a2 = lerp(58, -88, up) + 26 * wv;
-    const E = [S[0] + 0.32 * dir2(a1)[0], S[1] + 0.32 * dir2(a1)[1]];
-    const tip = [E[0] + 0.44 * dir2(a2)[0], E[1] + 0.44 * dir2(a2)[1]];
-    const p1 = [S[0] + 0.2 * dir2(a1)[0], S[1] + 0.2 * dir2(a1)[1]];
-    const p2 = [tip[0] - 0.18 * dir2(a2)[0], tip[1] - 0.18 * dir2(a2)[1]];
-    const props = [...limb('helpArm', S, p1, p2, tip, 0.4, 0.25, grow, 0.18 * Math.abs(wv))];
-    // swish marks around the elbow on the side the hand just swung to
-    for (const sg of [1, -1]) {
-      const o = clamp((sg * wv - 0.35) / 0.65);
-      if (o < 0.02) continue;
-      [0.62, 0.76].forEach((r, k) => {
-        const c0 = a2 + sg * (16 + 6 * k), c1 = a2 + sg * (34 + 4 * k);
-        props.push({ id: `swish${sg}${k}`, d: arcD(r, rad(Math.min(c0, c1)), rad(Math.max(c0, c1)), E[0], E[1]), stroke: DARK, sw: 4.6, opacity: o * (k ? 0.45 : 0.7) });
-      });
-    }
+    const wv = Math.sin(wu * 3 * TAU) * env; // side-to-side wiggle
+    const bounce = env * Math.abs(Math.sin(wu * 3 * Math.PI)); // a little tiptoe hop on every wiggle
+    const props = [];
     // the sweat drop: pops on at the top of his head while he waits, slides down and fades
     const dU = cyc < 0 ? -1 : seg(cyc, 1.45, 2.75);
     if (dU > 0 && dU < 1) {
       props.push({ id: 'sweat', d: sweat(0.1), fill: '#a8dcff', stroke: '#4fa3dc', sw: 2.4, x: -0.5, y: -0.86 + 0.16 * Ease.inQuad(dU), s: Ease.outBack(seg(dU, 0, 0.18), 2.6), opacity: 1 - seg(dU, 0.75, 1) });
     }
-    // eyes: wide and hopeful at you while waving; worried glances around while waiting
+    // eyes: wide and hopeful at you while bouncing; worried glances around while waiting
     const hopeful = env, look = cyc < 0 ? 0 : -15 * Math.sin(Math.PI * seg(cyc, 1.6, 2.05)) + 17 * Math.sin(Math.PI * seg(cyc, 2.05, 2.55));
     const sigh = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 1.4, 2.0));
     const E1 = { ...NEUTRAL_EYE, lid: 0.2 - 0.14 * hopeful + 0.06 * sigh, lidAngle: -18, sy: 1 + 0.07 * hopeful, sx: 1 + 0.02 * hopeful };
@@ -780,7 +760,7 @@
       gaze: { yaw: REST.yaw - 9 + look + 3 * wv, pitch: REST.pitch - 3 + 6 * hopeful - 4 * sigh, roll: 0 },
       eyes: [E1, E1],
       props,
-      xf: { ty: -0.05 * bounce, sy: 1 + 0.03 * bounce - 0.02 * sigh, sx: 1 - 0.015 * bounce + 0.012 * sigh, rot: 3 * up * grow + 1.6 * wv, py: 1 },
+      xf: { ty: -0.05 * bounce, sy: 1 + 0.03 * bounce - 0.02 * sigh, sx: 1 - 0.015 * bounce + 0.012 * sigh, rot: 3.2 * wv, py: 1 },
     });
   }
 

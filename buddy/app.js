@@ -44,7 +44,7 @@
     { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'idea', label: 'Got an idea', key: '5', state: 'idea', expr: 'neutral', follow: 0.4, morph: true },
     { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
-    { id: 'blocked', label: 'Needs help', status: 'Blocked · needs your help', key: 'y', state: 'blocked', expr: 'neutral', follow: 0, morph: true },
+    { id: 'blocked', label: 'Needs help', status: 'Blocked · needs your help', key: 'y', state: 'blocked', expr: 'neutral', follow: 0, morph: true, badge: '#ff8a1f' },
     { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
@@ -372,7 +372,7 @@
       if (T.on && tagText.animate && !reduced) tagText.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
     }
     tag.classList.toggle('live', !!a.live);
-    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : a.id === 'blocked' ? '#ffb020' : '#c4c4cc');
+    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : '#c4c4cc');
     T.until = now() + 2.6;
   }
   function updateTag(t) {

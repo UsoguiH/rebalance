@@ -25,9 +25,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
   Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O).
   The status dot pops onto his shoulder and cuts a small notch in his body; it stays still (no pulse).
-  - **Needs help** (blocked): he looks out at you with worried eyes and a little arm pops out of
-    his side to wave for help: three waves up on tiptoe, with swish marks. Then the arm sags, a
-    sweat drop slides down his head, he glances around for someone, and tries again.
+  - **Needs help** (blocked, orange dot): he looks out at you with worried eyes and bounces on
+    tiptoe in little bursts, wiggling side to side to get your attention. Then a sweat drop
+    slides down his head, he glances around for someone, and tries again.
   - **Done**: his eyes squeeze into happy `^ ^` arcs and he does the little catch. After a few
     seconds he takes a relaxed breath and goes back to Idle on his own (`next` / `hold` in the
     `AGENT` list in `app.js`).

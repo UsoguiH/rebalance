@@ -59,7 +59,7 @@ body {
 }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #c4c4cc; transition: background .3s; }
 .status.live i { background: var(--lime); box-shadow: 0 0 0 3px rgba(164, 240, 37, .25); }
-.status.help i { background: #ffb020; box-shadow: 0 0 0 3px rgba(255, 176, 32, .22); }
+.status.help i { background: #ff8a1f; box-shadow: 0 0 0 3px rgba(255, 138, 31, .2); }
 .status b { font-weight: 500; }
 
 .hint {
