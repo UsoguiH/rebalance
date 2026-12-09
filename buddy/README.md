@@ -16,6 +16,10 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 
 ## The page
 
+- **His colour**: the switch at the top right turns him **lime** (his own) or **blue**, small or big.
+  Only the colour changes (his shape, eyes and moves stay): his body, the header mini, the speech
+  bubble, his spit dot, confetti and the buttons all follow. It is remembered; `?color=blue` starts
+  blue. In code: `buddy.setTheme('blue')` (`BuddyRig.THEMES` holds the colours).
 - **Give him a spin** (the lime button top right, L, or `?big` / `#spin` in the address) opens
   the spin screen, a state of its own: just him, as big as the ball in the reference (wider than
   a phone, rising from the bottom edge), a caption and a Done button (or Esc). The dock and the

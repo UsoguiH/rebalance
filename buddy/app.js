@@ -523,7 +523,7 @@
   });
   // confetti: dots, pills and sparkles burst from behind his head, fall and fade
   const fx = document.getElementById('fx'), parts = [];
-  const FX_COLORS = ['#a4f025', '#0d0d10', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f'];
+  const FX_COLORS = ['body', '#0d0d10', '#ff8a1f', '#2496e8', 'body', '#ffd23f']; // body: his colour
   function confetti(n) {
     if (reduced || !fx) return;
     const R = mascot.radius, cx = mascot.x, top = mascot.y - R * 0.85;
@@ -534,7 +534,8 @@
       if (kind === 0) el.setAttribute('r', (s * 0.85).toFixed(1));
       else if (kind === 1) { el.setAttribute('x', -s * 0.45); el.setAttribute('y', -s * 1.2); el.setAttribute('width', s * 0.9); el.setAttribute('height', s * 2.4); el.setAttribute('rx', s * 0.45); }
       else { const k = s * 1.5; el.setAttribute('d', `M0 ${-k}Q0 0 ${k} 0Q0 0 0 ${k}Q0 0 ${-k} 0Q0 0 0 ${-k}Z`); }
-      el.setAttribute('fill', FX_COLORS[i % FX_COLORS.length]);
+      const fc = FX_COLORS[i % FX_COLORS.length];
+      el.setAttribute('fill', fc === 'body' ? B.colors.body : fc);
       fx.appendChild(el);
       parts.push({ el, x: cx + (Math.random() - 0.5) * R * 1.1, y: top + Math.random() * R * 0.35, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
         r: Math.random() * 360, vr: (Math.random() - 0.5) * 900, age: -Math.random() * 0.08, life: 1.4 + Math.random() * 0.8 });
@@ -607,6 +608,21 @@
   const mini = miniSvg ? new window.Buddy(miniSvg, { compact: true, wander: 0.5, float: false }) : null;
   const M = { look: null, badge: null, ts: null, n: 0, dt: 0 };
   if (mini) mini.form = B.form;
+
+  // ---- his colour: lime (his own) or blue, the switch at the top right (or ?color=blue). Remembered.
+  const colorSw = document.getElementById('colorsw');
+  const savedColor = (() => { try { return localStorage.getItem('buddy-color'); } catch (e) { return null; } })();
+  function setColor(name, save = true) {
+    name = name === 'blue' ? 'blue' : 'lime';
+    B.setTheme(name);
+    if (mini) mini.setTheme(name);
+    if (mascot.spitEl) mascot.spitEl.setAttribute('fill', B.colors.body);
+    document.body.classList.toggle('theme-blue', name === 'blue');
+    if (colorSw) colorSw.setAttribute('aria-checked', name === 'blue');
+    if (save) try { localStorage.setItem('buddy-color', name); } catch (e) { /* private mode */ }
+  }
+  setColor(/[?&]color=blue\b/.test(location.search) ? 'blue' : savedColor, false);
+  if (colorSw) colorSw.addEventListener('click', (e) => { e.stopPropagation(); setColor(B.theme === 'blue' ? 'lime' : 'blue'); colorSw.blur(); });
   function updateMini(t, dt) {
     if (!mini) return;
     M.dt += dt;

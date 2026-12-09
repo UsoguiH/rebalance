@@ -904,6 +904,11 @@
     return e;
   }
 
+  const THEMES = {
+    lime: { body: '#a4f025', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
+    blue: { body: '#4d9bff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
+  };
+
   class Buddy {
     // host: an <svg> or <g> to draw into. Units: the body circle has radius 100 around (0,0);
     // call place() to position/scale it.
@@ -925,16 +930,16 @@
       this.gradDefs = defs;
       this.motionG = el('g', {}, this.root);
       // soft light for the bulb
-      const glow = el('radialGradient', { id: this.id + 'glow' }, defs);
+      const glow = (this.glowGrad = el('radialGradient', { id: this.id + 'glow' }, defs));
       el('stop', { offset: 0, 'stop-color': '#f4ffd2', 'stop-opacity': 1 }, glow);
       el('stop', { offset: 0.45, 'stop-color': '#dcff8f', 'stop-opacity': 0.55 }, glow);
       el('stop', { offset: 1, 'stop-color': '#c8f560', 'stop-opacity': 0 }, glow);
       // arms fade in out of his body (left -> right along the arm)
-      const ag = el('linearGradient', { id: this.id + 'arm', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      const ag = (this.armGrad = el('linearGradient', { id: this.id + 'arm', x1: 0, y1: 0, x2: 1, y2: 0 }, defs));
       el('stop', { offset: 0, 'stop-color': '#97dc20', 'stop-opacity': 0 }, ag);
       el('stop', { offset: 0.4, 'stop-color': '#97dc20', 'stop-opacity': 1 }, ag);
       el('stop', { offset: 1, 'stop-color': '#97dc20', 'stop-opacity': 1 }, ag);
-      const ae = el('linearGradient', { id: this.id + 'armEdge', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      const ae = (this.armEdgeGrad = el('linearGradient', { id: this.id + 'armEdge', x1: 0, y1: 0, x2: 1, y2: 0 }, defs));
       el('stop', { offset: 0, 'stop-color': '#78b515', 'stop-opacity': 0 }, ae);
       el('stop', { offset: 0.45, 'stop-color': '#78b515', 'stop-opacity': 0.9 }, ae);
       el('stop', { offset: 1, 'stop-color': '#78b515', 'stop-opacity': 1 }, ae);
@@ -1030,6 +1035,16 @@
       if (on) setA(this.bodyG, 'mask', `url(#${this.id}m)`); else remA(this.bodyG, 'mask');
     }
     // a status dot on his shoulder that stays on through any state (null = off)
+    // colour theme: 'lime' (his own) or 'blue'. Only his colour changes: shape, eyes and motion stay.
+    setTheme(name) {
+      const th = THEMES[name] || THEMES.lime;
+      this.theme = THEMES[name] ? name : 'lime';
+      this.colors.body = th.body;
+      const st = (g, cs) => g.querySelectorAll('stop').forEach((e, i) => e.setAttribute('stop-color', cs[Math.min(i, cs.length - 1)]));
+      st(this.glowGrad, th.glow); st(this.armGrad, [th.arm]); st(this.armEdgeGrad, [th.armEdge]);
+      for (const d of this.dotPool || []) d.setAttribute('fill', th.body);
+      this.bodyPath.setAttribute('fill', th.body); // (re-set every frame anyway, tints included)
+    }
     setBadge(color, t) {
       const b = this.badge;
       if (!color) { if (b && b.on) { b.on = false; b.offAt = t; b.kOff = this.badgeK(t); } return; }
@@ -1408,5 +1423,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
+  window.BuddyRig = { THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();
