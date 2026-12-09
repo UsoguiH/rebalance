@@ -441,6 +441,17 @@
       this.act = { kind: 'nod', t0: t, dur: 0.95, ax: this.x, ay: this.y };
       return this.promise();
     }
+    // no: he shakes his head (eyes swing side to side round his body, a little counter-sway)
+    shakeNo(t = now()) {
+      this.act = { kind: 'no', t0: t, dur: 1.0, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // leave: he crouches, springs up and shoots off the top of the screen; back(): called once he is
+    // gone (e.g. to bring him back in), otherwise he stays away until set() / enter() / popIn()
+    leave(back = null, t = now()) {
+      this.act = { kind: 'leave', t0: t, dur: back ? 1.9 : 0.8, ax: this.x, ay: this.y, back };
+      return this.promise();
+    }
     // hop: a little jump in place (surprise, mischief); h in body radii
     hop(h = 0.32, t = now()) {
       this.act = { kind: 'hop', t0: t, h, dur: 0.95, ax: this.x, ay: this.y };
@@ -592,6 +603,23 @@
           B.spin = [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)];
           fx.oy = 9 * d; s = 1 - 0.03 * d;
           if (!a.kicked && lt > 0.62) { a.kicked = true; B.kick(-25); }
+        } else if (a.kind === 'no') {
+          const env = Math.sin(Math.PI * clamp(lt / a.dur)), w = Math.sin(lt * TAU * 2.6);
+          const ang = rad(24) * w * env;
+          B.spin = [0, Math.sin(ang / 2), 0, Math.cos(ang / 2)];
+          fx.rot = -2.5 * w * env;
+          if (!a.kicked && lt > 0.85) { a.kicked = true; B.kick(-15); }
+        } else if (a.kind === 'leave') {
+          // crouch, then launch: accelerating up and out, stretched along the way
+          const crouch = lt >= 0 && lt < 0.24 ? Math.sin(Math.PI * (lt / 0.24) * 0.5) : 0; // (lt < 0: still waving bye)
+          const fly = seg01(lt, 0.22, 0.75);
+          this.x = a.ax; this.y = a.ay - Ease.inCubic(fly) * (a.ay + R * 3);
+          s = lt > 0.75 ? 0.001 : 1 - 0.06 * crouch;
+          fx.oy = 14 * crouch * (fly > 0 ? 0 : 1);
+          fx.stretch = 1 + 0.35 * Math.sin(Math.PI * Math.min(1, fly * 1.4)) * (fly > 0 ? 1 : 0); D.stretchAngle = 90;
+          const look = rad(-14) * (fly > 0 ? 1 : crouch);
+          B.spin = [Math.sin(look / 2), 0, 0, Math.cos(look / 2)];
+          if (!a.kicked && lt > 0.22) { a.kicked = true; B.kick(55); }
         } else if (a.kind === 'hop') {
           // crouch, spring up, hang, land with a squash
           const crouch = Math.sin(Math.PI * seg01(lt, 0, 0.14)) * (lt < 0.14 ? 1 : 0);
@@ -649,6 +677,7 @@
           B.spin = null; D.smear = 0; s = 1; open = 1;
           if (a.kind === 'pop') { B.form.tail = 1; B.form.eyes = 1; this.updatePop(9, 1); }
           this.act = null;
+          if (a.kind === 'leave') { s = 0.001; this.away = !a.back; if (a.back) a.back(); } // (nothing shows the frame he is put back)
           const cb = this.onDone; this.onDone = null; if (cb) cb();
         }
       }

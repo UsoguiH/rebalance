@@ -67,6 +67,14 @@
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
+    // agentic work states
+    { id: 'searching', label: 'Searching', status: 'Searching the web', key: 'a', state: 'searching', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'reading', label: 'Reading', key: 'd', state: 'reading', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'tool', label: 'Using a tool', key: 'q', state: 'tool', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'progress', label: 'Progress', key: null, state: 'progress', expr: 'neutral', follow: 0, live: true, ack: true },
+    { id: 'gotit', label: 'Got it', key: null, state: 'gotit', expr: 'happy', follow: 0.5, enter: () => mascot.nod(), next: 'idle', hold: 2.2 },
+    { id: 'celebrate', label: 'Celebrate', key: null, state: 'celebrate', expr: 'happy', follow: 0, morph: true, enter: () => confetti(36) },
+    { id: 'confused', label: 'Confused', key: null, state: 'confused', expr: 'neutral', follow: 0, morph: true },
     { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
@@ -146,6 +154,23 @@
     if (mascot.act) mascot.set(mascot.act.ax, mascot.act.ay);
     B.spin = null; B.deform.smear = 0;
     return react(() => mascot.popIn());
+  }
+  // a button press cuts short a small in-place move (a wink, an idle hop...) so it always answers
+  function clearSmallMove() { const a = mascot.act; if (a && IN_PLACE.has(a.kind) && !mascot.roll) takeHold(); }
+  // wave: a little arm grows out of his side and waves (a one-shot over the agent state)
+  function waveHi(t, line) {
+    B.setState('wave', t); oneShot = { id: 'wave', until: t + 1.75 };
+    if (line) sayLine(line);
+  }
+  // leave: a wave goodbye, then he springs off the top of the screen, and comes back in a moment
+  function leaveNow() {
+    clearSmallMove();
+    if (mascot.moving) return;
+    react((t) => {
+      waveHi(t, 'Bye!');
+      const back = () => { const h = home(); if (big) { mascot.set(h.x, h.y); mascot.popIn(); } else mascot.enter(h.x, h.y); };
+      return mascot.leave(back, t + 0.95);
+    });
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
   function surprise(t = now()) {
@@ -236,6 +261,9 @@
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'wave', label: 'Wave', key: null, run: () => { clearSmallMove(); react((t) => waveHi(t, 'Hi there!')); } },
+    { id: 'no', label: 'Shake head', key: null, run: () => { clearSmallMove(); react(() => mascot.shakeNo()); } },
+    { id: 'leave', label: 'Leave', key: null, run: leaveNow },
     { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'big', label: 'Spin screen', key: 'l', toggle: () => setBig(!big) },
@@ -316,7 +344,7 @@
   const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
   // (a wink from his idle life or a poke doesn't stop you: it is dropped when you take hold)
   // (nor does a small move in place: a hop, nod or spin of his idle life stops when you grab him)
-  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'spin', 'spit', 'swell']);
+  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'no', 'spin', 'spit', 'swell']);
   const canRoll = () => !agent.morph && (B.state === 'idle' || B.state === 'wink') && !(mascot.act && !IN_PLACE.has(mascot.act.kind));
   function takeHold() {
     const t = now(), a = mascot.act;

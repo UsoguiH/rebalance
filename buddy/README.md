@@ -55,6 +55,21 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Thinking (3, loading dots), Coding (4), Got an idea (5, light bulb), Has a question (6, ?),
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
   Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O).
+  Agentic work states (his own body, with a few parts beside him):
+  - **Searching** (A): a magnifying glass sweeps over him in a slow figure of eight and his eyes
+    follow it; every few seconds it stops and he leans in and peers.
+  - **Reading** (D): an open book in front of him. His eyes run along a line and flick back for
+    the next, three lines a page (the lines he has read go darker), then the page turns.
+  - **Using a tool** (Q): two gears turn beside him, meshed, and he watches them. Now and then
+    they catch; he gives them a determined shove and they spin up again.
+  - **Progress**: he fills up from the bottom like a gauge (a deeper shade of himself, with a
+    little wave on top) and watches it rise. Full, he cheers (^ ^ and a bounce), then it empties
+    and plays again. Drive it from real progress with `mascot.buddy.progress = 0.42` (0..1;
+    `null` brings the demo back).
+  - **Got it**: a nod, ^ ^, and a check badge pops onto his shoulder; then back to Idle.
+  - **Celebrate**: jumping for joy, ^ ^ and > < in turn, sparkles round him and a burst of confetti.
+  - **Confused**: his head tilts one way, then the other, his eyes not quite agreeing, and a
+    squiggle winds above him.
   The status dot pops onto his shoulder and cuts a small notch in his body; it stays still (no pulse).
   - **Needs help** (blocked, orange dot): he looks out at you with worried eyes and bounces on
     tiptoe in little bursts, wiggling side to side to get your attention. Then a sweat drop
@@ -118,7 +133,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Pop in (I), Spin screen (L), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
+  Surprise (H), Spit (U), Wave, Shake head, Leave, Pop in (I), Spin screen (L), Compact (V), Roam (R),
+  Eyes follow cursor (F), Use microphone.
+  - **Wave**: a little arm grows out of his side and waves, eyes ^ ^ ("Hi there!").
+  - **Shake head**: "no", his eyes swing side to side round him with a little counter-sway.
+  - **Leave**: he waves bye, crouches and springs off the top of the screen; a moment later he
+    comes back in (`mascot.leave(back)`; without `back` he stays away).
   - **Pop in**: a first appearance in place. A tiny dot pops up and bounces twice, crouches,
     then inflates into him with an elastic overshoot, a ripple and a burst of little dots. His
     tail grows out, his eyes open last, and he blinks.

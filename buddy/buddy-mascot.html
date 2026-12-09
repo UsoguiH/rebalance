@@ -537,6 +537,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       // whole-figure transform: rotate / scale about (px, py), then move by (tx, ty)
       xf: { rot: 0, s: 1, sx: 1, sy: 1, tx: 0, ty: 0, px: 0, py: 0, ...(o.xf || {}) },
       keyhole: o.keyhole || 0,
+      // level: he fills up from the bottom like a gauge ({ a: visibility 0..1, v: level 0..1, t })
+      level: o.level || null,
       // pause: two bars cut out of him where his eyes were (0..1); tint: fade his colour toward another
       pause: o.pause || 0,
       tint: { amt: 0, color: '#000000', ...(o.tint || {}) },
@@ -776,7 +778,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     return [
       { id, d: P([...L, ...Rr.reverse()]), fill: 'arm', stroke: 'armEdge', sw: 2.6, opacity: op },
       // mitten: a little round hand that squashes when it presses a key
-      { id: id + 'Hand', d: ellipse(last.x, last.y, mw * (1 + 0.25 * squash), mw * (0.82 - 0.25 * squash), last.ang), fill: ARM, stroke: ARM_EDGE, sw: 2.6, opacity: op },
+      { id: id + 'Hand', d: ellipse(last.x, last.y, mw * (1 + 0.25 * squash), mw * (0.82 - 0.25 * squash), last.ang), fill: 'armHand', stroke: 'armHandEdge', sw: 2.6, opacity: op },
     ];
   }
 
@@ -1050,6 +1052,175 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     });
   }
 
+  // ---------------------------------------------------------------- agentic states (his own body, with
+  // a few parts beside him). INK: a soft black for tools held in front of him (reads on every colour).
+  const INK = '#1d1d22';
+  const circ = (r) => { const R = f2(r * U); return `M${'-' + R} 0A${R} ${R} 0 1 0 ${R} 0A${R} ${R} 0 1 0 ${'-' + R} 0Z`; };
+  const HAPPY = [{ ...NEUTRAL_EYE, arch: 1, tilt: 7 }, { ...NEUTRAL_EYE, arch: 1, tilt: -7 }];
+  // a gear: n teeth, outer / root radius, with a hole (drawn the other way round, so it stays open)
+  function gearPath(n, ro, ri, hole) {
+    const pts = [];
+    for (let i = 0; i < n; i++) {
+      const a = (i / n) * TAU, w = TAU / n;
+      pts.push([Math.cos(a) * ri, Math.sin(a) * ri], [Math.cos(a + w * 0.12) * ro, Math.sin(a + w * 0.12) * ro],
+        [Math.cos(a + w * 0.45) * ro, Math.sin(a + w * 0.45) * ro], [Math.cos(a + w * 0.57) * ri, Math.sin(a + w * 0.57) * ri]);
+    }
+    const h = f2(hole * U);
+    return PR(pts, 0.025) + `M${h} 0A${h} ${h} 0 1 0 -${h} 0A${h} ${h} 0 1 0 ${h} 0Z`;
+  }
+
+  // Searching: a magnifying glass sweeps over him in a slow figure of eight and his eyes follow it;
+  // every few seconds it stops, he leans in and peers (eyes a touch wider)
+  function searchingPose(t) {
+    const g = pop(t, 0.08, 0.5), u = Math.max(0, t - 0.35);
+    const cyc = u % 4.2, peer = Math.sin(Math.PI * seg(cyc, 3.0, 4.0)); // the closer look
+    const ph = 1.5 * (Math.floor(u / 4.2) * 3.2 + Math.min(cyc, 3.0) + Math.max(0, cyc - 4.0)); // the lens stops while he peers
+    const sx = Math.sin(ph), sy = Math.sin(ph * 2);
+    const lx = 0.12 + 0.42 * sx, ly = -0.06 + 0.1 * sy;
+    const E = { ...NEUTRAL_EYE, sx: 1 + 0.05 * peer, sy: 1 + 0.1 * peer };
+    const k = 1 + 0.12 * peer;
+    return pose({
+      gaze: { yaw: REST.yaw + 20 * sx, pitch: REST.pitch + 2 + 7 * sy + 3 * peer, roll: 2 * sx },
+      eyes: [E, E],
+      props: [
+        { id: 'lensGlass', d: circ(0.34), fill: '#ffffff', opacity: 0.3 * clamp(g), x: lx, y: ly, s: g * k },
+        { id: 'lensShine', d: 'M-22 -12A25 25 0 0 1 -7 -24', stroke: '#ffffff', sw: 6, cap: 'round', opacity: 0.85 * clamp(g), x: lx, y: ly, s: g * k },
+        { id: 'lensHandle', d: 'M26 26L52 52', stroke: INK, sw: 15, cap: 'round', x: lx, y: ly, s: g * k },
+        { id: 'lensRing', d: circ(0.36), stroke: INK, sw: 9, x: lx, y: ly, s: g * k },
+      ],
+      xf: { rot: 4 * sx, ty: -0.03 * peer, py: 1 },
+    });
+  }
+
+  // Reading: an open book in front of him. His eyes run along a line and flick back for the next,
+  // three lines a page, then the page turns
+  function readingPose(t) {
+    const g = Ease.outBack(seg(t, 0.05, 0.5), 1.8), u = Math.max(0, t - 0.5);
+    const LINE = 1.15, PAGE = LINE * 3 + 0.7, pc = u % PAGE, line = Math.min(2, Math.floor(pc / LINE)), lu = (pc % LINE) / LINE;
+    const turning = pc > LINE * 3, tu = seg(pc, LINE * 3, LINE * 3 + 0.55);
+    // along the line (slow), then a quick flick back
+    const along = turning ? 1 - Ease.inOutSine(seg(pc, LINE * 3, LINE * 3 + 0.25)) : lu < 0.82 ? Ease.inOutSine(lu / 0.82) : 1 - Ease.inOutSine((lu - 0.82) / 0.18);
+    const yaw = REST.yaw - 15 + 30 * along, pitch = REST.pitch - 9 - 3.5 * line;
+    const E = { ...NEUTRAL_EYE, lid: 0.14, lidAngle: 4 };
+    const by = 0.58 + 0.5 * (1 - g);
+    const page = (sgn) => [[0, 0.36], [sgn * 0.6, 0.28], [sgn * 0.6, 0.82], [0, 0.9]];
+    const lines = [];
+    for (let j = 0; j < 3; j++) for (const sgn of [-1, 1]) {
+      const y = 0.44 + j * 0.13, x0 = sgn < 0 ? -0.5 : 0.1, x1 = sgn < 0 ? -0.1 : 0.5;
+      const read = sgn < 0 && (j < line || (j === line && !turning)) ? 1 : 0;
+      lines.push({ id: `ln${j}${sgn}`, d: `M${f2(x0 * U)} ${f2(y * U)}L${f2(x1 * U)} ${f2(y * U)}`, stroke: read ? '#9a9aa6' : '#c9c9d2', sw: 5, cap: 'round', y: by - 0.58, opacity: clamp(g * 2) * (turning && sgn > 0 ? 1 - tu : 1) });
+    }
+    const flip = turning ? Math.cos(Math.PI * Ease.inOutSine(tu)) : 1; // the right page swings over to the left
+    return pose({
+      gaze: { yaw, pitch, roll: 0 }, eyes: [E, E],
+      props: [
+        { id: 'cover', d: PR([[0, 0.3], [0.68, 0.21], [0.68, 0.9], [0, 0.98], [-0.68, 0.9], [-0.68, 0.21]], 0.06), fill: INK, y: by - 0.58, s: g, ax: 0, ay: 0.6 },
+        { id: 'pageL', d: PR(page(-1), 0.04), fill: '#ffffff', y: by - 0.58, s: g, ax: 0, ay: 0.6 },
+        { id: 'pageR', d: PR(page(1), 0.04), fill: '#ffffff', y: by - 0.58, s: g, ax: 0, ay: 0.6 },
+        ...lines,
+        { id: 'pageTurn', d: PR(page(1), 0.04), fill: '#f1f1f5', stroke: '#d6d6de', sw: 2, y: by - 0.58, sx: flip, opacity: turning ? 1 : 0, ax: 0, ay: 0.6 },
+      ],
+      xf: { rot: -2 + 3 * along, py: 1 },
+    });
+  }
+
+  // Using a tool: two gears turn beside him, meshed; now and then they catch, he gives them a
+  // determined shove and they spin up again
+  function toolPose(t) {
+    const g1 = pop(t, 0.1, 0.5), g2 = pop(t, 0.25, 0.65), u = Math.max(0, t - 0.4);
+    const cyc = u % 3.6, jam = cyc > 2.5 && cyc < 3.0, shove = Math.sin(Math.PI * seg(cyc, 2.85, 3.25));
+    // angle: steady, slowing to a stop for the jam, a burst after the shove
+    const base = Math.floor(u / 3.6) * 3.6 * 70 + (cyc < 2.5 ? cyc * 70 : cyc < 3.0 ? 2.5 * 70 + (1 - Math.pow(1 - seg(cyc, 2.5, 3.0), 2)) * 12 : 2.5 * 70 + 12 + (cyc - 3.0) * 130);
+    const wob = jam ? Math.sin(cyc * 60) * 1.5 : 0;
+    const E = { ...NEUTRAL_EYE, lid: 0.3 + 0.15 * shove, lidBar: 1 - shove, lidAngle: 16 * shove };
+    return pose({
+      gaze: { yaw: REST.yaw + 14 - 4 * shove, pitch: REST.pitch + 9, roll: 0 }, eyes: [E, E],
+      props: [
+        { id: 'gearA', d: gearPath(9, 0.38, 0.29, 0.1), fill: 'body', x: 1.0, y: -0.92, rot: base + wob, s: g1 },
+        { id: 'gearB', d: gearPath(7, 0.28, 0.2, 0.075), fill: 'body', x: 1.5, y: -0.38, rot: -base * (9 / 7) + 20 + wob, s: g2 },
+      ],
+      xf: { rot: 5 * shove, tx: 0.05 * shove, py: 1 },
+    });
+  }
+
+  // Progress: he fills up from the bottom like a gauge (a deeper shade of himself) and watches it rise;
+  // full, he cheers (^ ^ and a bounce), then it empties and starts again. Buddy.progress (0..1) sets it.
+  function progressPose(t) {
+    const u = Math.max(0, t - 0.3), cyc = u % 6.2;
+    const stall = (x) => x + 0.04 * Math.sin(x * 14); // small pauses on the way up, like a real download
+    const v = cyc < 4.4 ? clamp(stall(Ease.inOutSine(cyc / 4.4))) : cyc < 5.5 ? 1 : 1 - Ease.inQuad(seg(cyc, 5.5, 6.2));
+    const full = cyc >= 4.4 && cyc < 5.5, cheer = full ? Math.sin(Math.PI * seg(cyc, 4.4, 5.5)) : 0;
+    const hop = full ? Math.abs(Math.sin(seg(cyc, 4.4, 5.2) * Math.PI * 2)) * (cyc < 5.2 ? 1 : 0) : 0;
+    const E = full ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE];
+    return pose({
+      gaze: { yaw: REST.yaw - 4, pitch: REST.pitch - 10 + 16 * v + 3 * cheer, roll: 0 }, eyes: E,
+      level: { a: clamp(t / 0.3), v, t },
+      xf: { ty: -0.12 * hop, sy: 1 + 0.03 * hop, sx: 1 - 0.02 * hop, py: 1 },
+    });
+  }
+
+  // Got it: a nod, ^ ^, and a check badge pops onto his shoulder
+  function gotitPose(t) {
+    const b = Ease.outBack(seg(t, 0.15, 0.45), 2.6), dash = Ease.outCubic(seg(t, 0.35, 0.7));
+    const a = rad(-40), bx = Math.cos(a) * 0.98, by = Math.sin(a) * 0.98;
+    return pose({
+      gaze: { yaw: REST.yaw, pitch: REST.pitch + 3, roll: 0 }, split: REST.split + 0.6,
+      eyes: t > 0.1 && t < 1.7 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: [
+        { id: 'okBadge', d: circ(0.27), fill: 'body', stroke: '#ffffff', sw: 7, x: bx, y: by, s: b },
+        { id: 'okTick', d: 'M-12 1L-3 10L13 -8', stroke: 'eye', sw: 7.5, cap: 'round', dash, x: bx, y: by, s: b },
+      ],
+    });
+  }
+
+  // Celebrate: jumping for joy, ^ ^ and > < in turn, sparkles popping round him
+  function celebratePose(t) {
+    const cyc = t % 1.5, j = (c0) => { const q = seg(cyc, c0, c0 + 0.42); return q > 0 && q < 1 ? Math.sin(Math.PI * q) : 0; };
+    const up = j(0.08) * 0.32 + j(0.58) * 0.22;
+    const land = (c0) => { const q = cyc - c0; return q > 0 && q < 0.25 ? Math.sin((q / 0.25) * Math.PI) : 0; };
+    const squash = 0.08 * (land(0.5) + land(1.0)) + 0.06 * (cyc < 0.08 ? Math.sin((cyc / 0.08) * Math.PI) : 0);
+    const excited = Math.floor(t / 1.5) % 2 === 1;
+    const E = excited ? [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] : HAPPY;
+    const sp = [[-1.15, -0.75, 0], [1.2, -0.95, 0.35], [-1.3, 0.15, 0.7], [1.3, 0.05, 1.05]].map(([x, y, d], i) => {
+      const q = ((t + 1.4 - d) % 1.4) / 1.4, s = q < 0.5 ? Ease.outBack(q * 2, 2.5) : 1 - Ease.inQuad((q - 0.5) * 2);
+      return { id: 'party' + i, d: sparkle(0, 0, 0.13 + 0.04 * (i % 2)), fill: i % 2 ? 'body' : '#ffd23f', x, y: y - 0.1 * q, s: s * clamp(t * 3), rot: 40 * q };
+    });
+    return pose({
+      gaze: { yaw: REST.yaw, pitch: REST.pitch + 6 + 4 * up, roll: 0 }, split: REST.split + 0.6, eyes: E,
+      props: sp,
+      xf: { ty: -up, sy: 1 - squash + 0.06 * up, sx: 1 + squash * 0.8 - 0.03 * up, rot: 5 * Math.sin(t * 4.2) * (up > 0.02 ? 1 : 0.3), py: 1 },
+    });
+  }
+
+  // Confused: head tilts one way, then the other, eyes not quite agreeing; a squiggle winds above him
+  function confusedPose(t) {
+    const u = Math.max(0, t - 0.2), cyc = u % 3.4;
+    const side = cyc < 1.7 ? 1 : -1, tw = Ease.inOutSine(seg(cyc % 1.7, 0, 0.45)), tilt = side * (cyc < 1.7 ? tw : tw) * 11;
+    const blinkish = Math.sin(Math.PI * seg(cyc % 1.7, 0.9, 1.25));
+    const E1 = { ...NEUTRAL_EYE, lid: 0.32 + 0.1 * blinkish, lidAngle: 18 * side }, E2 = { ...NEUTRAL_EYE, sy: 1.08, sx: 0.98 };
+    const spiral = [];
+    for (let i = 0; i <= 48; i++) { const a = (i / 48) * TAU * 2.1, r = 0.04 + 0.22 * (i / 48); spiral.push([Math.cos(a) * r, Math.sin(a) * r]); }
+    const sd = 'M' + spiral.map((q) => f2(q[0] * U) + ' ' + f2(q[1] * U)).join('L');
+    return pose({
+      gaze: { yaw: REST.yaw - 12 * side, pitch: REST.pitch + 5, roll: -tilt * 0.4 }, eyes: side > 0 ? [E1, E2] : [E2, E1],
+      props: [{ id: 'swirl', d: sd, stroke: 'body', sw: 8, cap: 'round', dash: Ease.outCubic(seg(t, 0.15, 0.7)), x: 0.7, y: -1.3, rot: t * 90, s: pop(t, 0.05, 0.4) }],
+      xf: { rot: tilt, py: 1 },
+    });
+  }
+
+  // Wave: a little arm grows out of his side and waves hello / bye-bye, eyes ^ ^
+  function wavePose(t) {
+    const grow = Ease.outCubic(seg(t, 0, 0.3)) * (1 - Ease.inCubic(seg(t, 1.45, 1.75)));
+    const w = Math.sin(seg(t, 0.25, 1.45) * TAU * 2.5) * (t > 0.25 && t < 1.45 ? 1 : 0);
+    const sw = rad(-62 + 26 * w), tip = [0.95 + Math.cos(sw) * 0.62, -0.32 + Math.sin(sw) * 0.62];
+    return pose({
+      gaze: { yaw: REST.yaw + 4, pitch: REST.pitch + 3, roll: 0 }, split: REST.split + 0.6,
+      eyes: t > 0.15 && t < 1.55 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: limb('waveArm', [0.82, -0.14], [1.08, -0.22], lerp2([1.08, -0.22], tip, 0.55), tip, 0.27, 0.2, grow, 0).map((q) => ({ ...q, back: true })),
+      xf: { rot: -3 * w * grow, py: 1 },
+    });
+  }
+
   STATES.push(
     { id: 'blocked', label: 'Needs help', duration: 2.9, morph: 0.45, hold: true, pose: blockedPose },
     { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
@@ -1064,6 +1235,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'connecting', label: 'Connecting', duration: 3, morph: 0.5, hold: true, pose: connectingPose },
     { id: 'paused', label: 'Paused', duration: 3, morph: 0.5, hold: true, pose: pausedPose },
     { id: 'offline', label: 'Offline', duration: 3.8, morph: 0.6, hold: true, pose: offlinePose },
+    { id: 'searching', label: 'Searching', duration: 4.2, morph: 0.45, hold: true, pose: searchingPose },
+    { id: 'reading', label: 'Reading', duration: 4.2, morph: 0.45, hold: true, pose: readingPose },
+    { id: 'tool', label: 'Using a tool', duration: 3.6, morph: 0.45, hold: true, pose: toolPose },
+    { id: 'progress', label: 'Progress', duration: 6.2, morph: 0.4, hold: true, pose: progressPose },
+    { id: 'gotit', label: 'Got it', duration: 2, morph: 0.25, hold: true, pose: gotitPose },
+    { id: 'celebrate', label: 'Celebrate', duration: 3, morph: 0.3, hold: true, pose: celebratePose },
+    { id: 'confused', label: 'Confused', duration: 3.4, morph: 0.45, hold: true, pose: confusedPose },
+    { id: 'wave', label: 'Wave', duration: 1.8, morph: 0.2, hold: true, pose: wavePose },
   );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }
   const STATE = new Map(STATES.map((s) => [s.id, s]));
@@ -1110,6 +1289,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       ],
       xf: Object.fromEntries(Object.keys(a.xf).map((k) => [k, lerp(a.xf[k], b.xf[k], t)])),
       keyhole: lerp(a.keyhole, b.keyhole, t),
+      level: a.level || b.level ? { v: (b.level || a.level).v, t: (b.level || a.level).t, a: lerp(a.level ? a.level.a : 0, b.level ? b.level.a : 0, t) } : null,
       pause: lerp(a.pause || 0, b.pause || 0, t),
       tint: { amt: lerp(a.tint.amt, b.tint.amt, t), color: b.tint.amt > 1e-3 ? b.tint.color : a.tint.color },
     };
@@ -1154,8 +1334,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
 
   const THEMES = {
-    lime: { body: '#a4f025', eye: '#010101', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
-    blue: { body: '#4d9bff', eye: '#ffffff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
+    lime: { body: '#a4f025', eye: '#010101', deep: '#84cf12', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
+    blue: { body: '#4d9bff', eye: '#ffffff', deep: '#2f7fe9', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
   };
 
   class Buddy {
@@ -1198,7 +1378,12 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       // the outline is written in whole tenths (integers print much faster than decimals), so the
       // path sits in a 1/10 scale group; the mask goes on the group, in the normal units
       this.bodyG = el('g', {}, this.motionG);
-      this.bodyPath = el('path', { fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
+      this.bodyPath = el('path', { id: this.id + 'body', fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
+      // the gauge (Progress): a deeper shade of him filling up from the bottom, clipped to his outline
+      const lc = el('clipPath', { id: this.id + 'lv', clipPathUnits: 'userSpaceOnUse' }, defs);
+      el('use', { href: '#' + this.id + 'body' }, lc);
+      this.levelEl = el('path', { d: '', fill: this.colors.deep || '#84cf12', 'clip-path': `url(#${this.id}lv)`, opacity: 0 }, this.bodyG);
+      this.progress = null; // set 0..1 to drive the Progress gauge yourself (null: it plays a demo loop)
       this.masked = false;
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
@@ -1288,7 +1473,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     setTheme(name) {
       const th = THEMES[name] || THEMES.lime;
       this.theme = THEMES[name] ? name : 'lime';
-      this.colors.body = th.body;
+      this.colors.body = th.body; this.colors.deep = th.deep; this.colors.arm = th.arm; this.colors.armEdge = th.armEdge;
       if (this.colors.eye !== th.eye) {
         this.colors.eye = th.eye;
         for (const node of this.eyeEls) node.querySelectorAll('path, rect').forEach((e) => {
@@ -1409,6 +1594,18 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       }
       setA(this.bodyPath, 'd', smoothPath(pts));
       setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
+      // the gauge: level from the bottom of his tail to the top of his head, with a little wave on top
+      const L = p.level;
+      if (L && L.a > 0.01) {
+        const v = this.progress != null ? clamp(this.progress) : L.v, k = sil.k, cx = sil.cx + ox;
+        const bot = sil.cy + oy + 1.1 * k, top = sil.cy + oy - 1.06 * k, y = lerp(bot, top, v);
+        const amp = 0.035 * k * (v > 0.02 && v < 0.98 ? 1 : 0.2), pts = [];
+        for (let i = 0; i <= 14; i++) { const x = -1.3 + (2.6 * i) / 14; pts.push(f2((cx + x * k) * U) + ' ' + f2((y + amp * Math.sin(x * 5 + L.t * 5.5)) * U)); }
+        setA(this.levelEl, 'd', 'M' + pts.join('L') + `L${f2((cx + 1.3 * k) * U)} ${f2((bot + 0.3) * U)}L${f2((cx - 1.3 * k) * U)} ${f2((bot + 0.3) * U)}Z`);
+        setA(this.levelEl, 'fill', this.colors.deep || '#84cf12');
+        setA(this.levelEl, 'opacity', L.a >= 0.999 ? 1 : L.a.toFixed(3));
+      } else if (this.levelOn !== false) setA(this.levelEl, 'opacity', 0);
+      this.levelOn = !!(L && L.a > 0.01);
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
@@ -1582,7 +1779,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           this.propPool.set(q.id, node);
         }
         if (node.parentNode !== parent) parent.appendChild(node);
-        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
         setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
@@ -2127,6 +2324,17 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.act = { kind: 'nod', t0: t, dur: 0.95, ax: this.x, ay: this.y };
       return this.promise();
     }
+    // no: he shakes his head (eyes swing side to side round his body, a little counter-sway)
+    shakeNo(t = now()) {
+      this.act = { kind: 'no', t0: t, dur: 1.0, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // leave: he crouches, springs up and shoots off the top of the screen; back(): called once he is
+    // gone (e.g. to bring him back in), otherwise he stays away until set() / enter() / popIn()
+    leave(back = null, t = now()) {
+      this.act = { kind: 'leave', t0: t, dur: back ? 1.9 : 0.8, ax: this.x, ay: this.y, back };
+      return this.promise();
+    }
     // hop: a little jump in place (surprise, mischief); h in body radii
     hop(h = 0.32, t = now()) {
       this.act = { kind: 'hop', t0: t, h, dur: 0.95, ax: this.x, ay: this.y };
@@ -2278,6 +2486,23 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           B.spin = [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)];
           fx.oy = 9 * d; s = 1 - 0.03 * d;
           if (!a.kicked && lt > 0.62) { a.kicked = true; B.kick(-25); }
+        } else if (a.kind === 'no') {
+          const env = Math.sin(Math.PI * clamp(lt / a.dur)), w = Math.sin(lt * TAU * 2.6);
+          const ang = rad(24) * w * env;
+          B.spin = [0, Math.sin(ang / 2), 0, Math.cos(ang / 2)];
+          fx.rot = -2.5 * w * env;
+          if (!a.kicked && lt > 0.85) { a.kicked = true; B.kick(-15); }
+        } else if (a.kind === 'leave') {
+          // crouch, then launch: accelerating up and out, stretched along the way
+          const crouch = lt >= 0 && lt < 0.24 ? Math.sin(Math.PI * (lt / 0.24) * 0.5) : 0; // (lt < 0: still waving bye)
+          const fly = seg01(lt, 0.22, 0.75);
+          this.x = a.ax; this.y = a.ay - Ease.inCubic(fly) * (a.ay + R * 3);
+          s = lt > 0.75 ? 0.001 : 1 - 0.06 * crouch;
+          fx.oy = 14 * crouch * (fly > 0 ? 0 : 1);
+          fx.stretch = 1 + 0.35 * Math.sin(Math.PI * Math.min(1, fly * 1.4)) * (fly > 0 ? 1 : 0); D.stretchAngle = 90;
+          const look = rad(-14) * (fly > 0 ? 1 : crouch);
+          B.spin = [Math.sin(look / 2), 0, 0, Math.cos(look / 2)];
+          if (!a.kicked && lt > 0.22) { a.kicked = true; B.kick(55); }
         } else if (a.kind === 'hop') {
           // crouch, spring up, hang, land with a squash
           const crouch = Math.sin(Math.PI * seg01(lt, 0, 0.14)) * (lt < 0.14 ? 1 : 0);
@@ -2335,6 +2560,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           B.spin = null; D.smear = 0; s = 1; open = 1;
           if (a.kind === 'pop') { B.form.tail = 1; B.form.eyes = 1; this.updatePop(9, 1); }
           this.act = null;
+          if (a.kind === 'leave') { s = 0.001; this.away = !a.back; if (a.back) a.back(); } // (nothing shows the frame he is put back)
           const cb = this.onDone; this.onDone = null; if (cb) cb();
         }
       }
@@ -2463,6 +2689,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
+    // agentic work states
+    { id: 'searching', label: 'Searching', status: 'Searching the web', key: 'a', state: 'searching', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'reading', label: 'Reading', key: 'd', state: 'reading', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'tool', label: 'Using a tool', key: 'q', state: 'tool', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'progress', label: 'Progress', key: null, state: 'progress', expr: 'neutral', follow: 0, live: true, ack: true },
+    { id: 'gotit', label: 'Got it', key: null, state: 'gotit', expr: 'happy', follow: 0.5, enter: () => mascot.nod(), next: 'idle', hold: 2.2 },
+    { id: 'celebrate', label: 'Celebrate', key: null, state: 'celebrate', expr: 'happy', follow: 0, morph: true, enter: () => confetti(36) },
+    { id: 'confused', label: 'Confused', key: null, state: 'confused', expr: 'neutral', follow: 0, morph: true },
     { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
@@ -2542,6 +2776,23 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     if (mascot.act) mascot.set(mascot.act.ax, mascot.act.ay);
     B.spin = null; B.deform.smear = 0;
     return react(() => mascot.popIn());
+  }
+  // a button press cuts short a small in-place move (a wink, an idle hop...) so it always answers
+  function clearSmallMove() { const a = mascot.act; if (a && IN_PLACE.has(a.kind) && !mascot.roll) takeHold(); }
+  // wave: a little arm grows out of his side and waves (a one-shot over the agent state)
+  function waveHi(t, line) {
+    B.setState('wave', t); oneShot = { id: 'wave', until: t + 1.75 };
+    if (line) sayLine(line);
+  }
+  // leave: a wave goodbye, then he springs off the top of the screen, and comes back in a moment
+  function leaveNow() {
+    clearSmallMove();
+    if (mascot.moving) return;
+    react((t) => {
+      waveHi(t, 'Bye!');
+      const back = () => { const h = home(); if (big) { mascot.set(h.x, h.y); mascot.popIn(); } else mascot.enter(h.x, h.y); };
+      return mascot.leave(back, t + 0.95);
+    });
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
   function surprise(t = now()) {
@@ -2632,6 +2883,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'wave', label: 'Wave', key: null, run: () => { clearSmallMove(); react((t) => waveHi(t, 'Hi there!')); } },
+    { id: 'no', label: 'Shake head', key: null, run: () => { clearSmallMove(); react(() => mascot.shakeNo()); } },
+    { id: 'leave', label: 'Leave', key: null, run: leaveNow },
     { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'big', label: 'Spin screen', key: 'l', toggle: () => setBig(!big) },
@@ -2712,7 +2966,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
   // (a wink from his idle life or a poke doesn't stop you: it is dropped when you take hold)
   // (nor does a small move in place: a hop, nod or spin of his idle life stops when you grab him)
-  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'spin', 'spit', 'swell']);
+  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'no', 'spin', 'spit', 'swell']);
   const canRoll = () => !agent.morph && (B.state === 'idle' || B.state === 'wink') && !(mascot.act && !IN_PLACE.has(mascot.act.kind));
   function takeHold() {
     const t = now(), a = mascot.act;
