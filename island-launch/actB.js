@@ -38,7 +38,7 @@ scene('B', 11.70, 26.25, 0, root => {
     const fl = r >= 2.11 ? at(B1, 'flash', r, .05) : null;
     if (fl) {                                                    // the dive has gone black: only the white of the eyes is left
       P1.style.background = '#000'; g1.style.display = 'none'; ball1.set(null);
-      flashG.setAttribute('d', fl.join('')); return;
+      flashG.setAttribute('d', fl.map(pathD).join('')); return;
     }
     flashG.setAttribute('d', '');
     const bg = at(B1, 'bg', r, .2); if (bg) P1.style.background = `linear-gradient(180deg, ${bg[0]}, ${bg[1]} 50%, ${bg[2]})`;
@@ -207,7 +207,7 @@ scene('B', 11.70, 26.25, 0, root => {
     P4.style.filter = (sg > .3 ? `blur(${sg.toFixed(1)}px) ` : '') + (br < .995 ? `brightness(${br.toFixed(3)})` : '');
     const late = r > 11.2, hd = (n, g) => late ? held(B4, n, r) : at(B4, n, r, g);
     const b = hd('bub', .13);
-    if (b) bub.setAttribute('d', b[0]); else bub.setAttribute('d', '');
+    if (b) bub.setAttribute('d', pathD(b[0])); else bub.setAttribute('d', '');
     const tx = hd('tx', .13);
     if (b && tx) {
       const bw = b[3] - b[1], fs = TXR * bw / askW, full = TXR * bw;
@@ -216,7 +216,7 @@ scene('B', 11.70, 26.25, 0, root => {
     } else nA.forEach(n => n.style.display = 'none');
     const a = hd('av', .2);
     if (a && (late || a[2] - a[0] < X(50))) { av.style.display = ''; put(av, { x: a[0], y: a[1], s: (a[2] - a[0]) / 100 }); } else av.style.display = 'none';
-    const d = r > 8.2 && r < 10.3 ? at(B4, 'doc', r, .46) : null;
+    const d = r > 8.2 && r < 10.3 ? at(B4, 'doc', r, .6) : null;
     if (d) {
       let [cx, cy, w, h, ang] = d; w -= 8; h -= 8; if (w > h) { [w, h] = [h, w]; ang += 90; } while (ang > 90) ang -= 180; while (ang <= -90) ang += 180;
       doc.style.display = ''; put(doc, { x: cx - 50, y: cy - 57.5, sx: w / 100, sy: h / 115, r: ang });

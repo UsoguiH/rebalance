@@ -176,7 +176,7 @@ scene('A', 0, 11.70, 0.68, root => {
 
     // ---- beat 2: the speech bubble
     const bb = at('bub', r, .07);
-    if (bb) { bub.style.display = ''; bub.setAttribute('d', bb[0]); } else bub.style.display = 'none';
+    if (bb) { bub.style.display = ''; bub.setAttribute('d', pathD(bb[0])); } else bub.style.display = 'none';
     const ins = (bb && r < 11.1 && at('bubin', r, .07) || []).filter(q => q[2] < 7.5 * 4.8).sort((p, q) => q[3] - p[3]).slice(0, 3);
     bubDots.forEach((n, i) => dot(n, ins[i]));
     flow(bw, spB, bb ? bb[1] + X(17.1) : 0, bb ? bb[3] - X(10) : 0, bb ? bb[2] + X(22.2) : 0, cyB, !!bb && r >= 11.229);
@@ -190,7 +190,7 @@ scene('A', 0, 11.70, 0.68, root => {
     show(card, !!cd && !!ch);
     if (cd && ch) { card.style.height = (cd[3] - cd[1]).toFixed(1) + 'px'; card.style.width = (ch[2] - cd[0]).toFixed(1) + 'px'; put(card, { x: cd[0], y: cd[1], o: clamp(cd[4] / 99800) }); }
     const rp = at('reply', r, .07);
-    if (rp) { reply.style.display = ''; reply.setAttribute('d', rp); } else reply.style.display = 'none';
+    if (rp) { reply.style.display = ''; reply.setAttribute('d', pathD(rp)); } else reply.style.display = 'none';
     const rd = rp && at('rdots', r, .07) || [];
     rdots.forEach((n, i) => dot(n, rd[i]));
   };

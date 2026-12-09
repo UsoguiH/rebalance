@@ -181,24 +181,142 @@ class Bot {
 // ---------------------------------------------------------------- traced tracks (tracks/*.js, made from the references)
 // A track holds one entry per source frame; t[i] is the reference time frame i appears. The film shows, at r,
 // the last source frame that appeared at or before r: the reference's own cadence, frame for frame.
+// ---------------------------------------------------------------- traced tracks, played continuously
+// A track holds one entry per unique reference frame. At load every traced outline is resampled to NPT points,
+// turned to start where its previous frame's outline starts, and lightly smoothed over time; at play time
+// two neighbouring frames are blended, so the motion runs at the film's frame rate instead of the reference's.
+const NPT = 80;
+const isPath = v => typeof v === 'string' && v[0] === 'M' && v.indexOf('L') > 0;
+function pathPts(d) {
+  const n = d.match(/-?\d+(?:\.\d+)?/g).map(Number), p = [];
+  for (let i = 0; i + 1 < n.length; i += 2) p.push(n[i], n[i + 1]);
+  return p;
+}
+function resample(d) {
+  const p = pathPts(d), m = p.length / 2;
+  if (m < 3) return d;
+  let area = 0; for (let i = 0; i < m; i++) { const j = (i + 1) % m; area += p[2 * i] * p[2 * j + 1] - p[2 * j] * p[2 * i + 1]; }
+  const q = []; for (let i = 0; i < m; i++) { const k = area < 0 ? m - 1 - i : i; q.push(p[2 * k], p[2 * k + 1]); }
+  const L = [0]; for (let i = 1; i <= m; i++) { const a = (i - 1) % m, b = i % m; L.push(L[i - 1] + Math.hypot(q[2 * b] - q[2 * a], q[2 * b + 1] - q[2 * a + 1])); }
+  const tot = L[m] || 1, out = new Float32Array(2 * NPT); let j = 0;
+  for (let k = 0; k < NPT; k++) {
+    const s = k * tot / NPT; while (j < m - 1 && L[j + 1] < s) j++;
+    const f = (s - L[j]) / ((L[j + 1] - L[j]) || 1), a = j % m, b = (j + 1) % m;
+    out[2 * k] = lerp(q[2 * a], q[2 * b], f); out[2 * k + 1] = lerp(q[2 * a + 1], q[2 * b + 1], f);
+  }
+  return out;
+}
+const isPts = v => v instanceof Float32Array;
+function cen(v) { let x = 0, y = 0; for (let k = 0; k < NPT; k++) { x += v[2 * k]; y += v[2 * k + 1]; } return [x / NPT, y / NPT]; }
+// turn cur so that its points follow prev's (the cyclic shift with the least squared distance, centroids aside)
+function alignPts(prev, cur) {
+  const [px, py] = cen(prev), [cx, cy] = cen(cur); let best = 0, be = Infinity;
+  for (let s = 0; s < NPT; s++) {
+    let e = 0; for (let k = 0; k < NPT && e < be; k++) { const q = (k + s) % NPT; const dx = cur[2 * q] - cx - prev[2 * k] + px, dy = cur[2 * q + 1] - cy - prev[2 * k + 1] + py; e += dx * dx + dy * dy; }
+    if (e < be) { be = e; best = s; }
+  }
+  if (!best) return cur;
+  const out = new Float32Array(2 * NPT); for (let k = 0; k < NPT; k++) { const q = (k + best) % NPT; out[2 * k] = cur[2 * q]; out[2 * k + 1] = cur[2 * q + 1]; }
+  return out;
+}
+function pathD(v) {
+  if (!v) return '';
+  if (!isPts(v)) return v;
+  let d = 'M' + v[0].toFixed(1) + ' ' + v[1].toFixed(1);
+  for (let k = 1; k < NPT; k++) d += 'L' + v[2 * k].toFixed(1) + ' ' + v[2 * k + 1].toFixed(1);
+  return d + 'Z';
+}
+// eyes left to right, so frame to frame the same eye meets the same eye
+// convex hull of a traced outline (monotone chain): fills bites the tracker took where something overlapped the body
+function hullD(v) {
+  if (!isPts(v)) return v;
+  const P = []; for (let i = 0; i < v.length; i += 2) P.push([v[i], v[i + 1]]);
+  P.sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const p of P) { while (lo.length > 1 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+  for (let i = P.length - 1; i >= 0; i--) { const p = P[i]; while (up.length > 1 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+  const H = lo.slice(0, -1).concat(up.slice(0, -1));
+  return 'M' + H.map(p => p[0].toFixed(1) + ' ' + p[1].toFixed(1)).join('L') + 'Z';
+}
+const eyeSort = ys => ys.slice().sort((a, b) => cen(a)[0] - cen(b)[0]);
+function prepVal(v) {
+  if (v == null) return v;
+  if (isPath(v)) return resample(v);
+  if (Array.isArray(v)) return v.map(prepVal);
+  if (typeof v === 'object') { const o = {}; for (const k in v) o[k] = k === 'y' ? eyeSort(v[k].map(prepVal).filter(isPts)) : prepVal(v[k]); return o; }
+  return v;
+}
+// same shape of data (so it can be blended)
+function same(a, b) {
+  if (a == null || b == null) return false;
+  if (typeof a === 'number') return typeof b === 'number';
+  if (isPts(a)) return isPts(b);
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]) || (typeof x === 'string' && typeof b[i] === 'string'));
+  if (typeof a === 'object') { const ka = Object.keys(a); return typeof b === 'object' && ka.length === Object.keys(b).length && ka.every(k => k in b && (same(a[k], b[k]) || (typeof a[k] === 'string' && typeof b[k] === 'string'))); }
+  return false;
+}
+function alignVal(prev, cur) {
+  if (isPts(cur) && isPts(prev)) return alignPts(prev, cur);
+  if (Array.isArray(cur) && Array.isArray(prev) && cur.length === prev.length) return cur.map((x, i) => alignVal(prev[i], x));
+  if (cur && typeof cur === 'object' && !Array.isArray(cur) && !isPts(cur) && prev && typeof prev === 'object') { const o = {}; for (const k in cur) o[k] = k in prev ? alignVal(prev[k], cur[k]) : cur[k]; return o; }
+  return cur;
+}
+// a and b blended by p (they have the same shape; anything that cannot blend is taken from a)
+function blend(a, b, p) {
+  if (a == null) return b; if (b == null) return a;
+  if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * p;
+  if (isPts(a)) { if (!isPts(b)) return a; const o = new Float32Array(a.length); for (let k = 0; k < a.length; k++) o[k] = a[k] + (b[k] - a[k]) * p; return o; }
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length ? a.map((x, i) => blend(x, b[i], p)) : a;
+  if (typeof a === 'object') {
+    if (typeof b !== 'object') return a;
+    const o = {};
+    for (const k in a) {
+      if (k === 'e' && a.e && b.e) { const e = b.e.slice(); while (e[4] - a.e[4] > 90) e[4] -= 180; while (a.e[4] - e[4] > 90) e[4] += 180; o.e = blend(a.e, e, p); }
+      else o[k] = k in b ? blend(a[k], b[k], p) : a[k];
+    }
+    return o;
+  }
+  return a;
+}
+const cutIn = (tr, t0, t1) => (tr.cuts || []).some(c => c > t0 + 1e-4 && c <= t1 + 1e-4);
+function prepTrack(tr, cuts) {
+  tr.cuts = cuts || [];
+  const walk = arr => {
+    if (!Array.isArray(arr) || arr.length !== tr.t.length) { if (arr && typeof arr === 'object') for (const k in arr) if (k !== 't' && k !== 'cuts') walk(arr[k]); return; }
+    for (let i = 0; i < arr.length; i++) arr[i] = prepVal(arr[i]);
+    for (let i = 1; i < arr.length; i++) if (arr[i] != null && same(arr[i - 1], arr[i]) && !cutIn(tr, tr.t[i - 1], tr.t[i])) arr[i] = alignVal(arr[i - 1], arr[i]);
+    // a light temporal smoothing (¼ ½ ¼) where both neighbours are there, near in time, and on the same shot
+    const sm = arr.slice();
+    for (let i = 1; i < arr.length - 1; i++) {
+      const a = arr[i - 1], b = arr[i], c = arr[i + 1];
+      if (b == null || !same(a, b) || !same(b, c) || typeof b === 'string') continue;
+      if (tr.t[i + 1] - tr.t[i - 1] > .12 || cutIn(tr, tr.t[i - 1], tr.t[i + 1])) continue;
+      sm[i] = blend(blend(a, c, .5), b, .5);
+    }
+    for (let i = 0; i < arr.length; i++) arr[i] = sm[i];
+  };
+  for (const k in tr) if (k !== 't' && k !== 'cuts') walk(tr[k]);
+}
 function trkIdx(tr, r) {
   const t = tr.t; if (r < t[0] - 1e-4) return -1;
   let lo = 0, hi = t.length - 1;
   while (lo < hi) { const m = (lo + hi + 1) >> 1; if (t[m] <= r + 1e-4) lo = m; else hi = m - 1; }
   return lo;
 }
-// the value of one tracked element at r; a short dropout in the measurement is bridged
+// the value of one tracked element at r, blended between the reference frames either side; a short dropout is bridged
 function trkAt(tr, arr, r, gap = .13) {
   const i = trkIdx(tr, r); if (i < 0) return null;
-  if (arr[i] != null) return arr[i];
+  const t = tr.t;
+  if (arr[i] != null) {
+    const j = i + 1;
+    if (j < arr.length && arr[j] != null && t[j] - t[i] < .3 && !cutIn(tr, t[i], t[j]) && same(arr[i], arr[j])) return blend(arr[i], arr[j], clamp((r - t[i]) / (t[j] - t[i])));
+    return arr[i];
+  }
   let a = i - 1; while (a >= 0 && arr[a] == null) a--;
   let b = i + 1; while (b < arr.length && arr[b] == null) b++;
-  if (a < 0 || b >= arr.length || tr.t[b] - tr.t[a] > gap) return null;
-  const A = arr[a], B = arr[b];
-  if (Array.isArray(A) && Array.isArray(B) && A.length === B.length && typeof A[0] === 'number') {
-    const p = (tr.t[i] - tr.t[a]) / (tr.t[b] - tr.t[a]); return A.map((v, j) => lerp(v, B[j], p));
-  }
-  return A;
+  if (a < 0 || b >= arr.length || t[b] - t[a] > gap || cutIn(tr, t[a], t[b])) return null;
+  return same(arr[a], arr[b]) ? blend(arr[a], arr[b], clamp((r - t[a]) / (t[b] - t[a]))) : arr[a];
 }
 // a traced orb: the body outline (or the ellipse fitted to it where the reference had it covered) and the eyes
 class Orb {
@@ -209,13 +327,13 @@ class Orb {
   set(rec, tf) {
     if (!rec) { this.g.style.display = 'none'; return; }
     this.g.style.display = '';
-    if (rec.b) { this.p.setAttribute('d', rec.b); this.p.style.display = ''; this.el.style.display = 'none'; }
+    if (rec.b) { this.p.setAttribute('d', pathD(rec.b)); this.p.style.display = ''; this.el.style.display = 'none'; }
     else {
       const [cx, cy, a, b, ang] = rec.e;
       this.el.setAttribute('cx', cx); this.el.setAttribute('cy', cy); this.el.setAttribute('rx', a / 2); this.el.setAttribute('ry', b / 2);
       this.el.setAttribute('transform', `rotate(${ang} ${cx} ${cy})`); this.el.style.display = ''; this.p.style.display = 'none';
     }
-    this.ey.setAttribute('d', (rec.y || []).join(''));
+    this.ey.setAttribute('d', (rec.y || []).map(pathD).join(''));
     this.g.setAttribute('transform', tf || '');
   }
 }
@@ -234,7 +352,10 @@ function inkCY(str, font) {
 const scenes = [];
 // from/to: film seconds; off: the reference time at the scene's first frame (its own clock is r = t - from + off)
 function scene(id, from, to, off, build) { scenes.push({ id, from, to, off, build, on: false, draw: () => {} }); }
+// where each reference's shots cut (reference seconds): no blending across these
+const CUTS = { A: [7.945, 10.36, 11.45], B1: [2.11], B2: [4.25], B3: [5.55] };
 function buildAll() {
+  if (window.TRK) for (const n in TRK) prepTrack(TRK[n], CUTS[n]);
   for (const s of scenes) {
     s.root = el('scene', stage); s.root.id = 's' + s.id;
     s.root.style.display = 'block';
