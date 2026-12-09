@@ -530,9 +530,9 @@
     }
     const op = grow > 0.02 ? 1 : 0, mw = w1 * 0.95 * clamp(grow * 1.6);
     return [
-      { id, d: P([...L, ...Rr.reverse()]), fill: 'arm', stroke: 'armEdge', sw: 2.6, opacity: op },
+      { id, d: P([...L, ...Rr.reverse()]), fill: 'arm', opacity: op },
       // mitten: a little round hand that squashes when it presses a key
-      { id: id + 'Hand', d: ellipse(last.x, last.y, mw * (1 + 0.25 * squash), mw * (0.82 - 0.25 * squash), last.ang), fill: 'armHand', stroke: 'armHandEdge', sw: 2.6, opacity: op },
+      { id: id + 'Hand', d: ellipse(last.x, last.y, mw * (1 + 0.25 * squash), mw * (0.82 - 0.25 * squash), last.ang), fill: 'armHand', opacity: op },
     ];
   }
 
@@ -575,7 +575,7 @@
     const pop2 = Ease.outBack(seg(t, 0.42, 0.68), 2.2), hr = 0.235 * (0.55 + 0.45 * Ease.outCubic(seg(t, 0.42, 0.6)));
     const hand = (id, from, tip, press) => {
       const p = lerp2(from, tip, pop2);
-      return { id, d: circ(1), fill: 'body', stroke: 'armHandEdge', sw: 2.6 / Math.max(0.05, hr), x: p[0], y: p[1] - 0.03 + 0.03 * press, s: hr, sx: 1 + 0.12 * press, sy: 1 - 0.14 * press, opacity: grow > 0.02 ? 1 : 0 };
+      return { id, d: circ(1), fill: 'body', x: p[0], y: p[1] - 0.03 + 0.03 * press, s: hr, sx: 1 + 0.12 * press, sy: 1 - 0.14 * press, opacity: grow > 0.02 ? 1 : 0 };
     };
     const arms = [hand('handL', C(232, 272), tipL, tl), hand('handR', C(300, 250), tipR, Math.max(tr, enterHit))];
     // tiny key taps popping up under each hand
@@ -1006,15 +1006,17 @@
   // (both come out from behind him; the left one tucks back across his front)
   function wavePose(t) {
     const [ty, lx, ly, lr, rx, ry, rr, , rrot, dyaw, dpitch, roll, es, eo] = handsAt(WAVE_HANDS, t);
-    const E = { ...NEUTRAL_EYE, sx: es, sy: es, open: eo };
+    // happy while he waves: his eyes close into smiling arcs (^ ^) at the first squint and open
+    // again at the second one, before the hands tuck away
+    const f = 87 + t * 60, hap = Ease.inOutSine(seg(f, 108, 114)) * (1 - Ease.inOutSine(seg(f, 214, 221)));
+    const E = (side) => ({ ...NEUTRAL_EYE, sx: es, sy: es, open: lerp(eo, 1, hap), arch: hap, tilt: 7 * side * hap });
     const kr = rr / 0.35;
     return pose({
       gaze: { yaw: REST.yaw + dyaw, pitch: REST.pitch + dpitch, roll },
-      eyes: [E, E],
+      eyes: [E(1), E(-1)],
       props: [
-        // a soft edge (as on the coding hands) keeps them reading as hands where they cross his body
-        { id: 'handL', d: circ(1), fill: 'body', stroke: 'armHandEdge', sw: 2.6 / Math.max(0.05, lr), x: lx, y: ly, s: Math.max(0, lr), back: t < 0.2, opacity: lr > 0.01 ? 1 : 0 },
-        { id: 'handR', d: CAPSULE, fill: 'body', stroke: 'armHandEdge', sw: 2.6 / Math.max(0.05, kr), x: rx, y: ry, s: Math.max(0, kr), rot: rrot, back: t < 0.25 || t > WAVE_TUCK_R, opacity: rr > 0.01 ? 1 : 0 },
+        { id: 'handL', d: circ(1), fill: 'body', x: lx, y: ly, s: Math.max(0, lr), back: t < 0.2, opacity: lr > 0.01 ? 1 : 0 },
+        { id: 'handR', d: CAPSULE, fill: 'body', x: rx, y: ry, s: Math.max(0, kr), rot: rrot, back: t < 0.25 || t > WAVE_TUCK_R, opacity: rr > 0.01 ? 1 : 0 },
       ],
       xf: { ty, py: 1 },
     });

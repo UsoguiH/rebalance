@@ -143,14 +143,13 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Eyes follow cursor (F), Use microphone.
   - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames
     tracked at 60 fps (3.25 s). He dips and looks down, two round hands of his own colour pop out
-    from under him and fly out to his sides while he rises and squints, his eyes roll up
-    to the middle of him (his own eye shape, a bit smaller), then he holds the wave: the left hand
-    bobs up and down, the right one (a tilted capsule, as in the clip) stays out, his head nodding
-    along. Both hands have a soft edge so they read as hands where they cross his body, and his
-    own random blinks are off during the wave so only the clip's squints and blink play. Then he squints again, the hands spread a touch and tuck
-    back under him (the left one across his front, the right one behind), he sinks, blinks and
-    rises back to rest ("Hi there!"). Each frame (body drop, both hands, gaze, eye shape) is in
-    `WAVE_HANDS` in `rig.js`.
+    from under him and fly out to his sides while he rises, his eyes roll up to the middle of him
+    and close into happy arcs (^ ^) while he holds the wave: the left hand bobs up and down, the
+    right one (a tilted capsule, as in the clip) stays out, his head nodding along. Then his eyes
+    open, the hands spread a touch and tuck back under him (the left one across his front, the
+    right one behind), he sinks, blinks and rises back to rest ("Hi there!"). His own random
+    blinks are off during the wave. Each frame (body drop, both hands, gaze, eyes) is in
+    `WAVE_HANDS` in `rig.js`. Hands and arms have no outlines anywhere (wave, coding, ...).
   - **Shake head**: "no", his eyes swing side to side round him with a little counter-sway.
   - **Leave**: he waves bye, crouches and springs off the top of the screen; a moment later he
     comes back in (`mascot.leave(back)`; without `back` he stays away).
