@@ -727,24 +727,22 @@
   }
 
   // Listening: ripples come in to him, he leans into them and his eyes open up a little with the voice
+  // Listening (as Grok Bot does: attentive, present but not prominent): he turns to face you,
+  // tilts his head a little and leans in, eyes open and soft-reacting to your voice, and gives a
+  // small "mm-hm" nod now and then. No extra symbols around him.
   function listeningPose(t) {
-    const { level: v, beats } = voiceAt(t, 41.7);
-    const c = rad(-18), intro = Ease.outCubic(seg(t, 0, 0.5));
-    const props = [];
-    for (const b of beats) {
-      const a = b.age / 0.9;
-      if (a < 0 || a >= 1) continue;
-      const R = 1.95 - 0.72 * Ease.inCubic(a), half = rad(30 - 12 * a);
-      props.push({ id: 'hear' + b.id, d: arcD(R, c - half, c + half), stroke: 'body', sw: 5 + 6 * a, opacity: Math.sin(Math.PI * a) * 0.95, back: true });
-    }
+    const { level: v } = voiceAt(t, 41.7);
+    const intro = Ease.inOutSine(seg(t, 0, 0.6));
+    const nc = (t + 0.9) % 2.8, nod = nc < 0.55 ? Math.sin((Math.PI * nc) / 0.55) : 0;
+    const tilt = intro * (4 + 1 * Math.sin(t * 0.8));
+    const E = { ...NEUTRAL_EYE, sx: 1 + 0.03 * intro, sy: 1 + (0.07 + 0.06 * v) * intro };
     return pose({
-      sil: { k: 1 + 0.012 * v },
-      gaze: { yaw: REST.yaw + 3 + 3 * v, pitch: REST.pitch + 3, roll: 0 },
-      eyes: [{ ...NEUTRAL_EYE, sy: 1 + (0.05 + 0.07 * v) * intro }, { ...NEUTRAL_EYE, sy: 1 + (0.05 + 0.07 * v) * intro }],
-      props,
-      xf: { rot: (1.5 + 3 * v) * intro, sy: 1 + 0.02 * v, py: 1 },
+      gaze: { yaw: lerp(REST.yaw, 1.5 + 2 * Math.sin(t * 0.55), intro), pitch: lerp(REST.pitch, 3, intro) - 8 * nod + 2 * v, roll: 0 },
+      eyes: [E, E],
+      xf: { rot: tilt, s: 1 + 0.035 * intro + 0.008 * v, ty: 0.035 * nod, py: 1 },
     });
   }
+
 
   // Waiting (typing): he shrinks into the first of three dots, the other two pop out of him,
   // and a wave runs along them; his eyes follow the wave

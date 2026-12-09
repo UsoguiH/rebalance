@@ -83,9 +83,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     `next` / `hold` / `leave` in the `AGENT` list in `app.js`.)
 - **Speech bubble** over his head, like a thought coming out of him: a flat, solid lime bubble with a little
   tail and a trail dot. It pops up dot first, then springs open, and resizes smoothly to its text
-  (lines are evened out and the bubble hugs them). It says what he is doing, with moving dots for
-  live states, and stays up for live states and Needs help. Other states show it for a moment
-  after a change, while the mouse is near him, or when you tap him. It hides while he flies.
+  (lines are evened out and the bubble hugs them). It only shows when there are words to read:
+  while he Speaks or says a line (`buddySay`, his greetings and tips), and for states that need
+  you (Needs help, Needs you, Has a question, Needs permission, Error, Paused). Every other state
+  (Listening, Thinking, Coding, Searching...) he shows with his body alone, no bubble. It hides
+  while he flies.
   - **Speaking**: it types his words in one by one, each word rising in, then clears for the next
     line. Make him say anything with `buddySay('Hi, Sam! What can I take off your plate?')`.
 - **Mini Buddy** in the header: the compact version, mirroring the big one live (state, face,
@@ -129,8 +131,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Voice**:
   - **Speaking**: he talks with his whole bubble, a springy pulse from his base on every
     syllable, and each stressed syllable sends a ripple out from his face.
-  - **Listening**: ripples come in to him, he leans into them, and his eyes open up a little
-    with the voice.
+  - **Listening**: attentive, present but not prominent: he turns to face you, tilts his
+    head a little and leans in, his eyes open a touch with your voice, and he gives a small
+    "mm-hm" nod now and then. No symbols around him.
   - **Use microphone** (Motion tab) makes Listening follow your real voice. Otherwise both
     states play a made-up speech rhythm. An app feeds the real level with
     `mascot.buddy.voice(level)` every frame (TTS output while he speaks, the mic while he listens).

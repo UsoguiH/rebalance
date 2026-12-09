@@ -674,9 +674,8 @@
     mini.update(t, M.dt); M.dt = 0;
   }
 
-  // ---- speech bubble over his head (like a thought coming out of him): what he is doing, or what
-  // he says. Live states (and Needs help) keep it up; other states show it for a moment after a
-  // change, or while the mouse is near him; a tap on him brings it back. While he Speaks it types
+  // ---- speech bubble over his head (like a thought coming out of him): only when there are words
+  // to read, what he says, or what he needs from you (see NEEDS_TEXT). While he Speaks it types
   // his words in one by one. Your own app can make him say anything: buddySay('Hi, Sam!').
   const tag = document.getElementById('tag');
   const bub = tag && tag.querySelector('.bub'), txt = tag && tag.querySelector('.txt');
@@ -714,15 +713,18 @@
     const ell = a.live && a.id !== 'speaking' ? '<span class="ell"><i></i><i></i><i></i></span>' : '';
     return `${dot}<span class="w">${esc(a.status || a.label)}</span>${ell}`;
   }
+  // the bubble is only for words: while he speaks (or says a line), and for states that need you
+  // to read something (he's stuck, has a question, needs permission, hit an error, is paused).
+  // Everything else he shows with his body alone, no bubble.
+  const NEEDS_TEXT = new Set(['blocked', 'attention', 'question', 'locked', 'error', 'paused']);
   function showTag(a) {
     if (!tag) return;
     if (a.id !== 'speaking') T.say = null;
-    T.keep = !!a.live || a.id === 'blocked';
-    if (a.id === 'speaking') { if (!T.say) sayLine(); }
-    else {
-      const key = a.id + '|' + (a.status || a.label);
-      if (key !== T.key) { T.key = key; fit(statusHtml(a)); }
-    }
+    if (a.id === 'speaking') { T.keep = true; if (!T.say) sayLine(); T.until = now() + 2.8; return; }
+    if (!NEEDS_TEXT.has(a.id)) { T.keep = false; T.key = ''; T.until = -1; return; }
+    T.keep = true;
+    const key = a.id + '|' + (a.status || a.label);
+    if (key !== T.key) { T.key = key; fit(statusHtml(a)); }
     T.until = now() + 2.8;
   }
   // he says a line: the words type in one by one, then it clears (Speaking goes on to the next line)
@@ -758,9 +760,8 @@
     if (!tag) return;
     runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
-    const near = !big && canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
     const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop' || !!mascot.roll;
-    const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
+    const on = (T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
     if (on !== T.on) {
       T.on = on; tag.classList.toggle('on', on);
       if (on) { T.top = null; bub.style.width = ''; bub.style.height = ''; }
