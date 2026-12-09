@@ -390,7 +390,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       capsuleV: sample(radialOf(twoCircles(0, -0.2535, 0.1345, 0, 0.2535, 0.1345))),
       // morph targets: the lock's body, the "!" stem and the light bulb
       lock: sample(radialOf(roundedRect(0.98, 0.74, 0.3))),
-      bang: sample(radialOf(twoCircles(0, -0.5, 0.45, 0, 0.66, 0.17))),
+      bang: sample(radialOf(twoCircles(0, -0.52, 0.38, 0, 0.62, 0.19))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
     };
     return lib;
@@ -488,18 +488,18 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
 
   // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
-  const HOOK = 'M-58 -40A58 58 0 1 1 50 -12Q6 12 6 46';
+  // a smooth glyph: the arc flows into the stem with matching tangents (no corner)
+  const HOOK = 'M-56 -42A56 56 0 1 1 50.8 -18.3C38.2 9 8 18 8 46';
   function questionPose(t) {
     const sway = t > 0.9 ? Math.sin((t - 0.9) * 2.4) * 7 * Math.min(1, (t - 0.9) / 0.6) : 0;
     return pose({
-      sil: { k: 0.34, cx: -0.58, cy: -0.4, tail: 1 },
-      gaze: { yaw: REST.yaw + 12, pitch: REST.pitch + 10, roll: 6 }, eyes: SMALL_EYES(1.55),
+      sil: { k: 0.34, cx: -0.56, cy: -0.42, tail: 0 },
+      gaze: { yaw: REST.yaw - 6, pitch: REST.pitch + 6, roll: 0 }, eyes: SMALL_EYES(1.15),
       props: [
-        { id: 'hook', d: HOOK, stroke: 'body', sw: 58, dash: Ease.outCubic(seg(t, 0.08, 0.6)), back: true, cap: 'round' },
-        { id: 'hookdrip', d: 'M-22 0Q-22 34 -14 38Q-6 34 -6 10ZM6 0Q6 30 13 33Q20 30 20 4Z', fill: 'body', x: 0.06, y: 0.5, s: pop(t, 0.5, 0.8), ax: 0, ay: 0, back: true },
+        { id: 'hook', d: HOOK, stroke: 'body', sw: 66, dash: Ease.outCubic(seg(t, 0.08, 0.6)), back: true, cap: 'round' },
       ],
-      dots: [{ x: 0.06, y: 1.02 - 0.5 * (1 - Ease.outBack(seg(t, 0.45, 0.85), 2.4)), r: 0.25 * Math.min(1, seg(t, 0.45, 0.6) * 1.5), opacity: 1 }],
-      xf: { rot: sway, px: 0.06, py: 1.25 },
+      dots: [{ x: 0.08, y: 1.18 - 0.5 * (1 - Ease.outBack(seg(t, 0.45, 0.85), 2.4)), r: 0.25 * Math.min(1, seg(t, 0.45, 0.6) * 1.5), opacity: 1 }],
+      xf: { rot: sway, px: 0.08, py: 1.4 },
     });
   }
 
@@ -509,9 +509,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const tt = Math.max(0, t - 1.1) % 1.6, jolt = tt < 0.45 ? Math.sin((tt / 0.45) * Math.PI) : 0;
     const wig = tt < 0.6 ? Math.sin(tt * 30) * 4 * (1 - tt / 0.6) : 0;
     return pose({
-      sil: { shape: 'bang', k: 1, tail: 0.5, cy: -0.4 - 0.15 * (1 - rise) },
-      gaze: { yaw: REST.yaw - 6, pitch: REST.pitch + 4, roll: 0 }, eyes: SMALL_EYES(0.72),
-      dots: [{ x: 0, y: 0.98 - 0.7 * (1 - Ease.outBack(dot, 2.6)), r: 0.24 * clamp(dot * 2), opacity: 1 }],
+      sil: { shape: 'bang', k: 1, tail: 0, cy: -0.36 - 0.15 * (1 - rise) },
+      gaze: { yaw: REST.yaw - 14, pitch: REST.pitch + 10, roll: 0 }, eyes: SMALL_EYES(0.5),
+      dots: [{ x: 0, y: 0.98 - 0.7 * (1 - Ease.outBack(dot, 2.6)), r: 0.22 * clamp(dot * 2), opacity: 1 }],
       xf: { ty: -0.12 * jolt, sy: 1 + 0.06 * jolt, sx: 1 - 0.04 * jolt, rot: wig, py: 1.25 },
     });
   }
@@ -522,7 +522,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const lift = -0.42 * (1 - Ease.inQuad(drop)) + 0.03 * click;
     const tt = Math.max(0, t - 1.4) % 3, check = tt < 0.5 ? Math.sin(tt * 28) * 3 * (1 - tt / 0.5) : 0;
     return pose({
-      sil: { shape: 'lock', k: 1, tail: 1, cy: 0.3 },
+      sil: { shape: 'lock', k: 1, tail: 0, cy: 0.3 },
       gaze: { yaw: REST.yaw - 14, pitch: REST.pitch + 8, roll: 0 }, eyes: SMALL_EYES(0.86),
       props: [
         { id: 'shackle', d: 'M-56 -8V-62A56 56 0 0 1 56 -62V-8', stroke: 'body', sw: 26, cap: 'butt', back: true, y: lift, s: Ease.outBack(seg(t, 0.05, 0.4), 1.8), ax: 0, ay: -0.1 },
