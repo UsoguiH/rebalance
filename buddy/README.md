@@ -141,11 +141,14 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
   Surprise (H), Spit (U), Wave, Shake head, Leave, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
-  - **Wave**: recreated frame by frame from the reference clip (tracked at 60 fps): two round
-    hands of his own colour slide out from behind him and overshoot as he stretches up (he looks
-    down at them), settle (left low, right high), the left one waggles three times, then waves up
-    and down three times while the right one stays put, the hands spread a touch and tuck back
-    under him ("Hi there!"). The positions are in `WAVE_HANDS` in `rig.js`.
+  - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames
+    tracked at 60 fps (3.25 s). He dips and looks down, two round hands of his own colour pop out
+    from under him and fly out to his sides while he rises and squints, his eyes roll up and turn
+    into small dots, then he holds the wave: the left hand bobs up and down, the right one stays
+    out, tilted, his head nodding along. Then he squints again, the hands spread a touch and tuck
+    back under him (the left one across his front, the right one behind), he sinks, blinks and
+    rises back to rest ("Hi there!"). Each frame (body drop, both hands, gaze, eye shape) is in
+    `WAVE_HANDS` in `rig.js`.
   - **Shake head**: "no", his eyes swing side to side round him with a little counter-sway.
   - **Leave**: he waves bye, crouches and springs off the top of the screen; a moment later he
     comes back in (`mascot.leave(back)`; without `back` he stays away).

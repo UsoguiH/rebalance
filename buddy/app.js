@@ -170,7 +170,7 @@
     react((t) => {
       waveHi(t, 'Bye!');
       const back = () => { const h = home(); if (big) { mascot.set(h.x, h.y); mascot.popIn(); } else mascot.enter(h.x, h.y); };
-      return mascot.leave(back, t + window.BuddyRig.WAVE_LEN - 0.3); // off as soon as his hands are tucked away
+      return mascot.leave(back, t + window.BuddyRig.WAVE_TUCK + 0.1); // off as soon as his hands are tucked away
     });
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
