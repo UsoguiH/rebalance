@@ -124,16 +124,6 @@
       2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
       2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
   }
-  // the orb look (Buddy.setOrb): base gradient (light to deep), shade, eye colour, and the marbling:
-  // patches of colour [colour, opacity] laid out on the sphere [x, y, z, size] (x right, y down, z out)
-  const ORB_PALETTES = {
-    lime: { base: ['#ecffb4', '#c2fa4c', '#a4f025', '#5f9f0b'], shade: '#2c5004', eye: '#0d0d10',
-      blobs: [['#f6ffd8', 0.75], ['#79c412', 0.6], ['#d9ff73', 0.7], ['#ffffff', 0.5], ['#5c9e08', 0.5], ['#caff52', 0.65], ['#eeffbf', 0.6], ['#8fd61b', 0.55]] },
-    blue: { base: ['#e4f1ff', '#8ab9ff', '#4b84f5', '#1a37a6'], shade: '#08175a', eye: '#ffffff',
-      blobs: [['#ffffff', 0.7], ['#1d58ee', 0.6], ['#8fe0ff', 0.6], ['#ffffff', 0.5], ['#2737c0', 0.55], ['#b6d2ff', 0.6], ['#63c8ff', 0.55], ['#3d6cff', 0.5]] },
-  };
-  const ORB_BLOBS = [[-0.5, -0.45, 0.75, 62], [0.55, 0.25, 0.8, 70], [0.1, 0.75, 0.6, 58], [-0.15, -0.1, 1, 44], [0.7, -0.55, 0.45, 55],
-    [-0.75, 0.35, 0.5, 66], [0.2, -0.85, 0.4, 50], [-0.3, 0.4, -0.85, 72], [0.6, 0.1, -0.8, 64], [-0.6, -0.5, -0.6, 60], [0.1, 0.9, -0.4, 58], [0.85, -0.3, -0.3, 54]];
   function gazeFrames(g, split, spin) {
     let fwd = [0, 0, 1], right = [1, 0, 0], up = [0, 1, 0];
     [fwd, right] = rot2(fwd, right, rad(g.yaw));
@@ -954,8 +944,7 @@
       // the outline is written in whole tenths (integers print much faster than decimals), so the
       // path sits in a 1/10 scale group; the mask goes on the group, in the normal units
       this.bodyG = el('g', {}, this.motionG);
-      this.bodyPath = el('path', { id: this.id + 'body', fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
-      this.orb = null; // the orb look (setOrb): a glossy sphere whose marbled surface turns with his spin
+      this.bodyPath = el('path', { fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
       this.masked = false;
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
@@ -1005,86 +994,6 @@
       this.press = 0; // 0..1: pressed down from above (a finger holding him), squashes him at his base
       // breathing: amplitude (fraction of height) and period in seconds; 0 = off
       this.breath = opts.breath ?? 0; this.breathPeriod = 3.6;
-    }
-
-    // ---- the orb look, as in the "give him a spin" reference: a glossy sphere lit from above (a bright
-    // rim along the top, a soft highlight, shade underneath) with a marbled surface: soft blobs of
-    // lighter and deeper colour painted on the sphere. They turn with his spin, so a flick swirls
-    // the whole surface even while his face is round the back, and drift slowly while he rests.
-    // setOrb('lime') in his own colours, setOrb('blue') in the reference's, setOrb(null) back to flat.
-    setOrb(name) {
-      const P = name && ORB_PALETTES[name];
-      if (!P) {
-        this.orb = null;
-        if (this.orbClip) this.orbClip.style.display = 'none';
-        this.setEyeColor(this.colors.eye);
-        return;
-      }
-      if (!this.orbClip) this.buildOrb();
-      this.orb = { name, P };
-      this.orbClip.style.display = '';
-      const st = (g, list) => g.querySelectorAll('stop').forEach((s, i) => { s.setAttribute('stop-color', list[i][0]); s.setAttribute('stop-opacity', list[i][1]); });
-      st(this.orbBase, P.base.map((c) => [c, 1]));
-      st(this.orbShade, [[P.shade, 0], [P.shade, 0.18], [P.shade, 0.55]]);
-      this.orbBlobs.forEach((b, i) => { const [c, a] = P.blobs[i % P.blobs.length]; b.grad.querySelectorAll('stop').forEach((s, j) => { s.setAttribute('stop-color', c); s.setAttribute('stop-opacity', j === 0 ? a : j === 1 ? a * 0.55 : 0); }); });
-      this.setEyeColor(P.eye);
-    }
-    setEyeColor(c) {
-      for (const node of this.eyeEls) {
-        node.querySelectorAll('path, rect').forEach((e) => {
-          if (e.getAttribute('fill') && e.getAttribute('fill') !== 'none') e.setAttribute('fill', c);
-          if (e.getAttribute('stroke')) e.setAttribute('stroke', c);
-        });
-      }
-    }
-    buildOrb() {
-      const defs = this.gradDefs, id = this.id;
-      const rg = (gid, attrs, n) => { const g = el('radialGradient', { id: id + gid, ...attrs }, defs); for (let i = 0; i < n; i++) el('stop', { offset: 0 }, g); return g; };
-      // base: lit from the upper left, deeper towards the rim and underneath
-      this.orbBase = rg('orbBase', { cx: 0.42, cy: 0.3, r: 0.78, fx: 0.38, fy: 0.22 }, 4);
-      [0, 0.38, 0.72, 1].forEach((o, i) => this.orbBase.children[i].setAttribute('offset', o));
-      // shade: the lower half and the rim fall into shadow
-      this.orbShade = rg('orbShade', { cx: 0.5, cy: 0.28, r: 0.8 }, 3);
-      [0.45, 0.78, 1].forEach((o, i) => this.orbShade.children[i].setAttribute('offset', o));
-      // rim light: bright along the top edge only (the gradient's centre sits low)
-      const rim = rg('orbRim', { cx: 0.5, cy: 0.66, r: 0.66 }, 4);
-      [[0.78, 0], [0.9, 0.26], [0.965, 0.75], [1, 1]].forEach(([o, a], i) => { const s = rim.children[i]; s.setAttribute('offset', o); s.setAttribute('stop-color', '#fff'); s.setAttribute('stop-opacity', a); });
-      const spec = rg('orbSpec', {}, 2);
-      [[0, 0.55], [1, 0]].forEach(([o, a], i) => { const s = spec.children[i]; s.setAttribute('offset', o); s.setAttribute('stop-color', '#fff'); s.setAttribute('stop-opacity', a); });
-      // clipped to his body outline (so it squashes and stretches with him)
-      const clip = el('clipPath', { id: id + 'orbClip' }, defs);
-      el('use', { href: `#${id}body` }, clip);
-      this.orbClip = el('g', { 'clip-path': `url(#${id}orbClip)` }, this.bodyG);
-      this.orbG = el('g', {}, this.orbClip);
-      const blobG = el('g', {}, this.orbG);
-      this.orbBlobs = ORB_BLOBS.map(([x, y, z, size], i) => {
-        const grad = rg('orbB' + i, {}, 3);
-        [0, 0.55, 1].forEach((o, j) => grad.children[j].setAttribute('offset', o));
-        const L = Math.hypot(x, y, z);
-        return { dir: [x / L, y / L, z / L], size, grad, node: el('circle', { r: size, fill: `url(#${id}orbB${i})` }, blobG) };
-      });
-      el('circle', { r: 100, fill: `url(#${id}orbShade)` }, this.orbG);
-      el('circle', { r: 100, fill: `url(#${id}orbRim)` }, this.orbG);
-      el('ellipse', { cx: -30, cy: -56, rx: 40, ry: 17, fill: `url(#${id}orbSpec)`, transform: 'rotate(-17 -30 -56)' }, this.orbG);
-    }
-    renderOrb(sil, ox, oy, breath, t) {
-      const k = sil.k ?? 1;
-      setA(this.orbG, 'transform', `translate(${r2((sil.cx + ox) * U)} ${r2((sil.cy + oy) * U)}) scale(${(k * sil.sx).toFixed(4)} ${(k * sil.sy * breath).toFixed(4)})`);
-      // the surface: his spin, plus a slow drift of its own
-      const a = t * 0.16, b = Math.sin(t * 0.11) * 0.25, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
-      const S = this.spin ? quatToMat(this.spin) : null;
-      for (const bl of this.orbBlobs) {
-        let [x, y, z] = bl.dir;
-        [x, z] = [x * ca + z * sa, -x * sa + z * ca]; // drift about the vertical
-        [y, z] = [y * cb - z * sb, y * sb + z * cb];
-        if (S) [x, y, z] = apply3(S, [x, y, z]);
-        const vis = clamp((z + 0.2) / 0.4);
-        if (vis <= 0.01) { setA(bl.node, 'opacity', 0); continue; }
-        // a patch on the sphere: foreshortened along the radius as it turns towards the rim
-        const ang = (Math.atan2(y, x) * 180) / Math.PI, f = Math.max(0.12, z);
-        setA(bl.node, 'opacity', vis.toFixed(3));
-        setA(bl.node, 'transform', `translate(${r2(x * 100)} ${r2(y * 100)}) rotate(${r2(ang)}) scale(${f.toFixed(3)} 1)`);
-      }
     }
 
     // ---- control
@@ -1198,9 +1107,9 @@
     }
 
     formed(p) {
-      const fm = this.form, tail = this.orb ? 0 : fm.tail; // (an orb is a perfect sphere: no tail)
-      if (tail < 0.999) {
-        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(tail);
+      const fm = this.form;
+      if (fm.tail < 0.999) {
+        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(fm.tail);
         for (let i = 0; i < N; i++) out[i] = k + (r[i] - k) * w;
         p.sil = { ...p.sil, radii: out };
       }
@@ -1228,8 +1137,7 @@
         }
       }
       setA(this.bodyPath, 'd', smoothPath(pts));
-      if (this.orb) { setA(this.bodyPath, 'fill', `url(#${this.id}orbBase)`); this.renderOrb(sil, ox, oy, breath, t); }
-      else setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
+      setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
