@@ -261,7 +261,8 @@
       capsuleV: sample(radialOf(twoCircles(0, -0.2535, 0.1345, 0, 0.2535, 0.1345))),
       // morph targets: the lock's body, the "!" stem and the light bulb
       lock: sample(radialOf(roundedRect(0.98, 0.74, 0.3))),
-      bang: sample(radialOf(twoCircles(0, -0.52, 0.38, 0, 0.62, 0.19))),
+      bang: sample(radialOf(twoCircles(0, -0.5, 0.47, 0, 0.62, 0.19))), // (head wide enough for his own eyes)
+      folder: sample(radialOf(roundedRect(1.02, 0.66, 0.16))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
     };
     return lib;
@@ -290,6 +291,8 @@
       keyhole: o.keyhole || 0,
       // level: he fills up from the bottom like a gauge ({ a: visibility 0..1, v: level 0..1, t })
       level: o.level || null,
+      // lens: a round hole through him ({ x, y, r } in body units): he becomes a magnifier's ring
+      lens: o.lens || null,
       // pause: two bars cut out of him where his eyes were (0..1); tint: fade his colour toward another
       pause: o.pause || 0,
       tint: { amt: 0, color: '#000000', ...(o.tint || {}) },
@@ -451,7 +454,7 @@
     const wig = tt < 0.6 ? Math.sin(tt * 30) * 4 * (1 - tt / 0.6) : 0;
     return pose({
       sil: { shape: 'bang', k: 1, tail: 0, cy: -0.36 - 0.15 * (1 - rise) },
-      gaze: { yaw: REST.yaw - 14, pitch: REST.pitch + 10, roll: 0 }, eyes: SMALL_EYES(0.5),
+      gaze: { yaw: REST.yaw - 13, pitch: REST.pitch + 15, roll: 0 }, eyes: SMALL_EYES(0.74), // his own eyes, up in the head of the !
       dots: [{ x: 0, y: 0.98 - 0.7 * (1 - Ease.outBack(dot, 2.6)), r: 0.22 * clamp(dot * 2), opacity: 1 }],
       xf: { ty: -0.12 * jolt, sy: 1 + 0.06 * jolt, sx: 1 - 0.04 * jolt, rot: wig, py: 1.25 },
     });
@@ -567,10 +570,14 @@
     const front = [lerp(FOLD[0], FRONT[0], fold) + lx, FRONT[1] - 0.07 + ly];
     const target = t < 0.72 ? front : lerp2(front, [gripPt[0] - 0.04, gripPt[1]], Ease.inOutCubic(seg(t, 0.72, 0.95)));
     const tipR = lerp2(restR, target, Ease.inOutCubic(grip));
-    const arms = [
-      ...limb('armL', C(212, 262), C(250, 282), [tipL[0] - 0.12, tipL[1] - 0.22], tipL, 0.26, 0.15, grow, tl),
-      ...limb('armR', C(298, 228), C(342, 226), lerp2([tipR[0] - 0.02, tipR[1] - 0.3], [tipR[0] - 0.3, tipR[1] - 0.02], grip), tipR, 0.3, 0.16, grow, Math.max(tr, enterHit)),
-    ];
+    // his hands: the round floating hands (as in the wave), popping out of him with the same
+    // overshoot, then the right one grabs the lid and both tap the keys, left and right in turn
+    const pop2 = Ease.outBack(seg(t, 0.42, 0.68), 2.2), hr = 0.235 * (0.55 + 0.45 * Ease.outCubic(seg(t, 0.42, 0.6)));
+    const hand = (id, from, tip, press) => {
+      const p = lerp2(from, tip, pop2);
+      return { id, d: circ(1), fill: 'body', stroke: 'armHandEdge', sw: 2.6 / Math.max(0.05, hr), x: p[0], y: p[1] - 0.03 + 0.03 * press, s: hr, sx: 1 + 0.12 * press, sy: 1 - 0.14 * press, opacity: grow > 0.02 ? 1 : 0 };
+    };
+    const arms = [hand('handL', C(232, 272), tipL, tl), hand('handR', C(300, 250), tipR, Math.max(tr, enterHit))];
     // tiny key taps popping up under each hand
     const taps = [[tipL, 0], [restR, Math.PI * 0.9]].map(([tp, ph], i) => {
       const u = phase(ph) % 1, v = u < 0.25 ? 0 : (u - 0.25) / 0.6;
@@ -820,26 +827,47 @@
     return PR(pts, 0.025) + `M${h} 0A${h} ${h} 0 1 0 -${h} 0A${h} ${h} 0 1 0 ${h} 0Z`;
   }
 
-  // Searching: a magnifying glass sweeps over him in a slow figure of eight and his eyes follow it;
-  // every few seconds it stops, he leans in and peers (eyes a touch wider)
+  // Searching: he becomes the magnifying glass (as on the symbol sheet): his body is the ring, his
+  // eyes look out through the lens and the handle grows out of him. The glass sweeps in a slow figure
+  // of eight; every few seconds it stops, leans in and peers (lens a touch bigger)
   function searchingPose(t) {
-    const g = pop(t, 0.08, 0.5), u = Math.max(0, t - 0.35);
-    const cyc = u % 4.2, peer = Math.sin(Math.PI * seg(cyc, 3.0, 4.0)); // the closer look
-    const ph = 1.5 * (Math.floor(u / 4.2) * 3.2 + Math.min(cyc, 3.0) + Math.max(0, cyc - 4.0)); // the lens stops while he peers
+    const m = Ease.outBack(seg(t, 0.05, 0.5), 1.5), mh = Ease.outCubic(seg(t, 0.25, 0.65));
+    const u = Math.max(0, t - 0.55), cyc = u % 4.2, peer = Math.sin(Math.PI * seg(cyc, 3.0, 4.0));
+    const ph = 1.5 * (Math.floor(u / 4.2) * 3.2 + Math.min(cyc, 3.0) + Math.max(0, cyc - 4.0)); // stops while he peers
     const sx = Math.sin(ph), sy = Math.sin(ph * 2);
-    const lx = 0.12 + 0.42 * sx, ly = -0.06 + 0.1 * sy;
-    const E = { ...NEUTRAL_EYE, sx: 1 + 0.05 * peer, sy: 1 + 0.1 * peer };
-    const k = 1 + 0.12 * peer;
+    const K = 0.76, cx = -0.14, cy = -0.18, hole = 0.5 * clamp(m), a = rad(45);
+    const h0 = [cx + Math.cos(a) * K * 0.9, cy + Math.sin(a) * K * 0.9], h1 = [h0[0] + Math.cos(a) * 0.62, h0[1] + Math.sin(a) * 0.62];
+    const E = { ...NEUTRAL_EYE, sx: 0.72 * (1 + 0.04 * peer), sy: 0.72 * (1 + 0.08 * peer) };
     return pose({
-      gaze: { yaw: REST.yaw + 20 * sx, pitch: REST.pitch + 2 + 7 * sy + 3 * peer, roll: 2 * sx },
-      eyes: [E, E],
+      sil: { k: K, cx, cy, tail: 0 },
+      gaze: { yaw: REST.yaw - 9 + 9 * sx, pitch: REST.pitch - 8 + 4 * sy, roll: 0 }, eyes: [E, E],
+      lens: { x: cx, y: cy, r: hole },
       props: [
-        { id: 'lensGlass', d: circ(0.34), fill: '#ffffff', opacity: 0.3 * clamp(g), x: lx, y: ly, s: g * k },
-        { id: 'lensShine', d: 'M-22 -12A25 25 0 0 1 -7 -24', stroke: '#ffffff', sw: 6, cap: 'round', opacity: 0.85 * clamp(g), x: lx, y: ly, s: g * k },
-        { id: 'lensHandle', d: 'M26 26L52 52', stroke: INK, sw: 15, cap: 'round', x: lx, y: ly, s: g * k },
-        { id: 'lensRing', d: circ(0.36), stroke: INK, sw: 9, x: lx, y: ly, s: g * k },
+        { id: 'glass', d: circ(1), fill: 'glass', x: cx, y: cy, s: hole + 0.03, back: true, opacity: hole > 0.01 ? 1 : 0 },
+        { id: 'grip', d: `M${f2(h0[0] * U)} ${f2(h0[1] * U)}L${f2(h1[0] * U)} ${f2(h1[1] * U)}`, stroke: 'body', sw: 34, cap: 'round', dash: mh, back: true },
+        { id: 'shine', d: 'M-30 -14A33 33 0 0 1 -12 -31', stroke: '#ffffff', sw: 7, cap: 'round', x: cx, y: cy, opacity: 0.85 * clamp(seg(t, 0.4, 0.7)), s: hole / 0.5 },
       ],
-      xf: { rot: 4 * sx, ty: -0.03 * peer, py: 1 },
+      xf: { tx: 0.1 * sx, ty: 0.05 * sy - 0.04 * peer, rot: 7 * sx, s: 1 + 0.07 * peer, px: cx, py: cy },
+    });
+  }
+
+  // Files: he becomes a folder (as on the symbol sheet): his body is the front, the back with its tab
+  // stands up behind him. A sheet slides up out of him, he looks up at it, it drops back in (a little
+  // bounce of the folder) and the next one comes up
+  function filesPose(t) {
+    const m = Ease.outBack(seg(t, 0.05, 0.45), 1.8), u = Math.max(0, t - 0.6), cyc = u % 3.2;
+    const up = t < 0.6 ? 0 : cyc < 0.5 ? Ease.outBack(seg(cyc, 0, 0.5), 1.6) : cyc < 2.2 ? 1 : 1 - Ease.inCubic(seg(cyc, 2.2, 2.6));
+    const flap = cyc > 2.55 && cyc < 2.95 ? Math.sin(Math.PI * seg(cyc, 2.55, 2.95)) : 0;
+    const py = -0.42 - 0.62 * up, lines = [0, 1, 2].map((j) => ({ id: 'fl' + j, d: `M${f2(-0.42 * U)} 0L${f2((0.42 - 0.18 * (j === 2)) * U)} 0`, stroke: '#c9c9d2', sw: 6, cap: 'round', y: py + 0.2 + j * 0.17, back: true, opacity: clamp(m * 2) }));
+    return pose({
+      sil: { shape: 'folder', k: 1, tail: 0, cy: 0.18 },
+      gaze: { yaw: REST.yaw - 3, pitch: REST.pitch + 2 + 9 * up, roll: 0 },
+      props: [
+        { id: 'folderBack', d: PR([[-1.02, -0.9], [-0.34, -0.9], [-0.2, -0.74], [1.02, -0.74], [1.02, 0.5], [-1.02, 0.5]], 0.12), fill: 'soft', back: true, s: m, ax: 0, ay: 0.5 },
+        { id: 'sheet', d: rr(-0.62, 0, 1.24, 1.0, 0.07), fill: '#ffffff', stroke: '#dcdce4', sw: 3, y: py, back: true, opacity: clamp(m * 2) },
+        ...lines,
+      ],
+      xf: { sy: 1 - 0.05 * flap, sx: 1 + 0.03 * flap, py: 1 },
     });
   }
 
@@ -959,16 +987,29 @@
     });
   }
 
-  // Wave: a little arm grows out of his side and waves hello / bye-bye, eyes ^ ^
+  // Wave, recreated frame by frame from the reference clip (60 fps, tracked): two round hands of
+  // his own colour slide out from behind him and overshoot as he stretches up, settle (left low,
+  // right high), the left one waggles three times, then waves up and down three times, the hands
+  // spread a touch and tuck back under him. Per frame: [lx, ly, lr, rx, ry, rr, body sx] in body units.
+  const WAVE_HANDS = (() => { const a = [-0.295,0.917,0.03,0.312,0.854,0.025,1.0,-0.356,1.007,0.07,0.395,0.926,0.059,1.0,-0.431,1.119,0.119,0.498,1.016,0.101,1.0,-0.492,1.209,0.159,0.58,1.088,0.135,1.0,-0.552,1.299,0.199,0.663,1.16,0.169,0.899,-0.884,1.133,0.277,0.773,0.967,0.235,1.0,-1.188,1.132,0.315,0.967,0.911,0.268,0.996,-1.271,1.16,0.331,1.105,0.884,0.331,0.938,-1.354,1.132,0.332,1.188,0.801,0.332,0.918,-1.381,1.078,0.323,1.243,0.746,0.323,0.905,-1.464,1.105,0.323,1.243,0.746,0.323,0.878,-1.437,1.105,0.332,1.271,0.746,0.332,0.872,-1.519,0.994,0.332,1.271,0.663,0.332,0.903,-1.575,0.911,0.322,1.382,0.663,0.322,0.858,-1.547,0.884,0.333,1.437,0.663,0.333,0.84,-1.63,0.801,0.322,1.381,0.635,0.322,0.816,-1.602,0.801,0.332,1.464,0.58,0.332,0.835,-1.554,0.739,0.331,1.533,0.394,0.331,1.0,-1.527,0.745,0.329,1.568,0.338,0.329,1.0,-1.52,0.815,0.324,1.574,0.352,0.324,1.0,-1.52,0.87,0.322,1.568,0.352,0.322,1.0,-1.52,0.87,0.322,1.568,0.338,0.322,1.0,-1.519,0.808,0.323,1.574,0.331,0.323,1.0,-1.512,0.725,0.325,1.561,0.331,0.325,1.0,-1.499,0.69,0.33,1.547,0.331,0.33,1.0,-1.492,0.697,0.332,1.547,0.331,0.332,1.0,-1.492,0.739,0.332,1.554,0.318,0.332,1.0,-1.492,0.815,0.331,1.554,0.297,0.331,1.0,-1.492,0.877,0.331,1.533,0.29,0.331,1.0,-1.492,0.905,0.331,1.519,0.29,0.331,1.0,-1.492,0.905,0.331,1.519,0.304,0.331,1.0,-1.492,0.87,0.331,1.519,0.324,0.331,1.0,-1.491,0.808,0.329,1.519,0.331,0.329,1.0,-1.491,0.746,0.325,1.519,0.331,0.325,1.0,-1.492,0.704,0.323,1.526,0.332,0.323,1.0,-1.492,0.697,0.325,1.526,0.338,0.325,1.0,-1.492,0.739,0.329,1.506,0.352,0.329,1.0,-1.492,0.815,0.331,1.478,0.373,0.331,1.0,-1.492,0.87,0.331,1.45,0.4,0.331,1.0,-1.492,0.884,0.331,1.443,0.414,0.331,1.0,-1.492,0.877,0.329,1.457,0.414,0.329,1.0,-1.492,0.836,0.326,1.471,0.414,0.326,1.0,-1.492,0.753,0.324,1.485,0.408,0.324,1.0,-1.492,0.683,0.326,1.491,0.394,0.326,1.0,-1.492,0.663,0.328,1.477,0.394,0.328,1.0,-1.492,0.697,0.328,1.45,0.408,0.328,1.0,-1.492,0.767,0.329,1.45,0.414,0.329,1.0,-1.492,0.808,0.331,1.478,0.408,0.331,1.0,-1.492,0.822,0.331,1.492,0.394,0.331,1.0,-1.492,0.828,0.331,1.485,0.387,0.331,1.0,-1.499,0.808,0.331,1.471,0.394,0.331,1.0,-1.512,0.753,0.331,1.464,0.414,0.331,1.0,-1.512,0.691,0.331,1.464,0.435,0.331,1.0,-1.499,0.642,0.329,1.478,0.435,0.329,1.0,-1.492,0.594,0.325,1.506,0.421,0.325,1.0,-1.499,0.525,0.322,1.52,0.414,0.322,1.0,-1.512,0.463,0.322,1.505,0.414,0.322,1.0,-1.519,0.435,0.323,1.485,0.414,0.323,1.0,-1.519,0.421,0.323,1.471,0.415,0.323,1.0,-1.519,0.415,0.323,1.464,0.415,0.323,1.0,-1.519,0.421,0.325,1.471,0.415,0.325,1.0,-1.519,0.435,0.329,1.471,0.415,0.329,1.0,-1.519,0.463,0.329,1.464,0.421,0.329,1.0,-1.519,0.539,0.325,1.457,0.435,0.325,1.0,-1.519,0.628,0.323,1.45,0.442,0.323,1.0,-1.519,0.663,0.323,1.457,0.435,0.323,1.0,-1.519,0.663,0.323,1.464,0.421,0.323,1.0,-1.519,0.663,0.323,1.471,0.407,0.323,1.0,-1.512,0.683,0.325,1.492,0.394,0.325,1.0,-1.499,0.732,0.329,1.512,0.387,0.329,1.0,-1.492,0.78,0.331,1.52,0.387,0.331,1.0,-1.492,0.822,0.331,1.513,0.387,0.331,1.0,-1.492,0.849,0.331,1.492,0.401,0.331,1.0,-1.492,0.829,0.329,1.464,0.428,0.329,1.0,-1.492,0.76,0.325,1.444,0.442,0.325,1.0,-1.492,0.691,0.322,1.437,0.435,0.322,1.0,-1.499,0.635,0.322,1.437,0.421,0.322,1.0,-1.512,0.566,0.322,1.457,0.414,0.322,1.0,-1.519,0.498,0.322,1.499,0.414,0.322,1.0,-1.519,0.463,0.322,1.499,0.414,0.322,1.0,-1.52,0.442,0.322,1.457,0.414,0.322,1.0,-1.526,0.421,0.321,1.45,0.414,0.321,1.0,-1.54,0.421,0.317,1.478,0.414,0.317,1.0,-1.54,0.435,0.315,1.492,0.414,0.315,1.0,-1.526,0.442,0.317,1.492,0.414,0.317,1.0,-1.519,0.456,0.321,1.492,0.407,0.321,1.0,-1.519,0.511,0.323,1.485,0.393,0.323,1.0,-1.519,0.587,0.323,1.478,0.387,0.323,1.0,-1.519,0.635,0.323,1.478,0.393,0.323,1.0,-1.512,0.656,0.323,1.471,0.407,0.323,1.0,-1.499,0.663,0.322,1.464,0.421,0.322,1.0,-1.492,0.691,0.322,1.464,0.435,0.322,1.0,-1.499,0.753,0.322,1.457,0.442,0.322,1.0,-1.513,0.808,0.322,1.443,0.442,0.322,1.0,-1.513,0.842,0.322,1.443,0.435,0.322,1.0,-1.499,0.856,0.325,1.457,0.421,0.325,1.0,-1.492,0.822,0.329,1.464,0.414,0.329,1.0,-1.492,0.739,0.331,1.464,0.414,0.331,1.0,-1.492,0.67,0.329,1.464,0.414,0.329,1.0,-1.499,0.622,0.325,1.464,0.414,0.325,1.0,-1.512,0.559,0.321,1.464,0.414,0.321,1.0,-1.519,0.497,0.317,1.464,0.421,0.317,1.0,-1.519,0.456,0.315,1.464,0.435,0.315,1.0,-1.52,0.442,0.317,1.471,0.442,0.317,1.0,-1.52,0.435,0.321,1.485,0.435,0.321,1.0,-1.52,0.421,0.323,1.492,0.421,0.323,1.0,-1.519,0.421,0.323,1.478,0.421,0.323,1.0,-1.519,0.435,0.323,1.45,0.435,0.323,1.0,-1.519,0.449,0.322,1.45,0.442,0.322,1.0,-1.519,0.462,0.322,1.478,0.442,0.322,1.0,-1.526,0.476,0.322,1.492,0.442,0.322,1.0,-1.547,0.497,0.322,1.492,0.442,0.322,1.0,-1.574,0.511,0.322,1.485,0.442,0.322,1.0,-1.602,0.504,0.323,1.478,0.442,0.323,1.0,-1.623,0.497,0.325,1.485,0.435,0.325,1.0,-1.636,0.497,0.329,1.492,0.421,0.329,1.0,-1.657,0.497,0.331,1.506,0.414,0.331,1.0,-1.678,0.49,0.329,1.547,0.414,0.329,1.0,-1.685,0.477,0.325,1.595,0.414,0.325,1.0,-1.678,0.47,0.323,1.637,0.414,0.323,1.0,-1.664,0.47,0.325,1.671,0.414,0.325,1.0,-1.658,0.477,0.329,1.685,0.414,0.329,1.0,-1.657,0.497,0.329,1.685,0.414,0.329,1.0,-1.65,0.525,0.325,1.671,0.428,0.325,1.0,-1.623,0.566,0.323,1.644,0.463,0.323,1.0,-1.581,0.642,0.323,1.602,0.497,0.323,1.0,-1.547,0.725,0.325,1.54,0.518,0.325,1.0,-1.526,0.766,0.33,1.498,0.525,0.33,1.0,-1.513,0.773,0.332,1.484,0.525,0.332,1.0,-1.478,0.801,0.332,1.436,0.539,0.332,1.0,-1.402,0.863,0.332,1.34,0.566,0.332,1.0,-1.312,0.911,0.332,1.222,0.58,0.332,1.0,-1.25,0.932,0.332,1.098,0.587,0.332,1.0,-1.153,0.932,0.332,0.98,0.604,0.332,1.0,-1.001,0.919,0.331,0.86,0.627,0.331,1.0,-0.898,0.925,0.325,0.74,0.66,0.325,1.0,-0.825,0.956,0.312,0.647,0.695,0.312,1.0,-0.756,0.977,0.301,0.599,0.715,0.301,1.0,-0.665,0.962,0.241,0.539,0.732,0.241,1.0,-0.574,0.946,0.181,0.479,0.749,0.181,1.0,-0.482,0.931,0.12,0.42,0.766,0.12,1.0,-0.391,0.915,0.06,0.36,0.783,0.06,1.0,-0.3,0.9,0.0,0.3,0.8,0.0,1.0], out = []; for (let i = 0; i < a.length; i += 7) out.push(a.slice(i, i + 7)); return out; })();
+  const WAVE_LEN = WAVE_HANDS.length / 60;
+  function handsAt(table, t) {
+    const f = clamp(t * 60, 0, table.length - 1), i = Math.floor(f), u = f - i, A = table[i], B = table[Math.min(table.length - 1, i + 1)];
+    return A.map((v, j) => lerp(v, B[j], u));
+  }
+  // two round hands (his colour, no outline), drawn behind him so they can tuck away under him
+  // (xsx / xsy: the figure's stretch, undone on the hands so they stay round)
+  const roundHands = (lx, ly, lr, rx, ry, rr, pre = 'hand', xsx = 1, xsy = 1, back = true) => [
+    { id: pre + 'L', d: circ(1), fill: 'body', x: lx, y: ly, s: Math.max(0, lr), sx: 1 / xsx, sy: 1 / xsy, back, opacity: lr > 0.01 ? 1 : 0 },
+    { id: pre + 'R', d: circ(1), fill: 'body', x: rx, y: ry, s: Math.max(0, rr), sx: 1 / xsx, sy: 1 / xsy, back, opacity: rr > 0.01 ? 1 : 0 },
+  ];
   function wavePose(t) {
-    const grow = Ease.outCubic(seg(t, 0, 0.3)) * (1 - Ease.inCubic(seg(t, 1.45, 1.75)));
-    const w = Math.sin(seg(t, 0.25, 1.45) * TAU * 2.5) * (t > 0.25 && t < 1.45 ? 1 : 0);
-    const sw = rad(-62 + 26 * w), tip = [0.95 + Math.cos(sw) * 0.62, -0.32 + Math.sin(sw) * 0.62];
+    const [lx, ly, lr, rx, ry, rr, sx] = handsAt(WAVE_HANDS, t);
     return pose({
-      gaze: { yaw: REST.yaw + 4, pitch: REST.pitch + 3, roll: 0 }, split: REST.split + 0.6,
-      eyes: t > 0.15 && t < 1.55 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
-      props: limb('waveArm', [0.82, -0.14], [1.08, -0.22], lerp2([1.08, -0.22], tip, 0.55), tip, 0.27, 0.2, grow, 0).map((q) => ({ ...q, back: true })),
-      xf: { rot: -3 * w * grow, py: 1 },
+      // (as in the clip: he looks down while his hands come out, then back up)
+      gaze: { yaw: REST.yaw - 3, pitch: REST.pitch + 4 - 16 * (1 - Ease.inOutSine(seg(t, 0.26, 0.44))), roll: 0 },
+      props: roundHands(lx, ly, lr, rx, ry, rr, 'hand', sx, 1 / sx),
+      xf: { sx, sy: 1 / sx, py: 1 },
     });
   }
 
@@ -987,13 +1028,14 @@
     { id: 'paused', label: 'Paused', duration: 3, morph: 0.5, hold: true, pose: pausedPose },
     { id: 'offline', label: 'Offline', duration: 3.8, morph: 0.6, hold: true, pose: offlinePose },
     { id: 'searching', label: 'Searching', duration: 4.2, morph: 0.45, hold: true, pose: searchingPose },
+    { id: 'files', label: 'Files', duration: 3.2, morph: 0.45, hold: true, pose: filesPose },
     { id: 'reading', label: 'Reading', duration: 4.2, morph: 0.45, hold: true, pose: readingPose },
     { id: 'tool', label: 'Using a tool', duration: 3.6, morph: 0.45, hold: true, pose: toolPose },
     { id: 'progress', label: 'Progress', duration: 6.2, morph: 0.4, hold: true, pose: progressPose },
     { id: 'gotit', label: 'Got it', duration: 2, morph: 0.25, hold: true, pose: gotitPose },
     { id: 'celebrate', label: 'Celebrate', duration: 3, morph: 0.3, hold: true, pose: celebratePose },
     { id: 'confused', label: 'Confused', duration: 3.4, morph: 0.45, hold: true, pose: confusedPose },
-    { id: 'wave', label: 'Wave', duration: 1.8, morph: 0.2, hold: true, pose: wavePose },
+    { id: 'wave', label: 'Wave', duration: 2.4, morph: 0.12, hold: true, pose: wavePose },
   );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }
   const STATE = new Map(STATES.map((s) => [s.id, s]));
@@ -1040,6 +1082,7 @@
       ],
       xf: Object.fromEntries(Object.keys(a.xf).map((k) => [k, lerp(a.xf[k], b.xf[k], t)])),
       keyhole: lerp(a.keyhole, b.keyhole, t),
+      lens: a.lens || b.lens ? { x: (b.lens || a.lens).x, y: (b.lens || a.lens).y, r: lerp(a.lens ? a.lens.r : 0, b.lens ? b.lens.r : 0, Ease.inOutSine(t)) } : null,
       level: a.level || b.level ? { v: (b.level || a.level).v, t: (b.level || a.level).t, a: lerp(a.level ? a.level.a : 0, b.level ? b.level.a : 0, t) } : null,
       pause: lerp(a.pause || 0, b.pause || 0, t),
       tint: { amt: lerp(a.tint.amt, b.tint.amt, t), color: b.tint.amt > 1e-3 ? b.tint.color : a.tint.color },
@@ -1085,8 +1128,8 @@
   }
 
   const THEMES = {
-    lime: { body: '#a4f025', eye: '#010101', deep: '#84cf12', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
-    blue: { body: '#4d9bff', eye: '#ffffff', deep: '#2f7fe9', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
+    lime: { body: '#a4f025', eye: '#010101', deep: '#84cf12', glass: '#ffffff', soft: '#d2f78c', arm: '#97dc20', armEdge: '#78b515', glow: ['#f4ffd2', '#dcff8f', '#c8f560'] },
+    blue: { body: '#4d9bff', eye: '#ffffff', deep: '#2f7fe9', glass: '#1f5fcf', soft: '#a9cfff', arm: '#428ff5', armEdge: '#2b6fd6', glow: ['#e6f1ff', '#a8ccff', '#7fb2ff'] },
   };
 
   class Buddy {
@@ -1105,6 +1148,7 @@
       this.mask = el('mask', { id: this.id + 'm', maskUnits: 'userSpaceOnUse', x: -400, y: -400, width: 800, height: 800 }, defs);
       el('rect', { x: -400, y: -400, width: 800, height: 800, fill: '#fff' }, this.mask);
       this.notch = el('circle', { r: 0, fill: '#000' }, this.mask);
+      this.lensHole = el('circle', { r: 0, fill: '#000' }, this.mask); // the magnifier: a hole through him
       this.keyholeEl = el('path', { d: KEYHOLE, fill: '#000', opacity: 0 }, this.mask);
       this.pauseEls = [0, 1].map(() => el('rect', { width: 0, height: 0, fill: '#000' }, this.mask));
       this.gradDefs = defs;
@@ -1224,7 +1268,7 @@
     setTheme(name) {
       const th = THEMES[name] || THEMES.lime;
       this.theme = THEMES[name] ? name : 'lime';
-      this.colors.body = th.body; this.colors.deep = th.deep; this.colors.arm = th.arm; this.colors.armEdge = th.armEdge;
+      this.colors.body = th.body; this.colors.deep = th.deep; this.colors.glass = th.glass; this.colors.soft = th.soft; this.colors.arm = th.arm; this.colors.armEdge = th.armEdge;
       if (this.colors.eye !== th.eye) {
         this.colors.eye = th.eye;
         for (const node of this.eyeEls) node.querySelectorAll('path, rect').forEach((e) => {
@@ -1477,7 +1521,11 @@
         setA(this.notch, 'cx', r2(x)); setA(this.notch, 'cy', r2(y)); setA(this.notch, 'r', r2(n.notch * U));
       } else { setA(this.notifDot, 'r', 0); setA(this.notch, 'r', 0); }
       // the mask is only attached while something is cut out of him (it costs a lot to paint)
-      this.useMask(!!n || p.keyhole > 0.01 || (p.pause || 0) > 0.01);
+      const lens = p.lens && p.lens.r > 0.004 ? p.lens : null;
+      if (lens) { setA(this.lensHole, 'cx', r2((lens.x + ox) * U)); setA(this.lensHole, 'cy', r2((lens.y + oy) * U)); setA(this.lensHole, 'r', r2(lens.r * U)); }
+      else if (this.lensOn) setA(this.lensHole, 'r', 0);
+      this.lensOn = !!lens;
+      this.useMask(!!n || p.keyhole > 0.01 || (p.pause || 0) > 0.01 || !!lens);
 
       // dots
       const dots = p.dots.filter((q) => q.opacity > 0.01 && q.r > 5e-4);
@@ -1530,7 +1578,7 @@
           this.propPool.set(q.id, node);
         }
         if (node.parentNode !== parent) parent.appendChild(node);
-        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'glass' ? this.colors.glass || '#ffffff' : c === 'soft' ? this.colors.soft || '#d2f78c' : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
         setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
@@ -1627,5 +1675,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
+  window.BuddyRig = { WAVE_LEN, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();

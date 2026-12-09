@@ -69,6 +69,7 @@
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
     // agentic work states
     { id: 'searching', label: 'Searching', status: 'Searching the web', key: 'a', state: 'searching', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'files', label: 'Files', status: 'Going through files', key: null, state: 'files', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'reading', label: 'Reading', key: 'd', state: 'reading', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'tool', label: 'Using a tool', key: 'q', state: 'tool', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'progress', label: 'Progress', key: null, state: 'progress', expr: 'neutral', follow: 0, live: true, ack: true },
@@ -159,7 +160,7 @@
   function clearSmallMove() { const a = mascot.act; if (a && IN_PLACE.has(a.kind) && !mascot.roll) takeHold(); }
   // wave: a little arm grows out of his side and waves (a one-shot over the agent state)
   function waveHi(t, line) {
-    B.setState('wave', t); oneShot = { id: 'wave', until: t + 1.75 };
+    B.setState('wave', t); oneShot = { id: 'wave', until: t + window.BuddyRig.WAVE_LEN - 0.04 };
     if (line) sayLine(line);
   }
   // leave: a wave goodbye, then he springs off the top of the screen, and comes back in a moment
@@ -169,7 +170,7 @@
     react((t) => {
       waveHi(t, 'Bye!');
       const back = () => { const h = home(); if (big) { mascot.set(h.x, h.y); mascot.popIn(); } else mascot.enter(h.x, h.y); };
-      return mascot.leave(back, t + 0.95);
+      return mascot.leave(back, t + window.BuddyRig.WAVE_LEN - 0.3); // off as soon as his hands are tucked away
     });
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face

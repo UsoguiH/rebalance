@@ -56,8 +56,13 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
   Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O).
   Agentic work states (his own body, with a few parts beside him):
-  - **Searching** (A): a magnifying glass sweeps over him in a slow figure of eight and his eyes
-    follow it; every few seconds it stops and he leans in and peers.
+  - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns
+    into the ring (a hole opens through him, white glass on lime, deep-blue glass on blue), his
+    eyes look out through the lens and the handle draws itself out of him. The glass sweeps in a
+    slow figure of eight; every few seconds it stops, leans in and peers.
+  - **Files**: he becomes the folder from the symbol sheet: his body is the front, the back with
+    its tab stands up behind him (a lighter shade). A sheet slides up out of him, he looks up at
+    it, it drops back in with a little bounce of the folder, and the next one comes up.
   - **Reading** (D): an open book in front of him. His eyes run along a line and flick back for
     the next, three lines a page (the lines he has read go darker), then the page turns.
   - **Using a tool** (Q): two gears turn beside him, meshed, and he watches them. Now and then
@@ -91,17 +96,18 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     lock rattles.
   - **Question mark**: he shrinks into the hook's head, the hook draws itself out of him,
     the dot drops in, and the "?" rocks gently.
-  - **Exclamation mark**: he stretches into the stem, the dot drops in, and he nudges every
-    so often.
+  - **Exclamation mark** (Needs you): he stretches into the stem (its head wide enough for his
+    own eyes, which sit up in it), the dot drops in, and he nudges every so often.
   - **Loading** (Thinking): three dots on a ring that keeps turning, and he hops round them from
     dot to dot the same way, riding each one. On every third hop his face flips right round him
     in the air. In Waiting the dots bob in a little wave and he flips too.
   - **Light bulb**: he rounds into the bulb, the base pops on, then it flickers on and glows
     with rays.
   - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
-    lands. Two soft arms with round mitten hands grow out of his body. One hand grabs the
-    front edge and swings the lid open, and the screen glow flickers on. He types in bursts:
-    each tap squashes a mitten and leaves a key tick. Between bursts he pauses to read, then
+    lands. His two round floating hands (the same as in the wave) pop out of him with an
+    overshoot. The right one grabs the front edge and swings the lid open, and the screen glow
+    flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
+    leaves a key tick. Between bursts he pauses to read, then
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.
 
@@ -135,7 +141,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
   Surprise (H), Spit (U), Wave, Shake head, Leave, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
-  - **Wave**: a little arm grows out of his side and waves, eyes ^ ^ ("Hi there!").
+  - **Wave**: recreated frame by frame from the reference clip (tracked at 60 fps): two round
+    hands of his own colour slide out from behind him and overshoot as he stretches up (he looks
+    down at them), settle (left low, right high), the left one waggles three times, then waves up
+    and down three times while the right one stays put, the hands spread a touch and tuck back
+    under him ("Hi there!"). The positions are in `WAVE_HANDS` in `rig.js`.
   - **Shake head**: "no", his eyes swing side to side round him with a little counter-sway.
   - **Leave**: he waves bye, crouches and springs off the top of the screen; a moment later he
     comes back in (`mascot.leave(back)`; without `back` he stays away).
