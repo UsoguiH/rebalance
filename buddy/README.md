@@ -105,8 +105,10 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     with rays.
   - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
     lands. His two round floating hands (the same as in the wave) pop out of him with an
-    overshoot. The right one grabs the front edge and swings the lid open, and the screen glow
-    flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
+    overshoot. The lid turns on a real hinge: shut, it lies flat over the deck (a slab with its
+    side showing); his right hand slips under the front edge, cracks it open, then swings it up
+    in one smooth arc, riding the edge most of the way, and the lid wobbles as it settles while
+    the deck and keys come out from under it. Then the screen glow flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
     leaves a key tick. Between bursts he pauses to read, then
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.
@@ -142,9 +144,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Surprise (H), Spit (U), Wave, Shake head, Leave, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
   - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames
-    tracked at 60 fps (3.25 s). He dips and looks down, two round hands of his own colour pop out
+    tracked at 60 fps, played a little tighter (2.7 s: one of the three big bobs is skipped and
+    the last settle is quicker, see `WAVE_MAP`). He dips and looks down, two round hands of his own colour pop out
     from under him and fly out to his sides while he rises, his eyes roll up to the middle of him
-    and close into happy arcs (^ ^) while he holds the wave: the left hand bobs up and down, the
+    and turn happy while he holds the wave (his own eyes, regular size, with the bottom cut into a
+    flat line, `lidLow`): the left hand bobs up and down, the
     right one (a tilted capsule, as in the clip) stays out, his head nodding along. Then his eyes
     open, the hands spread a touch and tuck back under him (the left one across his front, the
     right one behind), he sinks, blinks and rises back to rest ("Hi there!"). His own random
