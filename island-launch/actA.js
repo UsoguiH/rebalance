@@ -1,12 +1,12 @@
 // Act A — "Give your [bot] an island". Replayed from the first reference frame by frame: every moving
 // thing below is drawn where the reference had it, on the frame it had it (tracks/A.js, traced with trk/).
 // What is ours is only what it is: Bloub (no headset), our words, a desktop screen, the Claude Code island.
-scene('A', 11.3, 23.0, 0.68, root => {
+scene('A', 0, 9.1, 3.28, root => {
   const A = TRK.A, X = v => v * 4.8, BG = '#F7F8FD', LS = -0.01, GREEN = '#30D158';
   const at = (n, r, gap) => trkAt(A, A[n], r, gap);
   root.style.background = BG;
-  const font = (fs, w = 500) => `${w} ${fs.toFixed(2)}px Inter`;
-  const css = (fs, w = 500, c = INK, extra = '') => `font:${font(fs, w)};letter-spacing:${LS}em;color:${c};${extra}`;
+  const font = (fs, w = 300) => `${w} ${fs.toFixed(2)}px Inter`;
+  const css = (fs, w = 300, c = INK, extra = '') => `font:${font(fs, w)};letter-spacing:${LS}em;color:${c};${extra}`;
   const svgI = (body, vb = '0 0 40 40') => `<svg viewBox="${vb}" style="width:100%;height:100%;display:block">${body}</svg>`;
 
   // ------------------------------------------------------------ words, placed on the traced ink of the reference's words
@@ -14,9 +14,10 @@ scene('A', 11.3, 23.0, 0.68, root => {
   const fsT = (first(W0.L1[1])[1] - first(W0.L1[0])[0]) / measure('Give your', font(100), LS * 100) * 100;
   const SP = measure(' ', font(fsT), LS * fsT);
   const gW = el('fill', root);
-  const word = s => { const e = text(gW, s, css(fsT)); mctx.font = font(fsT); e.lb = mctx.measureText(s).actualBoundingBoxLeft; e.cy = inkCY(s, font(fsT)); return e; };
+  const FSK = 68;                                                   // free captions: launch-film size (cap height 50 px)
+  const word = (s, f = fsT) => { const e = text(gW, s, css(f)); mctx.font = font(f); e.lb = mctx.measureText(s).actualBoundingBoxLeft; e.cy = inkCY(s, font(f)); return e; };
   // a line: our words, each driven by one traced word (presence, height); xs gives each word's ink left edge
-  const line = (strs, trs) => ({ ws: strs.map(word), trs });
+  const line = (strs, trs, f) => ({ ws: strs.map(w => word(w, f)), trs, sp: measure(' ', font(f || fsT), LS * (f || fsT)) });
   const drawLine = (L, r, xs) => L.ws.forEach((e, i) => {
     const v = trkAt(A, L.trs[i], r, .1);
     if (!v) { e.style.opacity = 0; return; }
@@ -24,13 +25,13 @@ scene('A', 11.3, 23.0, 0.68, root => {
   });
   const L1 = line(['Give', 'your', 'an', 'island'], W0.L1);
   const L2 = line(['Its', 'own', 'home'], W0.L2);
-  const L3 = line(['Answers', 'your', 'agents'], W0.L3);
-  const S2 = line(['Watches', 'your', 'limits'], W0.S2);
+  const L3 = line(['Answers', 'your', 'agents'], W0.L3, FSK);
+  const S2 = line(['Watches', 'your', 'limits'], W0.S2, FSK);
   const x0of = (tr, r) => (trkAt(A, tr, r, .1) || last(tr))[0];
   // a line set as ours, centred where the reference's line is centred
   const centred = (L, trs) => {
-    const cx = (last(trs[0])[0] + last(trs[trs.length - 1])[1]) / 2, w = L.ws.reduce((a, e) => a + e.w, 0) + SP * (L.ws.length - 1);
-    const xs = []; let x = cx - w / 2; L.ws.forEach(e => { xs.push(x); x += e.w + SP; }); return xs;
+    const cx = (last(trs[0])[0] + last(trs[trs.length - 1])[1]) / 2, w = L.ws.reduce((a, e) => a + e.w, 0) + L.sp * (L.ws.length - 1);
+    const xs = []; let x = cx - w / 2; L.ws.forEach(e => { xs.push(x); x += e.w + L.sp; }); return xs;
   };
   const l3x = centred(L3, W0.L3), s2x = centred(S2, W0.S2);
   // the island-shaped pill between "own" and "home"
@@ -68,7 +69,7 @@ scene('A', 11.3, 23.0, 0.68, root => {
   const island = el('abs', root, null, 'background:#000;border-radius:999px');
   const itx = el('abs', root, null, '');
   const fsL = X(8.1), fsM = X(11.3);
-  const lab = text(itx, 'Claude Code', css(fsL, 500, '#8e8e93')), msg = text(itx, 'Allow this edit?', css(fsM, 500, '#fff'));
+  const lab = text(itx, 'Claude Code', css(fsL, 400, '#8e8e93')), msg = text(itx, 'Allow this edit?', css(fsM, 400, '#fff'));
   const inkTop = (s, f) => { mctx.font = f; const m = mctx.measureText(s); return m.fontBoundingBoxAscent - m.actualBoundingBoxAscent; };
   const labTop = inkTop('Claude Code', font(fsL)), msgTop = inkTop('Allow this edit?', font(fsM));
 
@@ -98,7 +99,7 @@ scene('A', 11.3, 23.0, 0.68, root => {
   const gT = el('fill', root);
   const said = 'Hey! You’re at 82% of your limit:'.split(' ');
   const fsB = 69, fsC = (X(154.6 - 13)) / measure(said.join(' '), font(100), LS * 100) * 100;
-  const bw = said.map(s => text(gT, s, css(fsB, 500, '#fff'))), cw = said.map(s => text(gT, s, css(fsC, 500, '#fff')));
+  const bw = said.map(s => text(gT, s, css(fsB, 300, '#fff'))), cw = said.map(s => text(gT, s, css(fsC, 300, '#fff')));
   const spB = measure(' ', font(fsB), LS * fsB), spC = measure(' ', font(fsC), LS * fsC);
   const flow = (ws, sp, x0, xMax, cy, ccy, on) => { let x = x0; ws.forEach(e => { const fits = on && x + e.w <= xMax; put(e, { x, y: cy - ccy, o: fits ? 1 : 0 }); x += e.w + sp; if (!fits) on = false; }); };
   const cyB = inkCY('Hey!', font(fsB)), cyC = inkCY('Hey!', font(fsC));

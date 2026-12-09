@@ -42,7 +42,7 @@ scene(id, from, to, off, root => {
   const dark = el('fill', lens, null, `background:radial-gradient(circle at 40% 35%, #2a3a40 0%, ${DK} 70%)`);
   const rim = el('fill', lens, null, `border-radius:50%;box-shadow:inset 0 0 0 ${X(.6)}px rgba(255,255,255,.85), inset 0 ${X(2)}px ${X(6)}px rgba(255,255,255,.5), inset 0 -${X(2)}px ${X(7)}px rgba(60,60,90,.18)`);
   const box = el('', P1, null, `position:absolute;left:0;top:0;border:${X(.35)}px solid #e0464a`);
-  const coord = text(P1, 'x: 884  y: 461', `font:${mono(X(3), 500)};color:#7d5a5a`);
+  const coord = text(P1, 'x: 884  y: 461', `font:${mono(X(3), 400)};color:#7d5a5a`);
   const big = el('', P1, null, 'position:absolute;left:0;top:0;border-radius:50%;overflow:hidden');
   el('fill', big, null, `background:radial-gradient(circle at 40% 35%, #2a3a40 0%, ${DK} 70%)`);
   const fsG = X(19.25 / ADV);
@@ -69,7 +69,7 @@ scene(id, from, to, off, root => {
     el('', b, null, `position:absolute;top:0;bottom:0;left:${X(23)}px;width:1px;background:#1d1d22`);
     el('', b, null, `position:absolute;top:0;bottom:0;right:${X(10)}px;width:1px;background:#1d1d22`);
     const stripes = el('fill', b, null, `background:repeating-linear-gradient(0deg, rgba(255,0,0,.0) 0, rgba(255,0,0,.0) ${X(3)}px, rgba(255,40,40,.55) ${X(3)}px, rgba(255,40,40,.55) ${X(4.2)}px)`);
-    const t = text(b, '', `font:${mono(fsT, 500)};line-height:1;color:#fff`);
+    const t = text(b, '', `font:${mono(fsT, 400)};line-height:1;color:#fff`);
     const head = el('', P2, null, `position:absolute;left:0;top:${Y(80 * k)}px;width:${X(13.5)}px;height:${X(80)}px`);
     const cells = []; for (let cx = 0; cx < 3; cx++) for (let cy = 0; cy < 18; cy++) cells.push(el('', head, null, `position:absolute;left:${X(cx * 4.5)}px;top:${X(cy * 4.45)}px;width:${X(4.5)}px;height:${X(4.45)}px`));
     return { b, t, head, cells, stripes };
@@ -90,8 +90,8 @@ scene(id, from, to, off, root => {
 
   // ============================================================ 4. the build meter  (6.4 - 8.25)
   const meter = el('', P2, null, `position:absolute;left:0;top:0;background:${RED};overflow:hidden`);
-  const pct = text(meter, '100%', `font:${mono(100, 500)};line-height:1;color:#7a0000`);
-  const mlab = text(P2, O.meter || 'BUILDING_TAB', `font:${mono(X(3.2), 500)};color:${RED};letter-spacing:.05em`);
+  const pct = text(meter, '100%', `font:${mono(100, 400)};line-height:1;color:#7a0000`);
+  const mlab = text(P2, O.meter || 'BUILDING_TAB', `font:${mono(X(3.2), 400)};color:${RED};letter-spacing:.05em`);
   const mK = [[6.4, [105, 252, 86, 142]], [6.5, [125, 252, 92, 148]], [6.6, [131, 245, 93, 148]], [7.0, [131, 245, 93, 148]], [7.2, [129, 247, 91, 150]], [7.3, [127, 250, 89, 151]], [7.4, [104, 274, 79, 163], 'out3'], [7.5, [100, 277, 77, 165]], [7.7, [98, 280, 76, 166]], [8.0, [105, 273, 80, 160]], [8.1, [122, 256, 87, 154], 'io2'], [8.2, [127, 251, 90, 151]]];
   const pctAt = r => r < 7.1 ? 0 : r < 7.2 ? 14 : r < 7.3 ? 26 : r < 7.4 ? 52 : r < 7.55 ? 90 : r < 7.7 ? 97 : r < 8.1 ? 99 : 100;
 
@@ -105,7 +105,7 @@ scene(id, from, to, off, root => {
   const word = el('abs', P5, null, 'width:0;height:0');
   const fsN2 = X(42.75 / ADV);
   const N2 = text(word, NAT, `font:${mono(fsN2, 400)};line-height:1;color:#fff`);
-  const tiny = [0, 1].map(() => text(P5, 'FRAME_TIME: 0.4ms', `font:${mono(X(3), 500)};color:#6d6d6d;letter-spacing:.04em`));
+  const tiny = [0, 1].map(() => text(P5, 'FRAME_TIME: 0.4ms', `font:${mono(X(3), 400)};color:#6d6d6d;letter-spacing:.04em`));
   const flash = el('', P5, null, 'position:absolute;left:0;top:0;background:#fff');
   const arrows = el('fill', P5, `<svg viewBox="0 0 400 240" style="width:100%;height:100%;display:block;overflow:visible"><g fill="none" stroke="#ff1f1f" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"><path id="a1" d=""/><path id="h1" d=""/><path id="a2" d=""/><path id="h2" d=""/></g></svg>`, '');
   const [a1, h1, a2, h2] = ['a1', 'h1', 'a2', 'h2'].map(id => arrows.querySelector('#' + id));
@@ -120,7 +120,7 @@ scene(id, from, to, off, root => {
   const sub = text(P5, '', `font:${mono(X(6.4), 400)};color:#8a8a8a;letter-spacing:.02em`);
   const SUB = 'the dynamic island for windows';
   const CTA = 'github.com/UsoguiH/dynamic-island-windows';
-  const cta = text(P5, '', `font:${mono(X(5.6), 500)};color:#fff;letter-spacing:.01em`);
+  const cta = text(P5, '', `font:${mono(X(5.6), 400)};color:#fff;letter-spacing:.01em`);
   const ctaBox = el('abs', P5, null, `border:2px solid #3a3a3a;border-radius:${X(3)}px`);
   const brK = [[11.1, [-70, -20, 420, 470, 260]], [11.233, [2, 26, 374, 398, 220]], [11.3, [8, 32, 368, 392, 170]], [11.333, [20, 55, 325, 357, 112]], [11.4, [70, 100, 280, 308, 85]], [11.5, [100, 125, 260, 280, 70]], [11.6, [115, 140, 215, 240, 65]]];
 
@@ -267,7 +267,7 @@ scene(id, from, to, off, root => {
         const p = pctAt(r);
         pct.textContent = p + '%';
         const fs = X(y1 - y0) * .42;
-        pct.style.font = mono(fs, 500); pct.style.lineHeight = 1;
+        pct.style.font = mono(fs, 400); pct.style.lineHeight = 1;
         const w = fs * ADV * pct.textContent.length;
         put(pct, { x: (X(x1 - x0) - w) / 2, y: (X(y1 - y0) - fs) / 2, o: r < 6.6 ? 0 : 1 });
         put(mlab, { x: X(x0), y: Y(y0) - mlab.h - X(1), o: r < 6.5 ? 0 : 1 });

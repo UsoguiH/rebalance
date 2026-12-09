@@ -4,10 +4,10 @@
 //
 // Three acts, each a beat-for-beat rebuild of one reference animation. Each act is drawn on its
 // reference's own clock (`r`), so every key below is the time and place it had in the reference.
-//   A  0.00 - 11.70   "Give your [bot] an island"  (light, bot with headset, the island takes a call)
+//   A  (reference clock) "Give your [bot] an island"  (light, the island takes a call); the cut lives in cut.js
 //   B 11.70 - 26.25   "Meet Bl●ub"                (wordmark, dive into the eyes, laptop, chat, "Bloubs")
 //   C 26.25 - 40.90   "GLANCE"                    (tab dots + lens, terminal, build meter, NATIVE, logo)
-const W = 1920, H = 1080, DUR = 42.25;
+const W = 1920, H = 1080, DUR = 34.05;
 const stage = document.getElementById('stage');
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -260,16 +260,27 @@ const loose = (a, b) => same(a, b, true);
 // an outline scaled about its own centre
 function scalePts(v, k) { const [cx, cy] = cen(v), o = new Float32Array(v.length); for (let i = 0; i < v.length; i += 2) { o[i] = cx + (v[i] - cx) * k; o[i + 1] = cy + (v[i + 1] - cy) * k; } return o; }
 // two eye lists blended: eyes matched by position; one with no partner closes into (or opens from) its centre
-function blendEyes(A, B, p) {
-  if (A.length === B.length) return A.map((x, i) => blend(x, B[i], p));
-  const out = [], used = new Set();
-  for (const a of A) {
-    const ca = cen(a); let best = -1, bd = 1e9;
-    B.forEach((b, j) => { if (used.has(j)) return; const cb = cen(b), d = Math.hypot(ca[0] - cb[0], ca[1] - cb[1]); if (d < bd) { bd = d; best = j; } });
-    if (best >= 0 && bd < 80) { used.add(best); out.push(blend(a, alignPts(a, B[best]), p)); }
-    else out.push(scalePts(a, Math.max(.001, 1 - p)));
+// how far a body moved between two frames, read off the sides that are not cut by the frame edge
+function bodyShift(a, b) {
+  if (!isPts(a) || !isPts(b)) return [0, 0];
+  const bx = v => { let x0 = 1e9, y0 = 1e9, x1 = -1e9, y1 = -1e9; for (let k = 0; k < v.length; k += 2) { x0 = Math.min(x0, v[k]); x1 = Math.max(x1, v[k]); y0 = Math.min(y0, v[k + 1]); y1 = Math.max(y1, v[k + 1]); } return [x0, y0, x1, y1]; };
+  const A = bx(a), B = bx(b), d = [];
+  for (const [lo, hi, L, H] of [[0, 2, 10, 1910], [1, 3, 10, 1070]]) {
+    const cutLo = A[lo] < L || B[lo] < L, cutHi = A[hi] > H || B[hi] > H;
+    d.push(cutHi && !cutLo ? B[lo] - A[lo] : cutLo && !cutHi ? B[hi] - A[hi] : (B[lo] + B[hi] - A[lo] - A[hi]) / 2);
   }
-  B.forEach((b, j) => { if (!used.has(j)) out.push(scalePts(b, Math.max(.001, p))); });
+  return d;
+}
+// two eye lists blended: eyes paired by where they sit on the moving body; one with no partner closes into
+// (or opens from) its centre while riding along with the body
+function blendEyes(A, B, p, d = [0, 0]) {
+  if (A.length === B.length) return A.map((x, i) => blend(x, B[i], p));
+  const usedA = new Set(), usedB = new Set(), cand = [], out = [];
+  A.forEach((a, i) => B.forEach((b, j) => { const ca = cen(a), cb = cen(b); cand.push([Math.hypot(ca[0] + d[0] - cb[0], ca[1] + d[1] - cb[1]), i, j]); }));
+  cand.sort((x, y) => x[0] - y[0]).forEach(([dd, i, j]) => { if (dd < 120 && !usedA.has(i) && !usedB.has(j)) { usedA.add(i); usedB.add(j); out.push(blend(A[i], alignPts(A[i], B[j]), p)); } });
+  const ride = (e, s, dx, dy) => { const q = scalePts(e, s); for (let k = 0; k < q.length; k += 2) { q[k] += dx; q[k + 1] += dy; } return q; };
+  A.forEach((a, i) => { if (!usedA.has(i)) out.push(ride(a, Math.max(.001, 1 - p), d[0] * p, d[1] * p)); });
+  B.forEach((b, j) => { if (!usedB.has(j)) out.push(ride(b, Math.max(.001, p), -d[0] * (1 - p), -d[1] * (1 - p))); });
   return out;
 }
 function alignVal(prev, cur) {
@@ -296,7 +307,7 @@ function blend(a, b, p) {
     const o = {};
     for (const k in a) {
       if (k === 'e' && a.e && b.e) { const e = b.e.slice(); while (e[4] - a.e[4] > 90) e[4] -= 180; while (a.e[4] - e[4] > 90) e[4] += 180; o.e = blend(a.e, e, p); }
-      else if (k === 'y' && Array.isArray(a.y) && Array.isArray(b.y)) o.y = blendEyes(a.y, b.y, p);
+      else if (k === 'y' && Array.isArray(a.y) && Array.isArray(b.y)) o.y = blendEyes(a.y, b.y, p, bodyShift(a.b, b.b));
       else o[k] = k in b ? blend(a[k], b[k], p) : a[k];
     }
     return o;
@@ -304,11 +315,109 @@ function blend(a, b, p) {
   return a;
 }
 const cutIn = (tr, t0, t1) => (tr.cuts || []).some(c => c > t0 + 1e-4 && c <= t1 + 1e-4);
+// The references are screen recordings: a frame of the animation lands 16, 32 or 48 ms after the last one,
+// though the animation itself runs at an even rate. Following those timestamps makes the speed wobble every frame,
+// so each run of frames is put back on an even clock (a running straight-line fit of time against frame number).
+function retime(tr) {
+  const t = tr.t, n = t.length, out = t.slice();
+  const segs = []; let s = 0;
+  for (let i = 1; i <= n; i++) if (i === n || t[i] - t[i - 1] > .07 || cutIn(tr, t[i - 1], t[i])) { segs.push([s, i - 1]); s = i; }
+  for (const [a, b] of segs) {
+    const U = []; for (let i = a; i <= b; i++) if (i === a || t[i] - t[i - 1] > .005) U.push(i);
+    if (U.length < 5) continue;
+    const nt = U.map((_, k) => {
+      const lo = Math.max(0, k - 3), hi = Math.min(U.length - 1, k + 3);
+      let sk = 0, st = 0, skk = 0, skt = 0, m = 0;
+      for (let q = lo; q <= hi; q++) { const tq = t[U[q]]; sk += q; st += tq; skk += q * q; skt += q * tq; m++; }
+      const sl = (m * skt - sk * st) / (m * skk - sk * sk), ic = (st - sl * sk) / m; return ic + sl * k;
+    });
+    U.forEach((i, k) => { const end = k + 1 < U.length ? U[k + 1] : b + 1; for (let j = i; j < end; j++) out[j] = nt[k]; });
+    // the run keeps its first and last moments (cuts and holds stay where they were)
+    const d0 = t[a] - out[a], d1 = t[b] - out[b];
+    for (let j = a; j <= b; j++) out[j] += d0 + (d1 - d0) * (b > a ? (j - a) / (b - a) : 0);
+  }
+  for (let i = 1; i < n; i++) if (out[i] < out[i - 1]) out[i] = out[i - 1];
+  tr.t = out;
+}
+// weighted sum of values with the same shape (null if they cannot be combined)
+function lincomb(vs, ws) {
+  const a = vs[1];
+  if (typeof a === 'number') return vs.every(v => typeof v === 'number') ? vs.reduce((s, v, k) => s + v * ws[k], 0) : null;
+  if (isHex(a)) { if (!vs.every(isHex)) return null; let o = '#'; for (let c = 1; c < 7; c += 2) o += Math.round(clamp(vs.reduce((s, v, k) => s + parseInt(v.substr(c, 2), 16) * ws[k], 0), 0, 255)).toString(16).padStart(2, '0'); return o; }
+  if (typeof a === 'string') return a;
+  if (isPts(a)) { if (!vs.every(isPts)) return null; const o = new Float32Array(a.length); for (let i = 0; i < a.length; i++) { let x = 0; for (let k = 0; k < 4; k++) x += vs[k][i] * ws[k]; o[i] = x; } return o; }
+  if (Array.isArray(a)) { if (!vs.every(v => Array.isArray(v) && v.length === a.length)) return null; const o = []; for (let i = 0; i < a.length; i++) { const c = lincomb(vs.map(v => v[i]), ws); if (c === null && a[i] !== null) return null; o.push(c); } return o; }
+  if (a && typeof a === 'object') {
+    if (!vs.every(v => v && typeof v === 'object' && !Array.isArray(v))) return null;
+    const o = {};
+    for (const k in a) {
+      if (!vs.every(v => k in v)) return null;
+      let col = vs.map(v => v[k]);
+      if (k === 'e') col = col.map(e => { e = e.slice(); while (e[4] - a.e[4] > 90) e[4] -= 180; while (a.e[4] - e[4] > 90) e[4] += 180; return e; });
+      const c = lincomb(col, ws); if (c === null && a[k] !== null) return null; o[k] = c;
+    }
+    return o;
+  }
+  return null;
+}
+// The round characters (balls, drops, Bloub): where an eye touched the edge the tracker cut a notch into the body.
+// The body is always its full convex outline; a frame whose eyes went into the outline takes them from the nearest
+// clean frame of the same shot, moved and scaled with the body.
+const ROUND = new Set(['A.bot', 'A.av', 'B1.ball', 'B3.ball', 'B4.ball', 'B4.drop', 'B5.drop', 'B5.ball']);
+function areaPts(v) { let a = 0; for (let i = 0, n = v.length; i < n; i += 2) { const j = (i + 2) % n; a += v[i] * v[j + 1] - v[j] * v[i + 1]; } return Math.abs(a) / 2; }
+// least-squares circle through points (cx, cy, r), or null
+function fitCircle(P) {
+  if (P.length < 6) return null;
+  let sx = 0, sy = 0, sxx = 0, syy = 0, sxy = 0, sz = 0, sxz = 0, syz = 0; const n = P.length;
+  for (const [x, y] of P) { const z = x * x + y * y; sx += x; sy += y; sxx += x * x; syy += y * y; sxy += x * y; sz += z; sxz += x * z; syz += y * z; }
+  // solve [sxx sxy sx; sxy syy sy; sx sy n] [D E F] = -[sxz syz sz]
+  const M = [[sxx, sxy, sx, -sxz], [sxy, syy, sy, -syz], [sx, sy, n, -sz]];
+  for (let c = 0; c < 3; c++) { let p = c; for (let r = c + 1; r < 3; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r; [M[c], M[p]] = [M[p], M[c]]; if (Math.abs(M[c][c]) < 1e-9) return null;
+    for (let r = 0; r < 3; r++) if (r !== c) { const f = M[r][c] / M[c][c]; for (let k = c; k < 4; k++) M[r][k] -= f * M[c][k]; } }
+  const D = M[0][3] / M[0][0], Ee = M[1][3] / M[1][1], Fv = M[2][3] / M[2][2], cx = -D / 2, cy = -Ee / 2, r2 = cx * cx + cy * cy - Fv;
+  return r2 > 0 ? [cx, cy, Math.sqrt(r2)] : null;
+}
+function roundOrb(tr, arr) {
+  const T = tr.t, info = arr.map(v => {
+    if (!v || !isPts(v.b)) return null;
+    let H = resample(hullD(v.b));
+    const yTop = tr.name === 'A' ? 0 : -36, yBot = tr.name === 'A' ? 1080 : 1116;
+    const off = (x, y) => x < 1.5 || x > 1918.5 || y < yTop + 1.5 || y > yBot - 1.5;
+    let nOff = 0; for (let q = 0; q < v.b.length; q += 2) if (off(v.b[q], v.b[q + 1])) nOff++;
+    if (nOff > 2) {                                              // cut off by the frame: the whole circle its visible edge belongs to
+      const P = []; for (let q = 0; q < v.b.length; q += 2) if (!off(v.b[q], v.b[q + 1])) P.push([v.b[q], v.b[q + 1]]);
+      const c = fitCircle(P);
+      if (c) { let d = 'M'; for (let q = 0; q < NPT; q++) { const an = q / NPT * 2 * Math.PI; d += (q ? 'L' : '') + (c[0] + c[2] * Math.cos(an)).toFixed(1) + ' ' + (c[1] + c[2] * Math.sin(an)).toFixed(1); } H = resample(d + 'Z'); }
+    }
+    const aH = areaPts(H), r = areaPts(v.b) / aH;
+    return { H, aH, c: cen(H), clean: r > .975 && Array.isArray(v.y) && v.y.length > 0 };
+  });
+  arr.forEach((v, i) => {
+    const f = info[i]; if (!f) return;
+    let y = v.y;
+    if (!f.clean) {
+      let best = -1, bd = 1e9;
+      for (let j = 0; j < arr.length; j++) {
+        const g = info[j]; if (!g || !g.clean || Math.abs(T[j] - T[i]) > .6) continue;
+        if (cutIn(tr, Math.min(T[i], T[j]), Math.max(T[i], T[j]))) continue;
+        if (y && arr[j].y.length < y.length) continue;
+        const d = Math.abs(T[j] - T[i]); if (d < bd) { bd = d; best = j; }
+      }
+      if (best >= 0) {
+        const g = info[best], k = Math.sqrt(f.aH / g.aH);
+        y = arr[best].y.map(e => { const o = new Float32Array(e.length); for (let q = 0; q < e.length; q += 2) { o[q] = f.c[0] + (e[q] - g.c[0]) * k; o[q + 1] = f.c[1] + (e[q + 1] - g.c[1]) * k; } return o; });
+      }
+    }
+    arr[i] = Object.assign({}, v, { b: f.H, y });
+  });
+}
 function prepTrack(tr, cuts) {
   tr.cuts = cuts || [];
-  const walk = arr => {
-    if (!Array.isArray(arr) || arr.length !== tr.t.length) { if (arr && typeof arr === 'object') for (const k in arr) if (k !== 't' && k !== 'cuts') walk(arr[k]); return; }
+  retime(tr);
+  const walk = (arr, name) => {
+    if (!Array.isArray(arr) || arr.length !== tr.t.length) { if (arr && typeof arr === 'object') for (const k in arr) if (k !== 't' && k !== 'cuts') walk(arr[k], name + '.' + k); return; }
     for (let i = 0; i < arr.length; i++) arr[i] = prepVal(arr[i]);
+    if (ROUND.has(tr.name + name)) roundOrb(tr, arr);
     for (let i = 1; i < arr.length; i++) if (arr[i] != null && loose(arr[i - 1], arr[i]) && !cutIn(tr, tr.t[i - 1], tr.t[i])) arr[i] = alignVal(arr[i - 1], arr[i]);
     // eyes the tracker lost for a frame or two (merged into the outline) are carried over from the frames either side
     const T = tr.t, ok = (i, j) => arr[i] && arr[j] && arr[i].y && arr[j].y && T[j] - T[i] < .2 && !cutIn(tr, T[i], T[j]);
@@ -340,7 +449,7 @@ function prepTrack(tr, cuts) {
     }
     for (let i = 0; i < arr.length; i++) arr[i] = sm[i];
   };
-  for (const k in tr) if (k !== 't' && k !== 'cuts') walk(tr[k]);
+  for (const k in tr) if (k !== 't' && k !== 'cuts' && k !== 'name') walk(tr[k], '.' + k);
 }
 function trkIdx(tr, r) {
   const t = tr.t; if (r < t[0] - 1e-4) return -1;
@@ -354,13 +463,32 @@ function trkAt(tr, arr, r, gap = .13) {
   const t = tr.t;
   if (arr[i] != null) {
     const j = i + 1;
-    if (j < arr.length && arr[j] != null && t[j] - t[i] < .3 && !cutIn(tr, t[i], t[j]) && loose(arr[i], arr[j])) return blend(arr[i], arr[j], clamp((r - t[i]) / (t[j] - t[i])));
+    if (j < arr.length && arr[j] != null && t[j] - t[i] < .3 && !cutIn(tr, t[i], t[j]) && loose(arr[i], arr[j])) {
+      const p = clamp((r - t[i]) / (t[j] - t[i]));
+      // a smooth curve through the frames either side (speed carries across each traced frame instead of jumping)
+      if (same(arr[i], arr[j])) {
+        const h = t[j] - t[i], k0 = i - 1, k3 = j + 1;
+        const has0 = k0 >= 0 && arr[k0] != null && t[i] - t[k0] < .3 && !cutIn(tr, t[k0], t[i]) && same(arr[k0], arr[i]);
+        const has3 = k3 < arr.length && arr[k3] != null && t[k3] - t[j] < .3 && !cutIn(tr, t[j], t[k3]) && same(arr[j], arr[k3]);
+        if (has0 || has3) {
+          const p2 = p * p, p3 = p2 * p, h00 = 2 * p3 - 3 * p2 + 1, h10 = p3 - 2 * p2 + p, h01 = -2 * p3 + 3 * p2, h11 = p3 - p2;
+          const w = [0, h00, h01, 0];
+          if (has0) { const d = (t[j] - t[k0]) / h; w[0] -= h10 / d; w[2] += h10 / d; } else { w[1] -= h10; w[2] += h10; }
+          if (has3) { const d = (t[k3] - t[i]) / h; w[3] += h11 / d; w[1] -= h11 / d; } else { w[1] -= h11; w[2] += h11; }
+          const c = lincomb([has0 ? arr[k0] : arr[i], arr[i], arr[j], has3 ? arr[k3] : arr[j]], w);
+          if (c !== null) return c;
+        }
+      }
+      return blend(arr[i], arr[j], p);
+    }
     // the last frame before a cut keeps moving the way it was moving, for up to one frame, instead of freezing
     const h = i - 1;
     if (j < arr.length && cutIn(tr, t[i], t[j]) && h >= 0 && arr[h] != null && t[i] - t[h] < .07 && !cutIn(tr, t[h], t[i]) && same(arr[h], arr[i]))
       return blend(arr[h], arr[i], 1 + clamp((r - t[i]) / (t[i] - t[h]), 0, 1));
     return arr[i];
   }
+  // the frame where it first appears: on the even clock it may land a moment after the moment it was seen
+  if (i + 1 < arr.length && arr[i + 1] != null && t[i + 1] - r < .045 && !cutIn(tr, r, t[i + 1])) return arr[i + 1];
   let a = i - 1; while (a >= 0 && arr[a] == null) a--;
   let b = i + 1; while (b < arr.length && arr[b] == null) b++;
   if (a < 0 || b >= arr.length || t[b] - t[a] > gap || cutIn(tr, t[a], t[b])) return null;
@@ -435,7 +563,7 @@ function scene(id, from, to, off, build) { scenes.push({ id, from, to, off, buil
 // where each reference's shots cut (reference seconds): no blending across these
 const CUTS = { A: [7.945, 10.33, 11.45], B1: [2.13], B2: [4.25], B3: [5.55] };
 function buildAll() {
-  if (window.TRK) for (const n in TRK) prepTrack(TRK[n], CUTS[n]);
+  if (window.TRK) for (const n in TRK) { TRK[n].name = n; prepTrack(TRK[n], CUTS[n]); }
   for (const s of scenes) {
     s.root = el('scene', stage); s.root.id = 's' + s.id;
     s.root.style.display = 'block';

@@ -1,21 +1,21 @@
 // Act B — "Meet Bl●ub". Replayed from the second reference frame by frame (tracks/B.js, traced with trk/):
 // every character is the reference's own outline and eyes on the frame it had them; every card, bubble, laptop
 // and word sits on the box the reference had on that frame. Only the words, the icons and the UI copy are ours.
-scene('B', 23.0, 37.55, 0, root => {
+scene('B', 14.8, 29.35, 0, root => {
   const T = TRK, X = v => v * 4.8;
   const at = (tr, n, r, gap) => trkAt(tr, tr[n], r, gap);
   const held = (tr, n, r) => { let i = trkIdx(tr, r); while (i >= 0 && tr[n][i] == null) i--; return i >= 0 ? tr[n][i] : null; };
-  const FONT = (fs, w = 500) => `${w} ${fs.toFixed(3)}px Inter`;
+  const FONT = (fs, w = 300) => `${w} ${fs.toFixed(3)}px Inter`;
   const BLUE = '#0E82FB', BUB = '#457AFF', ORANGE = '#FD6502', RED = '#FC243B', CHAT = '#E5E3E4', END = '#0F0F0F';
   const svgI = (body, vb) => `<svg viewBox="${vb}" style="width:100%;height:100%;display:block;overflow:visible">${body}</svg>`;
   const overlay = p => sv('svg', p, { viewBox: `0 0 ${W} ${H}`, width: W, height: H, style: 'position:absolute;left:0;top:0;overflow:visible' });
   // ink metrics of a string at 1 px
-  const ink = (s, w = 500) => { mctx.font = FONT(100, w); mctx.letterSpacing = '0px'; const m = mctx.measureText(s);
+  const ink = (s, w = 300) => { mctx.font = FONT(100, w); mctx.letterSpacing = '0px'; const m = mctx.measureText(s);
     return { l: -m.actualBoundingBoxLeft / 100, r: m.actualBoundingBoxRight / 100, a: m.actualBoundingBoxAscent / 100, d: m.actualBoundingBoxDescent / 100, w: m.width / 100 }; };
-  const adv = (s, w = 500) => measure(s, FONT(100, w)) / 100;
+  const adv = (s, w = 300) => measure(s, FONT(100, w)) / 100;
   // a word as one <text> per letter, so each can fade on its own
-  const letters = (g, s, fill, w = 500) => [...s].map(ch => { const n = sv('text', g, { fill, 'font-family': 'Inter', 'font-weight': w }); n.textContent = ch; return n; });
-  const setL = (ns, s, x0, base, fs, op = () => 1, w = 500) => {
+  const letters = (g, s, fill, w = 300) => [...s].map(ch => { const n = sv('text', g, { fill, 'font-family': 'Inter', 'font-weight': w }); n.textContent = ch; return n; });
+  const setL = (ns, s, x0, base, fs, op = () => 1, w = 300) => {
     ns.forEach((n, i) => { n.setAttribute('x', (x0 + adv(s.slice(0, i), w) * fs).toFixed(2)); n.setAttribute('y', base.toFixed(2)); n.setAttribute('font-size', fs.toFixed(3));
       const o = clamp(op(i)); n.setAttribute('opacity', o.toFixed(3)); n.style.display = o < .002 ? 'none' : ''; });
   };
@@ -157,13 +157,13 @@ scene('B', 23.0, 37.55, 0, root => {
   const CW = 1000, CH = 270;
   const card = el('abs', P3, null, `background:#f4f4f6;overflow:hidden;box-shadow:0 6px 22px rgba(20,40,60,.18), 0 0 0 1px rgba(0,0,0,.04)`);
   const cin = el('', card, null, `position:absolute;left:0;top:0;width:${CW}px;height:${CH}px;transform-origin:0 0`);
-  el('', cin, null, `position:absolute;left:48px;top:38px;font:600 44px Inter;letter-spacing:-.01em;color:#1d1d1f;white-space:pre`).textContent = 'Claude Code · needs you';
+  el('', cin, null, `position:absolute;left:48px;top:38px;font:500 44px Inter;letter-spacing:-.01em;color:#1d1d1f;white-space:pre`).textContent = 'Claude Code · needs you';
   const ttl = cin.lastChild;
-  el('', cin, null, `position:absolute;right:40px;top:44px;font:500 32px Inter;color:#8e8e93;white-space:pre`).textContent = '10:08 AM';
+  el('', cin, null, `position:absolute;right:40px;top:44px;font:400 32px Inter;color:#8e8e93;white-space:pre`).textContent = '10:08 AM';
   const fld = el('', cin, null, `position:absolute;left:48px;top:150px;width:697px;height:86px;border-radius:43px;background:#e1e1e4`);
-  const phT = el('', fld, null, `position:absolute;left:30px;top:22px;font:500 34px Inter;color:#9a9aa0;white-space:pre`); phT.textContent = 'Reply…';
+  const phT = el('', fld, null, `position:absolute;left:30px;top:22px;font:400 34px Inter;color:#9a9aa0;white-space:pre`); phT.textContent = 'Reply…';
   const REPLY = 'Yes, run the tests';
-  const tyT = el('', fld, null, `position:absolute;left:30px;top:22px;font:500 34px Inter;color:#1d1d1f;white-space:pre`);
+  const tyT = el('', fld, null, `position:absolute;left:30px;top:22px;font:400 34px Inter;color:#1d1d1f;white-space:pre`);
   const tyS = [...REPLY].map(ch => { const s = document.createElement('span'); s.textContent = ch; tyT.appendChild(s); return s; });
   el('', cin, svgI('<path d="M7 15 L15 11 L7 7 L8.6 11 Z" fill="#fff"/>', '0 0 22 22'), `position:absolute;left:768px;top:158px;width:70px;height:70px;border-radius:50%;background:#1e9bf0`);
   el('', cin, svgI('<circle cx="11" cy="11" r="4.6" fill="none" stroke="#fff" stroke-width="2.2" stroke-dasharray="2.4 1.6"/><circle cx="11" cy="11" r="1.6" fill="#fff"/>', '0 0 22 22'),
@@ -200,8 +200,8 @@ scene('B', 23.0, 37.55, 0, root => {
     'width:100px;height:115px;transform-origin:50% 50%');
   const FW = 400, FH = 110;
   const file = el('abs', P4, `<div style="position:absolute;left:26px;top:28px;width:40px;height:50px">${svgI(`<path d="M2 1 h7 l4 4 v11 h-11 z" fill="none" stroke="#2a2a2e" stroke-width="1.4"/><path d="M9 1 v4 h4" fill="none" stroke="#2a2a2e" stroke-width="1.4"/>`, '0 0 15 17')}</div>
-    <div style="position:absolute;left:84px;top:22px;font:500 34px Inter;color:#1d1d1f;white-space:pre">test-results.txt</div>
-    <div style="position:absolute;left:84px;top:64px;font:500 22px Inter;color:#8e8e93;white-space:pre">48 passed · 2 KB</div>`,
+    <div style="position:absolute;left:84px;top:22px;font:400 34px Inter;color:#1d1d1f;white-space:pre">test-results.txt</div>
+    <div style="position:absolute;left:84px;top:64px;font:400 22px Inter;color:#8e8e93;white-space:pre">48 passed · 2 KB</div>`,
     `width:${FW}px;height:${FH}px;border-radius:22px;background:#fff;box-shadow:0 4px 16px rgba(30,30,60,.08);transform-origin:0 0`);
   const drop4 = new Orb(o4, ORANGE, '#fff'), ball4 = new Orb(o4, '#000', '#fff');
   // our question fills the bubble the way theirs does: the same share of its width, centred on its middle line
@@ -239,12 +239,12 @@ scene('B', 23.0, 37.55, 0, root => {
   const P5 = el('fill', root, null, '');
   const o5 = overlay(P5);
   const wg = sv('g', o5, {});
-  const WORD = 'Bloubs', nW = letters(wg, WORD, '#fff', 600);
+  const WORD = 'Bloubs', nW = letters(wg, WORD, '#fff', 300);
   const heart = new Orb(o5, RED, '#fff'), eCloud = new Orb(o5, BLUE, '#fff'), eDrop = new Orb(o5, ORANGE, '#fff'), eBall = new Orb(o5, '#000', '#fff');
-  const tW = ink('Bots', 600), oW = ink(WORD, 600);
+  const tW = ink('Bots', 600), oW = ink(WORD, 300);
   const tRatio = (tW.r - tW.l) / tW.a;                               // their word: full width per cap height
-  const uo = (s, i) => { const a = adv(s.slice(0, i), 600), b = adv(s.slice(0, i + 1), 600); return ((a + b) / 2 - ink(s, 600).l) / (ink(s, 600).r - ink(s, 600).l); };
-  const uT = uo('Bots', 1), uO = uo(WORD, 2);
+  const uo = (s, i, w = 300) => { const a = adv(s.slice(0, i), w), b = adv(s.slice(0, i + 1), w); return ((a + b) / 2 - ink(s, w).l) / (ink(s, w).r - ink(s, w).l); };
+  const uT = uo('Bots', 1, 600), uO = uo(WORD, 2);
   const nAt = r => r < 11.74 ? 2 : r < 11.96 ? 3 : 4;
   const draw5 = r => {
     P5.style.background = r >= 11.75 ? (r >= 14.551 ? '#000' : END) : 'transparent';
@@ -257,7 +257,7 @@ scene('B', 23.0, 37.55, 0, root => {
     wg.style.filter = sg > .3 ? `blur(${sg.toFixed(1)}px)` : '';
     wg.style.opacity = r < 11.62 ? prog(r, 11.42, 11.62) : 1;
     wg.style.display = r >= 14.551 ? 'none' : '';
-    setL(nW, WORD, cx - Wf / 2 - oW.l * ourFs, cy + oW.a * ourFs / 2, ourFs, i => shown - i, 600);
+    setL(nW, WORD, cx - Wf / 2 - oW.l * ourFs, cy + oW.a * ourFs / 2, ourFs, i => shown - i, 300);
     // the characters keep their traced outlines; only their x follows our letters (their 'o' → our 'o')
     const x0 = cx - Wf / 2, mapX = x => { const u = (x - x0) / Wf; const v = u <= uT ? u * uO / uT : uO + (u - uT) * (1 - uO) / (1 - uT); return x0 + v * Wf; };
     const place = (orb, rec) => {
