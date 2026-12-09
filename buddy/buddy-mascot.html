@@ -41,29 +41,42 @@ body {
 /* the mini (compact) Buddy that mirrors the big one */
 .brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
 
-/* hover label over his head */
+/* speech bubble over his head (status, or what he says): a rounded bubble with a little tail and a
+   trail dot under it, like a thought coming out of him. It pops up dot first, then the bubble. */
 .tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
-.tag-in {
-  position: relative; display: inline-flex; align-items: center; gap: 6px;
-  padding: 5px 11px 5px 9px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
-  box-shadow: 0 6px 18px rgba(20, 20, 40, .08); font-size: 12px; font-weight: 500; white-space: nowrap;
-  transform: translate(-50%, -100%) translateY(6px) scale(.5); transform-origin: 50% 100%; opacity: 0;
-  transition: transform .22s cubic-bezier(.4, 0, 1, 1), opacity .16s;
+.bub {
+  position: absolute; left: 0; bottom: 21px; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; max-width: 240px; width: max-content; padding: 10px 16px; border-radius: 19px;
+  background: var(--lime); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.28; text-align: center;
+  box-shadow: 0 12px 28px -10px rgba(90, 150, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 0 rgba(60, 110, 0, .08);
+  transform: translateX(-50%) translateY(8px) scale(.4); transform-origin: 50% 100%; opacity: 0;
+  transition: transform .2s cubic-bezier(.4, 0, 1, 1), opacity .14s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
 }
-.tag.on .tag-in { transform: translate(-50%, -100%) scale(1); opacity: 1; transition: transform .42s cubic-bezier(.3, 1.6, .5, 1), opacity .18s; }
-.tag-in::after {
-  content: ""; position: absolute; left: 50%; bottom: -4.5px; width: 8px; height: 8px; background: #fff;
-  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 2px;
+.txt { flex: none; display: block; max-width: 196px; width: max-content; }
+.tag-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; vertical-align: .12em; margin-right: 6px; }
+.tail, .trail { position: absolute; background: var(--lime); transform: scale(0); }
+.tail { left: -7px; bottom: 16px; width: 14px; height: 14px; border-radius: 3px 3px 4px 3px; rotate: 45deg; transition: transform .15s; }
+.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; box-shadow: 0 4px 10px -3px rgba(90, 150, 0, .5); }
+.tag.on .trail { transform: scale(1); transition: transform .36s cubic-bezier(.3, 1.9, .5, 1); }
+.tag.on .tail { transform: scale(1); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1) .07s; }
+.tag.on .bub {
+  transform: translateX(-50%) scale(1); opacity: 1;
+  transition: transform .48s cubic-bezier(.3, 1.5, .5, 1) .07s, opacity .2s .07s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
 }
-.tag-dot { width: 7px; height: 7px; border-radius: 50%; background: #c4c4cc; flex: none; }
-.tag b { font-weight: 500; display: inline-block; }
-.ell { display: none; gap: 2.5px; margin-left: -2px; align-items: flex-end; height: 9px; }
-.tag.live .ell { display: inline-flex; }
-.ell i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .3; animation: ell 1.2s infinite ease-in-out; }
+/* each new word he says rises in */
+.w { display: inline-block; animation: w-in .34s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+.txt.out { animation: t-out .22s ease-in both; }
+@keyframes t-out { to { opacity: 0; transform: translateY(-5px); } }
+.ell { display: inline-flex; gap: 3px; margin-left: 5px; align-items: flex-end; height: 10px; }
+.ell i { width: 3.5px; height: 3.5px; border-radius: 50%; background: currentColor; opacity: .3; animation: ell 1.2s infinite ease-in-out; }
 .ell i:nth-child(2) { animation-delay: .16s; }
 .ell i:nth-child(3) { animation-delay: .32s; }
-@keyframes ell { 0%, 55%, 100% { opacity: .3; transform: none; } 25% { opacity: 1; transform: translateY(-2.5px); } }
-@media (prefers-reduced-motion: reduce) { .ell i { animation: none; opacity: .7; } .tag-in, .tag.on .tag-in { transition: opacity .2s; } }
+@keyframes ell { 0%, 55%, 100% { opacity: .3; transform: none; } 25% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ell i, .w, .txt.out { animation: none; } .ell i { opacity: .7; }
+  .bub, .tag.on .bub, .tail, .trail, .tag.on .tail, .tag.on .trail { transition: opacity .2s; }
+}
 .status {
   display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px;
   padding: 7px 12px 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
@@ -131,7 +144,7 @@ body {
   <span class="status" id="status"><i></i><b>Idle</b></span>
 </header>
 
-<div class="tag" id="tag" aria-hidden="true"><span class="tag-in"><i class="tag-dot"></i><b></b><span class="ell"><i></i><i></i><i></i></span></span></div>
+<div class="tag" id="tag" aria-live="polite"><div class="bub"><span class="txt"></span></div><i class="tail"></i><i class="trail"></i></div>
 
 <p class="hint" id="hint">Click anywhere and he walks there · tap him to poke him</p>
 
@@ -541,17 +554,56 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 
   // the spinner: three positions on a circle; he is one of the three dots
   const SPIN = { cx: 0, cy: 0.12, r: 0.66, step: 0.62, k: 0.4 };
-  function spinnerPose(t) {
-    const grow = Ease.outBack(seg(t, 0, 0.5), 1.6);
-    const tt = Math.max(0, t - 0.55), n = Math.floor(tt / SPIN.step), f = Ease.inOutCubic(clamp((tt % SPIN.step) / (SPIN.step * 0.7)));
-    const base = -90 + 120 * (n + (t > 0.55 ? f : 0));
-    const at = (i) => { const a = rad(base + i * 120); return { x: SPIN.cx + Math.cos(a) * SPIN.r * grow, y: SPIN.cy + Math.sin(a) * SPIN.r * grow }; };
-    const me = at(0), squash = t > 0.55 ? Math.sin(f * Math.PI) * 0.08 : 0;
-    return pose({
-      sil: { k: SPIN.k * (1 + squash * 0.5), cx: me.x, cy: me.y, tail: 1 },
-      eyes: SMALL_EYES(1.5),
-      dots: [1, 2].map((i) => { const q = at(i), pu = 1 + 0.06 * Math.sin(t * 7 + i * 2); return { x: q.x, y: q.y, r: 0.34 * pu, opacity: 1 }; }),
+  // Loading / Waiting: he hops from dot to dot. He crouches, leaps in an arc onto the next dot (it
+  // turns into him as he lands, with a squash) and a fresh dot pops out where he took off.
+  // spots: dot positions; order(n): the spot he stands on after n hops
+  function hopPose(t, spots, order, o) {
+    const { k, r, step, start } = o;
+    const tt = t - start, n = tt < 0 ? 0 : Math.floor(tt / step), f = tt < 0 ? -1 : (tt % step) / step;
+    const A = order(n), Bi = order(n + 1), from = spots[A], to = spots[Bi];
+    const CR = 0.2, UP = 0.66; // crouch until CR, in the air until UP, then land and settle
+    const a = f < CR ? 0 : f < UP ? Ease.inOutSine(seg(f, CR, UP)) : 1;
+    const air = f > CR && f < UP;
+    const dx = to[0] - from[0], dy = to[1] - from[1], H = 0.34 + 0.22 * Math.hypot(dx, dy);
+    let x = lerp(from[0], to[0], a), y = lerp(from[1], to[1], a) - (air ? 4 * a * (1 - a) * H : 0);
+    // squash and stretch: crouch before take-off, stretch while fast, splat and wobble on landing
+    const crouch = f < 0 ? 0 : f < CR ? 0.17 * Ease.inOutSine(seg(f, 0.03, CR)) : 0;
+    const stretch = air ? 0.13 * (1 - Math.sin(Math.PI * a)) : 0;
+    const L = f >= UP ? seg(f, UP, 1) : -1, land = L >= 0 ? 0.22 * Math.exp(-L * 4.5) * Math.cos(L * 13) : 0;
+    const sy = (1 - crouch) * (1 + stretch) * (1 - land), sx = 1 + (1 - sy) * 0.85;
+    // the dots: grow out of him at the start; the one he lands on is swallowed, a new one pops out behind him
+    const intro = (j) => Ease.outBack(seg(t, 0.12 + j * 0.14, 0.5 + j * 0.14), 1.9);
+    const dots = [];
+    spots.forEach((q, j) => {
+      if (tt < 0) {
+        if (j === order(0)) return;
+        const g = intro(dots.length);
+        dots.push({ x: lerp(spots[order(0)][0], q[0], g), y: lerp(spots[order(0)][1], q[1], g), r: r * clamp(g * 1.3), opacity: clamp(g * 2) });
+        return;
+      }
+      let rr = r;
+      if (j === A) { if (f < CR + 0.04) return; rr = r * Ease.outBack(seg(f, CR + 0.04, CR + 0.3), 2.4); }
+      if (j === Bi) rr *= 1 - seg(f, UP - 0.06, UP + 0.01);
+      if (rr < 1e-3) return;
+      // the dots wait their turn with a soft breath; the one he is aiming at leans in
+      const aim = j === Bi && f < UP ? Math.sin(Math.PI * seg(f, 0, UP)) * 0.08 : 0;
+      dots.push({ x: q[0], y: q[1], r: rr * (1 + 0.04 * Math.sin(t * 5 + j * 2.1) + aim), opacity: 1 });
     });
+    // eyes: on the next dot before he jumps, wide in the air, a blink of a squint on landing
+    const dir = Math.abs(dx) > 1e-3 ? Math.sign(dx) : 0;
+    const look = f < 0 ? 0 : 1;
+    const E = { ...NEUTRAL_EYE, sx: 1.45, sy: 1.45 * (1 + (air ? 0.08 : 0)) * (1 - (L >= 0 ? 0.3 * Math.exp(-L * 6) : 0)) };
+    return pose({
+      sil: { k, cx: x, cy: y + k * (1 - sy), sx, sy, tail: 1 },
+      gaze: { yaw: REST.yaw + look * (dir * 16 - 4), pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
+      eyes: [E, E],
+      dots,
+    });
+  }
+  // Thinking: three dots on a ring, he hops round them
+  const SPIN_SPOTS = [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d)) * SPIN.r, SPIN.cy + Math.sin(rad(d)) * SPIN.r]);
+  function spinnerPose(t) {
+    return hopPose(t, SPIN_SPOTS, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7 });
   }
 
   // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
@@ -826,24 +878,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // Waiting (typing): he shrinks into the first of three dots, the other two pop out of him,
   // and a wave runs along them; his eyes follow the wave
   const TYPE = { y: 0.1, gap: 0.68, r: 0.31, k: 0.39, period: 1.3, lift: 0.18 };
+  // Waiting: a row of three dots, he hops along them and back
+  const TYPE_SPOTS = [0, 1, 2].map((i) => [-TYPE.gap + i * TYPE.gap, TYPE.y]);
   function typingPose(t) {
-    const bump = (i) => {
-      const u = (t - 0.6 - i * 0.17) / TYPE.period;
-      if (u < 0) return 0;
-      const f = u - Math.floor(u);
-      return f < 0.34 ? Math.sin((f / 0.34) * Math.PI) : 0;
-    };
-    const x0 = -TYPE.gap, b0 = bump(0), b1 = bump(1), b2 = bump(2);
-    const dots = [1, 2].map((i) => {
-      const o = Ease.outBack(seg(t, 0.12 + i * 0.13, 0.48 + i * 0.13), 1.9), b = i === 1 ? b1 : b2;
-      return { x: lerp(x0, x0 + i * TYPE.gap, o), y: TYPE.y - TYPE.lift * b, r: TYPE.r * clamp(o * 1.3) * (1 + 0.1 * b), opacity: clamp(o * 2) * (0.55 + 0.45 * b) };
-    });
-    return pose({
-      sil: { k: TYPE.k * (1 + 0.1 * b0), cx: x0, cy: TYPE.y - TYPE.lift * b0, tail: 1 },
-      gaze: { yaw: REST.yaw + 8 + 10 * Math.max(b1 * 0.6, b2), pitch: REST.pitch - 2 + 6 * b0, roll: 0 },
-      eyes: SMALL_EYES(1.45),
-      dots,
-    });
+    return hopPose(t, TYPE_SPOTS, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7 });
   }
 
   // Connecting: a comet runs round him on a faint ring and his eyes chase its head
@@ -2125,8 +2163,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
-    // done: happy ^ ^ eyes and a little catch, then after a while a relaxed breath and back to Idle
-    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'happy', follow: 0.6, enter: () => mascot.catchIt(), next: 'idle', hold: 3.6, leave: () => mascot.swell() },
+    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
@@ -2434,37 +2471,104 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     mini.update(t, M.dt); M.dt = 0;
   }
 
-  // ---- hover label: a little pill over his head with what he is doing. On a computer it shows
-  // while the mouse is near him; on a phone for a moment after each change (or when you tap him).
+  // ---- speech bubble over his head (like a thought coming out of him): what he is doing, or what
+  // he says. Live states (and Needs help) keep it up; other states show it for a moment after a
+  // change, or while the mouse is near him; a tap on him brings it back. While he Speaks it types
+  // his words in one by one. Your own app can make him say anything: buddySay('Hi, Sam!').
   const tag = document.getElementById('tag');
-  const tagText = tag && tag.querySelector('b'), tagDot = tag && tag.querySelector('.tag-dot');
+  const bub = tag && tag.querySelector('.bub'), txt = tag && tag.querySelector('.txt');
   const canHover = matchMedia('(hover: hover)').matches;
-  const T = { until: -1, on: false, top: null, n: 0, text: '' };
+  const T = { until: -1, on: false, top: null, n: 0, key: '', say: null, keep: false };
+  const LINES = ['Hi there!', 'What can I take off your plate?', 'I can write, plan and fix things.', 'Just tell me what you need.'];
+  let lineN = 0;
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // swap the bubble's content; the bubble springs to its new size around it
+  function fit(html) {
+    const w0 = bub.offsetWidth, h0 = bub.offsetHeight;
+    bub.style.width = ''; bub.style.height = '';
+    txt.classList.remove('out');
+    if (typeof html === 'function') html(); else if (html != null) txt.innerHTML = html;
+    snug();
+    if (!T.on || reduced) return;
+    const w1 = bub.offsetWidth, h1 = bub.offsetHeight;
+    if (Math.abs(w1 - w0) < 1 && Math.abs(h1 - h0) < 1) return;
+    bub.style.width = w0 + 'px'; bub.style.height = h0 + 'px';
+    void bub.offsetWidth;
+    bub.style.width = w1 + 'px'; bub.style.height = h1 + 'px';
+  }
+  // on two or more lines, the narrowest width that keeps the same number of lines: even lines,
+  // and the bubble hugs the text
+  function snug() {
+    txt.style.width = '';
+    const h = txt.offsetHeight, line = parseFloat(getComputedStyle(txt).lineHeight) || 19;
+    if (h < line * 1.5) return;
+    let lo = 40, hi = txt.offsetWidth;
+    while (hi - lo > 2) { const mid = (lo + hi) >> 1; txt.style.width = mid + 'px'; if (txt.offsetHeight > h) lo = mid; else hi = mid; }
+    txt.style.width = hi + 'px';
+  }
+  function statusHtml(a) {
+    const dot = a.badge ? `<i class="tag-dot" style="background:${a.badge}"></i>` : '';
+    const ell = a.live && a.id !== 'speaking' ? '<span class="ell"><i></i><i></i><i></i></span>' : '';
+    return `${dot}<span class="w">${esc(a.status || a.label)}</span>${ell}`;
+  }
   function showTag(a) {
     if (!tag) return;
-    const text = a.status || a.label;
-    if (text !== T.text) {
-      T.text = text; tagText.textContent = text;
-      if (T.on && tagText.animate && !reduced) tagText.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    if (a.id !== 'speaking') T.say = null;
+    T.keep = !!a.live || a.id === 'blocked';
+    if (a.id === 'speaking') { if (!T.say) sayLine(); }
+    else {
+      const key = a.id + '|' + (a.status || a.label);
+      if (key !== T.key) { T.key = key; fit(statusHtml(a)); }
     }
-    tag.classList.toggle('live', !!a.live);
-    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : '#c4c4cc');
-    T.until = now() + 2.6;
+    T.until = now() + 2.8;
+  }
+  // he says a line: the words type in one by one, then it clears (Speaking goes on to the next line)
+  function sayLine(text) {
+    const own = text != null;
+    T.say = { words: String(own ? text : LINES[lineN++ % LINES.length]).split(/\s+/), i: 0, next: now() + 0.15, own, doneAt: null };
+    T.key = '';
+    fit('');
+  }
+  window.buddySay = (text) => { if (!tag) return; sayLine(text); T.until = now() + 1e9; };
+  function runSay(t) {
+    const S = T.say;
+    if (!S) return;
+    if (S.i < S.words.length) {
+      if (t < S.next) return;
+      const w = S.words[S.i++];
+      const span = `<span class="w">${esc(w)}</span>`;
+      fit(() => txt.insertAdjacentHTML('beforeend', (S.i > 1 ? ' ' : '') + span)); // only the new word animates in
+      // a beat longer after a comma or the end of a sentence, like the speech rhythm
+      S.next = t + 0.2 + Math.min(0.12, w.length * 0.018) + (/[,.!?]$/.test(w) ? 0.22 : 0);
+      if (S.i === S.words.length) S.doneAt = t;
+      return;
+    }
+    const hold = S.own ? 3.2 : 1.7;
+    if (t > S.doneAt + hold && !S.out) { S.out = true; txt.classList.add('out'); }
+    if (t > S.doneAt + hold + 0.24) {
+      if (S.own) { T.say = null; T.until = t + 0.5; T.key = ''; showTag(agent); }
+      else if (agent.id === 'speaking') sayLine();
+      else T.say = null;
+    }
   }
   function updateTag(t) {
     if (!tag) return;
+    runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
     const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
     const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
-    const on = (near || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
-    if (on !== T.on) { T.on = on; tag.classList.toggle('on', on); if (on) T.top = null; }
+    const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
+    if (on !== T.on) {
+      T.on = on; tag.classList.toggle('on', on);
+      if (on) { T.top = null; bub.style.width = ''; bub.style.height = ''; }
+    }
     if (!on) return;
-    // how far up his drawing reaches (symbols above his head, a waving arm...), measured now and then
+    // how far up his drawing reaches (symbols above his head...), measured now and then
     if (T.top == null || ++T.n % 8 === 0) {
       const bb = mascot.layer.getBBox(), top = Math.max(R * 1.05, -bb.y * (R * mascot.scale) / 100);
       T.top = T.top == null ? top : T.top + (top - T.top) * 0.5;
     }
-    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 12).toFixed(1)}px)`;
+    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 6).toFixed(1)}px)`;
   }
 
   // ---- loop
@@ -2534,7 +2638,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       mascot.layer.style.visibility = '';
     });
   }
-  setAgentState('idle'); T.until = -1; // no label for the first state, he is still on his way in
+  setAgentState('idle'); T.until = -1; T.keep = false; // no label for the first state, he is still on his way in
   mark('face', 'neutral');
   // draws only while he can be seen; a hidden tab (or an embed scrolled away) costs nothing
   window.BuddyLoop(frame, stage);

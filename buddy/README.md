@@ -28,12 +28,15 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Needs help** (blocked, orange dot): he looks out at you with worried eyes and bounces on
     tiptoe in little bursts, wiggling side to side to get your attention. Then a sweat drop
     slides down his head, he glances around for someone, and tries again.
-  - **Done**: his eyes squeeze into happy `^ ^` arcs and he does the little catch. After a few
-    seconds he takes a relaxed breath and goes back to Idle on his own (`next` / `hold` in the
-    `AGENT` list in `app.js`).
-- **Label**: a small pill over his head says what he is doing (with moving dots for live states).
-  It follows him and springs in. On a computer it shows while the mouse is near him; on a phone it
-  shows for a moment after each change, or when you tap him. It stays out of the way while he flies.
+  - **Done**: excited `> <` eyes and the little catch. (A state can hand over to another on its own:
+    `next` / `hold` / `leave` in the `AGENT` list in `app.js`.)
+- **Speech bubble** over his head, like a thought coming out of him: a lime bubble with a little
+  tail and a trail dot. It pops up dot first, then springs open, and resizes smoothly to its text
+  (lines are evened out and the bubble hugs them). It says what he is doing, with moving dots for
+  live states, and stays up for live states and Needs help. Other states show it for a moment
+  after a change, while the mouse is near him, or when you tap him. It hides while he flies.
+  - **Speaking**: it types his words in one by one, each word rising in, then clears for the next
+    line. Make him say anything with `buddySay('Hi, Sam! What can I take off your plate?')`.
 - **Mini Buddy** in the header: the compact version, mirroring the big one live (state, face,
   status dot, looks, blinks, nods and spins).
 - **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
@@ -44,7 +47,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     the dot drops in, and the "?" rocks gently.
   - **Exclamation mark**: he stretches into the stem, the dot drops in, and he nudges every
     so often.
-  - **Loading**: he becomes one of three dots, and the three take turns around the circle.
+  - **Loading** (Thinking): three dots on a ring, and he hops round them from dot to dot the same way.
   - **Light bulb**: he rounds into the bulb, the base pops on, then it flickers on and glows
     with rays.
   - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
@@ -54,8 +57,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.
 
-  - **Waiting**: he shrinks into the first of three typing dots. The other two pop out of him
-    and a wave runs along them, with his eyes following it.
+  - **Waiting**: he shrinks into the first of three dots in a row, the other two pop out of him,
+    and he hops from dot to dot and back. Each hop: a crouch, a leap in an arc, a squash and wobble
+    as he lands. The dot he lands on turns into him and a fresh dot pops out where he took off.
   - **Connecting**: a comet runs round him on a faint ring, and his eyes chase its head.
   - **Paused**: his eyes stretch into the two bars of a pause sign cut through him. His colour
     calms down and he barely breathes. Tap him to resume what he was doing.

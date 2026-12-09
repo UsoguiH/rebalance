@@ -49,8 +49,7 @@
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
-    // done: happy ^ ^ eyes and a little catch, then after a while a relaxed breath and back to Idle
-    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'happy', follow: 0.6, enter: () => mascot.catchIt(), next: 'idle', hold: 3.6, leave: () => mascot.swell() },
+    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
@@ -358,37 +357,104 @@
     mini.update(t, M.dt); M.dt = 0;
   }
 
-  // ---- hover label: a little pill over his head with what he is doing. On a computer it shows
-  // while the mouse is near him; on a phone for a moment after each change (or when you tap him).
+  // ---- speech bubble over his head (like a thought coming out of him): what he is doing, or what
+  // he says. Live states (and Needs help) keep it up; other states show it for a moment after a
+  // change, or while the mouse is near him; a tap on him brings it back. While he Speaks it types
+  // his words in one by one. Your own app can make him say anything: buddySay('Hi, Sam!').
   const tag = document.getElementById('tag');
-  const tagText = tag && tag.querySelector('b'), tagDot = tag && tag.querySelector('.tag-dot');
+  const bub = tag && tag.querySelector('.bub'), txt = tag && tag.querySelector('.txt');
   const canHover = matchMedia('(hover: hover)').matches;
-  const T = { until: -1, on: false, top: null, n: 0, text: '' };
+  const T = { until: -1, on: false, top: null, n: 0, key: '', say: null, keep: false };
+  const LINES = ['Hi there!', 'What can I take off your plate?', 'I can write, plan and fix things.', 'Just tell me what you need.'];
+  let lineN = 0;
+  const esc = (x) => String(x).replace(/[&<>"]/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' })[c]);
+  // swap the bubble's content; the bubble springs to its new size around it
+  function fit(html) {
+    const w0 = bub.offsetWidth, h0 = bub.offsetHeight;
+    bub.style.width = ''; bub.style.height = '';
+    txt.classList.remove('out');
+    if (typeof html === 'function') html(); else if (html != null) txt.innerHTML = html;
+    snug();
+    if (!T.on || reduced) return;
+    const w1 = bub.offsetWidth, h1 = bub.offsetHeight;
+    if (Math.abs(w1 - w0) < 1 && Math.abs(h1 - h0) < 1) return;
+    bub.style.width = w0 + 'px'; bub.style.height = h0 + 'px';
+    void bub.offsetWidth;
+    bub.style.width = w1 + 'px'; bub.style.height = h1 + 'px';
+  }
+  // on two or more lines, the narrowest width that keeps the same number of lines: even lines,
+  // and the bubble hugs the text
+  function snug() {
+    txt.style.width = '';
+    const h = txt.offsetHeight, line = parseFloat(getComputedStyle(txt).lineHeight) || 19;
+    if (h < line * 1.5) return;
+    let lo = 40, hi = txt.offsetWidth;
+    while (hi - lo > 2) { const mid = (lo + hi) >> 1; txt.style.width = mid + 'px'; if (txt.offsetHeight > h) lo = mid; else hi = mid; }
+    txt.style.width = hi + 'px';
+  }
+  function statusHtml(a) {
+    const dot = a.badge ? `<i class="tag-dot" style="background:${a.badge}"></i>` : '';
+    const ell = a.live && a.id !== 'speaking' ? '<span class="ell"><i></i><i></i><i></i></span>' : '';
+    return `${dot}<span class="w">${esc(a.status || a.label)}</span>${ell}`;
+  }
   function showTag(a) {
     if (!tag) return;
-    const text = a.status || a.label;
-    if (text !== T.text) {
-      T.text = text; tagText.textContent = text;
-      if (T.on && tagText.animate && !reduced) tagText.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    if (a.id !== 'speaking') T.say = null;
+    T.keep = !!a.live || a.id === 'blocked';
+    if (a.id === 'speaking') { if (!T.say) sayLine(); }
+    else {
+      const key = a.id + '|' + (a.status || a.label);
+      if (key !== T.key) { T.key = key; fit(statusHtml(a)); }
     }
-    tag.classList.toggle('live', !!a.live);
-    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : '#c4c4cc');
-    T.until = now() + 2.6;
+    T.until = now() + 2.8;
+  }
+  // he says a line: the words type in one by one, then it clears (Speaking goes on to the next line)
+  function sayLine(text) {
+    const own = text != null;
+    T.say = { words: String(own ? text : LINES[lineN++ % LINES.length]).split(/\s+/), i: 0, next: now() + 0.15, own, doneAt: null };
+    T.key = '';
+    fit('');
+  }
+  window.buddySay = (text) => { if (!tag) return; sayLine(text); T.until = now() + 1e9; };
+  function runSay(t) {
+    const S = T.say;
+    if (!S) return;
+    if (S.i < S.words.length) {
+      if (t < S.next) return;
+      const w = S.words[S.i++];
+      const span = `<span class="w">${esc(w)}</span>`;
+      fit(() => txt.insertAdjacentHTML('beforeend', (S.i > 1 ? ' ' : '') + span)); // only the new word animates in
+      // a beat longer after a comma or the end of a sentence, like the speech rhythm
+      S.next = t + 0.2 + Math.min(0.12, w.length * 0.018) + (/[,.!?]$/.test(w) ? 0.22 : 0);
+      if (S.i === S.words.length) S.doneAt = t;
+      return;
+    }
+    const hold = S.own ? 3.2 : 1.7;
+    if (t > S.doneAt + hold && !S.out) { S.out = true; txt.classList.add('out'); }
+    if (t > S.doneAt + hold + 0.24) {
+      if (S.own) { T.say = null; T.until = t + 0.5; T.key = ''; showTag(agent); }
+      else if (agent.id === 'speaking') sayLine();
+      else T.say = null;
+    }
   }
   function updateTag(t) {
     if (!tag) return;
+    runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
     const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
     const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
-    const on = (near || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
-    if (on !== T.on) { T.on = on; tag.classList.toggle('on', on); if (on) T.top = null; }
+    const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
+    if (on !== T.on) {
+      T.on = on; tag.classList.toggle('on', on);
+      if (on) { T.top = null; bub.style.width = ''; bub.style.height = ''; }
+    }
     if (!on) return;
-    // how far up his drawing reaches (symbols above his head, a waving arm...), measured now and then
+    // how far up his drawing reaches (symbols above his head...), measured now and then
     if (T.top == null || ++T.n % 8 === 0) {
       const bb = mascot.layer.getBBox(), top = Math.max(R * 1.05, -bb.y * (R * mascot.scale) / 100);
       T.top = T.top == null ? top : T.top + (top - T.top) * 0.5;
     }
-    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 12).toFixed(1)}px)`;
+    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 6).toFixed(1)}px)`;
   }
 
   // ---- loop
@@ -458,7 +524,7 @@
       mascot.layer.style.visibility = '';
     });
   }
-  setAgentState('idle'); T.until = -1; // no label for the first state, he is still on his way in
+  setAgentState('idle'); T.until = -1; T.keep = false; // no label for the first state, he is still on his way in
   mark('face', 'neutral');
   // draws only while he can be seen; a hidden tab (or an embed scrolled away) costs nothing
   window.BuddyLoop(frame, stage);

@@ -364,17 +364,56 @@
 
   // the spinner: three positions on a circle; he is one of the three dots
   const SPIN = { cx: 0, cy: 0.12, r: 0.66, step: 0.62, k: 0.4 };
-  function spinnerPose(t) {
-    const grow = Ease.outBack(seg(t, 0, 0.5), 1.6);
-    const tt = Math.max(0, t - 0.55), n = Math.floor(tt / SPIN.step), f = Ease.inOutCubic(clamp((tt % SPIN.step) / (SPIN.step * 0.7)));
-    const base = -90 + 120 * (n + (t > 0.55 ? f : 0));
-    const at = (i) => { const a = rad(base + i * 120); return { x: SPIN.cx + Math.cos(a) * SPIN.r * grow, y: SPIN.cy + Math.sin(a) * SPIN.r * grow }; };
-    const me = at(0), squash = t > 0.55 ? Math.sin(f * Math.PI) * 0.08 : 0;
-    return pose({
-      sil: { k: SPIN.k * (1 + squash * 0.5), cx: me.x, cy: me.y, tail: 1 },
-      eyes: SMALL_EYES(1.5),
-      dots: [1, 2].map((i) => { const q = at(i), pu = 1 + 0.06 * Math.sin(t * 7 + i * 2); return { x: q.x, y: q.y, r: 0.34 * pu, opacity: 1 }; }),
+  // Loading / Waiting: he hops from dot to dot. He crouches, leaps in an arc onto the next dot (it
+  // turns into him as he lands, with a squash) and a fresh dot pops out where he took off.
+  // spots: dot positions; order(n): the spot he stands on after n hops
+  function hopPose(t, spots, order, o) {
+    const { k, r, step, start } = o;
+    const tt = t - start, n = tt < 0 ? 0 : Math.floor(tt / step), f = tt < 0 ? -1 : (tt % step) / step;
+    const A = order(n), Bi = order(n + 1), from = spots[A], to = spots[Bi];
+    const CR = 0.2, UP = 0.66; // crouch until CR, in the air until UP, then land and settle
+    const a = f < CR ? 0 : f < UP ? Ease.inOutSine(seg(f, CR, UP)) : 1;
+    const air = f > CR && f < UP;
+    const dx = to[0] - from[0], dy = to[1] - from[1], H = 0.34 + 0.22 * Math.hypot(dx, dy);
+    let x = lerp(from[0], to[0], a), y = lerp(from[1], to[1], a) - (air ? 4 * a * (1 - a) * H : 0);
+    // squash and stretch: crouch before take-off, stretch while fast, splat and wobble on landing
+    const crouch = f < 0 ? 0 : f < CR ? 0.17 * Ease.inOutSine(seg(f, 0.03, CR)) : 0;
+    const stretch = air ? 0.13 * (1 - Math.sin(Math.PI * a)) : 0;
+    const L = f >= UP ? seg(f, UP, 1) : -1, land = L >= 0 ? 0.22 * Math.exp(-L * 4.5) * Math.cos(L * 13) : 0;
+    const sy = (1 - crouch) * (1 + stretch) * (1 - land), sx = 1 + (1 - sy) * 0.85;
+    // the dots: grow out of him at the start; the one he lands on is swallowed, a new one pops out behind him
+    const intro = (j) => Ease.outBack(seg(t, 0.12 + j * 0.14, 0.5 + j * 0.14), 1.9);
+    const dots = [];
+    spots.forEach((q, j) => {
+      if (tt < 0) {
+        if (j === order(0)) return;
+        const g = intro(dots.length);
+        dots.push({ x: lerp(spots[order(0)][0], q[0], g), y: lerp(spots[order(0)][1], q[1], g), r: r * clamp(g * 1.3), opacity: clamp(g * 2) });
+        return;
+      }
+      let rr = r;
+      if (j === A) { if (f < CR + 0.04) return; rr = r * Ease.outBack(seg(f, CR + 0.04, CR + 0.3), 2.4); }
+      if (j === Bi) rr *= 1 - seg(f, UP - 0.06, UP + 0.01);
+      if (rr < 1e-3) return;
+      // the dots wait their turn with a soft breath; the one he is aiming at leans in
+      const aim = j === Bi && f < UP ? Math.sin(Math.PI * seg(f, 0, UP)) * 0.08 : 0;
+      dots.push({ x: q[0], y: q[1], r: rr * (1 + 0.04 * Math.sin(t * 5 + j * 2.1) + aim), opacity: 1 });
     });
+    // eyes: on the next dot before he jumps, wide in the air, a blink of a squint on landing
+    const dir = Math.abs(dx) > 1e-3 ? Math.sign(dx) : 0;
+    const look = f < 0 ? 0 : 1;
+    const E = { ...NEUTRAL_EYE, sx: 1.45, sy: 1.45 * (1 + (air ? 0.08 : 0)) * (1 - (L >= 0 ? 0.3 * Math.exp(-L * 6) : 0)) };
+    return pose({
+      sil: { k, cx: x, cy: y + k * (1 - sy), sx, sy, tail: 1 },
+      gaze: { yaw: REST.yaw + look * (dir * 16 - 4), pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
+      eyes: [E, E],
+      dots,
+    });
+  }
+  // Thinking: three dots on a ring, he hops round them
+  const SPIN_SPOTS = [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d)) * SPIN.r, SPIN.cy + Math.sin(rad(d)) * SPIN.r]);
+  function spinnerPose(t) {
+    return hopPose(t, SPIN_SPOTS, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7 });
   }
 
   // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
@@ -649,24 +688,10 @@
   // Waiting (typing): he shrinks into the first of three dots, the other two pop out of him,
   // and a wave runs along them; his eyes follow the wave
   const TYPE = { y: 0.1, gap: 0.68, r: 0.31, k: 0.39, period: 1.3, lift: 0.18 };
+  // Waiting: a row of three dots, he hops along them and back
+  const TYPE_SPOTS = [0, 1, 2].map((i) => [-TYPE.gap + i * TYPE.gap, TYPE.y]);
   function typingPose(t) {
-    const bump = (i) => {
-      const u = (t - 0.6 - i * 0.17) / TYPE.period;
-      if (u < 0) return 0;
-      const f = u - Math.floor(u);
-      return f < 0.34 ? Math.sin((f / 0.34) * Math.PI) : 0;
-    };
-    const x0 = -TYPE.gap, b0 = bump(0), b1 = bump(1), b2 = bump(2);
-    const dots = [1, 2].map((i) => {
-      const o = Ease.outBack(seg(t, 0.12 + i * 0.13, 0.48 + i * 0.13), 1.9), b = i === 1 ? b1 : b2;
-      return { x: lerp(x0, x0 + i * TYPE.gap, o), y: TYPE.y - TYPE.lift * b, r: TYPE.r * clamp(o * 1.3) * (1 + 0.1 * b), opacity: clamp(o * 2) * (0.55 + 0.45 * b) };
-    });
-    return pose({
-      sil: { k: TYPE.k * (1 + 0.1 * b0), cx: x0, cy: TYPE.y - TYPE.lift * b0, tail: 1 },
-      gaze: { yaw: REST.yaw + 8 + 10 * Math.max(b1 * 0.6, b2), pitch: REST.pitch - 2 + 6 * b0, roll: 0 },
-      eyes: SMALL_EYES(1.45),
-      dots,
-    });
+    return hopPose(t, TYPE_SPOTS, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7 });
   }
 
   // Connecting: a comet runs round him on a faint ring and his eyes chase its head
