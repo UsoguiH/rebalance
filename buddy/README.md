@@ -15,9 +15,26 @@ Open `index.html` in a browser. It is plain HTML/SVG/JS, with no build step and 
 
 - He arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
 - **Tap him** and he reacts. His **eyes follow** the mouse or your finger, at their regular size,
-  and on a phone he glances around on his own. He **breathes** softly while he stands.
-- **Agent**: Idle, Listening, Thinking, Working, Done, Needs you, Error and Asleep (keys 1–8).
-  All of them use his own body and his own eyes: no shape changes, no resized eyes.
+  and on a phone he glances around on his own. While he stands he **breathes** and floats
+  a little (a slow bob and a slight sway).
+- **Agent** (keys 1–9, 0, Z): Idle, Listening, Thinking (loading dots), Coding, Got an idea
+  (light bulb), Has a question (?), Needs you (!), Needs permission (lock), Done, Error, Asleep.
+- **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
+  keeps its own animation:
+  - **Lock**: the shackle comes down and clicks, and the keyhole appears. Now and then the
+    lock rattles.
+  - **Question mark**: he shrinks into the hook's head, the hook draws itself out of him,
+    the dot drops in, and the "?" rocks gently.
+  - **Exclamation mark**: he stretches into the stem, the dot drops in, and he nudges every
+    so often.
+  - **Loading**: he becomes one of three dots, and the three take turns around the circle.
+  - **Light bulb**: he rounds into the bulb, the base pops on, then it flickers on and glows
+    with rays.
+  - **Coding**: a laptop slides in and opens, he types with two little arms, and code drifts
+    up from the screen.
+
+  He travels as himself: click somewhere while he is a symbol and he morphs back, walks
+  there, then turns back into the symbol. Tap a symbol to replay its animation.
 - **Motion**: Enter, Walk, Blink, Catch, Roam, and Eyes follow cursor (keys E, W, B, C, R, F).
 - **Face**: every expression, including the four from the eye sheet:
   - Focused: flat lids with a lid bar.
@@ -88,8 +105,15 @@ slide onto the cap they ride on, as in the video.
     (`tools/fit.py`).
   - Each eye can be cut by a lid (flat or slanted), show a lid bar, or turn into a chevron.
   - Blinks use the blink curve captured from the video.
+- **Morphs**: a silhouette is a radial function, so the body keeps its tail drips while it
+  becomes the lock body, the "!" stem or the bulb. Extra parts are `props`: paths in body
+  units that can draw themselves on, pop in or fade.
+  - The shackle, the hook, the bulb base and rays, and the laptop and arms are props.
+  - The keyhole is cut out of the body with the mask.
+  - States blend with easeOutQuint morphs. Props shrink and fade on the way out.
 - **Life layer**: eye wander, a small breath anchored at his base (`buddy.breath`,
-  `buddy.breathPeriod`), and a blink schedule. States blend with easeOutQuint morphs.
+  `buddy.breathPeriod`), and a blink schedule. `Mascot` adds the idle bob and sway
+  (`mascot.sway`).
 
 ## Files
 

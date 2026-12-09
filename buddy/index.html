@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Buddy: agent mascot</title>
-<meta name="claude:search" content="An interactive mascot playground: a lime-green speech-bubble character with two black eyes lives on a light page. Click anywhere and he flies there, smearing into a pill, looping, hovering and bouncing down; tap him to make him react. His eyes follow the cursor or your finger, and he breathes softly while idle. A dock switches agent states (idle, listening, thinking, working, done, needs you, error, asleep) and facial expressions, like a virtual pet or assistant avatar.">
+<meta name="claude:search" content="An interactive mascot playground: a lime-green speech-bubble character with two black eyes lives on a light page. Click anywhere and he flies there, smearing into a pill, looping, hovering and bouncing down; tap him to make him react. His eyes follow the cursor or your finger, and he breathes and floats softly while idle. He morphs into a lock, a question mark, an exclamation mark, a loading spinner, a light bulb, or types on a laptop. A dock switches agent states and facial expressions, like a virtual pet or assistant avatar.">
 <link rel="preconnect" href="https://fonts.googleapis.com">
 <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
 <link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600&display=swap">
@@ -24,10 +24,12 @@
 <nav class="dock" aria-label="Mascot controls">
   <div class="tabs" role="tablist">
     <button role="tab" class="tab on" data-tab="agent" type="button">Agent</button>
+    <button role="tab" class="tab" data-tab="morph" type="button">Morph</button>
     <button role="tab" class="tab" data-tab="move" type="button">Motion</button>
     <button role="tab" class="tab" data-tab="face" type="button">Face</button>
   </div>
   <div class="row" id="tab-agent"></div>
+  <div class="row" id="tab-morph" hidden></div>
   <div class="row" id="tab-move" hidden></div>
   <div class="row" id="tab-face" hidden></div>
 </nav>

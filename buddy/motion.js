@@ -89,6 +89,7 @@
       this.buddy.floating = opts.float ?? false;
       // a little breathing while he stands; it fades out while he moves
       this.breath = opts.breath ?? 0.01; this.breathMix = 1;
+      this.sway = opts.sway ?? 1;
     }
     get busy() { return !!this.act; }
     get moving() { return !!this.act && this.act.kind !== 'blink'; }
@@ -258,6 +259,10 @@
       }
       this.breathMix += ((this.moving ? 0 : 1) - this.breathMix) * Math.min(1, dt * 4);
       B.breath = this.breath * this.breathMix;
+      // standing still he also floats a little: a slow bob and a slight sway
+      const sw = this.sway * this.breathMix, TAU = Math.PI * 2;
+      D.oy = Math.sin((t / 3.3) * TAU) * 2.4 * sw;
+      D.rot = Math.sin((t / 5.1) * TAU + 1) * 1.8 * sw;
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);

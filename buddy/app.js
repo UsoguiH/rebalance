@@ -1,6 +1,7 @@
 // Mascot playground: one Buddy living on the page, moving with the motion captured from the reference.
 //   click / tap anywhere   walk there (captured smear, swoop, hover, drop and bounce)
-//   Agent tab              states an AI agent goes through (idle, listening, thinking, working, ...)
+//   Agent tab              states an AI agent goes through (idle, listening, thinking, coding, ...)
+//   Morph tab              he turns into a lock, ?, !, loading dots, a light bulb, or codes on a laptop
 //   Motion tab             the captured clips on their own + roam / eye-follow toggles
 //   Face tab               every expression (his own eyes, regular size: only the lids change)
 //   tap him                a little reaction; his eyes follow the cursor or your finger
@@ -29,16 +30,21 @@
   const home = () => safe(innerWidth / 2, innerHeight * 0.45);
 
   // ---- agent states
+  // morph: he turns into a symbol (shape morph + parts growing out of him), each with its own animation
   const AGENT = [
     { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
     { id: 'listening', label: 'Listening', key: '2', state: 'idle', expr: 'neutral', follow: 1.15, live: true },
-    { id: 'thinking', label: 'Thinking', key: '3', state: 'thinking', expr: 'neutral', follow: 0, loop: true, live: true },
-    { id: 'working', label: 'Working', key: '4', state: 'idle', expr: 'focused', follow: 0, look: { yaw: -8, pitch: -12, wander: 0.15 }, live: true },
-    { id: 'done', label: 'Done', key: '5', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
-    { id: 'attention', label: 'Needs you', key: '6', state: 'notify', expr: 'neutral', follow: 1, loop: true },
-    { id: 'error', label: 'Error', key: '7', state: 'idle', expr: 'sad', follow: 0.5, enter: () => shake() },
-    { id: 'asleep', label: 'Asleep', key: '8', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
+    { id: 'thinking', label: 'Thinking', key: '3', state: 'spinner', expr: 'neutral', follow: 0, live: true, morph: true },
+    { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true },
+    { id: 'idea', label: 'Got an idea', key: '5', state: 'idea', expr: 'neutral', follow: 0.4, morph: true },
+    { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
+    { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
+    { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
+    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
+    { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, enter: () => shake() },
+    { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
   ];
+  const MORPHS = ['lock', 'question', 'exclaim', 'spinner', 'idea', 'coding'];
   let agent = AGENT[0];
   let oneShot = null; // a short reaction played over the agent state
   let shakeAt = -10;
@@ -57,18 +63,24 @@
     mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6;
     statusEl.querySelector('b').textContent = a.label;
     statusEl.classList.toggle('live', !!a.live);
-    mark('agent', a.id);
+    mark('agent', a.id); mark('morph', a.morph ? a.state : null);
   }
   window.setAgentState = setAgentState;
 
+  // he travels as himself: a symbol morphs back first, and returns once he has landed
+  function travel(x, y) {
+    const a = agent;
+    if (a.morph && B.state !== 'idle') B.setState('idle', now());
+    return mascot.walkTo(x, y).then(() => { if (agent === a && a.morph && !mascot.busy) B.setState(a.state, now()); });
+  }
   function walkSomewhere() {
     const R = mascot.radius;
     for (let i = 0; i < 12; i++) {
       const p = safe(R * 2 + Math.random() * (innerWidth - R * 4), Math.random() * innerHeight);
-      if (Math.hypot(p.x - mascot.x, p.y - mascot.y) > R * 4) return mascot.walkTo(p.x, p.y);
+      if (Math.hypot(p.x - mascot.x, p.y - mascot.y) > R * 4) return travel(p.x, p.y);
     }
     const h = home();
-    return mascot.walkTo(h.x, h.y);
+    return travel(h.x, h.y);
   }
 
   const MOVES = [
@@ -82,7 +94,7 @@
 
   // ---- dock
   const rows = {};
-  for (const id of ['agent', 'move', 'face']) rows[id] = document.getElementById('tab-' + id);
+  for (const id of ['agent', 'morph', 'move', 'face']) rows[id] = document.getElementById('tab-' + id);
   function chip(row, label, key, onClick, icon) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip';
@@ -93,10 +105,17 @@
     rows[row].appendChild(b);
     return b;
   }
-  const chips = { agent: new Map(), move: new Map(), face: new Map() };
+  const chips = { agent: new Map(), morph: new Map(), move: new Map(), face: new Map() };
   function mark(row, id) { for (const [k, b] of chips[row]) b.classList.toggle('on', k === id); }
 
   for (const a of AGENT) chips.agent.set(a.id, chip('agent', a.label, a.key, () => setAgentState(a.id)));
+  const STATE_LABEL = Object.fromEntries(STATES.map((x) => [x.id, x.label]));
+  for (const id of MORPHS) {
+    chips.morph.set(id, chip('morph', STATE_LABEL[id], null, () => {
+      const fromAgent = AGENT.find((a) => a.state === id);
+      if (fromAgent) return setAgentState(fromAgent.id);
+    }));
+  }
   for (const m of MOVES) {
     const b = chip('move', m.label, m.key, (el) => { if (m.toggle) el.classList.toggle('on', m.toggle()); else m.run(); });
     if (m.id === 'follow') b.classList.add('on');
@@ -116,7 +135,7 @@
       if (B.state !== 'idle') B.setState('idle', t);
       mascot.breath = 0.01; B.breathPeriod = 3.6;
       agent = { ...AGENT[0], expr: e.id }; oneShot = null; lookFixed = false;
-      mark('face', e.id); mark('agent', null);
+      mark('face', e.id); mark('agent', null); mark('morph', null);
       statusEl.querySelector('b').textContent = e.label; statusEl.classList.remove('live');
     }, svg));
   }
@@ -142,13 +161,14 @@
     const t = now();
     if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
       if (t < pokeUntil) return;
+      if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
       pokeUntil = t + dur;
       oneShot = { id: 'poke', until: t + dur };
       return;
     }
     const p = safe(e.clientX, e.clientY);
-    mascot.walkTo(p.x, p.y);
+    travel(p.x, p.y);
     hint.classList.add('gone');
   });
   // eyes follow the mouse, and on phones whatever you touch (the page or the dock)

@@ -216,6 +216,11 @@
     }
     return out;
   }
+  function roundedRect(hw, hh, c, n = 12) {
+    const out = [], corners = [[hw - c, hh - c, 0], [-hw + c, hh - c, 90], [-hw + c, -hh + c, 180], [hw - c, -hh + c, 270]];
+    for (const [x, y, a0] of corners) for (let j = 0; j <= n; j++) { const a = rad(a0 + (90 * j) / n); out.push([x + Math.cos(a) * c, y + Math.sin(a) * c]); }
+    return out;
+  }
   function egg() {
     const out = [];
     for (let i = 0; i < 128; i++) {
@@ -235,6 +240,10 @@
       // "!" stem, centred on its own origin, and the alert capsule
       stem: sample(radialOf(twoCircles(0, -0.505 + 0.1875, 0.132, 0, 0.13 + 0.1875, 0.075))),
       capsuleV: sample(radialOf(twoCircles(0, -0.2535, 0.1345, 0, 0.2535, 0.1345))),
+      // morph targets: the lock's body, the "!" stem and the light bulb
+      lock: sample(radialOf(roundedRect(0.98, 0.74, 0.3))),
+      bang: sample(radialOf(twoCircles(0, -0.5, 0.45, 0, 0.66, 0.17))),
+      bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
     };
     return lib;
   }
@@ -254,6 +263,11 @@
       arcs: o.arcs || [],
       notif: o.notif || null,
       dotsBehind: !!o.dotsBehind,
+      // extra parts drawn with the body (shackle, hook, bulb base, laptop...), in body units
+      props: o.props || [],
+      // whole-figure transform: rotate / scale about (px, py), then move by (tx, ty)
+      xf: { rot: 0, s: 1, sx: 1, sy: 1, tx: 0, ty: 0, px: 0, py: 0, ...(o.xf || {}) },
+      keyhole: o.keyhole || 0,
     };
   }
 
@@ -294,6 +308,142 @@
       },
     },
   ];
+
+  // ---------------------------------------------------------------- morph states
+  // His body flows into a symbol (the radial morph, like bloub) and the extra parts grow out of it.
+  // Each one then keeps its own little animation.
+  const seg = (t, a, b) => clamp((t - a) / (b - a));
+  const pop = (t, a, b) => (t <= a ? 0 : Ease.outBack(seg(t, a, b), 2.2));
+  const f2 = (v) => (Math.round(v * 10) / 10).toString();
+  const P = (pts) => 'M' + pts.map((q) => f2(q[0] * U) + ' ' + f2(q[1] * U)).join('L') + 'Z';
+  // a rounded rectangle path in body units
+  const rr = (x, y, w, h, r) => {
+    const X = x * U, Y = y * U, W = w * U, H = h * U, R = r * U;
+    return `M${f2(X + R)} ${f2(Y)}H${f2(X + W - R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + W)} ${f2(Y + R)}V${f2(Y + H - R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + W - R)} ${f2(Y + H)}H${f2(X + R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X)} ${f2(Y + H - R)}V${f2(Y + R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + R)} ${f2(Y)}Z`;
+  };
+  const DARK = '#1c2508';
+  const SMALL_EYES = (k) => [{ ...NEUTRAL_EYE, sx: k, sy: k }, { ...NEUTRAL_EYE, sx: k, sy: k }];
+
+  // the spinner: three positions on a circle; he is one of the three dots
+  const SPIN = { cx: 0, cy: 0.12, r: 0.66, step: 0.62, k: 0.4 };
+  function spinnerPose(t) {
+    const grow = Ease.outBack(seg(t, 0, 0.5), 1.6);
+    const tt = Math.max(0, t - 0.55), n = Math.floor(tt / SPIN.step), f = Ease.inOutCubic(clamp((tt % SPIN.step) / (SPIN.step * 0.7)));
+    const base = -90 + 120 * (n + (t > 0.55 ? f : 0));
+    const at = (i) => { const a = rad(base + i * 120); return { x: SPIN.cx + Math.cos(a) * SPIN.r * grow, y: SPIN.cy + Math.sin(a) * SPIN.r * grow }; };
+    const me = at(0), squash = t > 0.55 ? Math.sin(f * Math.PI) * 0.08 : 0;
+    return pose({
+      sil: { k: SPIN.k * (1 + squash * 0.5), cx: me.x, cy: me.y, tail: 1 },
+      eyes: SMALL_EYES(1.5),
+      dots: [1, 2].map((i) => { const q = at(i), pu = 1 + 0.06 * Math.sin(t * 7 + i * 2); return { x: q.x, y: q.y, r: 0.34 * pu, opacity: 1 }; }),
+    });
+  }
+
+  // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
+  const HOOK = 'M-58 -40A58 58 0 1 1 50 -12Q6 12 6 46';
+  function questionPose(t) {
+    const sway = t > 0.9 ? Math.sin((t - 0.9) * 2.4) * 7 * Math.min(1, (t - 0.9) / 0.6) : 0;
+    return pose({
+      sil: { k: 0.34, cx: -0.58, cy: -0.4, tail: 1 },
+      gaze: { yaw: REST.yaw + 12, pitch: REST.pitch + 10, roll: 6 }, eyes: SMALL_EYES(1.55),
+      props: [
+        { id: 'hook', d: HOOK, stroke: 'body', sw: 58, dash: Ease.outCubic(seg(t, 0.08, 0.6)), back: true, cap: 'round' },
+        { id: 'hookdrip', d: 'M-22 0Q-22 34 -14 38Q-6 34 -6 10ZM6 0Q6 30 13 33Q20 30 20 4Z', fill: 'body', x: 0.06, y: 0.5, s: pop(t, 0.5, 0.8), ax: 0, ay: 0, back: true },
+      ],
+      dots: [{ x: 0.06, y: 1.02 - 0.5 * (1 - Ease.outBack(seg(t, 0.45, 0.85), 2.4)), r: 0.25 * Math.min(1, seg(t, 0.45, 0.6) * 1.5), opacity: 1 }],
+      xf: { rot: sway, px: 0.06, py: 1.25 },
+    });
+  }
+
+  // "!": he stretches up into the stem, the dot drops in, then a nudge every so often
+  function bangPose(t) {
+    const rise = Ease.outBack(seg(t, 0, 0.5), 2), dot = seg(t, 0.35, 0.8);
+    const tt = Math.max(0, t - 1.1) % 1.6, jolt = tt < 0.45 ? Math.sin((tt / 0.45) * Math.PI) : 0;
+    const wig = tt < 0.6 ? Math.sin(tt * 30) * 4 * (1 - tt / 0.6) : 0;
+    return pose({
+      sil: { shape: 'bang', k: 1, tail: 0.5, cy: -0.4 - 0.15 * (1 - rise) },
+      gaze: { yaw: REST.yaw - 6, pitch: REST.pitch + 4, roll: 0 }, eyes: SMALL_EYES(0.72),
+      dots: [{ x: 0, y: 0.98 - 0.7 * (1 - Ease.outBack(dot, 2.6)), r: 0.24 * clamp(dot * 2), opacity: 1 }],
+      xf: { ty: -0.12 * jolt, sy: 1 + 0.06 * jolt, sx: 1 - 0.04 * jolt, rot: wig, py: 1.25 },
+    });
+  }
+
+  // lock: he becomes the lock's body, the shackle comes down and clicks, the keyhole appears
+  function lockPose(t) {
+    const drop = seg(t, 0.35, 0.62), click = t > 0.62 ? Math.exp(-(t - 0.62) * 9) * Math.sin((t - 0.62) * 40) : 0;
+    const lift = -0.42 * (1 - Ease.inQuad(drop)) + 0.03 * click;
+    const tt = Math.max(0, t - 1.4) % 3, check = tt < 0.5 ? Math.sin(tt * 28) * 3 * (1 - tt / 0.5) : 0;
+    return pose({
+      sil: { shape: 'lock', k: 1, tail: 1, cy: 0.3 },
+      gaze: { yaw: REST.yaw - 14, pitch: REST.pitch + 8, roll: 0 }, eyes: SMALL_EYES(0.86),
+      props: [
+        { id: 'shackle', d: 'M-56 -8V-62A56 56 0 0 1 56 -62V-8', stroke: 'body', sw: 26, cap: 'butt', back: true, y: lift, s: Ease.outBack(seg(t, 0.05, 0.4), 1.8), ax: 0, ay: -0.1 },
+      ],
+      keyhole: Ease.outBack(seg(t, 0.62, 0.9), 2.5),
+      xf: { sy: 1 - 0.05 * click, sx: 1 + 0.03 * click, rot: check, py: 1.05 },
+    });
+  }
+
+  // light bulb: he rounds into the bulb, the base screws on, then it lights up
+  function bulbPose(t) {
+    const on = t < 0.8 ? 0 : t < 0.88 ? 1 : t < 0.97 ? 0.15 : t < 1.05 ? 1 : 0.8 + 0.2 * Math.sin((t - 1.05) * 4.2);
+    const rays = Array.from({ length: 7 }, (_, i) => {
+      const a = rad(-170 + i * (160 / 6)), r0 = 1.06, len = 0.16 + 0.07 * on;
+      const d = `M${f2(Math.cos(a) * r0 * U)} ${f2(Math.sin(a) * r0 * U)}L${f2(Math.cos(a) * (r0 + len) * U)} ${f2(Math.sin(a) * (r0 + len) * U)}`;
+      return { id: 'ray' + i, d, stroke: 'body', sw: 9, y: -0.32, opacity: clamp(on * 1.2) * (t > 0.8 ? 1 : 0) };
+    });
+    return pose({
+      sil: { shape: 'bulb', k: 1, tail: 0, cy: -0.32 },
+      gaze: { yaw: REST.yaw, pitch: REST.pitch + 8 * clamp(on), roll: 0 },
+      props: [
+        { id: 'glow', d: 'M-150 0A150 150 0 1 0 150 0A150 150 0 1 0 -150 0Z', fill: 'glow', y: -0.36, opacity: on * 0.9, back: true, s: 0.9 + 0.1 * on },
+        { id: 'bar1', d: rr(-0.33, 0.62, 0.66, 0.13, 0.065), fill: 'body', s: pop(t, 0.25, 0.5), ax: 0, ay: 0.68 },
+        { id: 'bar2', d: rr(-0.3, 0.8, 0.6, 0.13, 0.065), fill: 'body', s: pop(t, 0.33, 0.58), ax: 0, ay: 0.86 },
+        { id: 'cap', d: 'M-17 98A17 17 0 0 0 17 98Z', fill: 'body', s: pop(t, 0.41, 0.66), ax: 0, ay: 0.98 },
+        ...rays,
+      ],
+    });
+  }
+
+  // coding: a laptop slides in, he types on it with two little arms, code drifts up from the screen
+  const LID = [[0.42, 0.9], [1.78, 0.72], [2.04, -0.42], [0.7, -0.24]];
+  const BASE = [[0.02, 0.98], [1.78, 0.74], [1.96, 0.83], [0.2, 1.1]];
+  function codingPose(t) {
+    const slide = Ease.outCubic(seg(t, 0.05, 0.5)), open = Ease.outBack(seg(t, 0.35, 0.8), 1.6);
+    const typing = t > 0.75 ? 1 : 0;
+    const tap = (ph) => typing * Math.max(0, Math.sin(t * 22 + ph)) * 0.05;
+    const arm = (id, sx, sy, ex, ey, ph) => {
+      const ty = ey - tap(ph), mx = (sx + ex) / 2 + 0.06, my = Math.min(sy, ty) - 0.12;
+      return { id, d: `M${f2(sx * U)} ${f2(sy * U)}Q${f2(mx * U)} ${f2(my * U)} ${f2(ex * U)} ${f2(ty * U)}`, stroke: '#78bf12', sw: 15, dash: Ease.outCubic(seg(t, 0.55, 0.85)) };
+    };
+    const code = Array.from({ length: 4 }, (_, i) => {
+      const life = 1.4, age = (t - 0.9 - i * 0.35) % life;
+      if (t < 0.9 + i * 0.35) return null;
+      const u = age / life, x = 0.95 + ((i * 0.29) % 0.75), w = [0.24, 0.15, 0.32, 0.2][i];
+      return { id: 'code' + i, d: rr(0, 0, w, 0.06, 0.03), fill: DARK, x, y: -0.5 - u * 0.5, opacity: Math.sin(u * Math.PI) * 0.8 };
+    }).filter(Boolean);
+    return pose({
+      sil: { k: 0.92, cx: -0.5, cy: 0.06, tail: 1 },
+      gaze: { yaw: REST.yaw + 16, pitch: REST.pitch - 8, roll: -4 },
+      props: [
+        { id: 'lid', d: P(LID), fill: 'body', stroke: DARK, sw: 7, x: 0.5 * (1 - slide), opacity: slide, sy: open, ax: 1.1, ay: 0.81 },
+        { id: 'logo', d: 'M-9 0A9 9 0 1 0 9 0A9 9 0 1 0 -9 0Z', fill: DARK, x: 1.24 + 0.5 * (1 - slide), y: 0.24 + (1 - open) * 0.57, opacity: slide * open, sy: open },
+        { id: 'base', d: P(BASE), fill: DARK, x: 0.5 * (1 - slide), opacity: slide },
+        arm('armL', 0.3, 0.4, 0.62, 0.93, 0),
+        arm('armR', 0.4, 0.6, 1.08, 0.86, 1.7),
+        ...code,
+      ],
+    });
+  }
+
+  STATES.push(
+    { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
+    { id: 'question', label: 'Question', duration: 3, morph: 0.5, hold: true, pose: questionPose },
+    { id: 'exclaim', label: 'Exclamation', duration: 3, morph: 0.45, hold: true, pose: bangPose },
+    { id: 'spinner', label: 'Loading', duration: 3, morph: 0.5, hold: true, pose: spinnerPose },
+    { id: 'idea', label: 'Light bulb', duration: 3, morph: 0.55, hold: true, pose: bulbPose },
+    { id: 'coding', label: 'Coding', duration: 3, morph: 0.5, hold: true, pose: codingPose },
+  );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }
   const STATE = new Map(STATES.map((s) => [s.id, s]));
 
@@ -328,10 +478,16 @@
       split: lerp(a.split, b.split, t),
       eyes: [lerpEye(a.eyes[0], b.eyes[0], t), lerpEye(a.eyes[1], b.eyes[1], t)],
       eyeAlpha: lerp(a.eyeAlpha, b.eyeAlpha, t),
-      dots: [...a.dots.map((d) => ({ ...d, opacity: d.opacity * u })), ...b.dots.map((d) => ({ ...d, opacity: d.opacity * t }))],
+      dots: [...a.dots.map((d) => ({ ...d, r: d.r * u, opacity: d.opacity * clamp(u * 3) })), ...b.dots.map((d) => ({ ...d, r: d.r * Ease.outCubic(t), opacity: d.opacity * clamp(t * 3) }))],
       arcs: [...a.arcs.map((d) => ({ ...d, id: 'a' + d.id, opacity: d.opacity * u })), ...b.arcs.map((d) => ({ ...d, id: 'b' + d.id, opacity: d.opacity * t }))],
       notif: t < 0.5 ? a.notif : b.notif,
       dotsBehind: t < 0.5 ? a.dotsBehind : b.dotsBehind,
+      props: [
+        ...a.props.map((q) => ({ ...q, id: 'a' + q.id, opacity: (q.opacity ?? 1) * u, s: (q.s ?? 1) * (0.5 + 0.5 * u) })),
+        ...b.props.map((q) => ({ ...q, opacity: (q.opacity ?? 1) * clamp(t * 1.6) })),
+      ],
+      xf: Object.fromEntries(Object.keys(a.xf).map((k) => [k, lerp(a.xf[k], b.xf[k], t)])),
+      keyhole: lerp(a.keyhole, b.keyhole, t),
     };
   }
   function blendFace(a, b, t) {
@@ -385,8 +541,15 @@
       this.mask = el('mask', { id: this.id + 'm', maskUnits: 'userSpaceOnUse', x: -400, y: -400, width: 800, height: 800 }, defs);
       el('rect', { x: -400, y: -400, width: 800, height: 800, fill: '#fff' }, this.mask);
       this.notch = el('circle', { r: 0, fill: '#000' }, this.mask);
+      this.keyholeEl = el('path', { d: KEYHOLE, fill: '#000', opacity: 0 }, this.mask);
       this.gradDefs = defs;
       this.motionG = el('g', {}, this.root);
+      // soft light for the bulb
+      const glow = el('radialGradient', { id: this.id + 'glow' }, defs);
+      el('stop', { offset: 0, 'stop-color': '#f4ffd2', 'stop-opacity': 1 }, glow);
+      el('stop', { offset: 0.45, 'stop-color': '#dcff8f', 'stop-opacity': 0.55 }, glow);
+      el('stop', { offset: 1, 'stop-color': '#c8f560', 'stop-opacity': 0 }, glow);
+      this.propsBack = el('g', {}, this.motionG);
       this.backArcs = el('g', {}, this.motionG);
       this.dotsBack = el('g', {}, this.motionG);
       this.bodyPath = el('path', { fill: this.colors.body, mask: `url(#${this.id}m)` }, this.motionG);
@@ -407,6 +570,8 @@
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
+      this.propsFront = el('g', {}, this.motionG);
+      this.propPool = new Map();
       this.arcPool = new Map();
       this.dotPool = [];
 
@@ -533,7 +698,17 @@
       const st = d.stretch, sa = r2(d.stretchAngle);
       let tf = `translate(${r2(d.ox)} ${r2(d.oy)}) rotate(${r2(d.rot)}) translate(0 ${py}) scale(${(1 / Math.sqrt(q)).toFixed(4)} ${q.toFixed(4)}) translate(0 ${-py})`;
       if (Math.abs(st - 1) > 1e-3) tf += ` rotate(${sa}) scale(${st.toFixed(4)} ${(1 / st).toFixed(4)}) rotate(${-sa})`;
+      const X = p.xf;
+      if (X && (X.rot || X.s !== 1 || X.sx !== 1 || X.sy !== 1 || X.tx || X.ty)) {
+        const px = X.px * U, py2 = X.py * U;
+        tf = `translate(${r2(X.tx * U)} ${r2(X.ty * U)}) translate(${r2(px)} ${r2(py2)}) rotate(${r2(X.rot)}) scale(${(X.s * X.sx).toFixed(4)} ${(X.s * X.sy).toFixed(4)}) translate(${r2(-px)} ${r2(-py2)}) ` + tf;
+      }
       this.motionG.setAttribute('transform', tf);
+      this.keyholeEl.setAttribute('opacity', p.keyhole > 0.01 ? 1 : 0);
+      if (p.keyhole > 0.01) {
+        const kh = p.keyhole, kx = (sil.cx + ox) * U, ky = (sil.cy + 0.3 + oy) * U;
+        this.keyholeEl.setAttribute('transform', `translate(${r2(kx)} ${r2(ky)}) scale(${(kh * 0.9).toFixed(3)})`);
+      }
 
       // eyes
       const frames = gazeFrames(gaze, p.split, this.spin ? quatToMat(this.spin) : null);
@@ -550,7 +725,7 @@
         const S = { a: e.sx * kAvg, b: 0, c: 0, d: e.sy * kAvg };
         const m = mul(mul(rel, R), S);
         const rad_ = radiusAt(sil, Math.atan2(f.y, f.x));
-        let x = (f.x * rad_ * sil.sx + ox) * U, y = (f.y * rad_ * sil.sy + oy) * U;
+        let x = (f.x * rad_ * sil.sx + (sil.cx || 0) + ox) * U, y = (f.y * rad_ * sil.sy + (sil.cy || 0) + oy) * U;
         if (sm > 1e-4) {
           // eyes ride on the cap they face
           const side = d.capSide == null ? smoothSign((f.x * ux + f.y * uy) / 0.12) : d.capSide;
@@ -620,6 +795,32 @@
         }
       }
       for (const [id, rec] of this.arcPool) if (!live.has(id)) { rec.grad.remove(); rec.front.remove(); rec.back.remove(); this.arcPool.delete(id); }
+
+      // props
+      const seen = new Set();
+      for (const q of p.props || []) {
+        const op = q.opacity ?? 1, sc = q.s ?? 1;
+        if (op <= 0.01 || sc <= 0.01) continue;
+        seen.add(q.id);
+        let node = this.propPool.get(q.id);
+        const parent = q.back ? this.propsBack : this.propsFront;
+        if (!node) {
+          node = el('path', { 'stroke-linecap': q.cap || 'round', 'stroke-linejoin': 'round' }, parent);
+          this.propPool.set(q.id, node);
+        }
+        if (node.parentNode !== parent) parent.appendChild(node);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c);
+        node.setAttribute('d', q.d);
+        node.setAttribute('fill', q.fill ? col(q.fill) : 'none');
+        node.setAttribute('stroke', q.stroke ? col(q.stroke) : 'none');
+        if (q.sw) node.setAttribute('stroke-width', q.sw);
+        if (q.dash != null) { node.setAttribute('pathLength', 1); node.setAttribute('stroke-dasharray', `${Math.max(0, q.dash).toFixed(4)} 2`); }
+        else { node.removeAttribute('pathLength'); node.removeAttribute('stroke-dasharray'); }
+        node.setAttribute('opacity', op >= 0.999 ? 1 : op.toFixed(3));
+        const ax = (q.ax || 0) * U, ay = (q.ay || 0) * U;
+        node.setAttribute('transform', `translate(${r2(((q.x || 0) + ox) * U)} ${r2(((q.y || 0) + oy) * U)}) translate(${r2(ax)} ${r2(ay)}) rotate(${r2(q.rot || 0)}) scale(${(sc * (q.sx ?? 1)).toFixed(4)} ${(sc * (q.sy ?? 1)).toFixed(4)}) translate(${r2(-ax)} ${r2(-ay)})`);
+      }
+      for (const [id, node] of this.propPool) if (!seen.has(id)) { node.remove(); this.propPool.delete(id); }
     }
 
     // render one frozen frame (thumbnails): state at time t, expression, no idle noise
@@ -646,6 +847,8 @@
   }
 
   // eye-local units (body radius = 100): the traced eye spans y -38.1..38.1, x -18..18
+  // keyhole cut out of the lock (body units x 100, centred on the hole)
+  const KEYHOLE = 'M-11 -4A13 13 0 1 1 11 -4L15 30H-15Z';
   const LID_TOP = -40, LID_SPAN = 78;
   // keep everything below a (possibly slanted) lid line
   function lidClip(lid, angDeg) {
