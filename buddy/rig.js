@@ -700,6 +700,7 @@
       // physical layer (squash & stretch), driven from outside or by the built-in spring
       // stretch: >1 = longer along stretchAngle (deg); rot: whole-body rotation (deg)
       this.deform = { ox: 0, oy: 0, rot: 0, stretch: 1, stretchAngle: 90, pivotY: 1, smear: 0, smearAngle: 0, capSide: null };
+      this.eyeRide = [{ x: 0, y: 0, t: null }, { x: 0, y: 0, t: null }];
       // extra rotation of the face sphere (quaternion x,y,z,w), e.g. the rolling captured from the reference
       this.spin = null;
       // eye openness multiplier driven from outside (captured blinks / squints)
@@ -861,11 +862,16 @@
         const m = mul(mul(rel, R), S);
         const rad_ = radiusAt(sil, Math.atan2(f.y, f.x));
         let x = (f.x * rad_ * sil.sx + (sil.cx || 0) + ox) * U, y = (f.y * rad_ * sil.sy + (sil.cy || 0) + oy) * U;
+        // eyes ride on the cap they face; the ride is eased a little (~45 ms) so a cap flip or a smear
+        // that starts or stops at once slides the face instead of popping it
+        let offX = 0, offY = 0;
         if (sm > 1e-4) {
-          // eyes ride on the cap they face
           const side = d.capSide == null ? smoothSign((f.x * ux + f.y * uy) / 0.12) : d.capSide;
-          x += ux * side * sm * U; y += uy * side * sm * U;
+          offX = ux * side * sm * U; offY = uy * side * sm * U;
         }
+        const eo = this.eyeRide[i], k = eo.t == null || !(t >= eo.t) ? 1 : 1 - Math.exp(-Math.max(0, Math.min(0.1, t - eo.t)) / 0.045);
+        eo.x += (offX - eo.x) * k; eo.y += (offY - eo.y) * k; eo.t = t;
+        x += eo.x; y += eo.y;
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron

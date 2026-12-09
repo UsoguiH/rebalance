@@ -35,6 +35,11 @@
   // conjugating a sphere rotation by a mirror across the screen's vertical axis (x -> -x)
   const qmirrorX = (q) => [q[0], -q[1], -q[2], q[3]];
   const I = [0, 0, 0, 1];
+  // the part of a face rotation that moves the eyes across the sphere (no roll about the view axis)
+  const swingOf = (q) => {
+    const n = Math.hypot(q[2], q[3]) || 1, tw = [0, 0, q[2] / n, q[3] / n];
+    return qmul(q, qconj(tw));
+  };
 
   // ---- clip sampling: Catmull-Rom on scalars, slerp on rotation
   function sampleClip(S, t) {
@@ -58,6 +63,81 @@
   }
   const frame = (r) => ({ x: r[F.x], y: r[F.y], s: r[F.s], c: r[F.c], ang: r[F.ang], side: r[F.side], q: r.slice(F.qx, F.qw + 1), open: r[F.open] });
   const clipDur = (S) => S[S.length - 1][0];
+
+  // ---- clean up the captured face rotation (the eyes)
+  // The tracker read the eyes at 30 fps (every other sample is a held copy), misread a few frames
+  // during the fast smeared start, and lets the face roll far onto the rim (squashed eyes) before
+  // a hard drop at landing. Rebuilt once at load: held copies and misreads dropped, the rest
+  // resampled, split into roll about the view axis + tilt of the face, each smoothed, and the tilt
+  // softly limited so the eyes always stay well on his face. Body motion is left exactly as captured.
+  // The eyes also ride on one end of the smear (capSide, +1 / -1 per frame in the capture); a flip
+  // threw them across his whole stretched body in one frame, so that offset is smoothed too.
+  const EYE = { sigmaRoll: 2, sigmaTilt: 3, sigmaCap: 2.5, maxTilt: rad(34) };
+  function rad(d) { return (d * Math.PI) / 180; }
+  function qangle(a, b) { const d = Math.abs(a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3]); return 2 * Math.acos(Math.min(1, d)); }
+  function gauss(v, sigma) {
+    const n = v.length, r = Math.ceil(sigma * 3), out = new Array(n);
+    for (let i = 0; i < n; i++) {
+      let acc = 0, w = 0;
+      for (let j = -r; j <= r; j++) {
+        const k = Math.min(n - 1, Math.max(0, i + j)), g = Math.exp(-(j * j) / (2 * sigma * sigma));
+        acc += v[k] * g; w += g;
+      }
+      out[i] = acc / w;
+    }
+    return out;
+  }
+  function cleanEyes(S) {
+    const n = S.length, Q = S.map((r) => [r[F.qx], r[F.qy], r[F.qz], r[F.qw]]);
+    if (n < 4) return S;
+    // 1. keyframes: drop held copies
+    let K = [0];
+    for (let i = 1; i < n; i++) if (qangle(Q[i], Q[K[K.length - 1]]) > rad(0.3) || i === n - 1) K.push(i);
+    // 2. drop misreads: a keyframe far from both neighbours that are close to each other
+    for (let pass = 0; pass < 2; pass++) {
+      const keep = [K[0]];
+      for (let j = 1; j < K.length - 1; j++) {
+        const a = Q[keep[keep.length - 1]], b = Q[K[j]], c = Q[K[j + 1]];
+        const ab = qangle(a, b), bc = qangle(b, c), ac = qangle(a, c);
+        if (ab > rad(30) && bc > rad(30) && ac < 0.4 * Math.min(ab, bc)) continue;
+        keep.push(K[j]);
+      }
+      keep.push(K[K.length - 1]); K = keep;
+    }
+    // 3. split each keyframe into roll (about the view axis, unwrapped) and tilt (a 2-vector)
+    let prevRoll = null;
+    const key = K.map((i) => {
+      const q = Q[i], tn = Math.hypot(q[2], q[3]) || 1, tw = [0, 0, q[2] / tn, q[3] / tn];
+      let roll = 2 * Math.atan2(tw[2], tw[3]);
+      if (prevRoll !== null) { while (roll - prevRoll > Math.PI) roll -= 2 * Math.PI; while (roll - prevRoll < -Math.PI) roll += 2 * Math.PI; }
+      prevRoll = roll;
+      let sw = qmul(q, qconj(tw)); if (sw[3] < 0) sw = sw.map((v) => -v);
+      const ang = 2 * Math.acos(Math.min(1, sw[3])), sn = Math.sqrt(Math.max(0, 1 - sw[3] * sw[3])) || 1;
+      return { t: S[i][F.t], roll, tx: (sw[0] / sn) * ang, ty: (sw[1] / sn) * ang };
+    });
+    // 4. resample at every captured time, smooth, limit the tilt, and put it back together
+    const roll = [], tx = [], ty = [];
+    let j = 0;
+    for (let i = 0; i < n; i++) {
+      const t = S[i][F.t];
+      while (j < key.length - 2 && key[j + 1].t <= t) j++;
+      const a = key[j], b = key[Math.min(j + 1, key.length - 1)], u = b.t > a.t ? clamp((t - a.t) / (b.t - a.t)) : 0;
+      roll.push(lerp(a.roll, b.roll, u)); tx.push(lerp(a.tx, b.tx, u)); ty.push(lerp(a.ty, b.ty, u));
+    }
+    const R = gauss(roll, EYE.sigmaRoll), X = gauss(tx, EYE.sigmaTilt), Y = gauss(ty, EYE.sigmaTilt);
+    const CAP = gauss(S.map((r) => r[F.side] * r[F.c]), EYE.sigmaCap);
+    return S.map((row, i) => {
+      const r = row.slice(), ang = Math.hypot(X[i], Y[i]);
+      const lim = EYE.maxTilt * Math.tanh(ang / EYE.maxTilt), k = ang > 1e-9 ? lim / ang : 0;
+      const h = lim / 2;
+      const sw = ang > 1e-9 ? [(X[i] / ang) * Math.sin(h), (Y[i] / ang) * Math.sin(h), 0, Math.cos(h)] : [0, 0, 0, 1];
+      const q = qmul(sw, qz(R[i]));
+      r[F.qx] = q[0]; r[F.qy] = q[1]; r[F.qz] = q[2]; r[F.qw] = q[3];
+      r[F.side] = r[F.c] > 1e-3 ? clamp(CAP[i] / r[F.c], -1, 1) : 0;
+      return r;
+    });
+  }
+  for (const c of Object.values(M.clips)) c.samples = cleanEyes(c.samples);
 
   const ARRIVE = M.clips.arrive.samples;
   const tAt = (f) => (f - M.clips.arrive.from) / 60;
@@ -235,13 +315,16 @@
             this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
             D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; s = f.s;
           }
-          // sphere roll, re-oriented to the new travel direction, handing back to the captured
-          // landing roll during the hover
-          let q = f.q;
+          // where the eyes look on the sphere, re-oriented to the new travel direction, handing back to
+          // the captured landing during the hover. The capture also rolls the face ~200 degrees (it tumbles
+          // in from off-screen); on a walk that flipped his eyes upside down at take-off, so walks keep
+          // the eyes upright and use only the tilt.
+          let q = swingOf(f.q);
           let qr = a.mirror ? qmirrorX(q) : q;
           const z = qz(a.phi);
           qr = qmul(qmul(z, qr), qconj(z));
-          q = slerp(qr, q, smooth(tAt(66), tAt(84), lt));
+          // (a walk to the left keeps its mirrored look through the hover, so the eyes stay on his leading side)
+          q = slerp(qr, a.mirror ? qmirrorX(q) : q, smooth(tAt(66), tAt(84), lt));
           B.spin = slerp(a.q0, q, smooth(a.startT, a.startT + 0.12, lt));
           open = f.open;
         } else if (a.kind === 'blink') {

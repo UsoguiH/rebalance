@@ -84,6 +84,17 @@ The reference video (60 fps) was tracked frame by frame:
 Replaying `arrive` at the video's geometry lands within a few pixels of the video's own
 centroid on every frame.
 
+**Eye cleanup at load** (`motion.js`, `cleanEyes`): the tracker read the eyes at 30 fps (every
+other sample is a held copy) and misread a few frames of the fast smeared start. When the
+clips load:
+- held copies and misreads are dropped and the rest is resampled;
+- the face rotation is split into roll and tilt, and each is smoothed;
+- the tilt is softly limited to about 30°, so the eyes never squash onto the rim;
+- the eyes' ride on the smear caps is smoothed, so a cap flip slides the face instead of
+  throwing it across the body.
+
+The body motion is left exactly as captured.
+
 **Walking** (`motion.js`) reuses the captured arrival:
 
 - The hook-shaped swoop keeps its captured size in body radii. That is the shape that
@@ -92,8 +103,10 @@ centroid on every frame.
 - Longer walks begin with a straight, smeared fly-in along the captured entry tangent at
   the captured speed, just as the reference flies in from off-screen. Short hops shrink
   the swoop.
-- The sphere roll turns with the new direction, then hands back to the captured roll
-  during the hover.
+- The eyes keep the captured tilt (they lead the motion), turned with the new direction and
+  mirrored on walks to the left. They stay upright: the capture's ~200° roll (it tumbles
+  in from off-screen) is used only for the first entrance, because on a walk it flipped the
+  eyes upside down at take-off.
 - The captured drop and bounce land him.
 
 **Smear rendering** (`rig.js`): the outline is split across the direction of travel and
