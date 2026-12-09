@@ -1,7 +1,7 @@
 // Act A — "Give your [bot] an island". Replayed from the first reference frame by frame: every moving
 // thing below is drawn where the reference had it, on the frame it had it (tracks/A.js, traced with trk/).
 // What is ours is only what it is: Bloub (no headset), our words, a desktop screen, the Claude Code island.
-scene('A', 0, 11.70, 0.68, root => {
+scene('A', 11.3, 23.0, 0.68, root => {
   const A = TRK.A, X = v => v * 4.8, BG = '#F7F8FD', LS = -0.01, GREEN = '#30D158';
   const at = (n, r, gap) => trkAt(A, A[n], r, gap);
   root.style.background = BG;
@@ -75,12 +75,17 @@ scene('A', 0, 11.70, 0.68, root => {
   // ------------------------------------------------------------ everything drawn on the frame's own pixel grid
   const ov = sv('svg', root, { viewBox: `0 0 ${W} ${H}`, width: W, height: H, style: 'position:absolute;left:0;top:0;overflow:visible' });
   const bub = sv('path', ov, { fill: ACC });
-  const bubDots = [0, 1, 2].map(() => sv('circle', ov, { fill: '#fff' }));
+  
   const chat = sv('rect', ov, { fill: ACC });
   const deny = sv('g', ov, {}), allow = sv('g', ov, {});
   sv('circle', deny, { r: 11, fill: '#FF453A' }); sv('path', deny, { d: 'M-3.6 -3.6 l7.2 7.2 M3.6 -3.6 l-7.2 7.2', stroke: '#fff', 'stroke-width': 2.3, 'stroke-linecap': 'round' });
   sv('circle', allow, { r: 11, fill: GREEN }); sv('path', allow, { d: 'M-4.6 .4 l3.2 3.2 6 -7', fill: 'none', stroke: '#fff', 'stroke-width': 2.3, 'stroke-linecap': 'round', 'stroke-linejoin': 'round' });
-  const bars = Array.from({ length: 24 }, () => sv('rect', ov, { fill: GREEN }));
+  // the island's sound bars and the bubble's typing dots, linked into identities so each one moves (and comes and goes) smoothly
+  const WV = linkTrack(A, A.wave.map(L => L && L.filter(q => q[0] > 1090 && q[0] < 1310)), (a, b) => Math.abs(a[0] - b[0]), 8);
+  const dedup = L => L.filter((q, i) => !L.some((o, j) => j < i && Math.hypot(o[0] - q[0], o[1] - q[1]) < 8));
+  const DT = linkTrack(A, A.bubin.map(L => L && dedup(L.filter(q => q[2] > 14 && q[2] < 36 && q[3] > 120))), (a, b) => Math.hypot(a[0] - b[0], a[1] - b[1]), 30);
+  const bars = WV.map(() => sv('rect', ov, { fill: GREEN }));
+  const dots = DT.map(() => sv('circle', ov, { fill: '#fff' }));
   const person = sv('g', ov, {});
   sv('circle', person, { r: 15, fill: '#8e8e93' }); sv('circle', person, { cy: -3, r: 5.2, fill: '#e5e5ea' }); sv('path', person, { d: 'M-9.2 9.5 a 10 8 0 0 1 18.4 0', fill: '#e5e5ea' });
   const avBot = new Orb(ov, '#fff', '#000');
@@ -126,7 +131,11 @@ scene('A', 0, 11.70, 0.68, root => {
 
   return r => {
     // ---- the bot: traced outline + eyes; across the dive (hidden in the reference behind the bezel) it is carried from its last trace to its island self
-    const b = at('bot', r, .07);
+    let b = at('bot', r, .07);
+    if (!b) {                                                    // first frame of a shot where the tracker had not found it yet: lead in with the next
+      const i = trkIdx(A, r);
+      if (i >= 0 && A.bot[i + 1] && A.t[i + 1] - A.t[i] < .05 && cutIn(A, A.t[i] - .05, A.t[i])) b = A.bot[i + 1];
+    }
     if (b) bot.set(b);
     else if (r > A.t[iDive] && r < A.t[iAv]) {
       const tf = A.t[trkIdx(A, r)], p = E.in2((tf - A.t[iDive]) / (A.t[iAv] - A.t[iDive]));
@@ -163,11 +172,11 @@ scene('A', 0, 11.70, 0.68, root => {
       put(itx, { x: tx[0], y: tx[1], s });
     }
     setG(deny, isl && at('deny', r, .1)); setG(allow, isl && at('allow', r, .1));
-    const wv = isl && at('wave', r, .07) || [];
     bars.forEach((n, i) => {
-      const v = wv[i]; if (!v) { n.style.display = 'none'; return; }
-      n.style.display = ''; const w = Math.max(v[3], 4);
-      n.setAttribute('x', v[0] - w / 2); n.setAttribute('y', v[1]); n.setAttribute('width', w); n.setAttribute('height', Math.max(v[2] - v[1], w)); n.setAttribute('rx', w / 2);
+      const f = isl && trkFade(A, WV[i], r, .07); if (!f) { n.style.display = 'none'; return; }
+      const [v, k] = f; n.style.display = ''; const w = Math.max(v[3], 4), h = Math.max(v[2] - v[1], w), hk = w + (h - w) * k, cy = (v[1] + v[2]) / 2;
+      n.setAttribute('x', v[0] - w / 2); n.setAttribute('y', cy - hk / 2); n.setAttribute('width', w); n.setAttribute('height', hk); n.setAttribute('rx', w / 2);
+      n.style.opacity = Math.min(1, k * 2).toFixed(3);
     });
     const av = isl && at('av', r, .07);
     if (av && av.k === 'p') { person.style.display = ''; const [cx, cy, a] = av.e; person.setAttribute('transform', `translate(${cx} ${cy}) scale(${a / 30})`); }
@@ -177,8 +186,11 @@ scene('A', 0, 11.70, 0.68, root => {
     // ---- beat 2: the speech bubble
     const bb = at('bub', r, .07);
     if (bb) { bub.style.display = ''; bub.setAttribute('d', pathD(bb[0])); } else bub.style.display = 'none';
-    const ins = (bb && r < 11.1 && at('bubin', r, .07) || []).filter(q => q[2] < 7.5 * 4.8).sort((p, q) => q[3] - p[3]).slice(0, 3);
-    bubDots.forEach((n, i) => dot(n, ins[i]));
+    dots.forEach((n, i) => {
+      const f = bb && r < 11.1 && trkFade(A, DT[i], r, .07);
+      if (!f) { n.style.display = 'none'; return; }
+      const [v, k] = f; dot(n, [v[0], v[1], v[2] * k]);
+    });
     flow(bw, spB, bb ? bb[1] + X(17.1) : 0, bb ? bb[3] - X(10) : 0, bb ? bb[2] + X(22.2) : 0, cyB, !!bb && r >= 11.229);
 
     // ---- beat 3: the chat bubble, the card, the reply

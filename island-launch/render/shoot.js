@@ -5,7 +5,7 @@ const { chromium } = require('playwright');
 const { spawn, execFileSync } = require('child_process');
 const path = require('path'), fs = require('fs');
 const OUT = path.resolve(process.argv[2] || path.join(__dirname, '../out/island-launch.mp4'));
-const FPS = +(process.argv[3] || 60), N = +(process.argv[4] || 4), DUR = 40.9;
+const FPS = +(process.argv[3] || 60), N = +(process.argv[4] || 4), DUR = 42.25;
 const total = Math.round(DUR * FPS);
 const tmp = fs.mkdtempSync(path.join(require('os').tmpdir(), 'shoot-'));
 

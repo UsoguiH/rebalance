@@ -3,7 +3,7 @@ import sys, subprocess, cv2, numpy as np
 sys.path.insert(0, '/tmp/claude-0/s/955908676287/scratchpad/trk')
 from trk import *
 act, off, out, rs = sys.argv[1], float(sys.argv[2]), sys.argv[3], [float(v) for v in sys.argv[4:]]
-FROM = {'A': 0, 'B': 11.70, 'C': 26.25}[act]
+FROM = {'A': 11.3, 'B': 23.0, 'C': 26.25}[act]
 D = '/tmp/claude-0/s/955908676287/scratchpad/cmp'
 ts = [round(r - off + FROM, 4) for r in rs]
 subprocess.run(['node', '/home/user/rebalance/island-launch/render/stills.js', D] + [str(t) for t in ts], check=True)

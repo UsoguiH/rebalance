@@ -2,7 +2,10 @@
 // a lens that finds one, the word typed inside it, a glitching box, three terminal bars, a red build meter,
 // a giant "NATIVE" pan with marker arrows, and the logo snapping together from two brackets.
 // Keys are in reference cells (400 x 240; X = x * 4.8, Y = y * 4.8 - 36).
-scene('C', 26.25, 40.90, 0.2, root => {
+// O.mode: 'problem' (bars + meter only, our problem copy), 'end' (logo + call to action only)
+function actC(id, from, to, off, O = {}) {
+scene(id, from, to, off, root => {
+  const PROB = O.mode === 'problem', END = O.mode === 'end';
   const X = v => v * 4.8, Y = v => v * 4.8 - 36;
   const mono = (fs, w = 400) => `${w} ${fs.toFixed(2)}px JBM`;
   const BG = '#F0EBE6', DK = '#1c1c1c', RED = '#ff0000';
@@ -71,9 +74,9 @@ scene('C', 26.25, 40.90, 0.2, root => {
     const cells = []; for (let cx = 0; cx < 3; cx++) for (let cy = 0; cy < 18; cy++) cells.push(el('', head, null, `position:absolute;left:${X(cx * 4.5)}px;top:${X(cy * 4.45)}px;width:${X(4.5)}px;height:${X(4.45)}px`));
     return { b, t, head, cells, stripes };
   });
-  const TXT = ['> AGENT_FOUND', '< NEEDS_YOUR_OK', '> ISLAND_EXPANDED'];
+  const TXT = O.txt || ['> AGENT_FOUND', '< NEEDS_YOUR_OK', '> ISLAND_EXPANDED'];
   const typedN = [
-    r => r < 4.566 ? Math.max(0, Math.floor((r - 4.47) / .012)) : Math.floor(K(r, [[4.566, 8], [4.6, 8], [4.633, 9], [4.7, 10], [4.733, 11], [4.766, 12], [4.8, 13]])),
+    r => r < 4.566 ? Math.max(0, Math.floor((r - 4.47) / .012)) : (r < 4.8 ? Math.floor(K(r, [[4.566, 8], [4.6, 8], [4.633, 9], [4.7, 10], [4.733, 11], [4.766, 12], [4.8, 13]])) : 13 + Math.floor((r - 4.8) / .033)),
     r => Math.max(0, Math.floor((r - 4.97) / .033) + 1),
     r => Math.max(0, Math.floor((r - 5.4) / .033) + 1)];
   const txtX = [
@@ -88,7 +91,7 @@ scene('C', 26.25, 40.90, 0.2, root => {
   // ============================================================ 4. the build meter  (6.4 - 8.25)
   const meter = el('', P2, null, `position:absolute;left:0;top:0;background:${RED};overflow:hidden`);
   const pct = text(meter, '100%', `font:${mono(100, 500)};line-height:1;color:#7a0000`);
-  const mlab = text(P2, 'BUILDING_TAB', `font:${mono(X(3.2), 500)};color:${RED};letter-spacing:.05em`);
+  const mlab = text(P2, O.meter || 'BUILDING_TAB', `font:${mono(X(3.2), 500)};color:${RED};letter-spacing:.05em`);
   const mK = [[6.4, [105, 252, 86, 142]], [6.5, [125, 252, 92, 148]], [6.6, [131, 245, 93, 148]], [7.0, [131, 245, 93, 148]], [7.2, [129, 247, 91, 150]], [7.3, [127, 250, 89, 151]], [7.4, [104, 274, 79, 163], 'out3'], [7.5, [100, 277, 77, 165]], [7.7, [98, 280, 76, 166]], [8.0, [105, 273, 80, 160]], [8.1, [122, 256, 87, 154], 'io2'], [8.2, [127, 251, 90, 151]]];
   const pctAt = r => r < 7.1 ? 0 : r < 7.2 ? 14 : r < 7.3 ? 26 : r < 7.4 ? 52 : r < 7.55 ? 90 : r < 7.7 ? 97 : r < 8.1 ? 99 : 100;
 
@@ -116,6 +119,9 @@ scene('C', 26.25, 40.90, 0.2, root => {
   const I1 = [...ISL].map(c => text(P5, c, `font:${mono(fsI, 400)};line-height:1;color:#fff`));
   const sub = text(P5, '', `font:${mono(X(6.4), 400)};color:#8a8a8a;letter-spacing:.02em`);
   const SUB = 'the dynamic island for windows';
+  const CTA = 'github.com/UsoguiH/dynamic-island-windows';
+  const cta = text(P5, '', `font:${mono(X(5.6), 500)};color:#fff;letter-spacing:.01em`);
+  const ctaBox = el('abs', P5, null, `border:2px solid #3a3a3a;border-radius:${X(3)}px`);
   const brK = [[11.1, [-70, -20, 420, 470, 260]], [11.233, [2, 26, 374, 398, 220]], [11.3, [8, 32, 368, 392, 170]], [11.333, [20, 55, 325, 357, 112]], [11.4, [70, 100, 280, 308, 85]], [11.5, [100, 125, 260, 280, 70]], [11.6, [115, 140, 215, 240, 65]]];
 
   // a "[" with rounded corners in the box x0..x1, height h around y=121; side -1 for "]"
@@ -208,7 +214,7 @@ scene('C', 26.25, 40.90, 0.2, root => {
       show(light, r >= 4.3);
       L1.forEach((e, i) => {
         const gone = r >= 4.8 - (i + 1) * (.07 / 6) + .0;
-        put(e, { x: X(200) - X(36 * 3) + X(36 * i), y: Y(121) - fsL * .5, o: r >= 4.3 && !(r >= 4.73 + (5 - i) * (.07 / 6)) ? 1 : 0 });
+        put(e, { x: X(200) - X(36 * 3) + X(36 * i), y: Y(121) - fsL * .5, o: !PROB && r >= 4.3 && !(r >= 4.73 + (5 - i) * (.07 / 6)) ? 1 : 0 });
       });
       // terminal bars
       bars.forEach((B, k) => {
@@ -278,17 +284,17 @@ scene('C', 26.25, 40.90, 0.2, root => {
         N1.forEach((e, i) => { const a = prog(r, 8.5 + i * .075, 8.5 + i * .075 + .16); put(e, { x: X(xl + 92 * i), y: Y(121) - fsN * .5, o: a, blur: X(4) * (1 - a) }); });
       }
       // the word, arrows, readouts
-      const wOn = r >= 9.6 && r < 11.5;
+      const wOn = !END && r >= 9.6 && r < 11.5;
       show(N2, wOn);
       const zw = K(r, [[9.6, 1], [10.0, .8, 'out3'], [10.9, .76]]);
       word.style.transform = `translate(${X(200)}px,${Y(121)}px) scale(${zw.toFixed(4)})`;
       put(N2, { x: -N2.w / 2, y: -fsN2 * .5, o: 1 - .7 * prog(r, 11.0, 11.2) - .3 * prog(r, 11.3, 11.5) });
       const wl = 200 - 42.75 * 3 * zw, wr = 200 + 42.75 * 3 * zw;
-      tiny.forEach((e, k) => { show(e, r >= 9.6 && r < 11.4); put(e, { x: X(192) - e.w / 2, y: k ? Y(229) : Y(10) }); });
+      tiny.forEach((e, k) => { show(e, !END && r >= 9.6 && r < 11.4); put(e, { x: X(192) - e.w / 2, y: k ? Y(229) : Y(10) }); });
       // arrows: drawn on, boiling at 12 fps, then drawn back
       const draw = E.out2(prog(r, 9.6, 9.75)) * (1 - E.in2(prog(r, 10.9, 11.1)));
-      show(arrows, r >= 9.6 && r < 11.1);
-      if (r >= 9.6 && r < 11.1) {
+      show(arrows, !END && r >= 9.6 && r < 11.1);
+      if (!END && r >= 9.6 && r < 11.1) {
         const J = (n) => jit(r, n, .9);
         const A = [[wr + 34 + J(1), 121 - 64 + J(2)], [wr + 2 + J(3), 121 - 32 + J(4)]], B = [[wl - 24 + J(5), 121 + 80 + J(6)], [wl + 8 + J(7), 121 + 44 + J(8)]];
         const seg = (P, p) => { const [[x0, y0], [x1, y1]] = P; return [x0, y0, lerp(x0, x1, p), lerp(y0, y1, p)]; };
@@ -339,6 +345,17 @@ scene('C', 26.25, 40.90, 0.2, root => {
       const n = r < 12.6 ? 0 : Math.min(SUB.length, Math.floor((r - 12.6) / .028) + 1);
       sub.textContent = SUB.slice(0, n) + (r >= 12.6 && (n < SUB.length || Math.floor(r * 2.2) % 2) ? '_' : '');
       put(sub, { x: X(200) - X(6.4 * ADV * SUB.length) / 2, y: Y(121 + 29 * sF) });
+      // the way in
+      show(cta, END); show(ctaBox, END);
+      if (END) {
+        const t0 = 13.65, m = r < t0 ? 0 : Math.min(CTA.length, Math.floor((r - t0) / .022) + 1), cw = X(5.6) * ADV * CTA.length, pad = X(4);
+        cta.textContent = CTA.slice(0, m) + (r >= t0 && (m < CTA.length || Math.floor(r * 2.2) % 2) ? '_' : ' ');
+        const by = Y(121 + 48 * sF), bo = E.out3(prog(r, 13.45, 13.7));
+        Object.assign(ctaBox.style, { width: (cw + 2 * pad + X(5.6) * ADV) + 'px', height: (X(5.6) * 1.3 + 2 * pad * .7) + 'px' });
+        put(ctaBox, { x: X(200) - (cw + 2 * pad + X(5.6) * ADV) / 2, y: by - pad * .7, o: bo, s: lerp(.92, 1, bo) });
+        put(cta, { x: X(200) - (cw + X(5.6) * ADV) / 2, y: by + X(.2) });
+      }
     }
   };
 });
+}

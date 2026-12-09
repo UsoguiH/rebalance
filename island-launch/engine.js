@@ -7,7 +7,7 @@
 //   A  0.00 - 11.70   "Give your [bot] an island"  (light, bot with headset, the island takes a call)
 //   B 11.70 - 26.25   "Meet Bl●ub"                (wordmark, dive into the eyes, laptop, chat, "Bloubs")
 //   C 26.25 - 40.90   "GLANCE"                    (tab dots + lens, terminal, build meter, NATIVE, logo)
-const W = 1920, H = 1080, DUR = 40.9;
+const W = 1920, H = 1080, DUR = 42.25;
 const stage = document.getElementById('stage');
 
 const clamp = (x, a = 0, b = 1) => Math.min(b, Math.max(a, x));
@@ -247,14 +247,30 @@ function prepVal(v) {
   if (typeof v === 'object') { const o = {}; for (const k in v) o[k] = k === 'y' ? eyeSort(v[k].map(prepVal).filter(isPts)) : prepVal(v[k]); return o; }
   return v;
 }
-// same shape of data (so it can be blended)
-function same(a, b) {
+// same shape of data (so it can be blended); loose: eye lists may differ in count (blend() matches them)
+function same(a, b, loose) {
   if (a == null || b == null) return false;
   if (typeof a === 'number') return typeof b === 'number';
   if (isPts(a)) return isPts(b);
-  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i]) || (typeof x === 'string' && typeof b[i] === 'string'));
-  if (typeof a === 'object') { const ka = Object.keys(a); return typeof b === 'object' && ka.length === Object.keys(b).length && ka.every(k => k in b && (same(a[k], b[k]) || (typeof a[k] === 'string' && typeof b[k] === 'string'))); }
+  if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length && a.every((x, i) => same(x, b[i], loose) || (typeof x === 'string' && typeof b[i] === 'string'));
+  if (typeof a === 'object') { const ka = Object.keys(a); return typeof b === 'object' && ka.length === Object.keys(b).length && ka.every(k => k in b && ((loose && k === 'y' && Array.isArray(a.y) && Array.isArray(b.y)) || same(a[k], b[k], loose) || (typeof a[k] === 'string' && typeof b[k] === 'string'))); }
   return false;
+}
+const loose = (a, b) => same(a, b, true);
+// an outline scaled about its own centre
+function scalePts(v, k) { const [cx, cy] = cen(v), o = new Float32Array(v.length); for (let i = 0; i < v.length; i += 2) { o[i] = cx + (v[i] - cx) * k; o[i + 1] = cy + (v[i + 1] - cy) * k; } return o; }
+// two eye lists blended: eyes matched by position; one with no partner closes into (or opens from) its centre
+function blendEyes(A, B, p) {
+  if (A.length === B.length) return A.map((x, i) => blend(x, B[i], p));
+  const out = [], used = new Set();
+  for (const a of A) {
+    const ca = cen(a); let best = -1, bd = 1e9;
+    B.forEach((b, j) => { if (used.has(j)) return; const cb = cen(b), d = Math.hypot(ca[0] - cb[0], ca[1] - cb[1]); if (d < bd) { bd = d; best = j; } });
+    if (best >= 0 && bd < 80) { used.add(best); out.push(blend(a, alignPts(a, B[best]), p)); }
+    else out.push(scalePts(a, Math.max(.001, 1 - p)));
+  }
+  B.forEach((b, j) => { if (!used.has(j)) out.push(scalePts(b, Math.max(.001, p))); });
+  return out;
 }
 function alignVal(prev, cur) {
   if (isPts(cur) && isPts(prev)) return alignPts(prev, cur);
@@ -263,8 +279,15 @@ function alignVal(prev, cur) {
   return cur;
 }
 // a and b blended by p (they have the same shape; anything that cannot blend is taken from a)
+const isHex = v => typeof v === 'string' && /^#[0-9a-f]{6}$/i.test(v);
+function blendHex(a, b, p) {
+  let o = '#';
+  for (let k = 1; k < 7; k += 2) { const x = parseInt(a.substr(k, 2), 16), y = parseInt(b.substr(k, 2), 16); o += Math.round(clamp(x + (y - x) * p, 0, 255)).toString(16).padStart(2, '0'); }
+  return o;
+}
 function blend(a, b, p) {
   if (a == null) return b; if (b == null) return a;
+  if (isHex(a) && isHex(b)) return blendHex(a, b, p);
   if (typeof a === 'number' && typeof b === 'number') return a + (b - a) * p;
   if (isPts(a)) { if (!isPts(b)) return a; const o = new Float32Array(a.length); for (let k = 0; k < a.length; k++) o[k] = a[k] + (b[k] - a[k]) * p; return o; }
   if (Array.isArray(a)) return Array.isArray(b) && a.length === b.length ? a.map((x, i) => blend(x, b[i], p)) : a;
@@ -273,6 +296,7 @@ function blend(a, b, p) {
     const o = {};
     for (const k in a) {
       if (k === 'e' && a.e && b.e) { const e = b.e.slice(); while (e[4] - a.e[4] > 90) e[4] -= 180; while (a.e[4] - e[4] > 90) e[4] += 180; o.e = blend(a.e, e, p); }
+      else if (k === 'y' && Array.isArray(a.y) && Array.isArray(b.y)) o.y = blendEyes(a.y, b.y, p);
       else o[k] = k in b ? blend(a[k], b[k], p) : a[k];
     }
     return o;
@@ -285,7 +309,27 @@ function prepTrack(tr, cuts) {
   const walk = arr => {
     if (!Array.isArray(arr) || arr.length !== tr.t.length) { if (arr && typeof arr === 'object') for (const k in arr) if (k !== 't' && k !== 'cuts') walk(arr[k]); return; }
     for (let i = 0; i < arr.length; i++) arr[i] = prepVal(arr[i]);
-    for (let i = 1; i < arr.length; i++) if (arr[i] != null && same(arr[i - 1], arr[i]) && !cutIn(tr, tr.t[i - 1], tr.t[i])) arr[i] = alignVal(arr[i - 1], arr[i]);
+    for (let i = 1; i < arr.length; i++) if (arr[i] != null && loose(arr[i - 1], arr[i]) && !cutIn(tr, tr.t[i - 1], tr.t[i])) arr[i] = alignVal(arr[i - 1], arr[i]);
+    // eyes the tracker lost for a frame or two (merged into the outline) are carried over from the frames either side
+    const T = tr.t, ok = (i, j) => arr[i] && arr[j] && arr[i].y && arr[j].y && T[j] - T[i] < .2 && !cutIn(tr, T[i], T[j]);
+    for (let i = 1; i < arr.length - 1; i++) {
+      const v = arr[i]; if (!v || !Array.isArray(v.y)) continue;
+      for (let a = i - 1; a >= Math.max(0, i - 3); a--) {
+        let done = false;
+        for (let b = i + 1; b <= Math.min(arr.length - 1, i + 3); b++) {
+          if (!ok(a, b)) continue;
+          const n = arr[a].y.length;
+          if (n && n === arr[b].y.length && v.y.length < n) {
+            const f = (T[i] - T[a]) / (T[b] - T[a]);
+            const ya = arr[a].y.map((e, q) => blend(e, alignPts(e, arr[b].y[q]), f));
+            // keep them riding on this frame's body
+            if (v.b && arr[a].b && arr[b].b) { const ca = cen(blend(arr[a].b, alignPts(arr[a].b, arr[b].b), f)), cb = cen(v.b); ya.forEach(e => { for (let k = 0; k < e.length; k += 2) { e[k] += cb[0] - ca[0]; e[k + 1] += cb[1] - ca[1]; } }); }
+            arr[i] = Object.assign({}, v, { y: ya }); done = true; break;
+          }
+        }
+        if (done) break;
+      }
+    }
     // a light temporal smoothing (¼ ½ ¼) where both neighbours are there, near in time, and on the same shot
     const sm = arr.slice();
     for (let i = 1; i < arr.length - 1; i++) {
@@ -310,13 +354,49 @@ function trkAt(tr, arr, r, gap = .13) {
   const t = tr.t;
   if (arr[i] != null) {
     const j = i + 1;
-    if (j < arr.length && arr[j] != null && t[j] - t[i] < .3 && !cutIn(tr, t[i], t[j]) && same(arr[i], arr[j])) return blend(arr[i], arr[j], clamp((r - t[i]) / (t[j] - t[i])));
+    if (j < arr.length && arr[j] != null && t[j] - t[i] < .3 && !cutIn(tr, t[i], t[j]) && loose(arr[i], arr[j])) return blend(arr[i], arr[j], clamp((r - t[i]) / (t[j] - t[i])));
+    // the last frame before a cut keeps moving the way it was moving, for up to one frame, instead of freezing
+    const h = i - 1;
+    if (j < arr.length && cutIn(tr, t[i], t[j]) && h >= 0 && arr[h] != null && t[i] - t[h] < .07 && !cutIn(tr, t[h], t[i]) && same(arr[h], arr[i]))
+      return blend(arr[h], arr[i], 1 + clamp((r - t[i]) / (t[i] - t[h]), 0, 1));
     return arr[i];
   }
   let a = i - 1; while (a >= 0 && arr[a] == null) a--;
   let b = i + 1; while (b < arr.length && arr[b] == null) b++;
   if (a < 0 || b >= arr.length || t[b] - t[a] > gap || cutIn(tr, t[a], t[b])) return null;
-  return same(arr[a], arr[b]) ? blend(arr[a], arr[b], clamp((r - t[a]) / (t[b] - t[a]))) : arr[a];
+  return loose(arr[a], arr[b]) ? blend(arr[a], arr[b], clamp((r - t[a]) / (t[b] - t[a]))) : arr[a];
+}
+// detections with no identity (a list per frame) linked into identities: near(a, b) gives the distance between two
+// detections; each returned track has one value (or null) per frame and blends like any other
+function linkTrack(tr, lists, near, maxD) {
+  const ids = [];
+  for (let i = 0; i < tr.t.length; i++) {
+    const L = (lists[i] || []).slice(), taken = new Set();
+    const pairs = [];
+    ids.forEach((id, k) => { const prev = id[i - 1]; if (prev == null) return; L.forEach((v, j) => { const d = near(prev, v); if (d < maxD) pairs.push([d, k, j]); }); });
+    pairs.sort((a, b) => a[0] - b[0]);
+    const usedId = new Set();
+    for (const [, k, j] of pairs) { if (usedId.has(k) || taken.has(j)) continue; usedId.add(k); taken.add(j); ids[k][i] = L[j]; }
+    L.forEach((v, j) => { if (!taken.has(j)) { const a = new Array(tr.t.length).fill(null); a[i] = v; ids.push(a); } });
+  }
+  return ids;
+}
+// a value that appears or disappears between two reference frames fades across that gap instead of popping:
+// returns [value, k] with k in 0..1, or null
+function trkFade(tr, arr, r, gap = .13) {
+  const v = trkAt(tr, arr, r, gap); const i = trkIdx(tr, r), t = tr.t;
+  if (v != null) {
+    const j = i + 1;
+    if (i >= 0 && j < arr.length && arr[i] != null && arr[j] == null && !cutIn(tr, t[i], t[j]) && t[j] - t[i] < .2) {
+      // gone at the next frame (and not bridged): fade out across the gap
+      let b = j; while (b < arr.length && arr[b] == null) b++;
+      if (b >= arr.length || t[b] - t[i] > gap) return [v, 1 - clamp((r - t[i]) / (t[j] - t[i]))];
+    }
+    return [v, 1];
+  }
+  const j = i + 1;
+  if (i >= 0 && j < arr.length && arr[j] != null && arr[i] == null && !cutIn(tr, t[i], t[j]) && t[j] - t[i] < .2) return [arr[j], clamp((r - t[i]) / (t[j] - t[i]))];
+  return null;
 }
 // a traced orb: the body outline (or the ellipse fitted to it where the reference had it covered) and the eyes
 class Orb {
@@ -353,7 +433,7 @@ const scenes = [];
 // from/to: film seconds; off: the reference time at the scene's first frame (its own clock is r = t - from + off)
 function scene(id, from, to, off, build) { scenes.push({ id, from, to, off, build, on: false, draw: () => {} }); }
 // where each reference's shots cut (reference seconds): no blending across these
-const CUTS = { A: [7.945, 10.36, 11.45], B1: [2.11], B2: [4.25], B3: [5.55] };
+const CUTS = { A: [7.945, 10.33, 11.45], B1: [2.13], B2: [4.25], B3: [5.55] };
 function buildAll() {
   if (window.TRK) for (const n in TRK) prepTrack(TRK[n], CUTS[n]);
   for (const s of scenes) {

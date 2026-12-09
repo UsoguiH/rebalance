@@ -1,7 +1,7 @@
 // Act B — "Meet Bl●ub". Replayed from the second reference frame by frame (tracks/B.js, traced with trk/):
 // every character is the reference's own outline and eyes on the frame it had them; every card, bubble, laptop
 // and word sits on the box the reference had on that frame. Only the words, the icons and the UI copy are ours.
-scene('B', 11.70, 26.25, 0, root => {
+scene('B', 23.0, 37.55, 0, root => {
   const T = TRK, X = v => v * 4.8;
   const at = (tr, n, r, gap) => trkAt(tr, tr[n], r, gap);
   const held = (tr, n, r) => { let i = trkIdx(tr, r); while (i >= 0 && tr[n][i] == null) i--; return i >= 0 ? tr[n][i] : null; };
@@ -28,6 +28,9 @@ scene('B', 11.70, 26.25, 0, root => {
   const nM = letters(g1, MEET, '#0a0a0a'), nB = letters(g1, BL, '#0a0a0a'), nU = letters(g1, UB, '#0a0a0a');
   const ball1 = new Orb(o1, '#000', '#fff');
   const flashG = sv('path', o1, { fill: '#fff' });
+  // the dive's eyes, left to right, each outline lined up with the one before it, so they blend without crossing
+  B1.flash.forEach((F, i) => { if (!F || !F.length || !F.every(isPts)) return; B1.flash[i] = eyeSort(F); const P = B1.flash[i - 1];
+    if (P && P.length === F.length) B1.flash[i] = B1.flash[i].map((e, q) => alignPts(P[q], e)); });
   // the reference wordmark at rest: "Grok" ink is 2.69 h wide, its "B" ends 1.12 h right of "Grok"
   const capB = ink('B').a, ghR = X(24.8);                        // "Grok" group height at rest (G overshoot included)
   const fsR = X(23.9) / capB;                                    // our size: our cap height = their "B"
@@ -35,7 +38,11 @@ scene('B', 11.70, 26.25, 0, root => {
   const appear = [0, .05, .14, .19], share = [0, .30, .48, .74, 1];
   let gap0 = 0, last1 = null;
   const draw1 = r => {
-    const fl = r >= 2.11 ? at(B1, 'flash', r, .05) : null;
+    let fl = r >= 2.11 ? at(B1, 'flash', r, .05) : null;
+    if (fl) {                                                    // eyes that open out of (or close into) the black do so across the frame gap
+      const i = trkIdx(B1, r), F = B1.flash, t = B1.t, p = clamp((r - t[i]) / (t[i + 1] - t[i]));
+      if (F[i] && F[i + 1] && t[i + 1] - t[i] < .07 && F[i].length !== F[i + 1].length) fl = blendEyes(F[i], F[i + 1], E.io2(p));
+    }
     if (fl) {                                                    // the dive has gone black: only the white of the eyes is left
       P1.style.background = '#000'; g1.style.display = 'none'; ball1.set(null);
       flashG.setAttribute('d', fl.map(pathD).join('')); return;
