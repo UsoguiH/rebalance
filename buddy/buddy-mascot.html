@@ -1149,8 +1149,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
       // each eye: the exact traced shape (cut by a lid clip), a flat lid bar, and a chevron
+      // speed trails for a fast spin: faded copies of each eye a few milliseconds back along the
+      // roll (live <use> copies, so they show whatever the eye shows: X X, ^ ^ ...)
+      const ghostG = el('g', {}, this.motionG);
+      this.ghostEls = [0, 1, 2].map((j) => [0, 1].map((i) => el('use', { href: `#${this.id}eye${i}`, opacity: 0 }, ghostG)));
+      this.spinGhosts = null; this.eyeM = [null, null];
       this.eyeEls = G.eyes.map((d, i) => {
-        const g = el('g', {}, this.motionG);
+        const g = el('g', { id: `${this.id}eye${i}` }, this.motionG);
         const pv = G.eyePivots[i], k = U / G.radius;
         const clip = el('clipPath', { id: `${this.id}lid${i}`, clipPathUnits: 'userSpaceOnUse' }, defs);
         const clipPath = el('path', { d: lidClip(0, 0) }, clip);
@@ -1294,7 +1299,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         roll: p.gaze.roll + idle.dRoll,
       };
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
-      const lid = Math.min(idle.lid, forced);
+      // his own blinks keep clear of a called one (no accidental double blink) and of a spin
+      const since = t - this.blinkAt, own = this.spin || (since > -0.3 && since < 0.6) ? 1 : idle.lid;
+      const lid = Math.min(own, forced);
       this.render(p, gaze, lid, idle, t);
     }
 
@@ -1363,7 +1370,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       for (let i = 0; i < 2; i++) {
         const f = frames[i], e = p.eyes[i], node = this.eyeEls[i];
         const alpha = p.eyeAlpha * clamp(f.depth / 0.12);
-        if (alpha <= 0.01) { setA(node, 'opacity', 0); continue; }
+        if (alpha <= 0.01) { setA(node, 'opacity', 0); this.eyeM[i] = null; continue; }
         const rel = mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]);
         const ta = rad(e.tilt), c = Math.cos(ta), sn = Math.sin(ta);
         const open = 0.06 + 0.94 * clamp(Math.min(lid, e.open) * this.eyeOpen);
@@ -1383,6 +1390,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         const eo = this.eyeRide[i], k = eo.t == null || !(t >= eo.t) ? 1 : 1 - Math.exp(-Math.max(0, Math.min(0.1, t - eo.t)) / 0.045);
         eo.x += (offX - eo.x) * k; eo.y += (offY - eo.y) * k; eo.t = t;
         x += eo.x; y += eo.y;
+        this.eyeM[i] = { a: m.a, b: m.b, c: m.c, d: m.d, e: x, f: y, alpha, RS: mul(R, S) };
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
@@ -1408,6 +1416,29 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         if (crK >= 0.02) setA(P.cross, 'transform', `scale(${(crK * (0.6 + 0.4 * open)).toFixed(4)})`);
         setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
         if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
+      }
+
+      // spin trails: each copy is the live eye moved to where it was a moment ago (use = T * eye)
+      const gh = this.spin && this.spinGhosts;
+      for (let j = 0; j < 3; j++) {
+        const g = gh && gh[j], fr = g && g.o > 0.01 ? gazeFrames(gaze, p.split, quatToMat(g.q)) : null;
+        for (let i = 0; i < 2; i++) {
+          const use = this.ghostEls[j][i], M = this.eyeM[i];
+          if (!fr || !M || M.alpha < 0.05) { setA(use, 'opacity', 0); continue; }
+          const f = fr[i], ga = p.eyeAlpha * clamp(f.depth / 0.12);
+          const det = M.a * M.d - M.b * M.c;
+          if (ga < 0.02 || Math.abs(det) < 1e-6) { setA(use, 'opacity', 0); continue; }
+          const gm = mul(mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]), M.RS);
+          const rr = radiusAt(sil, Math.atan2(f.y, f.x));
+          const gx = (f.x * rr * sil.sx + (sil.cx || 0) + ox) * U + this.eyeRide[i].x, gy = (f.y * rr * sil.sy + (sil.cy || 0) + oy) * U + this.eyeRide[i].y;
+          // T = ghost * inverse(eye)
+          const ia = M.d / det, ib = -M.b / det, ic = -M.c / det, id = M.a / det;
+          const ie = -(ia * M.e + ic * M.f), iff = -(ib * M.e + id * M.f);
+          const Ta = gm.a * ia + gm.c * ib, Tb = gm.b * ia + gm.d * ib, Tc = gm.a * ic + gm.c * id, Td = gm.b * ic + gm.d * id;
+          const Te = gm.a * ie + gm.c * iff + gx, Tf = gm.b * ie + gm.d * iff + gy;
+          setA(use, 'opacity', clamp((g.o * ga) / M.alpha).toFixed(3));
+          setA(use, 'transform', `matrix(${Ta.toFixed(5)},${Tb.toFixed(5)},${Tc.toFixed(5)},${Td.toFixed(5)},${r2(Te)},${r2(Tf)})`);
+        }
       }
 
       // notification dot + notch: from the pose (the notify state), else the persistent badge
@@ -1606,6 +1637,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const { clamp, lerp } = window.BuddyRig;
   const F = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, qx: 7, qy: 8, qz: 9, qw: 10, open: 11 };
   const TAU = Math.PI * 2;
+  const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const seg01 = (x, a, b) => clamp((x - a) / (b - a));
   const Ease = window.BuddyRig.Ease;
   const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
@@ -1820,7 +1852,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       r.w[2] += clamp(-r.v[1] * 0.18, -2.5, 2.5);
       r.phase = 'free'; r.at = t;
       // pulled far and let go gently: he blinks first, then his face springs back
-      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.75) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
+      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.45) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
     }
     dizzyCheck(speed, t) {
       const r = this.roll, B = this.buddy;
@@ -1838,12 +1870,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           r.w = r.w.map((v) => v * f);
         } else {
           // spring home with a jelly wobble
-          const L = qlog(r.q), K = 95, C = 8.5;
+          const L = qlog(r.q), K = 95, C = t < r.wobbleUntil ? 4.8 : 8.5; // looser while the eyes pop back: it rocks twice
           r.w = r.w.map((v, i) => v + (-K * L[i] - C * v) * dt);
           const ang = Math.hypot(...L);
-          if (r.maxW > 6 && !r.react && ang < 0.45) r.react = { at: t };
-          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done)) {
-            this.roll = null; B.spin = null; return;
+          // the face is already coming round to the front: it arrives with ^ ^ (as in the reference)
+          if (r.maxW > 6 && !r.react && ang < 1.0) r.react = { at: t };
+          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done) && !(t < r.wobbleUntil)) {
+            this.roll = null; B.spin = null; B.spinGhosts = null; return;
           }
         }
         r.q = qnorm(qmul(qexp(r.w.map((v) => v * dt)), r.q));
@@ -1853,20 +1886,30 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       const R = r.react;
       if (R && !R.done) {
         const a = t - R.at;
-        if (a < 0.27) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
-        else if (a < 0.6) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
-        else { R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35); }
+        if (a < 0.34) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
+        else if (a < 0.74) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
+        else {
+          R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35);
+          // his eyes pop back with a jelly wobble: the face rocks and twists, then settles (~0.6 s)
+          r.w = [r.w[0] + 0.7, r.w[1] - 1.9, r.w[2] + 3.4]; r.wobbleUntil = t + 0.6;
+        }
       } else if (r.dizzy && r.phase === 'free' && Math.hypot(...r.w) < 5 && !R) {
         r.dizzy = false; B.setExpression(r.expr, t, 0.12); this.popEyes = t;
       }
       B.spin = r.q;
+      // speed trails: where the face was 1, 2 and 3 moments ago, fading, only when it moves fast
+      const w = r.phase === 'drag' ? r.v : r.w, sp = Math.hypot(...w), g = clamp((sp - 5) / 7);
+      if (g > 0.01 && !reducedMotion) {
+        const step = Math.min(0.012, 0.16 / sp);
+        B.spinGhosts = [0.42, 0.25, 0.12].map((o, k) => ({ q: qnorm(qmul(qexp(w.map((v) => -v * step * (k + 1))), r.q)), o: o * g }));
+      } else B.spinGhosts = null;
     }
     // the reference clip on its own, as if a finger did it (positions in body radii from his centre)
     spinDemo(t = now()) {
       if (this.act && this.act.kind !== 'blink') return;
       this.demo = { t0: t, i: 0, keys: [
-        [0.0, 'grab', 0, 0], [0.75, 'drag', 0.9, 0.1, 'inOut'], [0.95, 'release'],
-        [2.0, 'grab', 0.1, -0.2], [2.24, 'drag', 0.5, 1.75, 'in'], [2.25, 'release'],
+        [0.0, 'grab', 0, 0], [0.8, 'drag', 0.72, 0.2, 'inOut'], [1.05, 'release'],
+        [1.65, 'grab', 0.1, -0.2], [1.89, 'drag', 0.5, 1.75, 'in'], [1.9, 'release'],
       ] };
     }
     runDemo(t) {
@@ -2506,7 +2549,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
-    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (!agent.morph && !mascot.moving) { stopIdleClip(); oneShot = null; mascot.spinDemo(); } } },
+    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'big', label: 'Big', key: 'l', toggle: () => setBig(!big) },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
@@ -2584,13 +2627,23 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // press on him: drag to give him a spin (his face rolls under your finger), or just tap to poke him
   let press = null;
   const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
-  const canRoll = () => !agent.morph && B.state === 'idle' && !(mascot.act && mascot.act.kind !== 'blink');
+  // (a wink from his idle life or a poke doesn't stop you: it is dropped when you take hold)
+  // (nor does a small move in place: a hop, nod or spin of his idle life stops when you grab him)
+  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'spin', 'spit', 'swell']);
+  const canRoll = () => !agent.morph && (B.state === 'idle' || B.state === 'wink') && !(mascot.act && !IN_PLACE.has(mascot.act.kind));
+  function takeHold() {
+    const t = now(), a = mascot.act;
+    if (a && a.kind !== 'blink') { mascot.set(a.ax, a.ay); B.spin = null; B.deform.smear = 0; B.deform.oy = 0; }
+    stopIdleClip(); oneShot = null;
+    if (B.state !== agent.state) B.setState(agent.state, t);
+    B.setExpression(agent.expr, t);
+  }
   stage.addEventListener('pointerdown', (e) => {
     hint.classList.add('gone');
-    if (onHim(e) && (!mascot.moving || (mascot.roll && canRoll()))) {
+    if (onHim(e) && (!mascot.moving || canRoll())) {
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
       try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
-      if (mascot.roll && canRoll()) { press.drag = mascot.grab(e.clientX, e.clientY, now()); stopIdleClip(); oneShot = null; }
+      if (mascot.roll && canRoll()) { takeHold(); press.drag = mascot.grab(e.clientX, e.clientY, now()); }
       return;
     }
     if (big) return; // the big one stays put: drag him to spin him, tap him to poke him
@@ -2601,8 +2654,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   stage.addEventListener('pointermove', (e) => {
     if (!press || e.pointerId !== press.id) return;
     if (!press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 && canRoll()) {
+      takeHold(); // first, so the face he springs back to is the agent's own
       press.drag = mascot.grab(press.x, press.y, now());
-      if (press.drag) { stopIdleClip(); oneShot = null; B.setExpression(agent.expr, now()); }
     }
     if (press.drag) mascot.drag(e.clientX, e.clientY, now());
     if (press.drag && big) cap.classList.add('gone');

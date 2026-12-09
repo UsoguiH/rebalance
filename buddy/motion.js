@@ -23,6 +23,7 @@
   const { clamp, lerp } = window.BuddyRig;
   const F = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, qx: 7, qy: 8, qz: 9, qw: 10, open: 11 };
   const TAU = Math.PI * 2;
+  const reducedMotion = !!(window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches);
   const seg01 = (x, a, b) => clamp((x - a) / (b - a));
   const Ease = window.BuddyRig.Ease;
   const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
@@ -237,7 +238,7 @@
       r.w[2] += clamp(-r.v[1] * 0.18, -2.5, 2.5);
       r.phase = 'free'; r.at = t;
       // pulled far and let go gently: he blinks first, then his face springs back
-      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.75) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
+      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.45) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
     }
     dizzyCheck(speed, t) {
       const r = this.roll, B = this.buddy;
@@ -255,12 +256,13 @@
           r.w = r.w.map((v) => v * f);
         } else {
           // spring home with a jelly wobble
-          const L = qlog(r.q), K = 95, C = 8.5;
+          const L = qlog(r.q), K = 95, C = t < r.wobbleUntil ? 4.8 : 8.5; // looser while the eyes pop back: it rocks twice
           r.w = r.w.map((v, i) => v + (-K * L[i] - C * v) * dt);
           const ang = Math.hypot(...L);
-          if (r.maxW > 6 && !r.react && ang < 0.45) r.react = { at: t };
-          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done)) {
-            this.roll = null; B.spin = null; return;
+          // the face is already coming round to the front: it arrives with ^ ^ (as in the reference)
+          if (r.maxW > 6 && !r.react && ang < 1.0) r.react = { at: t };
+          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done) && !(t < r.wobbleUntil)) {
+            this.roll = null; B.spin = null; B.spinGhosts = null; return;
           }
         }
         r.q = qnorm(qmul(qexp(r.w.map((v) => v * dt)), r.q));
@@ -270,20 +272,30 @@
       const R = r.react;
       if (R && !R.done) {
         const a = t - R.at;
-        if (a < 0.27) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
-        else if (a < 0.6) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
-        else { R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35); }
+        if (a < 0.34) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
+        else if (a < 0.74) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
+        else {
+          R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35);
+          // his eyes pop back with a jelly wobble: the face rocks and twists, then settles (~0.6 s)
+          r.w = [r.w[0] + 0.7, r.w[1] - 1.9, r.w[2] + 3.4]; r.wobbleUntil = t + 0.6;
+        }
       } else if (r.dizzy && r.phase === 'free' && Math.hypot(...r.w) < 5 && !R) {
         r.dizzy = false; B.setExpression(r.expr, t, 0.12); this.popEyes = t;
       }
       B.spin = r.q;
+      // speed trails: where the face was 1, 2 and 3 moments ago, fading, only when it moves fast
+      const w = r.phase === 'drag' ? r.v : r.w, sp = Math.hypot(...w), g = clamp((sp - 5) / 7);
+      if (g > 0.01 && !reducedMotion) {
+        const step = Math.min(0.012, 0.16 / sp);
+        B.spinGhosts = [0.42, 0.25, 0.12].map((o, k) => ({ q: qnorm(qmul(qexp(w.map((v) => -v * step * (k + 1))), r.q)), o: o * g }));
+      } else B.spinGhosts = null;
     }
     // the reference clip on its own, as if a finger did it (positions in body radii from his centre)
     spinDemo(t = now()) {
       if (this.act && this.act.kind !== 'blink') return;
       this.demo = { t0: t, i: 0, keys: [
-        [0.0, 'grab', 0, 0], [0.75, 'drag', 0.9, 0.1, 'inOut'], [0.95, 'release'],
-        [2.0, 'grab', 0.1, -0.2], [2.24, 'drag', 0.5, 1.75, 'in'], [2.25, 'release'],
+        [0.0, 'grab', 0, 0], [0.8, 'drag', 0.72, 0.2, 'inOut'], [1.05, 'release'],
+        [1.65, 'grab', 0.1, -0.2], [1.89, 'drag', 0.5, 1.75, 'in'], [1.9, 'release'],
       ] };
     }
     runDemo(t) {

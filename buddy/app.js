@@ -232,7 +232,7 @@
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
-    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (!agent.morph && !mascot.moving) { stopIdleClip(); oneShot = null; mascot.spinDemo(); } } },
+    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'big', label: 'Big', key: 'l', toggle: () => setBig(!big) },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
@@ -310,13 +310,23 @@
   // press on him: drag to give him a spin (his face rolls under your finger), or just tap to poke him
   let press = null;
   const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
-  const canRoll = () => !agent.morph && B.state === 'idle' && !(mascot.act && mascot.act.kind !== 'blink');
+  // (a wink from his idle life or a poke doesn't stop you: it is dropped when you take hold)
+  // (nor does a small move in place: a hop, nod or spin of his idle life stops when you grab him)
+  const IN_PLACE = new Set(['blink', 'hop', 'nod', 'spin', 'spit', 'swell']);
+  const canRoll = () => !agent.morph && (B.state === 'idle' || B.state === 'wink') && !(mascot.act && !IN_PLACE.has(mascot.act.kind));
+  function takeHold() {
+    const t = now(), a = mascot.act;
+    if (a && a.kind !== 'blink') { mascot.set(a.ax, a.ay); B.spin = null; B.deform.smear = 0; B.deform.oy = 0; }
+    stopIdleClip(); oneShot = null;
+    if (B.state !== agent.state) B.setState(agent.state, t);
+    B.setExpression(agent.expr, t);
+  }
   stage.addEventListener('pointerdown', (e) => {
     hint.classList.add('gone');
-    if (onHim(e) && (!mascot.moving || (mascot.roll && canRoll()))) {
+    if (onHim(e) && (!mascot.moving || canRoll())) {
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
       try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
-      if (mascot.roll && canRoll()) { press.drag = mascot.grab(e.clientX, e.clientY, now()); stopIdleClip(); oneShot = null; }
+      if (mascot.roll && canRoll()) { takeHold(); press.drag = mascot.grab(e.clientX, e.clientY, now()); }
       return;
     }
     if (big) return; // the big one stays put: drag him to spin him, tap him to poke him
@@ -327,8 +337,8 @@
   stage.addEventListener('pointermove', (e) => {
     if (!press || e.pointerId !== press.id) return;
     if (!press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 && canRoll()) {
+      takeHold(); // first, so the face he springs back to is the agent's own
       press.drag = mascot.grab(press.x, press.y, now());
-      if (press.drag) { stopIdleClip(); oneShot = null; B.setExpression(agent.expr, now()); }
     }
     if (press.drag) mascot.drag(e.clientX, e.clientY, now());
     if (press.drag && big) cap.classList.add('gone');

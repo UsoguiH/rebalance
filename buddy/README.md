@@ -25,8 +25,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - Small: he arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
 - **Give him a spin**: drag on him and his face rolls round his body like a ball under your
   finger. Let go and it springs back with a jelly wobble; pulled far, he blinks first. Flick him
-  hard and his face spins round and round with X X eyes, then comes back: `^ ^` for a moment,
-  X X, and his eyes pop back. (Recreated from the "give him a spin" reference clip, frame by
+  hard and his face spins round and round with X X eyes (fast, his eyes leave faded speed
+  trails), then comes back already wearing `^ ^`, then X X, and his eyes pop back with a jelly
+  wobble: the face rocks twice and settles. Timings follow the reference frame by frame
+  (`^ ^` 0.34 s, X X 0.4 s, one blink on letting go). Grabbing him also works in the middle of a
+  wink or a little idle move: it just stops. (Recreated from the "give him a spin" reference clip, frame by
   frame; Motion › Give him a spin (J) plays it on its own.)
 - **Tap him** and he reacts. His **eyes follow** the mouse or your finger, at their regular size,
   and on a phone he glances around on his own. While he stands he **breathes** and floats

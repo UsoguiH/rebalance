@@ -949,8 +949,13 @@
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
       // each eye: the exact traced shape (cut by a lid clip), a flat lid bar, and a chevron
+      // speed trails for a fast spin: faded copies of each eye a few milliseconds back along the
+      // roll (live <use> copies, so they show whatever the eye shows: X X, ^ ^ ...)
+      const ghostG = el('g', {}, this.motionG);
+      this.ghostEls = [0, 1, 2].map((j) => [0, 1].map((i) => el('use', { href: `#${this.id}eye${i}`, opacity: 0 }, ghostG)));
+      this.spinGhosts = null; this.eyeM = [null, null];
       this.eyeEls = G.eyes.map((d, i) => {
-        const g = el('g', {}, this.motionG);
+        const g = el('g', { id: `${this.id}eye${i}` }, this.motionG);
         const pv = G.eyePivots[i], k = U / G.radius;
         const clip = el('clipPath', { id: `${this.id}lid${i}`, clipPathUnits: 'userSpaceOnUse' }, defs);
         const clipPath = el('path', { d: lidClip(0, 0) }, clip);
@@ -1094,7 +1099,9 @@
         roll: p.gaze.roll + idle.dRoll,
       };
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
-      const lid = Math.min(idle.lid, forced);
+      // his own blinks keep clear of a called one (no accidental double blink) and of a spin
+      const since = t - this.blinkAt, own = this.spin || (since > -0.3 && since < 0.6) ? 1 : idle.lid;
+      const lid = Math.min(own, forced);
       this.render(p, gaze, lid, idle, t);
     }
 
@@ -1163,7 +1170,7 @@
       for (let i = 0; i < 2; i++) {
         const f = frames[i], e = p.eyes[i], node = this.eyeEls[i];
         const alpha = p.eyeAlpha * clamp(f.depth / 0.12);
-        if (alpha <= 0.01) { setA(node, 'opacity', 0); continue; }
+        if (alpha <= 0.01) { setA(node, 'opacity', 0); this.eyeM[i] = null; continue; }
         const rel = mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]);
         const ta = rad(e.tilt), c = Math.cos(ta), sn = Math.sin(ta);
         const open = 0.06 + 0.94 * clamp(Math.min(lid, e.open) * this.eyeOpen);
@@ -1183,6 +1190,7 @@
         const eo = this.eyeRide[i], k = eo.t == null || !(t >= eo.t) ? 1 : 1 - Math.exp(-Math.max(0, Math.min(0.1, t - eo.t)) / 0.045);
         eo.x += (offX - eo.x) * k; eo.y += (offY - eo.y) * k; eo.t = t;
         x += eo.x; y += eo.y;
+        this.eyeM[i] = { a: m.a, b: m.b, c: m.c, d: m.d, e: x, f: y, alpha, RS: mul(R, S) };
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
@@ -1208,6 +1216,29 @@
         if (crK >= 0.02) setA(P.cross, 'transform', `scale(${(crK * (0.6 + 0.4 * open)).toFixed(4)})`);
         setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
         if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
+      }
+
+      // spin trails: each copy is the live eye moved to where it was a moment ago (use = T * eye)
+      const gh = this.spin && this.spinGhosts;
+      for (let j = 0; j < 3; j++) {
+        const g = gh && gh[j], fr = g && g.o > 0.01 ? gazeFrames(gaze, p.split, quatToMat(g.q)) : null;
+        for (let i = 0; i < 2; i++) {
+          const use = this.ghostEls[j][i], M = this.eyeM[i];
+          if (!fr || !M || M.alpha < 0.05) { setA(use, 'opacity', 0); continue; }
+          const f = fr[i], ga = p.eyeAlpha * clamp(f.depth / 0.12);
+          const det = M.a * M.d - M.b * M.c;
+          if (ga < 0.02 || Math.abs(det) < 1e-6) { setA(use, 'opacity', 0); continue; }
+          const gm = mul(mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]), M.RS);
+          const rr = radiusAt(sil, Math.atan2(f.y, f.x));
+          const gx = (f.x * rr * sil.sx + (sil.cx || 0) + ox) * U + this.eyeRide[i].x, gy = (f.y * rr * sil.sy + (sil.cy || 0) + oy) * U + this.eyeRide[i].y;
+          // T = ghost * inverse(eye)
+          const ia = M.d / det, ib = -M.b / det, ic = -M.c / det, id = M.a / det;
+          const ie = -(ia * M.e + ic * M.f), iff = -(ib * M.e + id * M.f);
+          const Ta = gm.a * ia + gm.c * ib, Tb = gm.b * ia + gm.d * ib, Tc = gm.a * ic + gm.c * id, Td = gm.b * ic + gm.d * id;
+          const Te = gm.a * ie + gm.c * iff + gx, Tf = gm.b * ie + gm.d * iff + gy;
+          setA(use, 'opacity', clamp((g.o * ga) / M.alpha).toFixed(3));
+          setA(use, 'transform', `matrix(${Ta.toFixed(5)},${Tb.toFixed(5)},${Tc.toFixed(5)},${Td.toFixed(5)},${r2(Te)},${r2(Tf)})`);
+        }
       }
 
       // notification dot + notch: from the pose (the notify state), else the persistent badge
