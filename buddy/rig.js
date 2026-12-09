@@ -22,6 +22,14 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const rad = (d) => (d * Math.PI) / 180;
   const r2 = (v) => Math.round(v * 100) / 100;
+  // set an attribute only when its value changes: unchanged writes still cost the browser a
+  // style recalc, and most of his parts sit still in any given frame
+  const setA = (node, k, v) => {
+    const c = node.__a || (node.__a = Object.create(null));
+    if (c[k] === v) return;
+    c[k] = v; node.setAttribute(k, v);
+  };
+  const remA = (node, k) => { if (node.__a && k in node.__a) { delete node.__a[k]; node.removeAttribute(k); } };
   const Ease = {
     outCubic: (t) => 1 - (1 - t) ** 3,
     inOutCubic: (t) => (t < 0.5 ? 4 * t ** 3 : 1 - (-2 * t + 2) ** 3 / 2),
@@ -655,9 +663,12 @@
       this.propsBack = el('g', {}, this.motionG);
       this.backArcs = el('g', {}, this.motionG);
       this.dotsBack = el('g', {}, this.motionG);
-      this.bodyPath = el('path', { fill: this.colors.body, mask: `url(#${this.id}m)` }, this.motionG);
+      // the outline is written in whole tenths (integers print much faster than decimals), so the
+      // path sits in a 1/10 scale group; the mask goes on the group, in the normal units
+      this.bodyG = el('g', {}, this.motionG);
+      this.bodyPath = el('path', { fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
+      this.masked = false;
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
-      this.notifPing = el('circle', { r: 0, fill: 'none', stroke: '#2496e8', 'stroke-width': 0 }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
       // each eye: the exact traced shape (cut by a lid clip), a flat lid bar, and a chevron
       this.eyeEls = G.eyes.map((d, i) => {
@@ -726,6 +737,11 @@
       if (STATE.get(this.state).blinkIn) this.blinkAt = t;
     }
     blink(t) { this.blinkAt = t; }
+    useMask(on) {
+      if (on === this.masked) return;
+      this.masked = on;
+      if (on) setA(this.bodyG, 'mask', `url(#${this.id}m)`); else remA(this.bodyG, 'mask');
+    }
     // a status dot on his shoulder that stays on through any state (null = off)
     setBadge(color, t) {
       const b = this.badge;
@@ -809,7 +825,7 @@
           pts[2 * i] = px + ux * w; pts[2 * i + 1] = py + uy * w;
         }
       }
-      this.bodyPath.setAttribute('d', smoothPath(pts));
+      setA(this.bodyPath, 'd', smoothPath(pts));
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
@@ -822,11 +838,11 @@
         const px = X.px * U, py2 = X.py * U;
         tf = `translate(${r2(X.tx * U)} ${r2(X.ty * U)}) translate(${r2(px)} ${r2(py2)}) rotate(${r2(X.rot)}) scale(${(X.s * X.sx).toFixed(4)} ${(X.s * X.sy).toFixed(4)}) translate(${r2(-px)} ${r2(-py2)}) ` + tf;
       }
-      this.motionG.setAttribute('transform', tf);
-      this.keyholeEl.setAttribute('opacity', p.keyhole > 0.01 ? 1 : 0);
+      setA(this.motionG, 'transform', tf);
+      setA(this.keyholeEl, 'opacity', p.keyhole > 0.01 ? 1 : 0);
       if (p.keyhole > 0.01) {
         const kh = p.keyhole, kx = (sil.cx + ox) * U, ky = (sil.cy + 0.3 + oy) * U;
-        this.keyholeEl.setAttribute('transform', `translate(${r2(kx)} ${r2(ky)}) scale(${(kh * 0.9).toFixed(3)})`);
+        setA(this.keyholeEl, 'transform', `translate(${r2(kx)} ${r2(ky)}) scale(${(kh * 0.9).toFixed(3)})`);
       }
 
       // eyes
@@ -835,7 +851,7 @@
       for (let i = 0; i < 2; i++) {
         const f = frames[i], e = p.eyes[i], node = this.eyeEls[i];
         const alpha = p.eyeAlpha * clamp(f.depth / 0.12);
-        if (alpha <= 0.01) { node.setAttribute('opacity', 0); continue; }
+        if (alpha <= 0.01) { setA(node, 'opacity', 0); continue; }
         const rel = mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]);
         const ta = rad(e.tilt), c = Math.cos(ta), sn = Math.sin(ta);
         const open = 0.06 + 0.94 * clamp(Math.min(lid, e.open) * this.eyeOpen);
@@ -850,53 +866,42 @@
           const side = d.capSide == null ? smoothSign((f.x * ux + f.y * uy) / 0.12) : d.capSide;
           x += ux * side * sm * U; y += uy * side * sm * U;
         }
-        node.setAttribute('opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
-        node.setAttribute('transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
+        setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
+        setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
         const P = node._p, ch = clamp(e.chev || 0), mir = i === 0 ? 1 : -1;
         const eyeY = open * clamp(1 - 2 * ch), chY = open * clamp(2 * ch - 1);
-        P.shape.setAttribute('transform', `scale(1 ${eyeY.toFixed(4)})`);
-        P.shape.setAttribute('opacity', eyeY < 0.02 ? 0 : 1);
+        setA(P.shape, 'transform', `scale(1 ${eyeY.toFixed(4)})`);
+        setA(P.shape, 'opacity', eyeY < 0.02 ? 0 : 1);
         const lidV = clamp(e.lid || 0), lidA = (e.lidAngle || 0) * mir, key = lidV.toFixed(3) + '|' + lidA.toFixed(2);
         if (key !== P.lidKey) {
           P.lidKey = key;
-          P.clipPath.setAttribute('d', lidClip(lidV, lidA));
+          setA(P.clipPath, 'd', lidClip(lidV, lidA));
           const yl = LID_TOP + lidV * LID_SPAN;
-          P.bar.setAttribute('transform', `rotate(${r2(lidA)} 0 ${r2(yl)}) translate(0 ${r2(yl)})`);
+          setA(P.bar, 'transform', `rotate(${r2(lidA)} 0 ${r2(yl)}) translate(0 ${r2(yl)})`);
         }
-        P.bar.setAttribute('opacity', clamp(e.lidBar || 0).toFixed(3));
-        P.chev.setAttribute('opacity', chY < 0.02 ? 0 : 1);
-        P.chev.setAttribute('transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
+        setA(P.bar, 'opacity', clamp(e.lidBar || 0).toFixed(3));
+        setA(P.chev, 'opacity', chY < 0.02 ? 0 : 1);
+        setA(P.chev, 'transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
       }
 
       // notification dot + notch: from the pose (the notify state), else the persistent badge
-      let n = p.notif, color = '#2496e8', ping = 0;
+      let n = p.notif, color = '#2496e8';
       const bk = !n && this.badge ? this.badgeK(t) : 0;
       if (bk > 0.002) {
         const a = rad(-42), b = this.badge, r = 0.15 * bk;
         n = { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r: Math.max(0, r), notch: Math.max(0, r + 0.054 * Math.min(1, bk)) };
         color = b.color;
-        // a soft ping ring every 2.4 s once it has landed, and a gentle pulse
-        if (b.on) {
-          const age = t - b.at - 0.5;
-          if (age > 0) { ping = (age % 2.4) / 1.1; n.r *= 1 + 0.06 * Math.exp(-((age % 2.4) * 7)) * Math.sin((age % 2.4) * 30); }
-        }
       }
       if (n) {
         const rr = radiusAt(sil, Math.atan2(n.y, n.x));
         const x = (n.x * rr + ox) * U, y = (n.y * rr + oy) * U;
-        this.notifDot.setAttribute('cx', r2(x)); this.notifDot.setAttribute('cy', r2(y)); this.notifDot.setAttribute('r', r2(n.r * U));
-        this.notifDot.setAttribute('fill', color);
-        this.notch.setAttribute('cx', r2(x)); this.notch.setAttribute('cy', r2(y)); this.notch.setAttribute('r', r2(n.notch * U));
-        if (ping > 0 && ping < 1) {
-          const e = Ease.outQuint(ping);
-          this.notifPing.setAttribute('cx', r2(x)); this.notifPing.setAttribute('cy', r2(y));
-          this.notifPing.setAttribute('r', r2(n.r * U * (1 + e * 1.1)));
-          this.notifPing.setAttribute('stroke', color);
-          this.notifPing.setAttribute('stroke-width', r2(n.r * U * 0.5 * (1 - e)));
-          this.notifPing.setAttribute('opacity', (0.55 * (1 - ping)).toFixed(3));
-        } else this.notifPing.setAttribute('r', 0);
-      } else { this.notifDot.setAttribute('r', 0); this.notch.setAttribute('r', 0); this.notifPing.setAttribute('r', 0); }
+        setA(this.notifDot, 'cx', r2(x)); setA(this.notifDot, 'cy', r2(y)); setA(this.notifDot, 'r', r2(n.r * U));
+        setA(this.notifDot, 'fill', color);
+        setA(this.notch, 'cx', r2(x)); setA(this.notch, 'cy', r2(y)); setA(this.notch, 'r', r2(n.notch * U));
+      } else { setA(this.notifDot, 'r', 0); setA(this.notch, 'r', 0); }
+      // the mask is only attached while something is cut out of him (it costs a lot to paint)
+      this.useMask(!!n || p.keyhole > 0.01);
 
       // dots
       const dots = p.dots.filter((q) => q.opacity > 0.01 && q.r > 5e-4);
@@ -906,7 +911,7 @@
         if (i < dots.length) {
           const q = dots[i];
           if (c.parentNode !== parent) parent.appendChild(c);
-          c.setAttribute('cx', r2((q.x + ox) * U)); c.setAttribute('cy', r2((q.y + oy) * U)); c.setAttribute('r', r2(q.r * U)); c.setAttribute('opacity', q.opacity.toFixed(3));
+          setA(c, 'cx', r2((q.x + ox) * U)); setA(c, 'cy', r2((q.y + oy) * U)); setA(c, 'r', r2(q.r * U)); setA(c, 'opacity', q.opacity.toFixed(3));
         } else if (c.parentNode) c.remove();
       });
       void other;
@@ -926,12 +931,12 @@
           this.arcPool.set(a.id, rec);
         }
         const ap = arcPaths(a.seed, a.t, U);
-        rec.grad.setAttribute('x1', r2(ap.grad.x1 + ox * U)); rec.grad.setAttribute('y1', r2(ap.grad.y1 + oy * U));
-        rec.grad.setAttribute('x2', r2(ap.grad.x2 + ox * U)); rec.grad.setAttribute('y2', r2(ap.grad.y2 + oy * U));
-        ap.grad.stops.forEach((c, i) => rec.stops[i].setAttribute('stop-color', c));
+        setA(rec.grad, 'x1', r2(ap.grad.x1 + ox * U)); setA(rec.grad, 'y1', r2(ap.grad.y1 + oy * U));
+        setA(rec.grad, 'x2', r2(ap.grad.x2 + ox * U)); setA(rec.grad, 'y2', r2(ap.grad.y2 + oy * U));
+        ap.grad.stops.forEach((c, i) => setA(rec.stops[i], 'stop-color', c));
         for (const [node, dd] of [[rec.front, ap.front], [rec.back, ap.back]]) {
-          node.setAttribute('d', dd); node.setAttribute('stroke-width', r2(ap.width)); node.setAttribute('opacity', a.opacity.toFixed(3));
-          node.setAttribute('transform', `translate(${r2(ox * U)} ${r2(oy * U)})`);
+          setA(node, 'd', dd); setA(node, 'stroke-width', r2(ap.width)); setA(node, 'opacity', a.opacity.toFixed(3));
+          setA(node, 'transform', `translate(${r2(ox * U)} ${r2(oy * U)})`);
         }
       }
       for (const [id, rec] of this.arcPool) if (!live.has(id)) { rec.grad.remove(); rec.front.remove(); rec.back.remove(); this.arcPool.delete(id); }
@@ -950,15 +955,15 @@
         }
         if (node.parentNode !== parent) parent.appendChild(node);
         const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c);
-        node.setAttribute('d', q.d);
-        node.setAttribute('fill', q.fill ? col(q.fill) : 'none');
-        node.setAttribute('stroke', q.stroke ? col(q.stroke) : 'none');
-        if (q.sw) node.setAttribute('stroke-width', q.sw);
-        if (q.dash != null) { node.setAttribute('pathLength', 1); node.setAttribute('stroke-dasharray', `${Math.max(0, q.dash).toFixed(4)} 2`); }
-        else { node.removeAttribute('pathLength'); node.removeAttribute('stroke-dasharray'); }
-        node.setAttribute('opacity', op >= 0.999 ? 1 : op.toFixed(3));
+        setA(node, 'd', q.d);
+        setA(node, 'fill', q.fill ? col(q.fill) : 'none');
+        setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
+        if (q.sw) setA(node, 'stroke-width', q.sw);
+        if (q.dash != null) { setA(node, 'pathLength', 1); setA(node, 'stroke-dasharray', `${Math.max(0, q.dash).toFixed(4)} 2`); }
+        else { remA(node, 'pathLength'); remA(node, 'stroke-dasharray'); }
+        setA(node, 'opacity', op >= 0.999 ? 1 : op.toFixed(3));
         const ax = (q.ax || 0) * U, ay = (q.ay || 0) * U;
-        node.setAttribute('transform', `translate(${r2(((q.x || 0) + ox) * U)} ${r2(((q.y || 0) + oy) * U)}) translate(${r2(ax)} ${r2(ay)}) rotate(${r2(q.rot || 0)}) scale(${(sc * (q.sx ?? 1)).toFixed(4)} ${(sc * (q.sy ?? 1)).toFixed(4)}) translate(${r2(-ax)} ${r2(-ay)})`);
+        setA(node, 'transform', `translate(${r2(((q.x || 0) + ox) * U)} ${r2(((q.y || 0) + oy) * U)}) translate(${r2(ax)} ${r2(ay)}) rotate(${r2(q.rot || 0)}) scale(${(sc * (q.sx ?? 1)).toFixed(4)} ${(sc * (q.sy ?? 1)).toFixed(4)}) translate(${r2(-ax)} ${r2(-ay)})`);
       }
       for (const [id, node] of this.propPool) if (!seen.has(id)) { node.remove(); this.propPool.delete(id); }
     }
@@ -1001,16 +1006,37 @@
   const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path
+  // Smooth closed path through the outline. The outline has far more points than the eye needs
+  // (under a pixel apart), so it keeps every 3rd point plus the sharp spots (drip tips and corners)
+  // with their neighbours, and joins them with a Catmull-Rom curve in index space: the same shape
+  // as the full curve, about a third of the path to build, parse and paint every frame.
+  const KEEP = new Uint8Array(N), IDX = new Int32Array(N);
+  const SHARP2 = 0.04; // squared bend (units of U) that marks a point as sharp: curvature radius under ~6 U
+  const f1 = (v) => Math.round(v * 10); // tenths of a unit, as an integer
   function smoothPath(p) {
-    const n = p.length / 2, k = 1 / 6;
-    const X = (i) => p[2 * ((i + n) % n)], Y = (i) => p[2 * ((i + n) % n) + 1];
-    let d = 'M' + r2(X(0)) + ' ' + r2(Y(0));
+    const n = p.length / 2;
+    KEEP.fill(0);
+    for (let i = 0; i < n; i += 3) KEEP[i] = 1;
     for (let i = 0; i < n; i++) {
-      const c1x = X(i) + (X(i + 1) - X(i - 1)) * k, c1y = Y(i) + (Y(i + 1) - Y(i - 1)) * k;
-      const c2x = X(i + 1) - (X(i + 2) - X(i)) * k, c2y = Y(i + 1) - (Y(i + 2) - Y(i)) * k;
-      d += 'C' + r2(c1x) + ' ' + r2(c1y) + ' ' + r2(c2x) + ' ' + r2(c2y) + ' ' + r2(X(i + 1)) + ' ' + r2(Y(i + 1));
+      const a = (i + n - 1) % n, b = (i + 1) % n;
+      const dx = p[2 * a] + p[2 * b] - 2 * p[2 * i], dy = p[2 * a + 1] + p[2 * b + 1] - 2 * p[2 * i + 1];
+      if (dx * dx + dy * dy > SHARP2) { KEEP[a] = KEEP[i] = KEEP[b] = 1; }
     }
-    return d + 'Z';
+    let m = 0;
+    for (let i = 0; i < n; i++) if (KEEP[i]) IDX[m++] = i;
+    const at = (j) => IDX[(j + m) % m] + (j < 0 ? -n : j >= m ? n : 0); // unwrapped index
+    const X = (j) => p[2 * IDX[(j + m) % m]], Y = (j) => p[2 * IDX[(j + m) % m] + 1];
+    const parts = new Array(m + 2);
+    parts[0] = 'M' + f1(X(0)) + ' ' + f1(Y(0));
+    for (let j = 0; j < m; j++) {
+      const t0 = at(j - 1), t1 = at(j), t2 = at(j + 1), t3 = at(j + 2), h = (t2 - t1) / 3;
+      const k1 = h / (t2 - t0), k2 = h / (t3 - t1);
+      const c1x = X(j) + (X(j + 1) - X(j - 1)) * k1, c1y = Y(j) + (Y(j + 1) - Y(j - 1)) * k1;
+      const c2x = X(j + 1) - (X(j + 2) - X(j)) * k2, c2y = Y(j + 1) - (Y(j + 2) - Y(j)) * k2;
+      parts[j + 1] = 'C' + f1(c1x) + ' ' + f1(c1y) + ' ' + f1(c2x) + ' ' + f1(c2y) + ' ' + f1(X(j + 1)) + ' ' + f1(Y(j + 1));
+    }
+    parts[m + 1] = 'Z';
+    return parts.join('');
   }
 
   window.Buddy = Buddy;

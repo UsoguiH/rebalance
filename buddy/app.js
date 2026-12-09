@@ -234,8 +234,22 @@
   }
 
   // he arrives the way the reference does
+  // The entrance waits until the page has settled (web font in, first frames painted), so nothing
+  // else competes with it for the first frames and a late font swap can't reflow the page mid-swoop.
+  // Meanwhile he is drawn hidden, which also warms up the rig code before it has to run at 60 fps.
   const h = home();
-  if (reduced) mascot.set(h.x, h.y); else mascot.enter(h.x, h.y, now() + 0.35);
+  if (reduced) mascot.set(h.x, h.y);
+  else {
+    mascot.set(-1e4, -1e4); mascot.layer.style.visibility = 'hidden';
+    const fonts = document.fonts ? document.fonts.ready : Promise.resolve();
+    const loaded = document.readyState === 'complete' ? Promise.resolve() : new Promise((r) => addEventListener('load', r, { once: true }));
+    const settle = () => new Promise((r) => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
+    Promise.race([Promise.all([fonts, loaded]), new Promise((r) => setTimeout(r, 2000))]).then(settle).then(() => {
+      const p = home();
+      mascot.enter(p.x, p.y, now() + 0.1);
+      mascot.layer.style.visibility = '';
+    });
+  }
   setAgentState('idle');
   mark('face', 'neutral');
   requestAnimationFrame(frame);

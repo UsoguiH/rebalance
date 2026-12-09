@@ -78,6 +78,8 @@
   class Mascot {
     constructor(host, opts = {}) {
       this.layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      // taps on him are found by distance, so the browser never has to hit-test his outline
+      this.layer.style.pointerEvents = 'none';
       host.appendChild(this.layer);
       this.buddy = new window.Buddy(this.layer, opts);
       this.radius = opts.radius || 72;
@@ -266,7 +268,8 @@
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);
-      this.layer.setAttribute('transform', `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) scale(${((R * s) / 100).toFixed(5)})`);
+      const tf = `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) scale(${((R * s) / 100).toFixed(5)})`;
+      if (tf !== this._tf) { this._tf = tf; this.layer.setAttribute('transform', tf); }
     }
   }
 

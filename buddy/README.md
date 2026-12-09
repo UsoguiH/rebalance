@@ -23,7 +23,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Agent** (keys 1–9, 0, Z): Idle, Listening, Thinking (loading dots), Coding, Got an idea
   (light bulb), Has a question (?), Needs you (!), Needs permission (lock), New message (blue dot, M),
   Warning (orange dot, X), Done, Error (red dot), Asleep. The status dot pops onto his
-  shoulder, cuts a small notch in his body, and sends out a soft ping every few seconds.
+  shoulder and cuts a small notch in his body; it stays still (no pulse).
 - **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
   keeps its own animation:
   - **Lock**: the shackle comes down and clicks, and the keyhole appears. Now and then the
@@ -123,6 +123,14 @@ slide onto the cap they ride on, as in the video.
 - **Life layer**: eye wander, a small breath anchored at his base (`buddy.breath`,
   `buddy.breathPeriod`), and a blink schedule. `Mascot` adds the idle bob and sway
   (`mascot.sway`).
+- **Speed** (built to hold 60 fps on slow phones):
+  - The outline path keeps every 3rd point plus the sharp spots, joined with an index-space
+    Catmull-Rom. It renders the same shape as all 540 points, written as integer tenths.
+  - The mask (the notch and keyhole cut) is attached only while something is cut out of him.
+  - SVG attributes are written only when they change, and his layer has `pointer-events: none`
+    (taps on him are found by distance).
+  - The first entrance waits for the web font and a few settled frames, so nothing reflows
+    mid-swoop. The dock has no backdrop blur.
 
 ## Files
 
