@@ -46,6 +46,7 @@
     inQuad: (t) => t * t,
     outBack: (t, s = 1.70158) => 1 + (s + 1) * (t - 1) ** 3 + s * (t - 1) ** 2,
     inCubic: (t) => t * t * t,
+    inBack: (t, s = 1.70158) => (s + 1) * t ** 3 - s * t ** 2,
     inOutSine: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t),
   };
 
@@ -726,7 +727,6 @@
     });
   }
 
-  // Listening: ripples come in to him, he leans into them and his eyes open up a little with the voice
   // Listening (as Grok Bot does: attentive, present but not prominent): he turns to face you,
   // tilts his head a little and leans in, eyes open and soft-reacting to your voice, and gives a
   // small "mm-hm" nod now and then. No extra symbols around him.
@@ -978,6 +978,75 @@
     });
   }
 
+  // Muted: your mic is off. A small mic pops up over his head and a slash draws across it; he
+  // glances up at it, then back at you, calm and still there, and checks it again now and then.
+  const MIC = { x: 0.2, y: -1.38, k: 1.7, slash: '#6b7360' };
+  const MIC_D = [
+    'M-6.5 -11.5A6.5 6.5 0 0 1 6.5 -11.5V0.5A6.5 6.5 0 0 1 -6.5 0.5Z', // capsule
+    'M-12 -1A12 12 0 0 0 12 -1', // holder
+    'M0 11V18M-7.5 18H7.5', // stem and base
+  ];
+  function mutedPose(t) {
+    const pop = Ease.outBack(seg(t, 0.12, 0.45), 2.2), slash = Ease.outCubic(seg(t, 0.42, 0.78));
+    const cyc = t < 1.4 ? -1 : (t - 1.4) % 4.2;
+    const up0 = Math.sin(Math.PI * seg(t, 0.25, 1.35));
+    const up = Math.max(up0, cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 2.6, 3.5)));
+    const bob = 0.015 * Math.sin(t * 2.1);
+    const at = { x: MIC.x, y: MIC.y + bob, s: pop * MIC.k, ax: 0, ay: 0.18 };
+    const props = [
+      { id: 'micBody', d: MIC_D[0], fill: 'body', ...at },
+      { id: 'micHold', d: MIC_D[1], stroke: 'body', sw: 4.5, cap: 'round', ...at },
+      { id: 'micStem', d: MIC_D[2], stroke: 'body', sw: 4.5, cap: 'round', ...at },
+      { id: 'micSlash', d: 'M-15 -19L15 17', stroke: MIC.slash, sw: 5, cap: 'round', dash: slash, ...at },
+    ];
+    const br = 0.008 * Math.sin(t * 1.7);
+    return pose({
+      sil: { k: 1 + br },
+      gaze: { yaw: REST.yaw - 6 * up, pitch: REST.pitch + 18 * up, roll: 0 },
+      eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props,
+      xf: { ty: -0.02 * up, py: 1 },
+    });
+  }
+
+  // Interrupted: you cut in while he was talking. He stops mid-word: his last ripple pulls back
+  // into him, he jolts back with wide eyes, blinks, and settles to listen (Listening follows).
+  function interruptedPose(t) {
+    const jolt = Math.sin(Math.PI * seg(t, 0, 0.22)) * (1 - seg(t, 0.22, 0.5) * 0.4);
+    const wide = Math.sin(Math.PI * seg(t, 0.02, 0.55));
+    const blink = Math.sin(Math.PI * seg(t, 0.55, 0.75));
+    const pull = seg(t, 0, 0.3), c = rad(-18), half = rad(28 - 12 * pull);
+    const props = pull < 1 ? [{ id: 'cut', d: arcD(1.7 - 0.5 * Ease.inCubic(pull), c - half, c + half), stroke: 'body', sw: 9, opacity: 1 - pull, back: true }] : [];
+    const E = { ...NEUTRAL_EYE, sx: 1 + 0.06 * wide, sy: 1 + 0.16 * wide, open: 1 - 0.9 * blink };
+    return pose({
+      gaze: { yaw: REST.yaw - 3 * wide, pitch: REST.pitch + 5 * wide, roll: 0 },
+      eyes: [E, E],
+      props,
+      xf: { rot: -3.5 * jolt, ty: -0.03 * jolt, sy: 1 + 0.035 * jolt, sx: 1 - 0.02 * jolt, py: 1 },
+    });
+  }
+
+  // Stopped: you stopped his task (over, not paused). A stop badge pops onto his shoulder, he
+  // lets out a breath and closes his eyes for a beat, then the badge goes and he is back (Idle follows).
+  function stoppedPose(t) {
+    const a = rad(-40), bx = Math.cos(a) * 0.98, by = Math.sin(a) * 0.98;
+    const b = Ease.outBack(seg(t, 0.1, 0.4), 2.6) * (1 - Ease.inBack(seg(t, 1.85, 2.2), 1.6));
+    const sq = Ease.outBack(seg(t, 0.25, 0.5), 2);
+    const sigh = Math.sin(Math.PI * seg(t, 0.45, 1.5));
+    const shut = Math.sin(Math.PI * seg(t, 0.6, 1.3));
+    const E = { ...NEUTRAL_EYE, open: 1 - 0.92 * shut };
+    return pose({
+      sil: { k: 1 - 0.015 * sigh },
+      gaze: { yaw: REST.yaw, pitch: REST.pitch - 7 * sigh, roll: 0 },
+      eyes: [E, E],
+      props: [
+        { id: 'stopBadge', d: circ(0.27), fill: 'body', stroke: '#ffffff', sw: 7, x: bx, y: by, s: Math.max(0, b) },
+        { id: 'stopSq', d: 'M-7.5 -11.5H7.5A4 4 0 0 1 11.5 -7.5V7.5A4 4 0 0 1 7.5 11.5H-7.5A4 4 0 0 1 -11.5 7.5V-7.5A4 4 0 0 1 -7.5 -11.5Z', fill: 'eye', x: bx, y: by, s: Math.max(0, b) * sq },
+      ],
+      xf: { sy: 1 - 0.04 * sigh, sx: 1 + 0.015 * sigh, ty: 0.02 * sigh, py: 1 },
+    });
+  }
+
   // Got it: a nod, ^ ^, and a check badge pops onto his shoulder
   function gotitPose(t) {
     const b = Ease.outBack(seg(t, 0.15, 0.45), 2.6), dash = Ease.outCubic(seg(t, 0.35, 0.7));
@@ -1100,6 +1169,9 @@
     { id: 'gotit', label: 'Got it', duration: 2, morph: 0.25, hold: true, pose: gotitPose },
     { id: 'celebrate', label: 'Celebrate', duration: 3, morph: 0.3, hold: true, pose: celebratePose },
     { id: 'confused', label: 'Confused', duration: 3.4, morph: 0.45, hold: true, pose: confusedPose },
+    { id: 'muted', label: 'Muted', duration: 3, morph: 0.45, hold: true, pose: mutedPose },
+    { id: 'interrupted', label: 'Interrupted', duration: 1.2, morph: 0.08, hold: true, pose: interruptedPose },
+    { id: 'stopped', label: 'Stopped', duration: 2.4, morph: 0.3, hold: true, pose: stoppedPose },
     { id: 'wave', label: 'Wave', duration: 2.72, morph: 0.12, hold: true, scripted: true, pose: wavePose },
   );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }

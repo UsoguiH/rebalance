@@ -55,7 +55,9 @@
   const AGENT = [
     { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
     { id: 'listening', label: 'Listening', key: '2', state: 'listening', expr: 'neutral', follow: 1.15, live: true },
+    { id: 'muted', label: 'Muted', status: 'Mic off', key: null, state: 'muted', expr: 'neutral', follow: 0.6 },
     { id: 'speaking', label: 'Speaking', key: 's', state: 'speaking', expr: 'neutral', follow: 0.5, live: true },
+    { id: 'interrupted', label: 'Interrupted', key: null, state: 'interrupted', expr: 'neutral', follow: 0.8, next: 'listening', hold: 1.15 },
     { id: 'connecting', label: 'Connecting', key: 'n', state: 'connecting', expr: 'neutral', follow: 0, live: true, morph: true },
     { id: 'waiting', label: 'Waiting', key: 't', state: 'typing', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'thinking', label: 'Thinking', key: '3', state: 'spinner', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
@@ -80,6 +82,7 @@
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
+    { id: 'stopped', label: 'Stopped', key: null, state: 'stopped', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.3 },
     { id: 'offline', label: 'Offline', key: 'o', state: 'offline', expr: 'neutral', follow: 0, morph: true, breath: 0.004, sway: 0.4 },
   ];
   const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline'];
@@ -240,7 +243,7 @@
   }
   function stopMic() { if (!mic) return; mic.stream.getTracks().forEach((k) => k.stop()); mic.ctx.close(); mic = null; }
   function toggleMic() {
-    if (mic) { stopMic(); return false; }
+    if (mic) { stopMic(); if (agent.id === 'listening') setAgentState('muted'); return false; }
     startMic().then((ok) => { const m = MOVES.find((x) => x.id === 'mic'); if (m) m.el.classList.toggle('on', ok); });
     return true;
   }
@@ -250,7 +253,11 @@
     let sum = 0; for (const v of mic.buf) sum += v * v;
     const rms = Math.sqrt(sum / mic.buf.length);
     mic.floor = Math.min(rms, mic.floor * 1.002 + 1e-5); // follow the room's noise floor
-    B.voice(clamp((rms - mic.floor * 1.6) * 9), t);
+    const lv = clamp((rms - mic.floor * 1.6) * 9);
+    B.voice(lv, t);
+    // you talk over him while he speaks: he stops and listens
+    if (agent.id === 'speaking' && lv > 0.45) { mic.over = (mic.over || 0) + 1; if (mic.over > 18) { mic.over = 0; setAgentState('interrupted'); } }
+    else mic.over = Math.max(0, (mic.over || 0) - 2);
   }
 
   const MOVES = [
@@ -714,9 +721,10 @@
     return `${dot}<span class="w">${esc(a.status || a.label)}</span>${ell}`;
   }
   // the bubble is only for words: while he speaks (or says a line), and for states that need you
-  // to read something (he's stuck, has a question, needs permission, hit an error, is paused).
+  // to read something (he's stuck, has a question, needs permission, hit an error, is paused,
+  // has a new message or a warning).
   // Everything else he shows with his body alone, no bubble.
-  const NEEDS_TEXT = new Set(['blocked', 'attention', 'question', 'locked', 'error', 'paused']);
+  const NEEDS_TEXT = new Set(['blocked', 'attention', 'question', 'locked', 'error', 'paused', 'message', 'warning']);
   function showTag(a) {
     if (!tag) return;
     if (a.id !== 'speaking') T.say = null;

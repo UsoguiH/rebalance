@@ -54,7 +54,8 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Agent**: Idle (1), Listening (2), Speaking (S), Connecting (N), Waiting (T, typing dots),
   Thinking (3, loading dots), Coding (4), Got an idea (5, light bulb), Has a question (6, ?),
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
-  Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O).
+  Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O),
+  Muted, Interrupted, Stopped.
   Agentic work states (his own body, with a few parts beside him):
   - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns
     into the ring (a hole opens through him, white glass on lime, deep-blue glass on blue), his
@@ -125,6 +126,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Offline**: he greys out and droops. A Wi-Fi sign over his head keeps retrying: the bars
     light up one by one while he looks up hopefully, then it fails, the slash draws back across
     and he sighs.
+  - **Stopped**: you stopped his task (it is over, unlike Paused). A stop badge pops onto his
+    shoulder, he lets out a breath and closes his eyes for a beat, then the badge goes and he
+    is back to Idle.
 
   He travels as himself: click somewhere while he is a symbol and he morphs back, walks
   there, then turns back into the symbol. Tap a symbol to replay its animation.
@@ -134,6 +138,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Listening**: attentive, present but not prominent: he turns to face you, tilts his
     head a little and leans in, his eyes open a touch with your voice, and he gives a small
     "mm-hm" nod now and then. No symbols around him.
+  - **Muted**: your mic is off. A small mic pops up over his head and a slash draws across it;
+    he glances up at it, then back at you, and checks it again now and then. Turning the
+    microphone off while he listens switches him to Muted.
+  - **Interrupted**: you talk over him while he speaks. He stops mid-word, his last ripple
+    pulls back into him, he jolts back with wide eyes, blinks, and goes to Listening. With the
+    microphone on this happens by itself when your voice stays loud for about a third of a second.
   - **Use microphone** (Motion tab) makes Listening follow your real voice. Otherwise both
     states play a made-up speech rhythm. An app feeds the real level with
     `mascot.buddy.voice(level)` every frame (TTS output while he speaks, the mic while he listens).
