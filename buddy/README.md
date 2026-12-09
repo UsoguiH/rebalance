@@ -16,7 +16,13 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 
 ## The page
 
-- He arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
+- **Big** (the default, like the ball in the "give him a spin" clip): he fills the width and
+  rises from behind the dock, with "Give him a spin / drag him round" above him. He pops in
+  where he stands and stays put: drag him to spin him, tap him to poke him. When he turns
+  into a symbol (hopping dots, laptop, lock...) he glides up to the middle so all of it shows,
+  a little smaller on a phone, and settles back down after. Motion › Big (L) switches to the
+  small Buddy who walks about; so does opening the page with `?small`.
+- Small: he arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
 - **Give him a spin**: drag on him and his face rolls round his body like a ball under your
   finger. Let go and it springs back with a jelly wobble; pulled far, he blinks first. Flick him
   hard and his face spins round and round with X X eyes, then comes back: `^ ^` for a moment,
@@ -92,7 +98,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Pop in (I), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
+  Surprise (H), Spit (U), Pop in (I), Big (L), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
   - **Pop in**: a first appearance in place. A tiny dot pops up and bounces twice, crouches,
     then inflates into him with an elastic overshoot, a ripple and a burst of little dots. His
     tail grows out, his eyes open last, and he blinks.

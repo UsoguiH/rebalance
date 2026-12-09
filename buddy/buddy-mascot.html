@@ -91,6 +91,16 @@ body {
 }
 .hint.gone { opacity: 0; }
 
+.cap {
+  position: fixed; left: 0; right: 0; top: 24vh; margin: 0; z-index: 1; text-align: center; pointer-events: none;
+  font-size: 19px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--ink);
+  opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s;
+}
+.cap span { display: block; color: var(--muted); font-weight: 500; }
+body.big .cap { opacity: 1; transform: none; }
+body.big .cap.gone, body.big .cap.hide { opacity: 0; transform: translateY(-6px); }
+body.big .hint { display: none; }
+
 .dock {
   position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3;
   width: min(760px, calc(100vw - 24px));
@@ -145,6 +155,7 @@ body {
 
 <div class="tag" id="tag" aria-live="polite"><div class="bub"><span class="txt"></span></div><i class="tail"></i><i class="trail"></i></div>
 
+<p class="cap" id="cap" aria-hidden="true"><span>Give him a spin</span>drag him round</p>
 <p class="hint" id="hint">Click anywhere and he walks there · tap him to poke him</p>
 
 <nav class="dock" aria-label="Mascot controls">
@@ -1763,6 +1774,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.buddy = new window.Buddy(this.layer, opts);
       this.radius = opts.radius || 72;
       this.x = opts.x ?? 200; this.y = opts.y ?? 200;
+      this.reach = 1; // how far the in-place moves (catch, the pop-in hops) carry him, in body radii
       this.scale = 1;
       this.act = null; // running clip
       this.onDone = null;
@@ -2170,7 +2182,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           else if (lt < 0.72) {
             s = DOT;
             const b1 = seg01(lt, 0.18, 0.46), b2 = seg01(lt, 0.48, 0.68);
-            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R;
+            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R * this.reach;
             const land = lt > 0.46 && lt < 0.52 ? Math.sin(Math.PI * seg01(lt, 0.46, 0.52)) : lt > 0.68 ? Math.sin(Math.PI * seg01(lt, 0.68, 0.74)) : 0;
             fx.stretch = 1 - 0.3 * land;
             D.stretchAngle = 90;
@@ -2192,8 +2204,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           if (!a.kicked && lt > 1.0) { a.kicked = true; B.kick(30); }
           this.updatePop(lt, s);
         } else if (a.kind === 'catch') {
-          const f = sampleClip(M.clips.catch.samples, lt);
-          this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
+          const f = sampleClip(M.clips.catch.samples, lt), Rr = R * this.reach;
+          this.x = a.ax + f.x * Rr; this.y = a.ay + f.y * Rr;
           s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
         }
         if (lt >= a.dur) {
@@ -2275,14 +2287,21 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const statusEl = document.getElementById('status');
   const hint = document.getElementById('hint');
   const dock = document.querySelector('.dock');
+  const cap = document.getElementById('cap');
   const now = () => window.BuddyRig.Clock.now(); // his clock: stops while he is off screen
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const sizeFor = () => clamp(Math.min(innerWidth, innerHeight) * 0.075, 38, 72);
   // compact: the small size an app would use as an avatar (calmer, bolder; see rig.js)
-  const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : sizeFor());
+  // big: the size of the ball in the reference, filling the width and rising from behind the dock
+  // (on by default; ?small in the address, or the Big chip, gives the small Buddy who walks about)
+  let big = !/[?&]small\b/.test(location.search);
+  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.46, innerHeight * 0.3), 90, 250));
+  // as a symbol on a narrow screen he shrinks a little, so a laptop or the hop dots still fit
+  const bigRFor = (raised) => (!raised ? bigR() : Math.min(bigR(), Math.max(agent.state === 'coding' ? 80 : 90, innerWidth * (agent.state === 'coding' ? 0.235 : 0.29))));
+  const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : big ? bigRFor(agent && agent.morph) : sizeFor());
   let mascot = null;
-  mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
+  mascot = new window.Mascot(stage, { radius: big ? bigR() : sizeFor(), wander: 0.35, float: false });
   const B = mascot.buddy;
   window.mascot = mascot;
 
@@ -2292,7 +2311,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const bottom = Math.max(top + 10, dockTop - R * 1.4 - 12);
     return { x: clamp(x, R * 1.6, innerWidth - R * 1.6), y: clamp(y, top, bottom) };
   }
-  const home = () => safe(innerWidth / 2, innerHeight * 0.45);
+  // where the big one sits: centred, his face just clear of the dock, the rest of him behind it
+  // as a symbol (hopping dots, lock, ...) he rises to the middle so all of it shows
+  function bigSpot(raised = agent && agent.morph) {
+    const R = bigRFor(raised), dockTop = dock.getBoundingClientRect().top;
+    if (raised) return { x: innerWidth / 2 - (agent.state === 'coding' ? R * 0.15 : 0), y: Math.max(64 + R * 1.6, (64 + dockTop) / 2 + R * 0.2) };
+    return { x: innerWidth / 2, y: Math.max(64 + R * 1.5, dockTop - R * 0.45) };
+  }
+  const home = () => (big ? bigSpot() : safe(innerWidth / 2, innerHeight * 0.45));
 
   // ---- agent states
   // morph: he turns into a symbol (shape morph + parts growing out of him), each with its own animation
@@ -2363,6 +2389,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     return mascot.walkTo(x, y).then(() => { if (agent === a && a.morph && !mascot.busy) B.setState(a.state, now()); });
   }
   function walkSomewhere() {
+    if (big) return Promise.resolve();
     const R = mascot.radius;
     for (let i = 0; i < 12; i++) {
       const p = safe(R * 2 + Math.random() * (innerWidth - R * 4), Math.random() * innerHeight);
@@ -2471,7 +2498,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
 
   const MOVES = [
-    { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); mascot.enter(h.x, h.y); } },
+    { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.enter(h.x, h.y); } },
     { id: 'walk', label: 'Walk', key: 'w', run: walkSomewhere },
     { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
@@ -2481,6 +2508,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
     { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (!agent.morph && !mascot.moving) { stopIdleClip(); oneShot = null; mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
+    { id: 'big', label: 'Big', key: 'l', toggle: () => setBig(!big) },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
@@ -2513,7 +2541,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
   for (const m of MOVES) {
     const b = chip('move', m.label, m.key, (el) => { if (m.toggle) el.classList.toggle('on', m.toggle()); else m.run(); });
-    if (m.id === 'follow') b.classList.add('on');
+    if (m.id === 'follow' || (m.id === 'big' && big)) b.classList.add('on');
     chips.move.set(m.id, b);
     m.el = b;
   }
@@ -2565,6 +2593,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       if (mascot.roll && canRoll()) { press.drag = mascot.grab(e.clientX, e.clientY, now()); stopIdleClip(); oneShot = null; }
       return;
     }
+    if (big) return; // the big one stays put: drag him to spin him, tap him to poke him
     stopIdleClip();
     const p = safe(e.clientX, e.clientY);
     travel(p.x, p.y);
@@ -2576,6 +2605,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       if (press.drag) { stopIdleClip(); oneShot = null; B.setExpression(agent.expr, now()); }
     }
     if (press.drag) mascot.drag(e.clientX, e.clientY, now());
+    if (press.drag && big) cap.classList.add('gone');
   });
   const letGo = (e) => {
     if (!press || e.pointerId !== press.id) return;
@@ -2611,16 +2641,33 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   });
   addEventListener('resize', () => {
     mascot.radius = radiusNow();
-    if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
+    if (!mascot.busy) { const p = big ? bigSpot() : safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
   });
 
   // ---- compact mode
   function setCompact(on) {
+    if (on && big) { setBig(false); chips.move.get('big').classList.remove('on'); }
     B.compact = on;
     mascot.radius = radiusNow();
     if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
     return on;
   }
+  // big <-> small: he pops back in at the new size, in his new spot
+  function setBig(on) {
+    big = on;
+    if (on && B.compact) { B.compact = false; chips.move.get('compact').classList.remove('on'); }
+    document.body.classList.toggle('big', on);
+    mascot.reach = on ? 0.35 : 1;
+    mascot.radius = radiusNow();
+    const k = mascot.act && mascot.act.kind;
+    if (k === 'walk' || k === 'enter' || k === 'pop' || k === 'catch') mascot.act = null;
+    mascot.roll = null; B.spin = null;
+    const p = home(); mascot.set(p.x, p.y);
+    if (!reduced) popInNow();
+    return on;
+  }
+  document.body.classList.toggle('big', big);
+  mascot.reach = big ? 0.35 : 1; // at the big size the catch and the pop-in hops stay on screen
 
   // ---- mini Buddy in the header: the compact version, mirroring the big one (state, face, badge,
   // looks, blinks, nods and spins). It draws every other frame, which is plenty at that size.
@@ -2758,6 +2805,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     }
     runIdleLife(t);
     feedMic(t);
+    // big: he glides up to the middle for the symbols and back down to his seat after
+    if (big && !mascot.act) {
+      const p = bigSpot(), k = 1 - Math.exp(-5 * dt);
+      mascot.x += (p.x - mascot.x) * k; mascot.y += (p.y - mascot.y) * k;
+      mascot.radius += (radiusNow() - mascot.radius) * k;
+    }
+    if (big) cap.classList.toggle('hide', agent.id !== 'idle');
     // error shake: a quick damped side-to-side (body and eyes together)
     const sa = t - shakeAt;
     B.deform.ox = sa < 0.9 ? Math.sin(sa * Math.PI * 2 * 6) * 7 * Math.exp(-sa * 4) : 0;
@@ -2809,7 +2863,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const settle = () => new Promise((r) => { let n = 0; const f = () => (++n >= 3 ? r() : requestAnimationFrame(f)); requestAnimationFrame(f); });
     Promise.race([Promise.all([fonts, loaded]), new Promise((r) => setTimeout(r, 2000))]).then(settle).then(() => {
       const p = home();
-      mascot.enter(p.x, p.y, now() + 0.1);
+      if (big) { mascot.set(p.x, p.y); mascot.popIn(); } else mascot.enter(p.x, p.y, now() + 0.1);
       mascot.layer.style.visibility = '';
     });
   }

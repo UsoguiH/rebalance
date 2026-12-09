@@ -191,6 +191,7 @@
       this.buddy = new window.Buddy(this.layer, opts);
       this.radius = opts.radius || 72;
       this.x = opts.x ?? 200; this.y = opts.y ?? 200;
+      this.reach = 1; // how far the in-place moves (catch, the pop-in hops) carry him, in body radii
       this.scale = 1;
       this.act = null; // running clip
       this.onDone = null;
@@ -598,7 +599,7 @@
           else if (lt < 0.72) {
             s = DOT;
             const b1 = seg01(lt, 0.18, 0.46), b2 = seg01(lt, 0.48, 0.68);
-            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R;
+            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R * this.reach;
             const land = lt > 0.46 && lt < 0.52 ? Math.sin(Math.PI * seg01(lt, 0.46, 0.52)) : lt > 0.68 ? Math.sin(Math.PI * seg01(lt, 0.68, 0.74)) : 0;
             fx.stretch = 1 - 0.3 * land;
             D.stretchAngle = 90;
@@ -620,8 +621,8 @@
           if (!a.kicked && lt > 1.0) { a.kicked = true; B.kick(30); }
           this.updatePop(lt, s);
         } else if (a.kind === 'catch') {
-          const f = sampleClip(M.clips.catch.samples, lt);
-          this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
+          const f = sampleClip(M.clips.catch.samples, lt), Rr = R * this.reach;
+          this.x = a.ax + f.x * Rr; this.y = a.ay + f.y * Rr;
           s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
         }
         if (lt >= a.dur) {
