@@ -573,61 +573,108 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const DECK_EDGE = [C(206, 326), C(357, 348), C(362, 364), C(211, 341)];
   const KEYS = [C(277, 327), C(367, 311), C(354, 341)];
   const HINGE = C(475, 345), LOGO = C(505, 255);
-  const ARM = '#93d11f', ARM_CREASE = '#79b316';
+  const ARM = '#97dc20', ARM_EDGE = '#78b515';
+  const lerp2 = (a, b, t) => [lerp(a[0], b[0], t), lerp(a[1], b[1], t)];
+  const ellipse = (cx, cy, rx, ry, ang, n = 20) => P(Array.from({ length: n }, (_, i) => {
+    const a = (i / n) * TAU, x = Math.cos(a) * rx, y = Math.sin(a) * ry, c = Math.cos(ang), sn = Math.sin(ang);
+    return [cx + x * c - y * sn, cy + x * sn + y * c];
+  }));
+  const sparkle = (cx, cy, r) => {
+    const q = (x, y) => f2((cx + x) * U) + ' ' + f2((cy + y) * U);
+    return `M${q(0, -r)}Q${q(0, 0)} ${q(r, 0)}Q${q(0, 0)} ${q(0, r)}Q${q(0, 0)} ${q(-r, 0)}Q${q(0, 0)} ${q(0, -r)}Z`;
+  };
+  // a soft arm (tapered tube that fades out of his body) ending in a little mitten
+  function limb(id, p0, p1, p2, tip, w0, w1, grow, squash) {
+    const n = 22, L = [], Rr = [], end = Math.max(0.02, grow);
+    const bz = (u, i) => (1 - u) ** 3 * p0[i] + 3 * (1 - u) ** 2 * u * p1[i] + 3 * (1 - u) * u * u * p2[i] + u ** 3 * tip[i];
+    let last = null;
+    for (let j = 0; j <= n; j++) {
+      const u = (j / n) * end, x = bz(u, 0), y = bz(u, 1);
+      const dx = bz(Math.min(1, u + 0.01), 0) - bz(Math.max(0, u - 0.01), 0), dy = bz(Math.min(1, u + 0.01), 1) - bz(Math.max(0, u - 0.01), 1);
+      const l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, w = lerp(w0, w1, Ease.outCubic(u)) / 2;
+      L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]);
+      last = { x, y, ang: Math.atan2(dy, dx) };
+    }
+    const op = grow > 0.02 ? 1 : 0, mw = w1 * 0.95 * clamp(grow * 1.6);
+    return [
+      { id, d: P([...L, ...Rr.reverse()]), fill: 'arm', stroke: 'armEdge', sw: 2.6, opacity: op },
+      // mitten: a little round hand that squashes when it presses a key
+      { id: id + 'Hand', d: ellipse(last.x, last.y, mw * (1 + 0.25 * squash), mw * (0.82 - 0.25 * squash), last.ang), fill: ARM, stroke: ARM_EDGE, sw: 2.6, opacity: op },
+    ];
+  }
+
+  // the closed lid lies on the deck (a slab), folding up towards the hinge as it opens
+  const CLOSED = DECK.map((q) => [q[0], q[1] - 0.07]), FOLD = C(368, 304), FRONT = C(252, 312);
   function codingPose(t) {
-    const slide = Ease.outCubic(seg(t, 0.05, 0.5)), open = Ease.outBack(seg(t, 0.3, 0.75), 1.5);
-    const reach = Ease.outCubic(seg(t, 0.55, 0.9));
-    // typing rhythm: bursts of quick alternating taps with short pauses
-    const tt = Math.max(0, t - 0.9), cyc = tt % 1.7, burst = t > 0.9 && cyc < 1.25 ? 1 : 0;
-    const tap = (ph) => burst * Math.max(0, Math.sin(tt * 24 + ph)) * 0.1;
+    // 1. the closed laptop hops in from the right and lands
+    const sl = seg(t, 0, 0.45), slide = Ease.outBack(sl, 1.2);
+    const lx = 0.9 * (1 - slide), ly = -0.32 * Math.sin(Math.PI * Math.min(1, sl * 1.05)) * (1 - sl * 0.3);
+    const land = t > 0.45 ? Math.exp(-(t - 0.45) * 10) * Math.sin((t - 0.45) * 30) : 0;
+    // 2. arms grow out, the right hand grabs the lid and pulls it open (with a wobble), then lets go
+    const grow = Ease.outCubic(seg(t, 0.42, 0.68));
+    let open = Ease.outBack(seg(t, 0.72, 1.08), 1.9);
+    const fold = 1 - Ease.inOutCubic(seg(t, 0.7, 0.86)); // the slab folds away as the lid rises
+    if (t > 1.08) open *= 1 + 0.035 * Math.sin((t - 1.08) * 26) * Math.exp(-(t - 1.08) * 6);
+    const grip = clamp(seg(t, 0.5, 0.7) - seg(t, 1.08, 1.32));
+    // 3. the screen flickers on
+    const st = t - 1.08;
+    const on = st < 0 ? 0 : st < 0.06 ? 1 : st < 0.13 ? 0.25 : st < 0.2 ? 1 : 0.86 + 0.14 * Math.sin(st * 3.1);
+    // 4. typing: two bursts, a pause to read, then a big "enter" with sparkles (3.4 s loop)
+    const tt = Math.max(0, t - 1.3), cyc = tt % 3.4, typing = t > 1.3 && (cyc < 1.2 || (cyc > 1.5 && cyc < 2.6)) ? 1 : 0;
+    const phase = (ph) => (tt * 22 + ph) / TAU;
+    const tap = (ph) => typing * Math.max(0, Math.sin(tt * 22 + ph));
+    const enterLift = t > 1.3 ? Ease.outCubic(seg(cyc, 2.6, 2.85)) * (1 - Ease.inQuad(seg(cyc, 2.85, 2.93))) : 0;
+    const enterHit = t > 1.3 && cyc > 2.93 ? Math.exp(-(cyc - 2.93) * 9) : 0;
     const tl = tap(0), tr = tap(Math.PI * 0.9);
-    const lx = 0.5 * (1 - slide); // laptop slides in from the right
-    const M = (q) => `${f2(q[0] * U)} ${f2(q[1] * U)}`;
-    // arm: a soft ribbon from inside his body to a fingertip on the keys, tapering, grown out by `reach`
-    const arm = (id, pts, w0, w1, lift) => {
-      const [p0, p1, p2, p3] = pts, e = [p3[0], p3[1] - lift], n = 22, L = [], Rr = [];
-      const bz = (u, i) => (1 - u) ** 3 * p0[i] + 3 * (1 - u) ** 2 * u * p1[i] + 3 * (1 - u) * u * u * p2[i] + u ** 3 * e[i];
-      const end = Math.max(0.02, reach);
-      let tip = null, base = null;
-      for (let j = 0; j <= n; j++) {
-        const u = (j / n) * end, x = bz(u, 0), y = bz(u, 1);
-        const du = 0.01, dx = bz(Math.min(1, u + du), 0) - bz(Math.max(0, u - du), 0), dy = bz(Math.min(1, u + du), 1) - bz(Math.max(0, u - du), 1);
-        const l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, w = lerp(w0, w1, Ease.outCubic(u)) / 2;
-        L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]);
-        tip = { x, y, w, dx: dx / l, dy: dy / l };
-        if (!base) base = tip;
-      }
-      // round fingertip
-      const cap = [];
-      for (let j = 1; j < 8; j++) {
-        const a = Math.atan2(tip.dx, -tip.dy) - (Math.PI * j) / 8;
-        cap.push([tip.x + Math.cos(a) * tip.w, tip.y + Math.sin(a) * tip.w]);
-      }
-      // soft rounded shoulder where it leaves his body
-      const cap0 = [];
-      for (let j = 1; j < 8; j++) {
-        const a = Math.atan2(base.dx, -base.dy) + Math.PI - (Math.PI * j) / 8;
-        cap0.push([base.x + Math.cos(a) * base.w, base.y + Math.sin(a) * base.w]);
-      }
-      return { id, d: P([...L, ...cap, ...Rr.reverse(), ...cap0]), fill: 'arm', opacity: reach > 0.01 ? 1 : 0 };
-    };
+
+    const H = [HINGE[0] + lx, HINGE[1] + ly];
+    const onLid = (q) => [q[0] + lx, H[1] + (q[1] - HINGE[1]) * open + ly];
+    const gripPt = onLid(lerp2(LID[3], LID[0], 0.42));
+    const keyL = C(292, 312), keyR = C(360, 300);
+    const tipL = [keyL[0] + lx, keyL[1] + ly - tl * 0.09 - enterLift * 0.04];
+    const restR = [keyR[0] + lx, keyR[1] + ly - tr * 0.09 - enterLift * 0.36];
+    // he grabs the front of the closed lid, flips it up and rides along its edge as it opens
+    const front = [lerp(FOLD[0], FRONT[0], fold) + lx, FRONT[1] - 0.07 + ly];
+    const target = t < 0.72 ? front : lerp2(front, [gripPt[0] - 0.04, gripPt[1]], Ease.inOutCubic(seg(t, 0.72, 0.95)));
+    const tipR = lerp2(restR, target, Ease.inOutCubic(grip));
+    const arms = [
+      ...limb('armL', C(212, 262), C(250, 282), [tipL[0] - 0.12, tipL[1] - 0.22], tipL, 0.26, 0.15, grow, tl),
+      ...limb('armR', C(298, 228), C(342, 226), lerp2([tipR[0] - 0.02, tipR[1] - 0.3], [tipR[0] - 0.3, tipR[1] - 0.02], grip), tipR, 0.3, 0.16, grow, Math.max(tr, enterHit)),
+    ];
+    // tiny key taps popping up under each hand
+    const taps = [[tipL, 0], [restR, Math.PI * 0.9]].map(([tp, ph], i) => {
+      const u = phase(ph) % 1, v = u < 0.25 ? 0 : (u - 0.25) / 0.6;
+      return { id: 'tick' + i, d: rr(-0.025, -0.012, 0.05, 0.024, 0.012), fill: DARK, x: tp[0] + 0.02, y: tp[1] - 0.12 - v * 0.14, opacity: typing && v < 1 ? (1 - v) * 0.7 : 0 };
+    });
+    const sp = enterHit > 0.02 ? [0, 1, 2].map((i) => {
+      const top = onLid(lerp2(LID[0], LID[1], 0.25 + i * 0.25)), k = 1 - enterHit;
+      return { id: 'spark' + i, d: sparkle(top[0], top[1] - 0.12 - k * 0.25 - (i === 1 ? 0.08 : 0), 0.07 + 0.03 * (i === 1)), fill: DARK, opacity: enterHit, s: 1 };
+    }) : [];
+
+    // eyes: watch it arrive, widen when the screen lights up, then read along while typing
+    const wide = Ease.outCubic(seg(st, 0, 0.15)) * (1 - seg(st, 0.35, 0.7));
+    const read = t > 1.3 ? Math.sin(tt * 4.2) * 3 * typing + (cyc > 1.2 && cyc < 1.5 ? -4 : 0) : 0;
+    const E = { ...NEUTRAL_EYE, sx: 1 + 0.06 * wide, sy: 1 + 0.12 * wide };
+    const lean = t < 0.72 ? 2.5 * Ease.outCubic(seg(t, 0.1, 0.5)) : t < 1.08 ? -2.5 * Math.sin(seg(t, 0.72, 1.08) * Math.PI) : 2 + 1.2 * typing * Math.abs(Math.sin(tt * 11));
     return pose({
       sil: { k: 1, tail: 1 },
-      gaze: { yaw: REST.yaw + 8, pitch: REST.pitch - 5, roll: 0 },
+      gaze: { yaw: REST.yaw + 10 + read, pitch: REST.pitch - 6 - 4 * (1 - grow), roll: 0 },
+      eyes: [E, E],
       props: [
-        { id: 'deckEdge', d: PR(DECK_EDGE, 0.04), fill: DARK, x: lx, opacity: slide },
-        { id: 'deck', d: PR(DECK, 0.03), fill: 'body', x: lx, opacity: slide },
-        { id: 'keys', d: P(KEYS), fill: DARK, x: lx, opacity: slide },
-        // lower arm (with the crease along its top), then the upper arm reaching behind the lid
-        arm('armL', [C(204, 280), C(242, 290), C(282, 294), C(306, 306)], 0.26, 0.15, tl),
-        { id: 'crease', d: `M${M(C(214, 236))}C${M(C(250, 250))} ${M(C(282, 258))} ${M(C(304, 272))}`, stroke: ARM_CREASE, sw: 3.5, dash: reach, opacity: 0.75 },
-        arm('armR', [C(302, 236), C(336, 234), C(370, 252), C(368, 292)], 0.32, 0.18, tr),
-        { id: 'lidEdge', d: PR(LID_EDGE, 0.08), fill: DARK, x: lx, opacity: slide, sy: open, ax: HINGE[0], ay: HINGE[1] },
-        { id: 'lid', d: PR(LID, 0.07), fill: 'body', x: lx, opacity: slide, sy: open, ax: HINGE[0], ay: HINGE[1] },
-        { id: 'logo', d: `M${f2(-0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(-0.11 * U)} 0Z`, fill: DARK, x: LOGO[0] + lx, y: HINGE[1] + (LOGO[1] - HINGE[1]) * open, opacity: slide * open, sy: open },
+        { id: 'screenGlow', d: 'M-150 0A150 150 0 1 0 150 0A150 150 0 1 0 -150 0Z', fill: 'glow', x: 2.15 + lx, y: 0.5 + ly, opacity: on * 0.85 * open, s: 0.9 + 0.12 * on, back: true },
+        { id: 'deckEdge', d: PR(DECK_EDGE, 0.04), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
+        { id: 'deck', d: PR(DECK, 0.03), fill: 'body', x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
+        { id: 'closedEdge', d: PR(CLOSED.map((q) => [q[0], q[1] + 0.035]), 0.04), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3) * (fold > 0.02 ? 1 : 0), sx: fold, ax: FOLD[0], ay: FOLD[1] },
+        { id: 'closed', d: PR(CLOSED, 0.03), fill: 'body', x: lx, y: ly, opacity: clamp(sl * 3) * (fold > 0.02 ? 1 : 0), sx: fold, ax: FOLD[0], ay: FOLD[1] },
+        { id: 'keys', d: P(KEYS), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3) * clamp(open * 2) },
+        { id: 'lidEdge', d: PR(LID_EDGE, 0.08), fill: DARK, x: lx, y: ly, opacity: open > 0.02 ? 1 : 0, sy: open, ax: HINGE[0], ay: HINGE[1] },
+        { id: 'lid', d: PR(LID, 0.07), fill: 'body', x: lx, y: ly, opacity: open > 0.02 ? 1 : 0, sy: open, ax: HINGE[0], ay: HINGE[1] },
+        { id: 'logo', d: `M${f2(-0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(-0.11 * U)} 0Z`, fill: DARK, x: LOGO[0] + lx, y: H[1] + (LOGO[1] - HINGE[1]) * open, opacity: clamp(sl * 3) * clamp((open - 0.2) * 3), sy: open },
+        ...arms,
+        ...taps,
+        ...sp,
       ],
-      // he leans into it a touch with every burst, and the whole scene sits centred
-      xf: { tx: -0.95, sy: 1 - 0.012 * burst * Math.abs(Math.sin(tt * 13)), py: 1 },
+      xf: { tx: -0.95, rot: lean, px: -0.2, py: 1, sy: 1 - 0.02 * enterHit - 0.01 * typing * Math.abs(Math.sin(tt * 11)) },
     });
   }
 
@@ -746,9 +793,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       el('stop', { offset: 1, 'stop-color': '#c8f560', 'stop-opacity': 0 }, glow);
       // arms fade in out of his body (left -> right along the arm)
       const ag = el('linearGradient', { id: this.id + 'arm', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
-      el('stop', { offset: 0, 'stop-color': '#93d11f', 'stop-opacity': 0 }, ag);
-      el('stop', { offset: 0.42, 'stop-color': '#93d11f', 'stop-opacity': 0.95 }, ag);
-      el('stop', { offset: 1, 'stop-color': '#8fcd1c', 'stop-opacity': 1 }, ag);
+      el('stop', { offset: 0, 'stop-color': '#97dc20', 'stop-opacity': 0 }, ag);
+      el('stop', { offset: 0.4, 'stop-color': '#97dc20', 'stop-opacity': 1 }, ag);
+      el('stop', { offset: 1, 'stop-color': '#97dc20', 'stop-opacity': 1 }, ag);
+      const ae = el('linearGradient', { id: this.id + 'armEdge', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#78b515', 'stop-opacity': 0 }, ae);
+      el('stop', { offset: 0.45, 'stop-color': '#78b515', 'stop-opacity': 0.9 }, ae);
+      el('stop', { offset: 1, 'stop-color': '#78b515', 'stop-opacity': 1 }, ae);
       this.propsBack = el('g', {}, this.motionG);
       this.backArcs = el('g', {}, this.motionG);
       this.dotsBack = el('g', {}, this.motionG);
@@ -1009,7 +1060,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           this.propPool.set(q.id, node);
         }
         if (node.parentNode !== parent) parent.appendChild(node);
-        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c);
         node.setAttribute('d', q.d);
         node.setAttribute('fill', q.fill ? col(q.fill) : 'none');
         node.setAttribute('stroke', q.stroke ? col(q.stroke) : 'none');

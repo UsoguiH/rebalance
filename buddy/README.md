@@ -33,9 +33,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Loading**: he becomes one of three dots, and the three take turns around the circle.
   - **Light bulb**: he rounds into the bulb, the base pops on, then it flickers on and glows
     with rays.
-  - **Coding**: traced from the reference sheet. The laptop, seen from behind, slides in and
-    its lid opens. Two soft arms grow out of his body and type in quick bursts. He settles
-    slightly with each burst.
+  - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
+    lands. Two soft arms with round mitten hands grow out of his body. One hand grabs the
+    front edge and swings the lid open, and the screen glow flickers on. He types in bursts:
+    each tap squashes a mitten and leaves a key tick. Between bursts he pauses to read, then
+    lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
+    types.
 
   He travels as himself: click somewhere while he is a symbol and he morphs back, walks
   there, then turns back into the symbol. Tap a symbol to replay its animation.
