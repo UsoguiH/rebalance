@@ -322,6 +322,17 @@
     return `M${f2(X + R)} ${f2(Y)}H${f2(X + W - R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + W)} ${f2(Y + R)}V${f2(Y + H - R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + W - R)} ${f2(Y + H)}H${f2(X + R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X)} ${f2(Y + H - R)}V${f2(Y + R)}A${f2(R)} ${f2(R)} 0 0 1 ${f2(X + R)} ${f2(Y)}Z`;
   };
   const DARK = '#1c2508';
+  // polygon with rounded corners (radius in body units)
+  const PR = (pts, r) => {
+    const n = pts.length, out = [];
+    for (let i = 0; i < n; i++) {
+      const a = pts[(i + n - 1) % n], b = pts[i], c = pts[(i + 1) % n];
+      const la = Math.hypot(a[0] - b[0], a[1] - b[1]), lc = Math.hypot(c[0] - b[0], c[1] - b[1]), k1 = Math.min(r, la / 2) / la, k2 = Math.min(r, lc / 2) / lc;
+      out.push([[b[0] + (a[0] - b[0]) * k1, b[1] + (a[1] - b[1]) * k1], b, [b[0] + (c[0] - b[0]) * k2, b[1] + (c[1] - b[1]) * k2]]);
+    }
+    const m = (q) => f2(q[0] * U) + ' ' + f2(q[1] * U);
+    return 'M' + out.map(([p, q, r2_]) => m(p) + 'Q' + m(q) + ' ' + m(r2_)).join('L') + 'Z';
+  };
   const SMALL_EYES = (k) => [{ ...NEUTRAL_EYE, sx: k, sy: k }, { ...NEUTRAL_EYE, sx: k, sy: k }];
 
   // the spinner: three positions on a circle; he is one of the three dots
@@ -405,34 +416,70 @@
     });
   }
 
-  // coding: a laptop slides in, he types on it with two little arms, code drifts up from the screen
-  const LID = [[0.42, 0.9], [1.78, 0.72], [2.04, -0.42], [0.7, -0.24]];
-  const BASE = [[0.02, 0.98], [1.78, 0.74], [1.96, 0.83], [0.2, 1.1]];
+  // coding (traced from the reference sheet, body radius = 1): the laptop seen from behind on his
+  // right, a thin deck reaching towards him, and two soft arms typing on it
+  const C = (x, y) => [(x - 180) / 150, (y - 170) / 150]; // reference pixels -> body units
+  const LID = [C(418, 168), C(632, 146), C(584, 330), C(366, 357)];
+  const LID_EDGE = [C(405, 162), C(630, 139), C(586, 334), C(358, 364)];
+  const DECK = [C(210, 323), C(368, 301), C(356, 347), C(209, 331)];
+  const DECK_EDGE = [C(206, 326), C(357, 348), C(362, 364), C(211, 341)];
+  const KEYS = [C(277, 327), C(367, 311), C(354, 341)];
+  const HINGE = C(475, 345), LOGO = C(505, 255);
+  const ARM = '#93d11f', ARM_CREASE = '#79b316';
   function codingPose(t) {
-    const slide = Ease.outCubic(seg(t, 0.05, 0.5)), open = Ease.outBack(seg(t, 0.35, 0.8), 1.6);
-    const typing = t > 0.75 ? 1 : 0;
-    const tap = (ph) => typing * Math.max(0, Math.sin(t * 22 + ph)) * 0.05;
-    const arm = (id, sx, sy, ex, ey, ph) => {
-      const ty = ey - tap(ph), mx = (sx + ex) / 2 + 0.06, my = Math.min(sy, ty) - 0.12;
-      return { id, d: `M${f2(sx * U)} ${f2(sy * U)}Q${f2(mx * U)} ${f2(my * U)} ${f2(ex * U)} ${f2(ty * U)}`, stroke: '#78bf12', sw: 15, dash: Ease.outCubic(seg(t, 0.55, 0.85)) };
+    const slide = Ease.outCubic(seg(t, 0.05, 0.5)), open = Ease.outBack(seg(t, 0.3, 0.75), 1.5);
+    const reach = Ease.outCubic(seg(t, 0.55, 0.9));
+    // typing rhythm: bursts of quick alternating taps with short pauses
+    const tt = Math.max(0, t - 0.9), cyc = tt % 1.7, burst = t > 0.9 && cyc < 1.25 ? 1 : 0;
+    const tap = (ph) => burst * Math.max(0, Math.sin(tt * 24 + ph)) * 0.1;
+    const tl = tap(0), tr = tap(Math.PI * 0.9);
+    const lx = 0.5 * (1 - slide); // laptop slides in from the right
+    const M = (q) => `${f2(q[0] * U)} ${f2(q[1] * U)}`;
+    // arm: a soft ribbon from inside his body to a fingertip on the keys, tapering, grown out by `reach`
+    const arm = (id, pts, w0, w1, lift) => {
+      const [p0, p1, p2, p3] = pts, e = [p3[0], p3[1] - lift], n = 22, L = [], Rr = [];
+      const bz = (u, i) => (1 - u) ** 3 * p0[i] + 3 * (1 - u) ** 2 * u * p1[i] + 3 * (1 - u) * u * u * p2[i] + u ** 3 * e[i];
+      const end = Math.max(0.02, reach);
+      let tip = null, base = null;
+      for (let j = 0; j <= n; j++) {
+        const u = (j / n) * end, x = bz(u, 0), y = bz(u, 1);
+        const du = 0.01, dx = bz(Math.min(1, u + du), 0) - bz(Math.max(0, u - du), 0), dy = bz(Math.min(1, u + du), 1) - bz(Math.max(0, u - du), 1);
+        const l = Math.hypot(dx, dy) || 1, nx = -dy / l, ny = dx / l, w = lerp(w0, w1, Ease.outCubic(u)) / 2;
+        L.push([x + nx * w, y + ny * w]); Rr.push([x - nx * w, y - ny * w]);
+        tip = { x, y, w, dx: dx / l, dy: dy / l };
+        if (!base) base = tip;
+      }
+      // round fingertip
+      const cap = [];
+      for (let j = 1; j < 8; j++) {
+        const a = Math.atan2(tip.dx, -tip.dy) - (Math.PI * j) / 8;
+        cap.push([tip.x + Math.cos(a) * tip.w, tip.y + Math.sin(a) * tip.w]);
+      }
+      // soft rounded shoulder where it leaves his body
+      const cap0 = [];
+      for (let j = 1; j < 8; j++) {
+        const a = Math.atan2(base.dx, -base.dy) + Math.PI - (Math.PI * j) / 8;
+        cap0.push([base.x + Math.cos(a) * base.w, base.y + Math.sin(a) * base.w]);
+      }
+      return { id, d: P([...L, ...cap, ...Rr.reverse(), ...cap0]), fill: 'arm', opacity: reach > 0.01 ? 1 : 0 };
     };
-    const code = Array.from({ length: 4 }, (_, i) => {
-      const life = 1.4, age = (t - 0.9 - i * 0.35) % life;
-      if (t < 0.9 + i * 0.35) return null;
-      const u = age / life, x = 0.95 + ((i * 0.29) % 0.75), w = [0.24, 0.15, 0.32, 0.2][i];
-      return { id: 'code' + i, d: rr(0, 0, w, 0.06, 0.03), fill: DARK, x, y: -0.5 - u * 0.5, opacity: Math.sin(u * Math.PI) * 0.8 };
-    }).filter(Boolean);
     return pose({
-      sil: { k: 0.92, cx: -0.5, cy: 0.06, tail: 1 },
-      gaze: { yaw: REST.yaw + 16, pitch: REST.pitch - 8, roll: -4 },
+      sil: { k: 1, tail: 1 },
+      gaze: { yaw: REST.yaw + 8, pitch: REST.pitch - 5, roll: 0 },
       props: [
-        { id: 'lid', d: P(LID), fill: 'body', stroke: DARK, sw: 7, x: 0.5 * (1 - slide), opacity: slide, sy: open, ax: 1.1, ay: 0.81 },
-        { id: 'logo', d: 'M-9 0A9 9 0 1 0 9 0A9 9 0 1 0 -9 0Z', fill: DARK, x: 1.24 + 0.5 * (1 - slide), y: 0.24 + (1 - open) * 0.57, opacity: slide * open, sy: open },
-        { id: 'base', d: P(BASE), fill: DARK, x: 0.5 * (1 - slide), opacity: slide },
-        arm('armL', 0.3, 0.4, 0.62, 0.93, 0),
-        arm('armR', 0.4, 0.6, 1.08, 0.86, 1.7),
-        ...code,
+        { id: 'deckEdge', d: PR(DECK_EDGE, 0.04), fill: DARK, x: lx, opacity: slide },
+        { id: 'deck', d: PR(DECK, 0.03), fill: 'body', x: lx, opacity: slide },
+        { id: 'keys', d: P(KEYS), fill: DARK, x: lx, opacity: slide },
+        // lower arm (with the crease along its top), then the upper arm reaching behind the lid
+        arm('armL', [C(204, 280), C(242, 290), C(282, 294), C(306, 306)], 0.26, 0.15, tl),
+        { id: 'crease', d: `M${M(C(214, 236))}C${M(C(250, 250))} ${M(C(282, 258))} ${M(C(304, 272))}`, stroke: ARM_CREASE, sw: 3.5, dash: reach, opacity: 0.75 },
+        arm('armR', [C(302, 236), C(336, 234), C(370, 252), C(368, 292)], 0.32, 0.18, tr),
+        { id: 'lidEdge', d: PR(LID_EDGE, 0.08), fill: DARK, x: lx, opacity: slide, sy: open, ax: HINGE[0], ay: HINGE[1] },
+        { id: 'lid', d: PR(LID, 0.07), fill: 'body', x: lx, opacity: slide, sy: open, ax: HINGE[0], ay: HINGE[1] },
+        { id: 'logo', d: `M${f2(-0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(-0.11 * U)} 0Z`, fill: DARK, x: LOGO[0] + lx, y: HINGE[1] + (LOGO[1] - HINGE[1]) * open, opacity: slide * open, sy: open },
       ],
+      // he leans into it a touch with every burst, and the whole scene sits centred
+      xf: { tx: -0.95, sy: 1 - 0.012 * burst * Math.abs(Math.sin(tt * 13)), py: 1 },
     });
   }
 
@@ -549,6 +596,11 @@
       el('stop', { offset: 0, 'stop-color': '#f4ffd2', 'stop-opacity': 1 }, glow);
       el('stop', { offset: 0.45, 'stop-color': '#dcff8f', 'stop-opacity': 0.55 }, glow);
       el('stop', { offset: 1, 'stop-color': '#c8f560', 'stop-opacity': 0 }, glow);
+      // arms fade in out of his body (left -> right along the arm)
+      const ag = el('linearGradient', { id: this.id + 'arm', x1: 0, y1: 0, x2: 1, y2: 0 }, defs);
+      el('stop', { offset: 0, 'stop-color': '#93d11f', 'stop-opacity': 0 }, ag);
+      el('stop', { offset: 0.42, 'stop-color': '#93d11f', 'stop-opacity': 0.95 }, ag);
+      el('stop', { offset: 1, 'stop-color': '#8fcd1c', 'stop-opacity': 1 }, ag);
       this.propsBack = el('g', {}, this.motionG);
       this.backArcs = el('g', {}, this.motionG);
       this.dotsBack = el('g', {}, this.motionG);
@@ -809,7 +861,7 @@
           this.propPool.set(q.id, node);
         }
         if (node.parentNode !== parent) parent.appendChild(node);
-        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c);
         node.setAttribute('d', q.d);
         node.setAttribute('fill', q.fill ? col(q.fill) : 'none');
         node.setAttribute('stroke', q.stroke ? col(q.stroke) : 'none');
