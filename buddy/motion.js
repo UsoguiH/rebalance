@@ -1,0 +1,267 @@
+// Mascot: drives a Buddy with the motion captured from the reference animation (motion-data.js).
+//
+//   enter(x, y)    the captured arrival, 1:1: smeared swoop in from the top-right, the face sphere
+//                  rolling, hover, stretched drop, damped bounce
+//   walkTo(x, y)   the same arrival retargeted from wherever it stands to any point: the swoop path is
+//                  rotated / scaled (mirrored if needed so it always dips downward), the smear and the
+//                  sphere roll follow the new direction, then the captured drop + bounce land it
+//   blink()        captured blink
+//   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
+//
+// Positions are in pixels of the page; `radius` is the body radius in pixels (the reference was 72px).
+(function () {
+  'use strict';
+  const M = window.BUDDY_MOTION;
+  const { clamp, lerp } = window.BuddyRig;
+  const F = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, qx: 7, qy: 8, qz: 9, qw: 10, open: 11 };
+  const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
+
+  // ---- quaternions [x, y, z, w]
+  const qmul = (a, b) => [
+    a[3] * b[0] + a[0] * b[3] + a[1] * b[2] - a[2] * b[1],
+    a[3] * b[1] - a[0] * b[2] + a[1] * b[3] + a[2] * b[0],
+    a[3] * b[2] + a[0] * b[1] - a[1] * b[0] + a[2] * b[3],
+    a[3] * b[3] - a[0] * b[0] - a[1] * b[1] - a[2] * b[2],
+  ];
+  const qconj = (q) => [-q[0], -q[1], -q[2], q[3]];
+  function slerp(a, b, t) {
+    let d = a[0] * b[0] + a[1] * b[1] + a[2] * b[2] + a[3] * b[3];
+    if (d < 0) { b = b.map((v) => -v); d = -d; }
+    if (d > 0.9995) { const r = a.map((v, i) => v + (b[i] - v) * t); const n = Math.hypot(...r); return r.map((v) => v / n); }
+    const th = Math.acos(d), s = Math.sin(th), wa = Math.sin((1 - t) * th) / s, wb = Math.sin(t * th) / s;
+    return a.map((v, i) => v * wa + b[i] * wb);
+  }
+  const qz = (ang) => [0, 0, Math.sin(ang / 2), Math.cos(ang / 2)];
+  // conjugating a sphere rotation by a mirror across the screen's vertical axis (x -> -x)
+  const qmirrorX = (q) => [q[0], -q[1], -q[2], q[3]];
+  const I = [0, 0, 0, 1];
+
+  // ---- clip sampling: Catmull-Rom on scalars, slerp on rotation
+  function sampleClip(S, t) {
+    const n = S.length;
+    if (t <= S[0][0]) return frame(S[0]);
+    if (t >= S[n - 1][0]) return frame(S[n - 1]);
+    let i = 0;
+    while (i < n - 2 && S[i + 1][0] <= t) i++;
+    const p0 = S[Math.max(0, i - 1)], p1 = S[i], p2 = S[i + 1], p3 = S[Math.min(n - 1, i + 2)];
+    const u = (t - p1[0]) / (p2[0] - p1[0] || 1);
+    const cr = (k) => {
+      const a = p0[k], b = p1[k], c = p2[k], d = p3[k];
+      return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a)));
+    };
+    return {
+      x: cr(F.x), y: cr(F.y), s: cr(F.s), c: Math.max(0, cr(F.c)), ang: lerp(p1[F.ang], p2[F.ang], u),
+      side: lerp(p1[F.side], p2[F.side], u),
+      q: slerp(p1.slice(F.qx, F.qw + 1), p2.slice(F.qx, F.qw + 1), u),
+      open: clamp(lerp(p1[F.open], p2[F.open], u)),
+    };
+  }
+  const frame = (r) => ({ x: r[F.x], y: r[F.y], s: r[F.s], c: r[F.c], ang: r[F.ang], side: r[F.side], q: r.slice(F.qx, F.qw + 1), open: r[F.open] });
+  const clipDur = (S) => S[S.length - 1][0];
+
+  const ARRIVE = M.clips.arrive.samples;
+  const tAt = (f) => (f - M.clips.arrive.from) / 60;
+  const T48 = tAt(48), T87 = tAt(M.clips.arrive.swoopEnd);
+  const P87 = sampleClip(ARRIVE, T87), P48 = sampleClip(ARRIVE, T48);
+  const VC = { x: P48.x - P87.x, y: P48.y - P87.y };
+  // direction of travel and speed (radii/s) as the captured swoop begins
+  const T0 = (() => { const a = sampleClip(ARRIVE, T48 - 1 / 60), b = sampleClip(ARRIVE, T48 + 1 / 60); const dx = b.x - a.x, dy = b.y - a.y, l = Math.hypot(dx, dy); return { x: dx / l, y: dy / l, v: l * 30 }; })();
+  const V48 = T0.v;
+  // which side of its chord the captured swoop bulges to
+  const BULGE = (() => {
+    const vx = P48.x - P87.x, vy = P48.y - P87.y, L = Math.hypot(vx, vy), nx = -vy / L, ny = vx / L;
+    let acc = 0;
+    for (const r of ARRIVE) if (r[0] >= T48 && r[0] <= T87) acc += (r[F.x] - P87.x) * nx + (r[F.y] - P87.y) * ny;
+    return acc < 0 ? [-nx, -ny] : [nx, ny];
+  })();
+
+  class Mascot {
+    constructor(host, opts = {}) {
+      this.layer = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+      host.appendChild(this.layer);
+      this.buddy = new window.Buddy(this.layer, opts);
+      this.radius = opts.radius || 72;
+      this.x = opts.x ?? 200; this.y = opts.y ?? 200;
+      this.scale = 1;
+      this.act = null; // running clip
+      this.onDone = null;
+      this.buddy.wander = opts.wander ?? 0.35; // the reference holds its gaze steady between moves
+      this.buddy.floating = opts.float ?? false;
+    }
+    get busy() { return !!this.act; }
+    get moving() { return !!this.act && this.act.kind !== 'blink'; }
+
+    // the captured arrival, played 1:1 so that it comes to rest at (x, y)
+    enter(x, y, t = now()) {
+      const R = this.radius;
+      // the capture starts right at the top edge of the recording: add a lead-in from outside the view
+      const a = sampleClip(ARRIVE, 0), b = sampleClip(ARRIVE, tAt(48));
+      const dx = a.x - b.x, dy = a.y - b.y, L = Math.hypot(dx, dy);
+      const sx = x + a.x * R, sy = y + a.y * R;
+      let k = 0;
+      while (k < 40 && sx + (dx / L) * k * R > -2 * R && sx + (dx / L) * k * R < innerWidth + 2 * R && sy + (dy / L) * k * R > -2 * R) k += 0.5;
+      // the capture moves ~90 radii/s here: keep that speed for the lead-in
+      this.act = { kind: 'enter', t0: t, ax: x, ay: y, lead: { x: (dx / L) * k, y: (dy / L) * k, dur: Math.max(0.017, k / 90) }, dur: clipDur(ARRIVE) };
+      this.act.t0 += this.act.lead.dur;
+      this.x = sx; this.y = sy;
+      return this.promise();
+    }
+
+    // walk = the captured arrival retargeted to start where it stands.
+    // The captured swoop (the hook that overshoots past the spot and loops back up to hover) is kept at
+    // the video's size in body radii. Longer walks add a straight, smeared fly-in along the captured
+    // entry tangent at the captured speed, exactly like the reference flying in from off-screen.
+    // Shorter walks shrink the swoop.
+    walkTo(x, y, t = now()) {
+      const R = this.radius;
+      if (Math.hypot(this.x - x, this.y - y) < R * 0.25) return Promise.resolve();
+      const hx = x + P87.x * R, hy = y + P87.y * R; // hover point above the landing spot
+      const vax = (this.x - hx) / R, vay = (this.y - hy) / R, L = Math.hypot(vax, vay);
+      const bw = this.bounds();
+      const plan = (mirror, kmax) => {
+        const m = mirror ? -1 : 1;
+        const vcx = m * VC.x, vcy = VC.y, tx = m * T0.x, ty = T0.y, lc = Math.hypot(vcx, vcy);
+        let k = 1, d = 0;
+        if (L <= lc * kmax) k = L / lc;
+        else { k = kmax; const b = vcx * tx + vcy * ty; const Lk = L / k; d = b + Math.sqrt(Math.max(0, b * b - lc * lc + Lk * Lk)); }
+        // the start, seen from the hover point in the captured frame: swoop start pushed back along the tangent
+        const ex = (vcx - d * tx) * k, ey = (vcy - d * ty) * k;
+        const phi = Math.atan2(vay, vax) - Math.atan2(ey, ex);
+        const c = Math.cos(phi), sn = Math.sin(phi);
+        const bx = m * BULGE[0], by = BULGE[1];
+        let score = sn * bx + c * by; // > 0: the loop dips downward like the reference
+        // keep the loop on screen
+        let out = -1e9;
+        for (const r of ARRIVE) {
+          if (r[0] < T48 || r[0] > T87) continue;
+          const qx = m * (r[F.x] - P87.x) * k, qy = (r[F.y] - P87.y) * k;
+          const px = hx + (qx * c - qy * sn) * R, py = hy + (qx * sn + qy * c) * R;
+          out = Math.max(out, -px, px - bw.w, -py, py - bw.h);
+        }
+        out += R * 1.3 + 8; // keep the whole (smeared) body inside, with a little air
+        return { mirror, phi, k, d, score: score - (10 * Math.max(0, out)) / R, out };
+      };
+      // prefer the captured size; shrink the loop only if it would leave the screen
+      let opts;
+      for (const kmax of [1, 0.85, 0.7, 0.55, 0.4, 0.28]) {
+        opts = [plan(false, kmax), plan(true, kmax)];
+        if (opts.some((o) => o.out <= 0)) break;
+      }
+      const pick = opts[0].score >= opts[1].score ? opts[0] : opts[1];
+      // lead-in timing: accelerate to the captured entry speed, then cruise
+      const v = V48, ta = 0.09, dd = pick.d * pick.k;
+      const leadDur = dd <= 0 ? 0 : dd >= (v * ta) / 2 ? ta / 2 + dd / v : Math.sqrt((2 * dd * ta) / v);
+      const q0 = this.buddy.spin || I;
+      this.act = {
+        kind: 'walk', t0: t - T48 + leadDur, ax: x, ay: y, hx, hy, k: pick.k, d: dd, phi: pick.phi, mirror: pick.mirror,
+        q0, leadDur, ta, v, startT: T48 - leadDur, dur: clipDur(ARRIVE),
+      };
+      return this.promise();
+    }
+
+    bounds() {
+      const svg = this.layer.ownerSVGElement;
+      const r = svg && svg.getBoundingClientRect();
+      return r && r.width ? { w: r.width, h: r.height } : { w: innerWidth, h: innerHeight };
+    }
+
+    blink(t = now()) {
+      if (this.act && this.act.kind !== 'blink') { this.buddy.blink(t); return Promise.resolve(); }
+      this.act = { kind: 'blink', t0: t, dur: clipDur(M.clips.blink.samples), ax: this.x, ay: this.y };
+      return this.promise();
+    }
+
+    catchIt(t = now()) {
+      this.act = { kind: 'catch', t0: t, dur: clipDur(M.clips.catch.samples), ax: this.x, ay: this.y };
+      return this.promise();
+    }
+
+    promise() {
+      const prev = this.onDone;
+      return new Promise((res) => { this.onDone = () => { if (prev) prev(); res(); }; });
+    }
+
+    // place without animation
+    set(x, y) { this.x = x; this.y = y; this.act = null; }
+
+    update(t, dt) {
+      const B = this.buddy, D = B.deform, R = this.radius;
+      let s = 1, open = 1;
+      D.smear = 0; D.capSide = null;
+      const a = this.act;
+      if (a) {
+        const lt = t - a.t0;
+        if (a.kind === 'enter') {
+          if (lt < 0) {
+            // lead-in: straight line from off-screen into the first captured sample, already smeared
+            const f = sampleClip(ARRIVE, 0), u = 1 + lt / a.lead.dur;
+            this.x = a.ax + (f.x + a.lead.x * (1 - u)) * R; this.y = a.ay + (f.y + a.lead.y * (1 - u)) * R;
+            s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q;
+          } else {
+            const f = sampleClip(ARRIVE, lt);
+            this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
+            s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
+          }
+        } else if (a.kind === 'walk') {
+          const lead = lt < T48;
+          const f = sampleClip(ARRIVE, lead ? T48 : lt);
+          const inSwoop = lt <= T87;
+          const ramp = smooth(a.startT, a.startT + 0.1, lt); // take-off: grow into the smear
+          // smaller swoops are slower, so they smear less (the straight fly-in keeps the full captured speed)
+          let kk = a.k < 1 ? Math.pow(a.k, 0.75) : 1;
+          if (a.d > 0) kk = lerp(1, kk, smooth(T48, T48 + 0.1, lt));
+          const c = Math.cos(a.phi), sn = Math.sin(a.phi), m = a.mirror ? -1 : 1;
+          if (inSwoop) {
+            let qx = m * (f.x - P87.x), qy = f.y - P87.y;
+            if (lead) {
+              // straight fly-in along the entry tangent, distance still to go before the captured swoop
+              const tau = lt - a.startT, ta = a.ta, v = a.v;
+              const done = a.d >= (v * ta) / 2 ? (tau < ta ? (v * tau * tau) / (2 * ta) : (v * ta) / 2 + v * (tau - ta)) : (v * tau * tau) / (2 * ta);
+              const rest = Math.max(0, a.d - done) / a.k;
+              qx -= rest * m * T0.x; qy -= rest * T0.y;
+            }
+            const wx = (qx * c - qy * sn) * a.k, wy = (qx * sn + qy * c) * a.k;
+            this.x = a.hx + wx * R; this.y = a.hy + wy * R;
+            D.smearAngle = (a.mirror ? 180 - f.ang : f.ang) + (a.phi * 180) / Math.PI;
+            D.smear = f.c * kk * ramp;
+            D.capSide = f.side;
+            s = 1 + (f.s - 1) * kk * ramp;
+          } else {
+            this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
+            D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; s = f.s;
+          }
+          // sphere roll, re-oriented to the new travel direction, handing back to the captured
+          // landing roll during the hover
+          let q = f.q;
+          let qr = a.mirror ? qmirrorX(q) : q;
+          const z = qz(a.phi);
+          qr = qmul(qmul(z, qr), qconj(z));
+          q = slerp(qr, q, smooth(tAt(66), tAt(84), lt));
+          B.spin = slerp(a.q0, q, smooth(a.startT, a.startT + 0.12, lt));
+          open = f.open;
+        } else if (a.kind === 'blink') {
+          const f = sampleClip(M.clips.blink.samples, lt);
+          open = f.open;
+        } else if (a.kind === 'catch') {
+          const f = sampleClip(M.clips.catch.samples, lt);
+          this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
+          s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
+        }
+        if (lt >= a.dur) {
+          if (a.kind !== 'blink') { this.x = a.ax; this.y = a.ay; }
+          B.spin = null; D.smear = 0; s = 1; open = 1;
+          this.act = null;
+          const cb = this.onDone; this.onDone = null; if (cb) cb();
+        }
+      }
+      this.scale = s;
+      B.eyeOpen = open;
+      B.update(t, dt);
+      this.layer.setAttribute('transform', `translate(${this.x.toFixed(2)} ${this.y.toFixed(2)}) scale(${((R * s) / 100).toFixed(5)})`);
+    }
+  }
+
+  const now = () => performance.now() / 1000;
+  window.Mascot = Mascot;
+  window.BuddyMotion = { sampleClip, clipDur, ARRIVE };
+})();

@@ -55,14 +55,24 @@
     }
     return out;
   })();
-  const BLINK_LEN = 0.18;
+  // blink shape: measured from the reference animation when available (close ~0.11s, open ~0.13s)
+  const CAPTURED_BLINK = (window.BUDDY_MOTION && window.BUDDY_MOTION.clips.blink.samples) || null;
+  const BLINK_LEN = CAPTURED_BLINK ? CAPTURED_BLINK[CAPTURED_BLINK.length - 1][0] : 0.18;
+  function blinkCurve(p) {
+    if (!CAPTURED_BLINK) return p < 0.45 ? 1 - p / 0.45 : (p - 0.45) / 0.55;
+    const t = p * BLINK_LEN, S = CAPTURED_BLINK;
+    let i = 0;
+    while (i < S.length - 2 && S[i + 1][0] <= t) i++;
+    const a = S[i], b = S[i + 1], f = clamp((t - a[0]) / (b[0] - a[0] || 1));
+    return lerp(a[11], b[11], f);
+  }
   function lidAt(t) {
     // binary search for the last blink start <= t
     let lo = 0, hi = BLINKS.length - 1, k = -1;
     while (lo <= hi) { const m = (lo + hi) >> 1; if (BLINKS[m] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
     for (let j = Math.max(0, k - 1); j <= k; j++) {
       const p = (t - BLINKS[j]) / BLINK_LEN;
-      if (p >= 0 && p <= 1) return p < 0.45 ? 1 - p / 0.45 : (p - 0.45) / 0.55;
+      if (p >= 0 && p <= 1) return blinkCurve(p);
     }
     return 1;
   }
@@ -87,14 +97,23 @@
     ];
   }
   // projected eye anchors on a unit sphere: position, tangent frame and depth
-  function gazeFrames(g, split) {
+  const apply3 = (m, v) => [m[0] * v[0] + m[1] * v[1] + m[2] * v[2], m[3] * v[0] + m[4] * v[1] + m[5] * v[2], m[6] * v[0] + m[7] * v[1] + m[8] * v[2]];
+  function quatToMat(q) {
+    const [x, y, z, w] = q;
+    return [1 - 2 * (y * y + z * z), 2 * (x * y - z * w), 2 * (x * z + y * w),
+      2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
+      2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
+  }
+  function gazeFrames(g, split, spin) {
     let fwd = [0, 0, 1], right = [1, 0, 0], up = [0, 1, 0];
     [fwd, right] = rot2(fwd, right, rad(g.yaw));
     [up, fwd] = rot2(up, fwd, rad(g.pitch));
     [right, up] = rot2(right, up, rad(g.roll));
     const one = (side) => {
-      const [o, s] = rot2(fwd, right, rad(split * side));
-      return { x: o[0], y: o[1], a: s[0], b: s[1], c: up[0], d: up[1], depth: o[2] };
+      let [o, s] = rot2(fwd, right, rad(split * side));
+      let u = up;
+      if (spin) { o = apply3(spin, o); s = apply3(spin, s); u = apply3(spin, up); }
+      return { x: o[0], y: o[1], a: s[0], b: s[1], c: u[0], d: u[1], depth: o[2] };
     };
     return [one(-1), one(1)];
   }
@@ -220,12 +239,14 @@
   }
 
   // ---------------------------------------------------------------- poses
-  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1 };
+  // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
+  // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>'
+  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1 };
   // convert bloub-style eye sizes (fractions of the radius) into scale factors for our eyes
   const BW = 0.186, BH = 0.412;
   function eye(w, h, tilt = 0, open = 1) {
     // our eyes are much bigger than bloub's, so sizes are compressed and tilts softened
-    return { sx: clamp((w / BW) ** 0.3, 0.78, 1.14), sy: clamp((h / BH) ** 0.85, 0.22, 1.28), tilt: tilt * 0.6, open };
+    return { ...NEUTRAL_EYE, sx: clamp((w / BW) ** 0.3, 0.78, 1.14), sy: clamp((h / BH) ** 0.85, 0.22, 1.28), tilt: tilt * 0.6, open };
   }
   const SPLIT_K = REST.split / 15.46;
   function pose(o = {}) {
@@ -246,10 +267,12 @@
   // the expression set (same 16 moods as bloub); neutral is the untouched reference art
   const EXPRESSIONS = [
     { id: 'neutral', label: 'Neutral', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, NEUTRAL_EYE] } },
+    { id: 'focused', label: 'Focused', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }] } },
+    { id: 'determined', label: 'Determined', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }, { ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }] } },
+    { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
+    { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
     { id: 'attentive', label: 'Attentive', face: { gaze: { yaw: 4, pitch: 5, roll: -4 }, split: 16, eyes: pair(0.21, 0.44) } },
     { id: 'surprised', label: 'Surprised', face: { gaze: { yaw: 3, pitch: -3, roll: 0 }, split: 19, eyes: pair(0.45, 0.47) } },
-    { id: 'excited', label: 'Excited', face: { gaze: { yaw: 6, pitch: -14, roll: 0 }, split: 19.5, eyes: pair(0.4, 0.56, -10) } },
-    { id: 'happy', label: 'Happy', face: { gaze: { yaw: 5, pitch: 9, roll: 0 }, split: 17, eyes: pair(0.27, 0.17, 14) } },
     { id: 'laughing', label: 'Laughing', face: { gaze: { yaw: 4, pitch: 14, roll: 0 }, split: 18, eyes: pair(0.34, 0.13, 20) } },
     { id: 'angry', label: 'Angry', face: { gaze: { yaw: 3, pitch: 7, roll: 0 }, split: 17, eyes: pair(0.34, 0.15, 30) } },
     { id: 'sad', label: 'Sad', face: { gaze: { yaw: 3, pitch: -13, roll: 0 }, split: 16, eyes: pair(0.22, 0.4, -28) } },
@@ -262,7 +285,7 @@
     { id: 'unimpressed', label: 'Unimpressed', face: { gaze: { yaw: -22, pitch: 2, roll: 0 }, split: 16, eyes: pair(0.3, 0.12) } },
     { id: 'sleepy', label: 'Sleepy', face: { gaze: { yaw: 6, pitch: -9, roll: -3 }, split: 16, eyes: pair(0.2, 0.42, 0, 0.42) } },
   ];
-  for (const e of EXPRESSIONS) if (e.id !== 'neutral') e.face.split *= SPLIT_K;
+  for (const e of EXPRESSIONS) if (e.face.split !== REST.split) e.face.split *= SPLIT_K;
   const EXPR = new Map(EXPRESSIONS.map((e) => [e.id, e]));
 
   // ring arcs (orbit, swirl, play, comet): tilted ellipses whose back half hides behind the body
@@ -318,7 +341,7 @@
     },
     {
       id: 'wink', label: 'Wink', duration: 1.6, morph: 0.3, blinkIn: true, baseBody: true,
-      pose: () => pose({ gaze: { yaw: -5.37, pitch: 4.55, roll: 6.7 }, split: 16.25 * SPLIT_K, eyes: [eye(0.236, 0.464), { sx: 1.1, sy: 0.1, tilt: 0, open: 1 }] }),
+      pose: () => pose({ gaze: { yaw: -5.37, pitch: 4.55, roll: 6.7 }, split: 16.25 * SPLIT_K, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] }),
     },
     {
       id: 'wide', label: 'Wide eyes', duration: 1.8, morph: 0.55, blinkIn: true, baseBody: true,
@@ -415,7 +438,11 @@
   const STATE = new Map(STATES.map((s) => [s.id, s]));
 
   // ---------------------------------------------------------------- pose blending
-  const lerpEye = (a, b, t) => ({ sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t) });
+  const lerpEye = (a, b, t) => ({
+    sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t),
+    lid: lerp(a.lid || 0, b.lid || 0, t), lidAngle: lerp(a.lidAngle || 0, b.lidAngle || 0, t), lidBar: lerp(a.lidBar || 0, b.lidBar || 0, t),
+    chev: lerp(a.chev || 0, b.chev || 0, t), chevDir: (b.chev || 0) > 0 ? b.chevDir : a.chevDir ?? -1,
+  });
   const lerpGaze = (a, b, t) => ({ yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t) });
   function radiiOf(sil) {
     const g = GEO, out = new Float64Array(N);
@@ -505,10 +532,18 @@
       this.bodyPath = el('path', { fill: this.colors.body, mask: `url(#${this.id}m)` }, this.motionG);
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
+      // each eye: the exact traced shape (cut by a lid clip), a flat lid bar, and a chevron
       this.eyeEls = G.eyes.map((d, i) => {
         const g = el('g', {}, this.motionG);
         const pv = G.eyePivots[i], k = U / G.radius;
-        el('path', { d, fill: this.colors.eye, transform: `scale(${k}) translate(${-pv.x} ${-pv.y})` }, g);
+        const clip = el('clipPath', { id: `${this.id}lid${i}`, clipPathUnits: 'userSpaceOnUse' }, defs);
+        const clipPath = el('path', { d: lidClip(0, 0) }, clip);
+        const shape = el('g', {}, g);
+        const cut = el('g', { 'clip-path': `url(#${this.id}lid${i})` }, shape);
+        el('path', { d, fill: this.colors.eye, transform: `scale(${k}) translate(${-pv.x} ${-pv.y})` }, cut);
+        const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
+        const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, g);
+        g._p = { shape, clipPath, bar, chev, lidKey: '' };
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
@@ -524,7 +559,11 @@
       this.floating = opts.float ?? true;
       // physical layer (squash & stretch), driven from outside or by the built-in spring
       // stretch: >1 = longer along stretchAngle (deg); rot: whole-body rotation (deg)
-      this.deform = { ox: 0, oy: 0, rot: 0, stretch: 1, stretchAngle: 90, pivotY: 1 };
+      this.deform = { ox: 0, oy: 0, rot: 0, stretch: 1, stretchAngle: 90, pivotY: 1, smear: 0, smearAngle: 0, capSide: null };
+      // extra rotation of the face sphere (quaternion x,y,z,w), e.g. the rolling captured from the reference
+      this.spin = null;
+      // eye openness multiplier driven from outside (captured blinks / squints)
+      this.eyeOpen = 1;
       this.spring = { v: 0, x: 0, vel: 0 };
     }
 
@@ -599,7 +638,7 @@
         pitch: lerp(p.gaze.pitch, look.pitch, look.mix) + idle.dPitch,
         roll: p.gaze.roll + idle.dRoll,
       };
-      const bp = clamp((t - this.blinkAt) / 0.2), forced = bp < 1 ? Math.abs(bp * 2 - 1) : 1;
+      const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
       const lid = Math.min(idle.lid, forced);
       this.render(p, gaze, lid, idle, t);
     }
@@ -614,6 +653,15 @@
         pts[2 * i] = ((x * cr - y * sr) * sil.sx + sil.cx + ox) * U;
         pts[2 * i + 1] = ((x * sr + y * cr) * sil.sy * breath + sil.cy + oy) * U;
       }
+      // smear: split the outline across the travel axis and pull the halves apart -> capsule
+      const sm = d.smear || 0, sAng = rad(d.smearAngle || 0), ux = Math.cos(sAng), uy = Math.sin(sAng);
+      if (sm > 1e-4) {
+        for (let i = 0; i < N; i++) {
+          const px = pts[2 * i], py = pts[2 * i + 1];
+          const dd = (px * ux + py * uy) / U, w = smoothSign(dd / 0.07) * sm * U;
+          pts[2 * i] = px + ux * w; pts[2 * i + 1] = py + uy * w;
+        }
+      }
       this.bodyPath.setAttribute('d', smoothPath(pts));
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
@@ -624,7 +672,7 @@
       this.motionG.setAttribute('transform', tf);
 
       // eyes
-      const frames = gazeFrames(gaze, p.split);
+      const frames = gazeFrames(gaze, p.split, this.spin ? quatToMat(this.spin) : null);
       const kAvg = sil.k;
       for (let i = 0; i < 2; i++) {
         const f = frames[i], e = p.eyes[i], node = this.eyeEls[i];
@@ -632,15 +680,35 @@
         if (alpha <= 0.01) { node.setAttribute('opacity', 0); continue; }
         const rel = mul({ a: f.a, b: f.b, c: f.c, d: f.d }, REST_INV[i]);
         const ta = rad(e.tilt), c = Math.cos(ta), sn = Math.sin(ta);
-        const open = 0.06 + 0.94 * clamp(Math.min(lid, e.open));
-        // M = rel * R(tilt) * S(sx, sy*open) * k
+        const open = 0.06 + 0.94 * clamp(Math.min(lid, e.open) * this.eyeOpen);
+        // M = rel * R(tilt) * S(sx, sy) * k ; openness is applied inside (eye shape and chevron separately)
         const R = { a: c, b: sn, c: -sn, d: c };
-        const S = { a: e.sx * kAvg, b: 0, c: 0, d: e.sy * open * kAvg };
+        const S = { a: e.sx * kAvg, b: 0, c: 0, d: e.sy * kAvg };
         const m = mul(mul(rel, R), S);
         const rad_ = radiusAt(sil, Math.atan2(f.y, f.x));
-        const x = (f.x * rad_ * sil.sx + ox) * U, y = (f.y * rad_ * sil.sy + oy) * U;
+        let x = (f.x * rad_ * sil.sx + ox) * U, y = (f.y * rad_ * sil.sy + oy) * U;
+        if (sm > 1e-4) {
+          // eyes ride on the cap they face
+          const side = d.capSide == null ? smoothSign((f.x * ux + f.y * uy) / 0.12) : d.capSide;
+          x += ux * side * sm * U; y += uy * side * sm * U;
+        }
         node.setAttribute('opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         node.setAttribute('transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
+        // eye shape: lid cut + bar, closes first when morphing into a chevron
+        const P = node._p, ch = clamp(e.chev || 0), mir = i === 0 ? 1 : -1;
+        const eyeY = open * clamp(1 - 2 * ch), chY = open * clamp(2 * ch - 1);
+        P.shape.setAttribute('transform', `scale(1 ${eyeY.toFixed(4)})`);
+        P.shape.setAttribute('opacity', eyeY < 0.02 ? 0 : 1);
+        const lidV = clamp(e.lid || 0), lidA = (e.lidAngle || 0) * mir, key = lidV.toFixed(3) + '|' + lidA.toFixed(2);
+        if (key !== P.lidKey) {
+          P.lidKey = key;
+          P.clipPath.setAttribute('d', lidClip(lidV, lidA));
+          const yl = LID_TOP + lidV * LID_SPAN;
+          P.bar.setAttribute('transform', `rotate(${r2(lidA)} 0 ${r2(yl)}) translate(0 ${r2(yl)})`);
+        }
+        P.bar.setAttribute('opacity', clamp(e.lidBar || 0).toFixed(3));
+        P.chev.setAttribute('opacity', chY < 0.02 ? 0 : 1);
+        P.chev.setAttribute('transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
       }
 
       // notification dot + notch
@@ -712,6 +780,18 @@
     }
     return sil.radii[best];
   }
+
+  // eye-local units (body radius = 100): the traced eye spans y -38.1..38.1, x -18..18
+  const LID_TOP = -40, LID_SPAN = 78;
+  // keep everything below a (possibly slanted) lid line
+  function lidClip(lid, angDeg) {
+    const yl = LID_TOP + lid * LID_SPAN, a = rad(angDeg), c = Math.cos(a), s = Math.sin(a);
+    const P = [[-70, 0], [70, 0], [70, 140], [-70, 140]].map(([x, y]) => [x * c - y * s, yl + x * s + y * c]);
+    return 'M' + P.map((p) => r2(p[0]) + ' ' + r2(p[1])).join('L') + 'Z';
+  }
+  // '<' chevron, ~0.5 radius tall, stroke ~0.125 radius (matches the reference wink/excited eyes)
+  const CHEVRON = 'M16 -24L-14 0L16 24';
+  const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path
   function smoothPath(p) {

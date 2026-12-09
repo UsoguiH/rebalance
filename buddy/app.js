@@ -1,0 +1,189 @@
+// Mascot playground: one Buddy living on the page, moving with the motion captured from the reference.
+//   click / tap anywhere   walk there (captured smear, swoop, hover, drop and bounce)
+//   Agent tab              states an AI agent goes through (idle, listening, thinking, working, ...)
+//   Motion tab             the captured clips on their own + roam / eye-follow toggles
+//   Face / Animate tabs    every expression and every animation state of the rig
+// From the console or your own code: setAgentState('thinking'), mascot.walkTo(x, y), mascot.catchIt() ...
+(function () {
+  'use strict';
+  const { EXPRESSIONS, STATES, clamp } = window.BuddyRig;
+  const stage = document.getElementById('stage');
+  const statusEl = document.getElementById('status');
+  const hint = document.getElementById('hint');
+  const dock = document.querySelector('.dock');
+  const now = () => performance.now() / 1000;
+  const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  const sizeFor = () => clamp(Math.min(innerWidth, innerHeight) * 0.075, 38, 72);
+  const mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
+  const B = mascot.buddy;
+  window.mascot = mascot;
+
+  // the area he may stand in: clear of the header and the dock
+  function safe(x, y) {
+    const R = mascot.radius, top = 64 + R * 2.2, dockTop = dock.getBoundingClientRect().top;
+    const bottom = Math.max(top + 10, dockTop - R * 1.4 - 12);
+    return { x: clamp(x, R * 1.6, innerWidth - R * 1.6), y: clamp(y, top, bottom) };
+  }
+  const home = () => safe(innerWidth / 2, innerHeight * 0.45);
+
+  // ---- agent states
+  const AGENT = [
+    { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
+    { id: 'listening', label: 'Listening', key: '2', state: 'idle', expr: 'attentive', follow: 1.35, live: true },
+    { id: 'thinking', label: 'Thinking', key: '3', state: 'thinking', expr: 'neutral', follow: 0, loop: true, live: true },
+    { id: 'working', label: 'Working', key: '4', state: 'idle', expr: 'focused', follow: 0, look: { yaw: -8, pitch: -12, wander: 0.15 }, live: true },
+    { id: 'done', label: 'Done', key: '5', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
+    { id: 'attention', label: 'Needs you', key: '6', state: 'notify', expr: 'neutral', follow: 1, loop: true },
+    { id: 'error', label: 'Error', key: '7', state: 'alert', expr: 'determined', follow: 0, loop: true },
+    { id: 'asleep', label: 'Asleep', key: '8', state: 'sleep', expr: 'neutral', follow: 0, loop: true },
+  ];
+  let agent = AGENT[0];
+  let oneShot = null; // an animation from the Animate tab, played once over the agent state
+  let follow = true, roam = false, roamAt = 0;
+  let pointer = null, lookOn = false, lookFixed = false;
+
+  function setAgentState(id) {
+    const a = AGENT.find((s) => s.id === id);
+    if (!a) return;
+    const t = now();
+    agent = a; oneShot = null; lookFixed = false;
+    B.setExpression(a.expr, t);
+    if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
+    if (a.enter) a.enter();
+    statusEl.querySelector('b').textContent = a.label;
+    statusEl.classList.toggle('live', !!a.live);
+    mark('agent', a.id);
+  }
+  window.setAgentState = setAgentState;
+
+  function walkSomewhere() {
+    const R = mascot.radius;
+    for (let i = 0; i < 12; i++) {
+      const p = safe(R * 2 + Math.random() * (innerWidth - R * 4), Math.random() * innerHeight);
+      if (Math.hypot(p.x - mascot.x, p.y - mascot.y) > R * 4) return mascot.walkTo(p.x, p.y);
+    }
+    const h = home();
+    return mascot.walkTo(h.x, h.y);
+  }
+
+  const MOVES = [
+    { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); mascot.enter(h.x, h.y); } },
+    { id: 'walk', label: 'Walk', key: 'w', run: walkSomewhere },
+    { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
+    { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
+    { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
+    { id: 'follow', label: 'Eyes follow cursor', key: 'f', toggle: () => (follow = !follow) },
+  ];
+
+  // ---- dock
+  const rows = {};
+  for (const id of ['agent', 'move', 'face', 'anim']) rows[id] = document.getElementById('tab-' + id);
+  function chip(row, label, key, onClick, icon) {
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'chip';
+    if (icon) b.appendChild(icon);
+    b.appendChild(document.createTextNode(label));
+    if (key) { const k = document.createElement('kbd'); k.textContent = key.toUpperCase(); b.appendChild(k); }
+    b.addEventListener('click', (e) => { e.stopPropagation(); onClick(b); });
+    rows[row].appendChild(b);
+    return b;
+  }
+  const chips = { agent: new Map(), move: new Map(), face: new Map(), anim: new Map() };
+  function mark(row, id) { for (const [k, b] of chips[row]) b.classList.toggle('on', k === id); }
+
+  for (const a of AGENT) chips.agent.set(a.id, chip('agent', a.label, a.key, () => setAgentState(a.id)));
+  for (const m of MOVES) {
+    const b = chip('move', m.label, m.key, (el) => { if (m.toggle) el.classList.toggle('on', m.toggle()); else m.run(); });
+    if (m.id === 'follow') b.classList.add('on');
+    chips.move.set(m.id, b);
+    m.el = b;
+  }
+  // face chips carry a live thumbnail of the expression, rendered by the rig itself
+  for (const e of EXPRESSIONS) {
+    const svg = document.createElementNS('http://www.w3.org/2000/svg', 'svg');
+    svg.setAttribute('viewBox', '-122 -122 244 244');
+    svg.setAttribute('aria-hidden', 'true');
+    const thumb = new window.Buddy(svg, { wander: 0, blink: false, float: false });
+    thumb.snapshot('idle', 0, e.id);
+    chips.face.set(e.id, chip('face', e.label, null, () => {
+      const t = now();
+      B.setExpression(e.id, t);
+      if (!['idle', 'wink', 'swirl'].includes(B.state)) B.setState('idle', t);
+      agent = { ...AGENT[0], expr: e.id }; oneShot = null; lookFixed = false;
+      mark('face', e.id); mark('agent', null);
+      statusEl.querySelector('b').textContent = e.label; statusEl.classList.remove('live');
+    }, svg));
+  }
+  for (const s of STATES) {
+    if (s.id === 'idle') continue;
+    chips.anim.set(s.id, chip('anim', s.label, null, () => {
+      const t = now();
+      if (B.state === s.id) B.restart(t); else B.setState(s.id, t);
+      oneShot = { id: s.id, until: t + s.duration + 0.2 };
+      mark('anim', s.id);
+    }));
+  }
+  for (const tab of document.querySelectorAll('.tab')) {
+    tab.addEventListener('click', (e) => {
+      e.stopPropagation();
+      for (const o of document.querySelectorAll('.tab')) o.classList.toggle('on', o === tab);
+      for (const id in rows) rows[id].hidden = id !== tab.dataset.tab;
+    });
+  }
+
+  // ---- input
+  stage.addEventListener('pointerdown', (e) => {
+    const p = safe(e.clientX, e.clientY);
+    mascot.walkTo(p.x, p.y);
+    hint.classList.add('gone');
+  });
+  addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY, t: now() }; });
+  addEventListener('keydown', (e) => {
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
+    const k = e.key.toLowerCase();
+    const a = AGENT.find((s) => s.key === k);
+    if (a) return setAgentState(a.id);
+    const m = MOVES.find((s) => s.key === k);
+    if (m) m.el.click();
+  });
+  addEventListener('resize', () => {
+    mascot.radius = sizeFor();
+    if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
+  });
+
+  // ---- loop
+  let last = now();
+  function frame() {
+    const t = now(), dt = Math.min(0.05, t - last);
+    last = t;
+    // states: one-shots fall back to the agent state, agent states loop while held
+    if (oneShot && t > oneShot.until) { oneShot = null; mark('anim', null); B.setState(agent.state, t); }
+    if (!oneShot && agent.loop) {
+      const def = STATES.find((s) => s.id === B.state);
+      if (def && def.id !== 'idle' && t - B.tState > def.duration + 0.6) B.restart(t);
+    }
+    // gaze: the captured motion owns the eyes while he moves; otherwise follow the cursor / hold a look
+    if (mascot.moving) {
+      if (lookOn || lookFixed) { B.setLook(null, t, 0.15); lookOn = lookFixed = false; }
+    } else if (agent.look && !oneShot) {
+      if (!lookFixed) { B.setLook(agent.look, t, 0.5); lookFixed = true; }
+    } else if (follow && agent.follow && pointer && t - pointer.t < 5 && !oneShot) {
+      const f = agent.follow, dx = pointer.x - mascot.x, dy = pointer.y - mascot.y, k = 360;
+      B.setLook({ yaw: clamp(dx / k, -1, 1) * 34 * f, pitch: clamp(-dy / k, -1, 1) * 28 * f, wander: 0.2 }, t, 0.3);
+      lookOn = true; lookFixed = false;
+    } else if (lookOn || lookFixed) {
+      B.setLook(null, t, 0.6); lookOn = lookFixed = false;
+    }
+    if (roam && !mascot.busy && t > roamAt) { walkSomewhere(); roamAt = t + 3 + Math.random() * 4; }
+    mascot.update(t, dt);
+    requestAnimationFrame(frame);
+  }
+
+  // he arrives the way the reference does
+  const h = home();
+  if (reduced) mascot.set(h.x, h.y); else mascot.enter(h.x, h.y, now() + 0.35);
+  setAgentState('idle');
+  mark('face', 'neutral');
+  requestAnimationFrame(frame);
+})();
