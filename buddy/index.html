@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Buddy: rigged and animated</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<!-- the one and only character: a fixed overlay that travels between the slots below -->
+<svg id="overlay" aria-label="Animated buddy character" role="img">
+  <g id="buddy-layer"></g>
+  <g id="ref-layer"><image id="ref" href="reference.jpg" width="2048" height="2048" opacity="0"/></g>
+</svg>
+
+<header class="top">
+  <span class="brand"><i class="dot"></i> buddy</span>
+  <a class="jump" href="#playground">Playground</a>
+</header>
+
+<main>
+  <section class="hero">
+    <div class="slot hero-slot" data-slot="hero" data-motion="entrance"></div>
+    <p class="hint">scroll</p>
+  </section>
+
+  <section class="line">
+    <h2>Say hi to <span class="slot inline" data-slot="hello" data-expr="happy" data-motion="hop"></span> your new buddy</h2>
+  </section>
+
+  <section class="line">
+    <h2>It thinks <span class="slot inline" data-slot="think" data-state="thinking"></span> before it talks</h2>
+  </section>
+
+  <section class="line">
+    <h2>Gets excited <span class="slot inline" data-slot="moods" data-cycle="excited,happy,laughing,surprised,proud"></span> easily</h2>
+  </section>
+
+  <section class="chat">
+    <div class="chat-row">
+      <div class="slot chat-slot" data-slot="chat" data-script="chat"></div>
+      <div class="bubble" id="bubble"><span class="typing"><i></i><i></i><i></i></span><span class="msg"></span></div>
+    </div>
+    <p class="caption">Answers you</p>
+  </section>
+
+  <section class="line">
+    <h2>Pings you <span class="slot inline" data-slot="ping" data-state="notify"></span> when it matters</h2>
+  </section>
+
+  <section class="line">
+    <h2>Has big ideas <span class="slot inline" data-slot="idea" data-state="orbit" data-repeat="1"></span></h2>
+  </section>
+
+  <section class="line">
+    <h2>And naps <span class="slot inline" data-slot="nap" data-state="sleep"></span> when you're away</h2>
+  </section>
+
+  <section class="playground" id="playground">
+    <div class="stage">
+      <div class="slot stage-slot" data-slot="stage" data-playground="1"></div>
+      <div class="stage-bar">
+        <button id="reel" class="btn primary" type="button">▶ Play reel</button>
+        <label class="tog"><input type="checkbox" id="follow" checked> Follow cursor</label>
+        <label class="tog"><input type="checkbox" id="still"> Hold still</label>
+        <label class="tog"><input type="checkbox" id="overlayRef"> Overlay original</label>
+      </div>
+      <p class="now" id="now">Idle · Neutral</p>
+    </div>
+    <aside class="panel">
+      <nav class="tabs" role="tablist">
+        <button role="tab" class="tab on" data-tab="expr" type="button">Expression</button>
+        <button role="tab" class="tab" data-tab="anim" type="button">Animation</button>
+        <button role="tab" class="tab" data-tab="move" type="button">Motion</button>
+      </nav>
+      <div class="grid" id="tab-expr"></div>
+      <div class="grid" id="tab-anim" hidden></div>
+      <div class="grid moves" id="tab-move" hidden></div>
+    </aside>
+  </section>
+</main>
+
+<footer class="foot">Traced 1:1 from the original artwork · rig and motion in plain SVG and JS, no libraries</footer>
+
+<script src="geometry.js"></script>
+<script src="rig.js"></script>
+<script src="story.js"></script>
+</body>
+</html>

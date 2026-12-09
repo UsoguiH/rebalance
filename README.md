@@ -1,5 +1,8 @@
 # Wick & the Lost Reels
 
+> **Also in this repo:** [`buddy/`](buddy/): the green speech-bubble character, traced 1:1 from its
+> artwork and rigged with expressions, animation states and scroll-driven motion. Open `buddy/index.html`.
+
 A 1930s rubber-hose cartoon game for the browser. It uses the classic cel-animation
 look (boiling ink lines, pie-cut eyes, white gloves, film grain, iris wipes, a
 film-leader countdown) with a Moonlighter-style loop: **run a curio shop by day,
