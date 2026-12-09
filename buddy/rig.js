@@ -657,6 +657,7 @@
       this.dotsBack = el('g', {}, this.motionG);
       this.bodyPath = el('path', { fill: this.colors.body, mask: `url(#${this.id}m)` }, this.motionG);
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
+      this.notifPing = el('circle', { r: 0, fill: 'none', stroke: '#2496e8', 'stroke-width': 0 }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
       // each eye: the exact traced shape (cut by a lid clip), a flat lid bar, and a chevron
       this.eyeEls = G.eyes.map((d, i) => {
@@ -725,6 +726,21 @@
       if (STATE.get(this.state).blinkIn) this.blinkAt = t;
     }
     blink(t) { this.blinkAt = t; }
+    // a status dot on his shoulder that stays on through any state (null = off)
+    setBadge(color, t) {
+      const b = this.badge;
+      if (!color) { if (b && b.on) { b.on = false; b.offAt = t; b.kOff = this.badgeK(t); } return; }
+      if (b && b.on && b.color === color) return;
+      this.badge = { color, on: true, at: t, swap: !!(b && b.on) };
+    }
+    // badge scale at time t: springy pop in, quick shrink out
+    badgeK(t) {
+      const b = this.badge;
+      if (!b) return 0;
+      if (!b.on) return b.kOff * (1 - Ease.inOutCubic(clamp((t - b.offAt) / 0.22)));
+      const p = clamp((t - b.at) / (b.swap ? 0.32 : 0.5));
+      return p >= 1 ? 1 : Ease.outBack(p, b.swap ? 1.6 : 3);
+    }
     setLook(look, t, morph = 0.24) {
       this.lookPrev = this.lookAt_(t);
       this.look = look ? { yaw: 0, pitch: 0, mix: 1, spin: 0, wander: 0.25, ...look } : { yaw: 0, pitch: 0, mix: 0, spin: 0, wander: 1 };
@@ -853,13 +869,34 @@
         P.chev.setAttribute('transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
       }
 
-      // notification dot + notch
-      if (p.notif) {
-        const n = p.notif, rr = radiusAt(sil, Math.atan2(n.y, n.x));
+      // notification dot + notch: from the pose (the notify state), else the persistent badge
+      let n = p.notif, color = '#2496e8', ping = 0;
+      const bk = !n && this.badge ? this.badgeK(t) : 0;
+      if (bk > 0.002) {
+        const a = rad(-42), b = this.badge, r = 0.15 * bk;
+        n = { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r: Math.max(0, r), notch: Math.max(0, r + 0.054 * Math.min(1, bk)) };
+        color = b.color;
+        // a soft ping ring every 2.4 s once it has landed, and a gentle pulse
+        if (b.on) {
+          const age = t - b.at - 0.5;
+          if (age > 0) { ping = (age % 2.4) / 1.1; n.r *= 1 + 0.06 * Math.exp(-((age % 2.4) * 7)) * Math.sin((age % 2.4) * 30); }
+        }
+      }
+      if (n) {
+        const rr = radiusAt(sil, Math.atan2(n.y, n.x));
         const x = (n.x * rr + ox) * U, y = (n.y * rr + oy) * U;
         this.notifDot.setAttribute('cx', r2(x)); this.notifDot.setAttribute('cy', r2(y)); this.notifDot.setAttribute('r', r2(n.r * U));
+        this.notifDot.setAttribute('fill', color);
         this.notch.setAttribute('cx', r2(x)); this.notch.setAttribute('cy', r2(y)); this.notch.setAttribute('r', r2(n.notch * U));
-      } else { this.notifDot.setAttribute('r', 0); this.notch.setAttribute('r', 0); }
+        if (ping > 0 && ping < 1) {
+          const e = Ease.outQuint(ping);
+          this.notifPing.setAttribute('cx', r2(x)); this.notifPing.setAttribute('cy', r2(y));
+          this.notifPing.setAttribute('r', r2(n.r * U * (1 + e * 1.1)));
+          this.notifPing.setAttribute('stroke', color);
+          this.notifPing.setAttribute('stroke-width', r2(n.r * U * 0.5 * (1 - e)));
+          this.notifPing.setAttribute('opacity', (0.55 * (1 - ping)).toFixed(3));
+        } else this.notifPing.setAttribute('r', 0);
+      } else { this.notifDot.setAttribute('r', 0); this.notch.setAttribute('r', 0); this.notifPing.setAttribute('r', 0); }
 
       // dots
       const dots = p.dots.filter((q) => q.opacity > 0.01 && q.r > 5e-4);

@@ -40,8 +40,10 @@
     { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
     { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
+    { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
+    { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
     { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
-    { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, enter: () => shake() },
+    { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
   ];
   const MORPHS = ['lock', 'question', 'exclaim', 'spinner', 'idea', 'coding'];
@@ -58,6 +60,7 @@
     const t = now();
     agent = a; oneShot = null; lookFixed = false;
     B.setExpression(a.expr, t);
+    B.setBadge(a.badge || null, t);
     if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
     if (a.enter) a.enter();
     mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6;
@@ -131,7 +134,7 @@
     thumb.snapshot('idle', 0, e.id);
     chips.face.set(e.id, chip('face', e.label, null, () => {
       const t = now();
-      B.setExpression(e.id, t);
+      B.setExpression(e.id, t); B.setBadge(null, t);
       if (B.state !== 'idle') B.setState('idle', t);
       mascot.breath = 0.01; B.breathPeriod = 3.6;
       agent = { ...AGENT[0], expr: e.id }; oneShot = null; lookFixed = false;

@@ -21,7 +21,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   and on a phone he glances around on his own. While he stands he **breathes** and floats
   a little (a slow bob and a slight sway).
 - **Agent** (keys 1–9, 0, Z): Idle, Listening, Thinking (loading dots), Coding, Got an idea
-  (light bulb), Has a question (?), Needs you (!), Needs permission (lock), Done, Error, Asleep.
+  (light bulb), Has a question (?), Needs you (!), Needs permission (lock), New message (blue dot, M),
+  Warning (orange dot, X), Done, Error (red dot), Asleep. The status dot pops onto his
+  shoulder, cuts a small notch in his body, and sends out a soft ping every few seconds.
 - **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
   keeps its own animation:
   - **Lock**: the shackle comes down and clicks, and the keyhole appears. Now and then the
