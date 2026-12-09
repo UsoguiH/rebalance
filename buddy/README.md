@@ -105,10 +105,10 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     with rays.
   - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
     lands. His two round floating hands (the same as in the wave) pop out of him with an
-    overshoot. The lid turns on a real hinge: shut, it lies flat over the deck (a slab with its
-    side showing); his right hand slips under the front edge, cracks it open, then swings it up
+    overshoot. The lid turns on a real hinge: shut, it is a real closed laptop, two layers (the
+    lid with its side on top of the base with its side, a seam between them); his right hand slips under the front edge, cracks it open, then swings it up
     in one smooth arc, riding the edge most of the way, and the lid wobbles as it settles while
-    the deck and keys come out from under it. Then the screen glow flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
+    the base slides into the thin deck and the keys appear. Then the screen glow flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
     leaves a key tick. Between bursts he pauses to read, then
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.

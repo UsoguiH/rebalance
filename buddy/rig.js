@@ -541,7 +541,7 @@
   // (0 = shut, LID_OPEN = open): its far edge is hinge + cos(th) GROUND + sin(th) UP
   const add2 = (a, b) => [a[0] + b[0], a[1] + b[1]], sub2 = (a, b) => [a[0] - b[0], a[1] - b[1]], mul2 = (a, k) => [a[0] * k, a[1] * k];
   const cross2 = (a, b) => a[0] * b[1] - a[1] * b[0];
-  const LID_OPEN = rad(105), GROUND = mul2(sub2(DECK[3], LID[3]), 0.7); // shut, it reaches just short of him
+  const LID_OPEN = rad(105), GROUND = add2(mul2(sub2(DECK[3], LID[3]), 0.7), [0, -0.09]); // shut, it reaches just short of him
   const LID_UP = [sub2(LID[0], LID[3]), sub2(LID[1], LID[2])].map((h) => mul2(sub2(h, mul2(GROUND, Math.cos(LID_OPEN))), 1 / Math.sin(LID_OPEN)));
   const lidRise = (th, i) => add2(mul2(GROUND, Math.cos(th)), mul2(LID_UP[i], Math.sin(th)));
   // the logo's place on the lid (across the hinge, up the lid)
@@ -549,13 +549,29 @@
     const e = sub2(LID[2], LID[3]), h = sub2(LID[0], LID[3]), q = sub2(LOGO, LID[3]), det = cross2(e, h);
     return [cross2(q, h) / det, cross2(e, q) / det];
   })();
+  // a convex hull (for a slab: its top face plus the same face dropped by its thickness)
+  function hull(pts) {
+    const p = pts.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]), lo = [], up = [];
+    const turn = (o, a, b) => cross2(sub2(a, o), sub2(b, o));
+    for (const q of p) { while (lo.length > 1 && turn(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+    for (const q of p.reverse()) { while (up.length > 1 && turn(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  const slab = (face, t) => hull([...face, ...face.map((q) => [q[0], q[1] + t])]);
+  // shut, the laptop is two layers: the lid (top face + its side) on the base (its side below a
+  // seam). As the lid lifts, the base slides into the thin deck he types on and the sides thin out
+  function basePose(open) {
+    const a = LID[3], b = LID[2], k = Ease.inOutCubic(seg(open, 0.15, 0.75));
+    const shut = [add2(a, GROUND), add2(b, GROUND), b, a];
+    const face = shut.map((q, i) => lerp2(q, DECK[i], k)).map((q) => [q[0], q[1] + 0.08 * (1 - k)]);
+    return { face, side: slab(face, lerp(0.095, 0.035, k)) };
+  }
   function lidPose(th) {
     const a = LID[3], b = LID[2], ha = lidRise(th, 0), hb = lidRise(th, 1);
     const quad = [add2(a, ha), add2(b, hb), b, a];
     const c = mul2(quad.reduce((s, q) => add2(s, q), [0, 0]), 0.25);
     // the dark rim: the same quad a touch bigger and a touch lower (the lid's thickness)
-    const thick = 0.03 + 0.05 * clamp(1 - th / 0.6); // shut, the rim shows as the slab's side
-    const rim = quad.map((q) => add2(add2(c, mul2(sub2(q, c), 1.045)), [-0.015, thick]));
+    const rim = quad.map((q) => add2(add2(c, mul2(sub2(q, c), 1.045)), [-0.015, 0.03]));
     const [u, w] = LOGO_UV, hu = lerp2(ha, hb, u);
     const logo = add2(add2(a, mul2(sub2(b, a), u)), mul2(hu, w));
     const flat = Math.abs(cross2(sub2(b, a), hu)) / Math.abs(cross2(sub2(b, a), lerp2(sub2(LID[0], LID[3]), sub2(LID[1], LID[2]), u)));
@@ -573,7 +589,7 @@
     const crack = rad(14) * Ease.outCubic(seg(t, 0.62, 0.74));
     let th = crack + (LID_OPEN - rad(14)) * Ease.inOutCubic(seg(t, 0.78, 1.2));
     if (t > 1.2) th *= 1 + 0.03 * Math.sin((t - 1.2) * 22) * Math.exp(-(t - 1.2) * 6);
-    const open = th / LID_OPEN, L = lidPose(th);
+    const open = th / LID_OPEN, L = lidPose(th), Bs = basePose(open);
     const grip = clamp(seg(t, 0.46, 0.62) - Ease.inOutCubic(seg(t, 1.04, 1.3)));
     // 3. the screen flickers on
     const st = t - 1.22;
@@ -622,11 +638,13 @@
       eyes: [E, E],
       props: [
         { id: 'screenGlow', d: 'M-150 0A150 150 0 1 0 150 0A150 150 0 1 0 -150 0Z', fill: 'glow', x: 2.15 + lx, y: 0.5 + ly, opacity: on * 0.85 * open, s: 0.9 + 0.12 * on, back: true },
-        { id: 'deckEdge', d: PR(DECK_EDGE, 0.04), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3) * clamp((open - 0.12) * 5), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
-        { id: 'deck', d: PR(DECK, 0.03), fill: 'body', x: lx, y: ly, opacity: clamp(sl * 3) * clamp((open - 0.12) * 5), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
+        // base: its side (a darker band) under its top face, both edged dark; the lid sits on it
+        { id: 'baseSide', d: PR(Bs.side, 0.03), fill: open > 0.6 ? DARK : 'deep', stroke: DARK, sw: 2.4, x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
+        { id: 'deck', d: PR(Bs.face, 0.03), fill: 'body', stroke: DARK, sw: 2.4, x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
         { id: 'keys', d: P(KEYS), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3) * clamp((open - 0.3) * 3) },
+        { id: 'lidSide', d: PR(slab(L.quad, 0.08), 0.03), fill: 'deep', stroke: DARK, sw: 2.4, x: lx, y: ly, opacity: clamp(sl * 3) * clamp(1 - open * 4), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
         { id: 'lidEdge', d: PR(L.rim, 0.08), fill: DARK, x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
-        { id: 'lid', d: PR(L.quad, 0.07), fill: 'body', x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
+        { id: 'lid', d: PR(L.quad, 0.07), fill: 'body', stroke: DARK, sw: 2.4 * clamp(1 - open * 3), x: lx, y: ly, opacity: clamp(sl * 3), sy: 1 - 0.08 * land, ax: 0.8, ay: 1.2 },
         { id: 'logo', d: `M${f2(-0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(0.11 * U)} 0A${f2(0.11 * U)} ${f2(0.11 * U)} 0 1 0 ${f2(-0.11 * U)} 0Z`, fill: DARK, x: L.logo[0] + lx, y: L.logo[1] + ly, opacity: clamp(sl * 3), sy: Math.max(0.12, L.flat) },
         ...arms,
         ...taps,
@@ -1626,7 +1644,7 @@
           this.propPool.set(q.id, node);
         }
         if (node.parentNode !== parent) parent.appendChild(node);
-        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'glass' ? this.colors.glass || '#ffffff' : c === 'soft' ? this.colors.soft || '#d2f78c' : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
+        const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'glass' ? this.colors.glass || '#ffffff' : c === 'soft' ? this.colors.soft || '#d2f78c' : c === 'deep' ? this.colors.deep || '#84cf12' : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
         setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
