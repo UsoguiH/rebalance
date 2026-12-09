@@ -81,14 +81,38 @@ body {
 .hint.gone { opacity: 0; }
 
 .cap {
-  position: fixed; left: 0; right: 0; top: 24vh; margin: 0; z-index: 1; text-align: center; pointer-events: none;
-  font-size: 19px; font-weight: 600; line-height: 1.35; letter-spacing: -.01em; color: var(--ink);
-  opacity: 0; transform: translateY(8px); transition: opacity .6s, transform .6s;
+  position: fixed; left: 0; right: 0; top: 23vh; margin: 0; z-index: 1; text-align: center; pointer-events: none;
+  font-size: 21px; font-weight: 600; line-height: 1.35; letter-spacing: -.015em; color: var(--ink);
+  opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .6s, transform .6s, visibility 0s .6s;
 }
-.cap span { display: block; color: var(--muted); font-weight: 500; }
-body.big .cap { opacity: 1; transform: none; }
-body.big .cap.gone, body.big .cap.hide { opacity: 0; transform: translateY(-6px); }
+.cap span { display: block; transition: opacity .25s, transform .25s; }
+.cap .k { color: var(--muted); font-weight: 500; font-size: 17px; }
+.cap.swap span { opacity: 0; transform: translateY(-5px); }
+.cap.pop .m { animation: cappop .5s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes cappop { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
+body.big .cap { opacity: 1; visibility: visible; transform: none; transition: opacity .6s, transform .6s; }
+body.big .cap.hide { opacity: 0; transform: translateY(-6px); }
 body.big .hint { display: none; }
+/* the spin screen is its own state: just him, the caption and a way back */
+body.big .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
+.dock { transition: opacity .35s, transform .35s; }
+body.big .status { opacity: 0; }
+.status { transition: opacity .3s; }
+#fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: visible; }
+
+.right { display: inline-flex; align-items: center; gap: 8px; }
+.spinbtn {
+  pointer-events: auto; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 10px; border-radius: 999px;
+  background: var(--lime); border: 0; box-shadow: 0 2px 0 rgba(0, 0, 0, .08);
+  transition: transform .15s, background .2s;
+}
+.spinbtn:hover { transform: translateY(-1px); }
+.spinbtn:active { transform: scale(.96); }
+.spinbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+.spinbtn:hover svg { transform: rotate(200deg); }
+body.big .spinbtn { background: #fff; border: 1px solid var(--line); box-shadow: none; }
+body.big .status, body.big .status * { pointer-events: none; }
 
 .dock {
   position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3;

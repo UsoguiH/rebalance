@@ -991,6 +991,7 @@
       // eye openness multiplier driven from outside (captured blinks / squints)
       this.eyeOpen = 1;
       this.spring = { v: 0, x: 0, vel: 0 };
+      this.press = 0; // 0..1: pressed down from above (a finger holding him), squashes him at his base
       // breathing: amplitude (fraction of height) and period in seconds; 0 = off
       this.breath = opts.breath ?? 0; this.breathPeriod = 3.6;
     }
@@ -1140,7 +1141,7 @@
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
-      const q = clamp((1 + this.spring.x * 0.012) * br, 0.55, 1.6), py = d.pivotY * U;
+      const q = clamp((1 + this.spring.x * 0.012) * br * (1 - 0.24 * this.press), 0.55, 1.6), py = d.pivotY * U;
       const st = d.stretch, sa = r2(d.stretchAngle);
       let tf = `translate(${r2(d.ox)} ${r2(d.oy)}) rotate(${r2(d.rot)}) translate(0 ${py}) scale(${(1 / Math.sqrt(q)).toFixed(4)} ${q.toFixed(4)}) translate(0 ${-py})`;
       if (Math.abs(st - 1) > 1e-3) tf += ` rotate(${sa}) scale(${st.toFixed(4)} ${(1 / st).toFixed(4)}) rotate(${-sa})`;

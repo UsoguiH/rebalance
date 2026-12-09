@@ -212,18 +212,20 @@
       const B = this.buddy;
       if (!this.roll) this.roll = { q: B.spin || I, w: [0, 0, 0], expr: B.expr.id, maxW: 0 };
       const r = this.roll;
-      r.phase = 'drag'; r.w = [0, 0, 0]; r.at = t; r.react = null; r.holdUntil = 0;
+      r.phase = 'drag'; r.w = [0, 0, 0]; r.at = t; r.react = null; r.holdUntil = 0; r.maxW = 0; r.dizzy = false;
       r.last = { x, y, t }; r.v = [0, 0, 0];
       return true;
     }
     drag(x, y, t = now()) {
       const r = this.roll;
       if (!r || r.phase !== 'drag') return;
-      const R = this.radius * 1.45, dx = x - r.last.x, dy = y - r.last.y, dt = Math.max(1 / 240, t - r.last.t);
+      // (a big Buddy turns as much per finger distance as one of radius 130 px, so a flick still sends
+      // him round and round like the ball in the reference)
+      const R = Math.min(this.radius, 130) * 1.45, dx = x - r.last.x, dy = y - r.last.y, dt = Math.max(1 / 240, t - r.last.t);
       const v = [-dy / R, dx / R, 0];
       r.q = qnorm(qmul(qexp(v), r.q));
       // finger speed (rad/s), smoothed, for the flick
-      const k = Math.min(1, dt / 0.05);
+      const k = Math.min(1, dt / 0.03);
       r.v = r.v.map((o, i) => o + (v[i] / dt - o) * k);
       r.last = { x, y, t };
       this.dizzyCheck(Math.hypot(...r.v), t);
@@ -231,7 +233,7 @@
     release(t = now()) {
       const r = this.roll;
       if (!r || r.phase !== 'drag') return;
-      if (t - r.last.t > 0.08) r.v = [0, 0, 0]; // he was held still before letting go
+      if (t - r.last.t > 0.1) r.v = [0, 0, 0]; // he was held still before letting go
       const sp = Math.hypot(...r.v);
       r.w = sp > 1.2 ? r.v.slice() : [0, 0, 0];
       // a jelly wobble: a little twist about the view axis as it lets go
@@ -257,7 +259,10 @@
         } else {
           // spring home with a jelly wobble
           const L = qlog(r.q), K = 95, C = t < r.wobbleUntil ? 4.8 : 8.5; // looser while the eyes pop back: it rocks twice
-          r.w = r.w.map((v, i) => v + (-K * L[i] - C * v) * dt);
+          // woozy: while his eyes are X X the face drifts round in a little circle before it settles
+          const Rc = r.react, wz = Rc && Rc.step === 2 && !Rc.done ? (0.13 + 0.07 * (this.dizzyExtra > 0)) : 0, ph = (t - (Rc ? Rc.at : t)) * 9;
+          const home = [Math.sin(ph) * wz, Math.cos(ph) * wz, 0];
+          r.w = r.w.map((v, i) => v + (-K * (L[i] - home[i]) - C * v) * dt);
           const ang = Math.hypot(...L);
           // the face is already coming round to the front: it arrives with ^ ^ (as in the reference)
           if (r.maxW > 6 && !r.react && ang < 1.0) r.react = { at: t };
@@ -272,12 +277,14 @@
       const R = r.react;
       if (R && !R.done) {
         const a = t - R.at;
+        if (R.extra == null) R.extra = this.dizzyExtra || 0; // spun again and again: he stays dizzy longer
         if (a < 0.34) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
-        else if (a < 0.74) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
+        else if (a < 0.74 + R.extra) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
         else {
           R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35);
           // his eyes pop back with a jelly wobble: the face rocks and twists, then settles (~0.6 s)
           r.w = [r.w[0] + 0.7, r.w[1] - 1.9, r.w[2] + 3.4]; r.wobbleUntil = t + 0.6;
+          if (this.onSpun) this.onSpun({ maxW: r.maxW, extra: R.extra, t });
         }
       } else if (r.dizzy && r.phase === 'free' && Math.hypot(...r.w) < 5 && !R) {
         r.dizzy = false; B.setExpression(r.expr, t, 0.12); this.popEyes = t;
@@ -301,7 +308,7 @@
     runDemo(t) {
       const D = this.demo;
       if (!D) return;
-      const lt = t - D.t0, R = this.radius, cx = this.x, cy = this.y;
+      const lt = t - D.t0, R = Math.min(this.radius, 130), cx = this.x, cy = this.y; // (in the units drag() turns by)
       while (D.i < D.keys.length && lt >= D.keys[D.i][0]) {
         const k = D.keys[D.i++];
         if (k[1] === 'grab') { this.grab(cx + k[2] * R, cy + k[3] * R, t); D.from = [k[2], k[3], k[0]]; }

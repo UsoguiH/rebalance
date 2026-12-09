@@ -16,12 +16,23 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 
 ## The page
 
-- **Big** (the default, like the ball in the "give him a spin" clip): he fills the width and
-  rises from behind the dock, with "Give him a spin / drag him round" above him. He pops in
-  where he stands and stays put: drag him to spin him, tap him to poke him. When he turns
-  into a symbol (hopping dots, laptop, lock...) he glides up to the middle so all of it shows,
-  a little smaller on a phone, and settles back down after. Motion › Big (L) switches to the
-  small Buddy who walks about; so does opening the page with `?small`.
+- **Give him a spin** (the lime button top right, L, or `?big` / `#spin` in the address) opens
+  the spin screen, a state of its own: just him, as big as the ball in the reference (wider than
+  a phone, rising from the bottom edge), a caption and a Done button (or Esc). The dock and the
+  status hide, and he is himself there (idle). Things to do with him:
+  - **Drag / flick him**: his face rolls round like a ball (below). Every hard spin pays out:
+    confetti bursts from behind his head and the caption counts and cheers ("1 spin · Wheee!",
+    "2 spins · Again! Again!" ...). Five spins unlock a bonus twirl; spun again and again he
+    stays dizzy longer, his X X face drifting round in a little circle ("Okay... okay...").
+  - **Press and hold**: he squishes down under your finger with >< eyes; let go and he boings
+    back up (a jelly overshoot, and a hop if you held him long).
+  - **Tap him**: a different little reaction each time (Boop!, Oh! Hi!, a nod, a wink). Tap his
+    eye: he blinks, glares and shakes ("Hey! Not the eyes"). Tap the top of his head: Bonk!
+  - **Tap tap tap tap**: tickles. He giggles (^ ^, quick jiggles and bounces); keep tapping and
+    he keeps giggling.
+  - **Stroke him** with the mouse (no click): he closes his eyes happily ("Mmm, nice").
+  - **Leave him alone**: after a while he looks up at the caption ("Psst... spin me!"), and later
+    he naps (eyes closed, slow breathing). Tap to wake him: he jumps ("Huh? I'm up!").
 - Small: he arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
 - **Give him a spin**: drag on him and his face rolls round his body like a ball under your
   finger. Let go and it springs back with a jelly wobble; pulled far, he blinks first. Flick him
@@ -101,7 +112,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Pop in (I), Big (L), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
+  Surprise (H), Spit (U), Pop in (I), Spin screen (L), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
   - **Pop in**: a first appearance in place. A tiny dot pops up and bounces twice, crouches,
     then inflates into him with an elastic overshoot, a ripple and a burst of little dots. His
     tail grows out, his eyes open last, and he blinks.

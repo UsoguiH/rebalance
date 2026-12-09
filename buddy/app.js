@@ -19,10 +19,10 @@
 
   const sizeFor = () => clamp(Math.min(innerWidth, innerHeight) * 0.075, 38, 72);
   // compact: the small size an app would use as an avatar (calmer, bolder; see rig.js)
-  // big: the size of the ball in the reference, filling the width and rising from behind the dock
-  // (on by default; ?small in the address, or the Big chip, gives the small Buddy who walks about)
-  let big = !/[?&]small\b/.test(location.search);
-  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.46, innerHeight * 0.3), 90, 250));
+  // big: the spin screen, its own state (the button top right, L, or ?big / #spin in the address).
+  // He is the size of the ball in the reference: wider than a phone, rising from the bottom edge.
+  let big = /[?&]big\b/.test(location.search) || location.hash === '#spin';
+  const bigR = () => Math.round(clamp(Math.min(innerWidth * 0.56, innerHeight * 0.36), 100, 300));
   // as a symbol on a narrow screen he shrinks a little, so a laptop or the hop dots still fit
   const bigRFor = (raised) => (!raised ? bigR() : Math.min(bigR(), Math.max(agent.state === 'coding' ? 80 : 90, innerWidth * (agent.state === 'coding' ? 0.235 : 0.29))));
   const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : big ? bigRFor(agent && agent.morph) : sizeFor());
@@ -37,12 +37,12 @@
     const bottom = Math.max(top + 10, dockTop - R * 1.4 - 12);
     return { x: clamp(x, R * 1.6, innerWidth - R * 1.6), y: clamp(y, top, bottom) };
   }
-  // where the big one sits: centred, his face just clear of the dock, the rest of him behind it
+  // where the big one sits: centred, rising from the bottom edge with his face well clear of it;
   // as a symbol (hopping dots, lock, ...) he rises to the middle so all of it shows
   function bigSpot(raised = agent && agent.morph) {
-    const R = bigRFor(raised), dockTop = dock.getBoundingClientRect().top;
-    if (raised) return { x: innerWidth / 2 - (agent.state === 'coding' ? R * 0.15 : 0), y: Math.max(64 + R * 1.6, (64 + dockTop) / 2 + R * 0.2) };
-    return { x: innerWidth / 2, y: Math.max(64 + R * 1.5, dockTop - R * 0.45) };
+    const R = bigRFor(raised), H = innerHeight;
+    if (raised) return { x: innerWidth / 2 - (agent.state === 'coding' ? R * 0.15 : 0), y: Math.max(64 + R * 1.6, H * 0.52) };
+    return { x: innerWidth / 2, y: Math.max(64 + R * 1.5, H - R * 0.62) };
   }
   const home = () => (big ? bigSpot() : safe(innerWidth / 2, innerHeight * 0.45));
 
@@ -234,7 +234,7 @@
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
     { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
-    { id: 'big', label: 'Big', key: 'l', toggle: () => setBig(!big) },
+    { id: 'big', label: 'Spin screen', key: 'l', toggle: () => setBig(!big) },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
@@ -323,8 +323,9 @@
   }
   stage.addEventListener('pointerdown', (e) => {
     hint.classList.add('gone');
+    if (big) { if (P.asleep) { wake(); return; } touched(); }
     if (onHim(e) && (!mascot.moving || canRoll())) {
-      press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, at: now(), squish: false };
       try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
       if (mascot.roll && canRoll()) { takeHold(); press.drag = mascot.grab(e.clientX, e.clientY, now()); }
       return;
@@ -341,13 +342,13 @@
       press.drag = mascot.grab(press.x, press.y, now());
     }
     if (press.drag) mascot.drag(e.clientX, e.clientY, now());
-    if (press.drag && big) cap.classList.add('gone');
   });
   const letGo = (e) => {
     if (!press || e.pointerId !== press.id) return;
     const p = press; press = null;
     if (p.drag) { mascot.release(now()); return; }
-    if (e.type === 'pointerup') poke();
+    if (p.squish) return boing();
+    if (e.type === 'pointerup') (big ? bigTap(e) : poke());
   };
   stage.addEventListener('pointerup', letGo);
   stage.addEventListener('pointercancel', letGo);
@@ -374,6 +375,7 @@
     if (a) return setAgentState(a.id);
     const m = MOVES.find((s) => s.key === k);
     if (m) m.el.click();
+    if (e.key === 'Escape' && big) toggleBig();
   });
   addEventListener('resize', () => {
     mascot.radius = radiusNow();
@@ -392,7 +394,14 @@
   function setBig(on) {
     big = on;
     if (on && B.compact) { B.compact = false; chips.move.get('compact').classList.remove('on'); }
+    // the spin screen is its own state: he is just himself there (idle), and wakes up fresh
+    if (agent.id !== 'idle') setAgentState('idle');
+    P.asleep = false; P.lastTouch = now(); P.nudged = false; B.press = 0;
+    setCap(...CAP_HOME);
     document.body.classList.toggle('big', on);
+    spinBtn.setAttribute('aria-pressed', on);
+    spinBtn.querySelector('span').textContent = on ? 'Done' : 'Give him a spin';
+    T.until = -1;
     mascot.reach = on ? 0.35 : 1;
     mascot.radius = radiusNow();
     const k = mascot.act && mascot.act.kind;
@@ -404,6 +413,189 @@
   }
   document.body.classList.toggle('big', big);
   mascot.reach = big ? 0.35 : 1; // at the big size the catch and the pop-in hops stay on screen
+  const spinBtn = document.getElementById('spinbtn');
+  function toggleBig() { const on = setBig(!big); chips.move.get('big').classList.toggle('on', on); }
+  spinBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleBig(); spinBtn.blur(); });
+  if (big) { spinBtn.setAttribute('aria-pressed', true); spinBtn.querySelector('span').textContent = 'Done'; }
+
+  // ---- the spin screen: things to do with him there
+  //   drag / flick      give him a spin (see motion.js); every hard spin pays out: confetti and a line,
+  //                     five in a row unlock a twirl, and spun again and again he stays dizzy longer
+  //   press and hold    he squishes down under your finger; let go and he boings back up
+  //   tap               boop (a different little reaction each time); on an eye: "hey!"; on top: bonk
+  //   tap-tap-tap-tap   tickles: he giggles
+  //   stroke (a mouse)  petting: he closes his eyes happily
+  //   leave him alone   he looks up at the caption to remind you, and later naps (tap to wake him)
+  const P = { lastTouch: 0, taps: [], spins: 0, lastSpin: -99, recent: [], asleep: false, nudged: false, pet: 0, petCool: 0, giggleAt: -9, gk: -1, twirlAt: 0, boop: 0, capKey: '' };
+  const capK = cap.querySelector('.k'), capM = cap.querySelector('.m');
+  const CAP_HOME = ['Give him a spin', 'for a little surprise'];
+  const REWARDS = ['Wheee!', 'Again! Again!', 'I\u2019m seeing stars', 'Round and round!', 'Best spin yet', 'You\u2019re really good at this'];
+  function setCap(k, m, pop) {
+    const key = k + '|' + m;
+    if (key === P.capKey) { if (pop) { cap.classList.remove('pop'); void cap.offsetWidth; cap.classList.add('pop'); } return; }
+    P.capKey = key;
+    if (reduced || !big) { capK.textContent = k; capM.textContent = m; return; }
+    cap.classList.add('swap'); cap.classList.remove('pop');
+    clearTimeout(P.capT);
+    P.capT = setTimeout(() => {
+      capK.textContent = k; capM.textContent = m; cap.classList.remove('swap');
+      if (pop) { void cap.offsetWidth; cap.classList.add('pop'); }
+    }, 230);
+  }
+  // he says something short in his bubble
+  function quip(text) { if (!tag) return; sayLine(text); T.until = now() + 1.4; }
+  function touched() { P.lastTouch = now(); P.nudged = false; }
+  function wake() {
+    const t = now();
+    P.asleep = false; touched();
+    setAgentState('idle'); T.until = -1;
+    surprise(t); quip('Huh? I\u2019m up!');
+    setCap(...CAP_HOME);
+  }
+  // every hard spin pays out
+  mascot.onSpun = (e) => {
+    if (!big) return;
+    const t = now();
+    touched();
+    P.spins++; P.lastSpin = t;
+    P.recent = P.recent.filter((x) => t - x < 12); P.recent.push(t);
+    const n = P.spins;
+    if (n % 5 === 0) {
+      confetti(48); P.twirlAt = t + 0.75;
+      setCap(`${n} spins!`, n === 5 ? 'Bonus twirl unlocked' : n === 10 ? 'He\u2019s your biggest fan now' : 'You\u2019re on a roll', true);
+    } else if (e.extra > 0) {
+      confetti(14);
+      setCap('Okay\u2026 okay\u2026', 'he needs a second', true);
+    } else {
+      confetti(26);
+      setCap(n === 1 ? '1 spin' : `${n} spins`, REWARDS[(n - 1) % REWARDS.length], true);
+    }
+  };
+  // press and hold: he squishes; let go: boing
+  function boing() {
+    const t = now(), k = B.press;
+    B.spring.x -= k * 20; B.press = 0; // the squash hands over to his jelly spring, which overshoots tall
+    B.setExpression('happy', t, 0.1);
+    oneShot = { id: 'boing', until: t + 1.1 };
+    if (k > 0.5 && !reduced) { mascot.hop(0.2 + 0.25 * k); quip(k > 0.9 ? 'Boing!' : 'Boing'); }
+  }
+  const BOOPS = [
+    (t) => { B.setExpression('happy', t, 0.1); quip('Boop!'); return 1.0; },
+    (t) => { surprise(t); quip('Oh! Hi!'); return 1.25; },
+    (t) => { mascot.nod(); quip('Yes?'); return 1.1; },
+    (t) => { B.setExpression('wink', t, 0.12); quip('Hehe'); return 1.0; },
+  ];
+  function bigTap(e) {
+    const t = now();
+    P.taps = P.taps.filter((x) => t - x < 1.3); P.taps.push(t);
+    if (mascot.roll || !canRoll()) return;
+    if (t - P.giggleAt < 1.5) { P.giggleAt = t - 0.25; oneShot = { id: 'tickle', until: t + 1.4 }; return; } // more tickling: more giggles
+    takeHold(); // (cuts short the last tap's little move, so quick taps all land)
+    if (P.taps.length >= 4) { // tickles
+      P.taps = []; P.giggleAt = t;
+      B.setExpression('happy', t, 0.1); quip('Hehe, that tickles!');
+      oneShot = { id: 'tickle', until: t + 1.6 };
+      return;
+    }
+    if (t < pokeUntil) return;
+    // where did you tap him?
+    const eye = B.eyeEls.some((el) => {
+      if (+el.getAttribute('opacity') < 0.5) return false;
+      const r = el.getBoundingClientRect(), m = 0.12 * Math.max(r.width, r.height);
+      return e.clientX > r.left - m && e.clientX < r.right + m && e.clientY > r.top - m && e.clientY < r.bottom + m;
+    });
+    const dy = (e.clientY - mascot.y) / mascot.radius;
+    let dur;
+    if (eye) { B.blink(t); B.setExpression('suspicious', t, 0.15); shake(); quip('Hey! Not the eyes'); dur = 1.5; }
+    else if (dy < -0.55) { B.kick(-60); B.setExpression('excited', t, 0.08); quip('Bonk!'); dur = 0.8; }
+    else { B.kick(-28); dur = BOOPS[P.boop++ % BOOPS.length](t); }
+    oneShot = { id: 'tap', until: t + dur };
+    pokeUntil = t + Math.min(dur, 0.5);
+  }
+  // petting with the mouse: stroke him without pressing
+  let petLast = null;
+  addEventListener('pointermove', (e) => {
+    if (!big || e.pointerType !== 'mouse' || e.buttons || !onHim(e)) { petLast = null; return; }
+    if (petLast) P.pet += Math.hypot(e.clientX - petLast.x, e.clientY - petLast.y);
+    petLast = { x: e.clientX, y: e.clientY };
+    touched();
+  });
+  // confetti: dots, pills and sparkles burst from behind his head, fall and fade
+  const fx = document.getElementById('fx'), parts = [];
+  const FX_COLORS = ['#a4f025', '#0d0d10', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f'];
+  function confetti(n) {
+    if (reduced || !fx) return;
+    const R = mascot.radius, cx = mascot.x, top = mascot.y - R * 0.85;
+    for (let i = 0; i < n; i++) {
+      const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.2, v = 520 + Math.random() * 640;
+      const kind = i % 3, s = 4.5 + Math.random() * 4.5;
+      const el = document.createElementNS('http://www.w3.org/2000/svg', kind === 2 ? 'path' : kind === 1 ? 'rect' : 'circle');
+      if (kind === 0) el.setAttribute('r', (s * 0.85).toFixed(1));
+      else if (kind === 1) { el.setAttribute('x', -s * 0.45); el.setAttribute('y', -s * 1.2); el.setAttribute('width', s * 0.9); el.setAttribute('height', s * 2.4); el.setAttribute('rx', s * 0.45); }
+      else { const k = s * 1.5; el.setAttribute('d', `M0 ${-k}Q0 0 ${k} 0Q0 0 0 ${k}Q0 0 ${-k} 0Q0 0 0 ${-k}Z`); }
+      el.setAttribute('fill', FX_COLORS[i % FX_COLORS.length]);
+      fx.appendChild(el);
+      parts.push({ el, x: cx + (Math.random() - 0.5) * R * 1.1, y: top + Math.random() * R * 0.35, vx: Math.cos(a) * v, vy: Math.sin(a) * v,
+        r: Math.random() * 360, vr: (Math.random() - 0.5) * 900, age: -Math.random() * 0.08, life: 1.4 + Math.random() * 0.8 });
+    }
+  }
+  function updateFx(dt) {
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.age += dt;
+      if (p.age > p.life) { p.el.remove(); parts.splice(i, 1); continue; }
+      if (p.age < 0) { p.el.setAttribute('opacity', 0); continue; }
+      p.vy += 1500 * dt; p.vx *= Math.exp(-dt * 1.4); p.vy *= Math.exp(-dt * 0.5);
+      p.x += p.vx * dt; p.y += p.vy * dt; p.r += p.vr * dt;
+      const o = clamp((p.life - p.age) / 0.35), sc = clamp(p.age / 0.1);
+      p.el.setAttribute('transform', `translate(${p.x.toFixed(1)} ${p.y.toFixed(1)}) rotate(${p.r.toFixed(0)}) scale(${sc.toFixed(2)})`);
+      p.el.setAttribute('opacity', o.toFixed(2));
+    }
+  }
+  // the spin screen, every frame
+  function updateBig(t, dt) {
+    updateFx(dt);
+    if (!big) { B.press = 0; mascot.dizzyExtra = 0; return; }
+    // spun again and again (a third time within 12 s): he stays dizzy longer
+    mascot.dizzyExtra = P.recent.filter((x) => t - x < 12).length >= 2 ? 1.1 : 0;
+    // press and hold: squish
+    if (press && !press.drag && !press.squish && t - press.at > 0.16 && canRoll() && !P.asleep) {
+      press.squish = true; takeHold(); B.setExpression('excited', t, 0.15);
+    }
+    const sq = press && press.squish && !press.drag ? 1 : 0;
+    B.press += (sq - B.press) * (1 - Math.exp(-dt * (sq ? 5 : 12)));
+    if (B.press < 1e-3 && !sq) B.press = 0;
+    // tickled: a giggle (quick little jiggles and bounces)
+    const gg = t - P.giggleAt;
+    if (gg < 1.5) {
+      B.deform.ox += Math.sin(gg * Math.PI * 2 * 8) * 4.5 * (1 - gg / 1.5);
+      const k = Math.floor(gg / 0.19);
+      if (k !== P.gk) { P.gk = k; B.kick(-12); }
+    }
+    // petted
+    P.pet *= Math.exp(-dt * 1.3);
+    if (P.pet > mascot.radius * 3 && t > P.petCool && !mascot.busy && !oneShot && !P.asleep && agent.id === 'idle') {
+      P.pet = 0; P.petCool = t + 4;
+      B.setExpression('happy', t, 0.2); B.kick(-10); quip(Math.random() < 0.5 ? 'Mmm, nice' : 'Aww');
+      oneShot = { id: 'pet', until: t + 1.8 };
+    }
+    // the bonus twirl
+    if (P.twirlAt && t > P.twirlAt && !mascot.busy) { P.twirlAt = 0; B.setExpression('excited', t, 0.1); oneShot = { id: 'twirl', until: t + 1.4 }; mascot.spin(1); confetti(18); }
+    // after a while, back to inviting another spin
+    if (P.spins && t - P.lastSpin > 8 && !P.asleep && !mascot.roll) setCap('Give him another spin', P.spins === 1 ? '1 spin so far' : `${P.spins} spins so far`);
+    // left alone: a reminder, then a nap
+    const idle = t - P.lastTouch, calm = agent.id === 'idle' && !mascot.busy && !oneShot && !press;
+    if (calm && idle > 11 && !P.nudged) {
+      P.nudged = true; stopIdleClip();
+      lookAt([[0, 0, 16], [1.1, null]]); quip('Psst\u2026 spin me!');
+      setCap(capK.textContent, capM.textContent, true);
+    }
+    if (calm && idle > 30 && !P.asleep && !reduced) {
+      P.asleep = true; stopIdleClip();
+      setAgentState('asleep'); T.until = -1; quip('Zzz');
+      setCap('Shh\u2026 he\u2019s napping', 'tap him to wake him up');
+    }
+  }
 
   // ---- mini Buddy in the header: the compact version, mirroring the big one (state, face, badge,
   // looks, blinks, nods and spins). It draws every other frame, which is plenty at that size.
@@ -504,7 +696,7 @@
     const hold = S.own ? 3.2 : 1.7;
     if (t > S.doneAt + hold && !S.out) { S.out = true; txt.classList.add('out'); }
     if (t > S.doneAt + hold + 0.24) {
-      if (S.own) { T.say = null; T.until = t + 0.5; T.key = ''; showTag(agent); }
+      if (S.own) { T.say = null; T.until = big ? -1 : t + 0.5; T.key = ''; if (!big) showTag(agent); }
       else if (agent.id === 'speaking') sayLine();
       else T.say = null;
     }
@@ -513,7 +705,7 @@
     if (!tag) return;
     runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
-    const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
+    const near = !big && canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
     const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop' || !!mascot.roll;
     const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
     if (on !== T.on) {
@@ -547,10 +739,11 @@
       mascot.x += (p.x - mascot.x) * k; mascot.y += (p.y - mascot.y) * k;
       mascot.radius += (radiusNow() - mascot.radius) * k;
     }
-    if (big) cap.classList.toggle('hide', agent.id !== 'idle');
+    if (big) cap.classList.toggle('hide', agent.id !== 'idle' && agent.id !== 'asleep');
     // error shake: a quick damped side-to-side (body and eyes together)
     const sa = t - shakeAt;
     B.deform.ox = sa < 0.9 ? Math.sin(sa * Math.PI * 2 * 6) * 7 * Math.exp(-sa * 4) : 0;
+    updateBig(t, dt);
     // with no pointer around (phones), he glances about on his own now and then
     if (!pointer || t - pointer.t > 5) {
       if (t > glanceAt) {
