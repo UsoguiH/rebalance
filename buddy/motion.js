@@ -7,6 +7,10 @@
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
+//   grab / drag / release   "give him a spin": his face rolls round him like a ball under your
+//                  finger, springs back with a jelly wobble (a blink first if you pulled it far), and a
+//                  hard flick spins it round and round: X X eyes, then ^ ^, X X, and his eyes pop back
+//   spinDemo()     the reference clip, played on its own (drag right, blink, back; flick down, spin...)
 //   popIn(x, y)    a first appearance in place: a tiny dot pops up, bounces twice, then inflates into
 //                  him with an elastic overshoot, a ripple and a burst of little dots; his eyes open last
 //   BuddyLoop(frame, el)  runs frame(t, dt) every animation frame on his clock, and stops (clock too)
@@ -42,6 +46,22 @@
   // conjugating a sphere rotation by a mirror across the screen's vertical axis (x -> -x)
   const qmirrorX = (q) => [q[0], -q[1], -q[2], q[3]];
   const I = [0, 0, 0, 1];
+  // rotation vector (axis * angle) <-> quaternion
+  const qexp = (v) => {
+    const a = Math.hypot(v[0], v[1], v[2]);
+    if (a < 1e-9) return I;
+    const s = Math.sin(a / 2) / a;
+    return [v[0] * s, v[1] * s, v[2] * s, Math.cos(a / 2)];
+  };
+  const qlog = (q) => {
+    let [x, y, z, w] = q;
+    if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+    const sn = Math.hypot(x, y, z);
+    if (sn < 1e-9) return [0, 0, 0];
+    const a = 2 * Math.atan2(sn, w);
+    return [(x / sn) * a, (y / sn) * a, (z / sn) * a];
+  };
+  const qnorm = (q) => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map((v) => v / n); };
   // the part of a face rotation that moves the eyes across the sphere (no roll about the view axis)
   const swingOf = (q) => {
     const n = Math.hypot(q[2], q[3]) || 1, tw = [0, 0, q[2] / n, q[3] / n];
@@ -180,7 +200,109 @@
       this.breath = opts.breath ?? 0.01; this.breathMix = 1;
       this.sway = opts.sway ?? 1;
     }
-    get busy() { return !!this.act; }
+    get busy() { return !!this.act || !!this.roll; }
+
+    // ---- give him a spin
+    // His face rolls round him like a ball under the finger (screen x right, y down, z out of the
+    // screen: a drag right turns it about +y, a drag down about -x; angle = distance / radius).
+    grab(x, y, t = now()) {
+      if (this.act && this.act.kind !== 'blink') return false;
+      const B = this.buddy;
+      if (!this.roll) this.roll = { q: B.spin || I, w: [0, 0, 0], expr: B.expr.id, maxW: 0 };
+      const r = this.roll;
+      r.phase = 'drag'; r.w = [0, 0, 0]; r.at = t; r.react = null; r.holdUntil = 0;
+      r.last = { x, y, t }; r.v = [0, 0, 0];
+      return true;
+    }
+    drag(x, y, t = now()) {
+      const r = this.roll;
+      if (!r || r.phase !== 'drag') return;
+      const R = this.radius * 1.45, dx = x - r.last.x, dy = y - r.last.y, dt = Math.max(1 / 240, t - r.last.t);
+      const v = [-dy / R, dx / R, 0];
+      r.q = qnorm(qmul(qexp(v), r.q));
+      // finger speed (rad/s), smoothed, for the flick
+      const k = Math.min(1, dt / 0.05);
+      r.v = r.v.map((o, i) => o + (v[i] / dt - o) * k);
+      r.last = { x, y, t };
+      this.dizzyCheck(Math.hypot(...r.v), t);
+    }
+    release(t = now()) {
+      const r = this.roll;
+      if (!r || r.phase !== 'drag') return;
+      if (t - r.last.t > 0.08) r.v = [0, 0, 0]; // he was held still before letting go
+      const sp = Math.hypot(...r.v);
+      r.w = sp > 1.2 ? r.v.slice() : [0, 0, 0];
+      // a jelly wobble: a little twist about the view axis as it lets go
+      r.w[2] += clamp(-r.v[1] * 0.18, -2.5, 2.5);
+      r.phase = 'free'; r.at = t;
+      // pulled far and let go gently: he blinks first, then his face springs back
+      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.75) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
+    }
+    dizzyCheck(speed, t) {
+      const r = this.roll, B = this.buddy;
+      r.maxW = Math.max(r.maxW, speed);
+      if (speed > 6 && !r.dizzy) { r.dizzy = true; B.setExpression('dizzy', t, 0.1); }
+    }
+    updateRoll(t, dt) {
+      const r = this.roll, B = this.buddy;
+      if (!r) return;
+      if (r.phase === 'free' && t >= r.holdUntil) {
+        const sp = Math.hypot(...r.w);
+        if (sp > 5.5) {
+          // spinning freely, slowing down
+          const f = Math.exp(-dt * 0.9);
+          r.w = r.w.map((v) => v * f);
+        } else {
+          // spring home with a jelly wobble
+          const L = qlog(r.q), K = 95, C = 8.5;
+          r.w = r.w.map((v, i) => v + (-K * L[i] - C * v) * dt);
+          const ang = Math.hypot(...L);
+          if (r.maxW > 6 && !r.react && ang < 0.45) r.react = { at: t };
+          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done)) {
+            this.roll = null; B.spin = null; return;
+          }
+        }
+        r.q = qnorm(qmul(qexp(r.w.map((v) => v * dt)), r.q));
+        if (sp > 8) this.dizzyCheck(sp, t);
+      }
+      // after a hard spin (as in the reference): ^ ^ for a moment, X X, then his eyes pop back
+      const R = r.react;
+      if (R && !R.done) {
+        const a = t - R.at;
+        if (a < 0.27) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
+        else if (a < 0.6) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
+        else { R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35); }
+      } else if (r.dizzy && r.phase === 'free' && Math.hypot(...r.w) < 5 && !R) {
+        r.dizzy = false; B.setExpression(r.expr, t, 0.12); this.popEyes = t;
+      }
+      B.spin = r.q;
+    }
+    // the reference clip on its own, as if a finger did it (positions in body radii from his centre)
+    spinDemo(t = now()) {
+      if (this.act && this.act.kind !== 'blink') return;
+      this.demo = { t0: t, i: 0, keys: [
+        [0.0, 'grab', 0, 0], [0.75, 'drag', 0.9, 0.1, 'inOut'], [0.95, 'release'],
+        [2.0, 'grab', 0.1, -0.2], [2.24, 'drag', 0.5, 1.75, 'in'], [2.25, 'release'],
+      ] };
+    }
+    runDemo(t) {
+      const D = this.demo;
+      if (!D) return;
+      const lt = t - D.t0, R = this.radius, cx = this.x, cy = this.y;
+      while (D.i < D.keys.length && lt >= D.keys[D.i][0]) {
+        const k = D.keys[D.i++];
+        if (k[1] === 'grab') { this.grab(cx + k[2] * R, cy + k[3] * R, t); D.from = [k[2], k[3], k[0]]; }
+        else if (k[1] === 'drag') { const p = [k[2], k[3]]; this.drag(cx + p[0] * R, cy + p[1] * R, t); D.from = [p[0], p[1], k[0]]; }
+        else if (k[1] === 'release') this.release(t);
+      }
+      const nx = D.keys[D.i];
+      if (nx && nx[1] === 'drag' && D.from) {
+        const u = clamp((lt - D.from[2]) / (nx[0] - D.from[2]));
+        const e = nx[4] === 'in' ? u * u : Ease.inOutCubic(u);
+        this.drag(cx + lerp(D.from[0], nx[2], e) * R, cy + lerp(D.from[1], nx[3], e) * R, t);
+      }
+      if (D.i >= D.keys.length) this.demo = null;
+    }
     // the dot he spits: a little ball of himself that arcs out of his tail, bounces twice and fades
     updateSpit(t) {
       if (this.spitAt == null) return;
@@ -203,7 +325,7 @@
       this.spitEl.setAttribute('rx', (r * (1 + 0.35 * sq) * U).toFixed(1)); this.spitEl.setAttribute('ry', (r * (1 - 0.35 * sq) * U).toFixed(1));
       this.spitEl.setAttribute('opacity', op.toFixed(3));
     }
-    get moving() { return !!this.act && this.act.kind !== 'blink'; }
+    get moving() { return (!!this.act && this.act.kind !== 'blink') || !!this.roll; }
 
     // the captured arrival, played 1:1 so that it comes to rest at (x, y)
     enter(x, y, t = now()) {
@@ -228,6 +350,7 @@
     // Shorter walks shrink the swoop.
     walkTo(x, y, t = now()) {
       const R = this.radius;
+      if (this.roll) { this.roll = null; this.demo = null; this.buddy.spin = null; }
       if (Math.hypot(this.x - x, this.y - y) < R * 0.25) return Promise.resolve();
       const hx = x + P87.x * R, hy = y + P87.y * R; // hover point above the landing spot
       const vax = (this.x - hx) / R, vay = (this.y - hy) / R, L = Math.hypot(vax, vay);
@@ -517,6 +640,13 @@
       D.rot = Math.sin((t / 5.1) * TAU + 1) * 1.8 * sw;
       D.oy += fx.oy; D.rot += fx.rot; D.stretch = fx.stretch;
       this.updateSpit(t);
+      this.runDemo(t);
+      if (!this.act || this.act.kind === 'blink') this.updateRoll(t, dt);
+      // eyes popping back after the dizzy spell: squeezed, then a springy pop
+      if (this.popEyes != null) {
+        const u = (t - this.popEyes) / 0.32;
+        if (u >= 1) this.popEyes = null; else open *= 0.55 + 0.45 * Ease.outBack(clamp(u), 3);
+      }
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);

@@ -29,7 +29,7 @@ body {
   user-select: none;
 }
 
-#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: manipulation; }
+#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: none; }
 
 .top {
   position: fixed; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
@@ -41,14 +41,13 @@ body {
 /* the mini (compact) Buddy that mirrors the big one */
 .brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
 
-/* speech bubble over his head (status, or what he says): a rounded bubble with a little tail and a
+/* speech bubble over his head (status, or what he says): a flat, solid rounded bubble with a little tail and a
    trail dot under it, like a thought coming out of him. It pops up dot first, then the bubble. */
 .tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
 .bub {
   position: absolute; left: 0; bottom: 21px; display: flex; align-items: center; justify-content: center;
   overflow: hidden; max-width: 240px; width: max-content; padding: 10px 16px; border-radius: 19px;
   background: var(--lime); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.28; text-align: center;
-  box-shadow: 0 12px 28px -10px rgba(90, 150, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 0 rgba(60, 110, 0, .08);
   transform: translateX(-50%) translateY(8px) scale(.4); transform-origin: 50% 100%; opacity: 0;
   transition: transform .2s cubic-bezier(.4, 0, 1, 1), opacity .14s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
 }
@@ -56,7 +55,7 @@ body {
 .tag-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; vertical-align: .12em; margin-right: 6px; }
 .tail, .trail { position: absolute; background: var(--lime); transform: scale(0); }
 .tail { left: -7px; bottom: 16px; width: 14px; height: 14px; border-radius: 3px 3px 4px 3px; rotate: 45deg; transition: transform .15s; }
-.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; box-shadow: 0 4px 10px -3px rgba(90, 150, 0, .5); }
+.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; }
 .tag.on .trail { transform: scale(1); transition: transform .36s cubic-bezier(.3, 1.9, .5, 1); }
 .tag.on .tail { transform: scale(1); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1) .07s; }
 .tag.on .bub {
@@ -65,7 +64,7 @@ body {
 }
 /* each new word he says rises in */
 .w { display: inline-block; animation: w-in .34s cubic-bezier(.2, 1.3, .4, 1) both; }
-@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); } to { opacity: 1; transform: none; } }
 .txt.out { animation: t-out .22s ease-in both; }
 @keyframes t-out { to { opacity: 0; transform: translateY(-5px); } }
 .ell { display: inline-flex; gap: 3px; margin-left: 5px; align-items: flex-end; height: 10px; }
@@ -460,8 +459,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // ---------------------------------------------------------------- poses
   // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
   // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>',
-  // arch: 0..1 morph into a smiling arc (^ ^, happy)
-  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0 };
+  // arch: 0..1 morph into a smiling arc (^ ^, happy), cross: 0..1 morph into an X (dizzy)
+  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0, cross: 0 };
   function pose(o = {}) {
     return {
       sil: { shape: null, k: 1, tail: 1, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...(o.sil || {}) },
@@ -492,6 +491,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
     // happy: each eye squeezes shut into a smiling arc (^ ^), the face lifted a touch
     { id: 'happy', label: 'Happy', face: { gaze: { ...REST, pitch: REST.pitch + 3 }, split: REST.split + 0.6, eyes: [{ ...NEUTRAL_EYE, arch: 1, tilt: 7 }, { ...NEUTRAL_EYE, arch: 1, tilt: -7 }] } },
+    // dizzy: X X (after a hard spin)
+    { id: 'dizzy', label: 'Dizzy', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, cross: 1 }, { ...NEUTRAL_EYE, cross: 1 }] } },
     // surprised: his own eyes opened a little taller (still his size), glancing up
     { id: 'surprised', label: 'Surprised', face: { gaze: { ...REST, pitch: REST.pitch + 5 }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }, { ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
@@ -559,6 +560,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // spots: dot positions; order(n): the spot he stands on after n hops
   function hopPose(t, spots, order, o) {
     const { k, r, step, start } = o;
+    if (typeof spots === 'function') spots = spots(t);
     const tt = t - start, n = tt < 0 ? 0 : Math.floor(tt / step), f = tt < 0 ? -1 : (tt % step) / step;
     const A = order(n), Bi = order(n + 1), from = spots[A], to = spots[Bi];
     const CR = 0.2, UP = 0.66; // crouch until CR, in the air until UP, then land and settle
@@ -593,17 +595,24 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const dir = Math.abs(dx) > 1e-3 ? Math.sign(dx) : 0;
     const look = f < 0 ? 0 : 1;
     const E = { ...NEUTRAL_EYE, sx: 1.45, sy: 1.45 * (1 + (air ? 0.08 : 0)) * (1 - (L >= 0 ? 0.3 * Math.exp(-L * 6) : 0)) };
+    // every third hop is a flip: his face rolls right round him in the air
+    const flip = o.flip && tt >= 0 && n % 3 === 2 ? 360 * Ease.inOutCubic(seg(f, CR - 0.04, UP + 0.04)) * (dir || 1) : 0;
     return pose({
       sil: { k, cx: x, cy: y + k * (1 - sy), sx, sy, tail: 1 },
-      gaze: { yaw: REST.yaw + look * (dir * 16 - 4), pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
+      gaze: { yaw: REST.yaw + look * (dir * 16 - 4) + flip, pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
       eyes: [E, E],
       dots,
     });
   }
-  // Thinking: three dots on a ring, he hops round them
-  const SPIN_SPOTS = [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d)) * SPIN.r, SPIN.cy + Math.sin(rad(d)) * SPIN.r]);
+  // Thinking: three dots on a ring that keeps turning; he hops round them, riding each one
+  // (the ring speeds up a little while he is in the air and the dots breathe as they go)
+  const spinSpots = (t) => {
+    const turn = Math.max(0, t - 0.5) * 62 + 10 * Math.sin(Math.max(0, t - 0.5) * 3.1);
+    const R = SPIN.r * (1 + 0.04 * Math.sin(t * 2.2));
+    return [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d + turn)) * R, SPIN.cy + Math.sin(rad(d + turn)) * R]);
+  };
   function spinnerPose(t) {
-    return hopPose(t, SPIN_SPOTS, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7 });
+    return hopPose(t, spinSpots, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7, flip: true });
   }
 
   // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
@@ -881,7 +890,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // Waiting: a row of three dots, he hops along them and back
   const TYPE_SPOTS = [0, 1, 2].map((i) => [-TYPE.gap + i * TYPE.gap, TYPE.y]);
   function typingPose(t) {
-    return hopPose(t, TYPE_SPOTS, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7 });
+    // the dots bob in a little wave while they wait for him
+    const spots = TYPE_SPOTS.map((q, i) => [q[0], q[1] - 0.05 * Math.max(0, Math.sin(t * 5.2 - i * 0.9)) * seg(t, 0.6, 1)]);
+    return hopPose(t, spots, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7, flip: true });
   }
 
   // Connecting: a comet runs round him on a faint ring and his eyes chase its head
@@ -1002,7 +1013,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t),
     lid: lerp(a.lid || 0, b.lid || 0, t), lidAngle: lerp(a.lidAngle || 0, b.lidAngle || 0, t), lidBar: lerp(a.lidBar || 0, b.lidBar || 0, t),
     chev: lerp(a.chev || 0, b.chev || 0, t), chevDir: (b.chev || 0) > 0 ? b.chevDir : a.chevDir ?? -1,
-    arch: lerp(a.arch || 0, b.arch || 0, t),
+    arch: lerp(a.arch || 0, b.arch || 0, t), cross: lerp(a.cross || 0, b.cross || 0, t),
   });
   const lerpGaze = (a, b, t) => ({ yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t) });
   function radiiOf(sil) {
@@ -1138,7 +1149,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
         const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, g);
         const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
-        g._p = { shape, clipPath, bar, chev, arch, lidKey: '' };
+        const cross = el('path', { d: CROSS, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
+        g._p = { shape, clipPath, bar, chev, arch, cross, lidKey: '' };
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
@@ -1168,16 +1180,16 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     }
 
     // ---- control
-    setExpression(id, t) {
+    setExpression(id, t, dur = 0.45) {
       const e = EXPR.get(id);
       if (!e || e === this.expr) return;
       this.exprPrev = this.faceAt(t);
-      this.expr = e; this.exprAt = t;
+      this.expr = e; this.exprAt = t; this.exprDur = dur;
     }
     faceAt(t) {
       const cur = this.expr.face;
       if (!this.exprPrev) return cur;
-      const p = (t - this.exprAt) / 0.45;
+      const p = (t - this.exprAt) / (this.exprDur || 0.45);
       return p >= 1 ? cur : blendFace(this.exprPrev, cur, Ease.outQuint(clamp(p)));
     }
     setState(id, t) {
@@ -1363,8 +1375,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
-        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), mir = i === 0 ? 1 : -1;
-        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar)), chY = open * clamp(2 * ch - 1);
+        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), cr = clamp(e.cross || 0), mir = i === 0 ? 1 : -1;
+        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar, cr)), chY = open * clamp(2 * ch - 1);
+        // the X pops out of the squeezed eye
+        const crK = cr > 0.5 ? Ease.outBack(clamp(2 * cr - 1), 2.6) : 0;
         // the arc rises out of the squeezed eye with a little spring
         const arY = ar > 0.5 ? open * Ease.outBack(clamp(2 * ar - 1), 2.2) : 0;
         setA(P.shape, 'transform', `scale(1 ${eyeY.toFixed(4)})`);
@@ -1379,6 +1393,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         setA(P.bar, 'opacity', clamp(e.lidBar || 0).toFixed(3));
         setA(P.chev, 'opacity', chY < 0.02 ? 0 : 1);
         setA(P.chev, 'transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
+        setA(P.cross, 'opacity', crK < 0.02 ? 0 : 1);
+        if (crK >= 0.02) setA(P.cross, 'transform', `scale(${(crK * (0.6 + 0.4 * open)).toFixed(4)})`);
         setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
         if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
       }
@@ -1503,6 +1519,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const CHEVRON = 'M16 -24L-14 0L16 24';
   // happy arc: a soft upside-down U the width of his eye, the same stroke as the chevron
   const ARCH = 'M-21 13C-17 -17 17 -17 21 13';
+  // dizzy X, the eye's width, same stroke
+  const CROSS = 'M-15 -15L15 15M15 -15L-15 15';
   const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path
@@ -1561,6 +1579,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
+//   grab / drag / release   "give him a spin": his face rolls round him like a ball under your
+//                  finger, springs back with a jelly wobble (a blink first if you pulled it far), and a
+//                  hard flick spins it round and round: X X eyes, then ^ ^, X X, and his eyes pop back
+//   spinDemo()     the reference clip, played on its own (drag right, blink, back; flick down, spin...)
 //   popIn(x, y)    a first appearance in place: a tiny dot pops up, bounces twice, then inflates into
 //                  him with an elastic overshoot, a ripple and a burst of little dots; his eyes open last
 //   BuddyLoop(frame, el)  runs frame(t, dt) every animation frame on his clock, and stops (clock too)
@@ -1596,6 +1618,22 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // conjugating a sphere rotation by a mirror across the screen's vertical axis (x -> -x)
   const qmirrorX = (q) => [q[0], -q[1], -q[2], q[3]];
   const I = [0, 0, 0, 1];
+  // rotation vector (axis * angle) <-> quaternion
+  const qexp = (v) => {
+    const a = Math.hypot(v[0], v[1], v[2]);
+    if (a < 1e-9) return I;
+    const s = Math.sin(a / 2) / a;
+    return [v[0] * s, v[1] * s, v[2] * s, Math.cos(a / 2)];
+  };
+  const qlog = (q) => {
+    let [x, y, z, w] = q;
+    if (w < 0) { x = -x; y = -y; z = -z; w = -w; }
+    const sn = Math.hypot(x, y, z);
+    if (sn < 1e-9) return [0, 0, 0];
+    const a = 2 * Math.atan2(sn, w);
+    return [(x / sn) * a, (y / sn) * a, (z / sn) * a];
+  };
+  const qnorm = (q) => { const n = Math.hypot(q[0], q[1], q[2], q[3]) || 1; return q.map((v) => v / n); };
   // the part of a face rotation that moves the eyes across the sphere (no roll about the view axis)
   const swingOf = (q) => {
     const n = Math.hypot(q[2], q[3]) || 1, tw = [0, 0, q[2] / n, q[3] / n];
@@ -1734,7 +1772,109 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.breath = opts.breath ?? 0.01; this.breathMix = 1;
       this.sway = opts.sway ?? 1;
     }
-    get busy() { return !!this.act; }
+    get busy() { return !!this.act || !!this.roll; }
+
+    // ---- give him a spin
+    // His face rolls round him like a ball under the finger (screen x right, y down, z out of the
+    // screen: a drag right turns it about +y, a drag down about -x; angle = distance / radius).
+    grab(x, y, t = now()) {
+      if (this.act && this.act.kind !== 'blink') return false;
+      const B = this.buddy;
+      if (!this.roll) this.roll = { q: B.spin || I, w: [0, 0, 0], expr: B.expr.id, maxW: 0 };
+      const r = this.roll;
+      r.phase = 'drag'; r.w = [0, 0, 0]; r.at = t; r.react = null; r.holdUntil = 0;
+      r.last = { x, y, t }; r.v = [0, 0, 0];
+      return true;
+    }
+    drag(x, y, t = now()) {
+      const r = this.roll;
+      if (!r || r.phase !== 'drag') return;
+      const R = this.radius * 1.45, dx = x - r.last.x, dy = y - r.last.y, dt = Math.max(1 / 240, t - r.last.t);
+      const v = [-dy / R, dx / R, 0];
+      r.q = qnorm(qmul(qexp(v), r.q));
+      // finger speed (rad/s), smoothed, for the flick
+      const k = Math.min(1, dt / 0.05);
+      r.v = r.v.map((o, i) => o + (v[i] / dt - o) * k);
+      r.last = { x, y, t };
+      this.dizzyCheck(Math.hypot(...r.v), t);
+    }
+    release(t = now()) {
+      const r = this.roll;
+      if (!r || r.phase !== 'drag') return;
+      if (t - r.last.t > 0.08) r.v = [0, 0, 0]; // he was held still before letting go
+      const sp = Math.hypot(...r.v);
+      r.w = sp > 1.2 ? r.v.slice() : [0, 0, 0];
+      // a jelly wobble: a little twist about the view axis as it lets go
+      r.w[2] += clamp(-r.v[1] * 0.18, -2.5, 2.5);
+      r.phase = 'free'; r.at = t;
+      // pulled far and let go gently: he blinks first, then his face springs back
+      if (sp < 4 && Math.hypot(...qlog(r.q)) > 0.75) { r.holdUntil = t + 0.26; this.buddy.blink(t + 0.02); }
+    }
+    dizzyCheck(speed, t) {
+      const r = this.roll, B = this.buddy;
+      r.maxW = Math.max(r.maxW, speed);
+      if (speed > 6 && !r.dizzy) { r.dizzy = true; B.setExpression('dizzy', t, 0.1); }
+    }
+    updateRoll(t, dt) {
+      const r = this.roll, B = this.buddy;
+      if (!r) return;
+      if (r.phase === 'free' && t >= r.holdUntil) {
+        const sp = Math.hypot(...r.w);
+        if (sp > 5.5) {
+          // spinning freely, slowing down
+          const f = Math.exp(-dt * 0.9);
+          r.w = r.w.map((v) => v * f);
+        } else {
+          // spring home with a jelly wobble
+          const L = qlog(r.q), K = 95, C = 8.5;
+          r.w = r.w.map((v, i) => v + (-K * L[i] - C * v) * dt);
+          const ang = Math.hypot(...L);
+          if (r.maxW > 6 && !r.react && ang < 0.45) r.react = { at: t };
+          if (ang < 0.004 && Math.hypot(...r.w) < 0.03 && (!r.react || r.react.done)) {
+            this.roll = null; B.spin = null; return;
+          }
+        }
+        r.q = qnorm(qmul(qexp(r.w.map((v) => v * dt)), r.q));
+        if (sp > 8) this.dizzyCheck(sp, t);
+      }
+      // after a hard spin (as in the reference): ^ ^ for a moment, X X, then his eyes pop back
+      const R = r.react;
+      if (R && !R.done) {
+        const a = t - R.at;
+        if (a < 0.27) { if (R.step !== 1) { R.step = 1; B.setExpression('happy', t, 0.08); } }
+        else if (a < 0.6) { if (R.step !== 2) { R.step = 2; B.setExpression('dizzy', t, 0.08); } }
+        else { R.done = true; r.dizzy = false; B.setExpression(r.expr, t, 0.1); this.popEyes = t; B.kick(-35); }
+      } else if (r.dizzy && r.phase === 'free' && Math.hypot(...r.w) < 5 && !R) {
+        r.dizzy = false; B.setExpression(r.expr, t, 0.12); this.popEyes = t;
+      }
+      B.spin = r.q;
+    }
+    // the reference clip on its own, as if a finger did it (positions in body radii from his centre)
+    spinDemo(t = now()) {
+      if (this.act && this.act.kind !== 'blink') return;
+      this.demo = { t0: t, i: 0, keys: [
+        [0.0, 'grab', 0, 0], [0.75, 'drag', 0.9, 0.1, 'inOut'], [0.95, 'release'],
+        [2.0, 'grab', 0.1, -0.2], [2.24, 'drag', 0.5, 1.75, 'in'], [2.25, 'release'],
+      ] };
+    }
+    runDemo(t) {
+      const D = this.demo;
+      if (!D) return;
+      const lt = t - D.t0, R = this.radius, cx = this.x, cy = this.y;
+      while (D.i < D.keys.length && lt >= D.keys[D.i][0]) {
+        const k = D.keys[D.i++];
+        if (k[1] === 'grab') { this.grab(cx + k[2] * R, cy + k[3] * R, t); D.from = [k[2], k[3], k[0]]; }
+        else if (k[1] === 'drag') { const p = [k[2], k[3]]; this.drag(cx + p[0] * R, cy + p[1] * R, t); D.from = [p[0], p[1], k[0]]; }
+        else if (k[1] === 'release') this.release(t);
+      }
+      const nx = D.keys[D.i];
+      if (nx && nx[1] === 'drag' && D.from) {
+        const u = clamp((lt - D.from[2]) / (nx[0] - D.from[2]));
+        const e = nx[4] === 'in' ? u * u : Ease.inOutCubic(u);
+        this.drag(cx + lerp(D.from[0], nx[2], e) * R, cy + lerp(D.from[1], nx[3], e) * R, t);
+      }
+      if (D.i >= D.keys.length) this.demo = null;
+    }
     // the dot he spits: a little ball of himself that arcs out of his tail, bounces twice and fades
     updateSpit(t) {
       if (this.spitAt == null) return;
@@ -1757,7 +1897,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.spitEl.setAttribute('rx', (r * (1 + 0.35 * sq) * U).toFixed(1)); this.spitEl.setAttribute('ry', (r * (1 - 0.35 * sq) * U).toFixed(1));
       this.spitEl.setAttribute('opacity', op.toFixed(3));
     }
-    get moving() { return !!this.act && this.act.kind !== 'blink'; }
+    get moving() { return (!!this.act && this.act.kind !== 'blink') || !!this.roll; }
 
     // the captured arrival, played 1:1 so that it comes to rest at (x, y)
     enter(x, y, t = now()) {
@@ -1782,6 +1922,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     // Shorter walks shrink the swoop.
     walkTo(x, y, t = now()) {
       const R = this.radius;
+      if (this.roll) { this.roll = null; this.demo = null; this.buddy.spin = null; }
       if (Math.hypot(this.x - x, this.y - y) < R * 0.25) return Promise.resolve();
       const hx = x + P87.x * R, hy = y + P87.y * R; // hover point above the landing spot
       const vax = (this.x - hx) / R, vay = (this.y - hy) / R, L = Math.hypot(vax, vay);
@@ -2071,6 +2212,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       D.rot = Math.sin((t / 5.1) * TAU + 1) * 1.8 * sw;
       D.oy += fx.oy; D.rot += fx.rot; D.stretch = fx.stretch;
       this.updateSpit(t);
+      this.runDemo(t);
+      if (!this.act || this.act.kind === 'blink') this.updateRoll(t, dt);
+      // eyes popping back after the dizzy spell: squeezed, then a springy pop
+      if (this.popEyes != null) {
+        const u = (t - this.popEyes) / 0.32;
+        if (u >= 1) this.popEyes = null; else open *= 0.55 + 0.45 * Ease.outBack(clamp(u), 3);
+      }
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);
@@ -2331,6 +2479,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (!agent.morph && !mascot.moving) { stopIdleClip(); oneShot = null; mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
@@ -2404,24 +2553,50 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     () => { mascot.spin(Math.random() < 0.5 ? -1 : 1); return 1.5; },
   ];
   let pokeN = 0, pokeUntil = 0;
+  // press on him: drag to give him a spin (his face rolls under your finger), or just tap to poke him
+  let press = null;
+  const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
+  const canRoll = () => !agent.morph && B.state === 'idle' && !(mascot.act && mascot.act.kind !== 'blink');
   stage.addEventListener('pointerdown', (e) => {
     hint.classList.add('gone');
+    if (onHim(e) && (!mascot.moving || (mascot.roll && canRoll()))) {
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
+      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
+      if (mascot.roll && canRoll()) { press.drag = mascot.grab(e.clientX, e.clientY, now()); stopIdleClip(); oneShot = null; }
+      return;
+    }
+    stopIdleClip();
+    const p = safe(e.clientX, e.clientY);
+    travel(p.x, p.y);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    if (!press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 && canRoll()) {
+      press.drag = mascot.grab(press.x, press.y, now());
+      if (press.drag) { stopIdleClip(); oneShot = null; B.setExpression(agent.expr, now()); }
+    }
+    if (press.drag) mascot.drag(e.clientX, e.clientY, now());
+  });
+  const letGo = (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const p = press; press = null;
+    if (p.drag) { mascot.release(now()); return; }
+    if (e.type === 'pointerup') poke();
+  };
+  stage.addEventListener('pointerup', letGo);
+  stage.addEventListener('pointercancel', letGo);
+  function poke() {
     const t = now();
-    if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
-      if (t < pokeUntil) return;
+    {
+      if (t < pokeUntil || mascot.moving) return;
       stopIdleClip(); showTag(agent);
       if (agent.id === 'paused') { setAgentState(resumeTo === 'paused' ? 'idle' : resumeTo); pokeUntil = t + 0.6; return; }
       if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
       pokeUntil = t + dur;
       oneShot = { id: 'poke', until: t + dur };
-      return;
     }
-    stopIdleClip();
-    const p = safe(e.clientX, e.clientY);
-    travel(p.x, p.y);
-    hint.classList.add('gone');
-  });
+  }
   // eyes follow the mouse, and on phones whatever you touch (the page or the dock)
   const track = (e) => { pointer = { x: e.clientX, y: e.clientY, t: now() }; };
   addEventListener('pointermove', track);
@@ -2464,7 +2639,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const bc = B.badge && B.badge.on ? B.badge.color : null;
     if (bc !== M.badge) { mini.setBadge(bc, t); M.badge = bc; }
     if (B.look !== M.look) { M.look = B.look; mini.setLook(B.look.mix ? B.look : null, t, B.lookMorph); }
-    const k = mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
+    const k = mascot.roll ? 'spin' : mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
     mini.blinkAt = B.blinkAt; mini.spin = k === 'spin' || k === 'nod' || k === 'hop' ? B.spin : null; mini.eyeOpen = B.eyeOpen;
     mini.deform.ox = B.deform.ox * 0.5; mini.deform.rot = B.deform.rot * 0.6; mini.deform.oy = B.deform.oy * 0.3;
     mini.breath = B.breath;
@@ -2556,7 +2731,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
     const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
-    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
+    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop' || !!mascot.roll;
     const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
     if (on !== T.on) {
       T.on = on; tag.classList.toggle('on', on);

@@ -270,8 +270,8 @@
   // ---------------------------------------------------------------- poses
   // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
   // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>',
-  // arch: 0..1 morph into a smiling arc (^ ^, happy)
-  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0 };
+  // arch: 0..1 morph into a smiling arc (^ ^, happy), cross: 0..1 morph into an X (dizzy)
+  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0, cross: 0 };
   function pose(o = {}) {
     return {
       sil: { shape: null, k: 1, tail: 1, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...(o.sil || {}) },
@@ -302,6 +302,8 @@
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
     // happy: each eye squeezes shut into a smiling arc (^ ^), the face lifted a touch
     { id: 'happy', label: 'Happy', face: { gaze: { ...REST, pitch: REST.pitch + 3 }, split: REST.split + 0.6, eyes: [{ ...NEUTRAL_EYE, arch: 1, tilt: 7 }, { ...NEUTRAL_EYE, arch: 1, tilt: -7 }] } },
+    // dizzy: X X (after a hard spin)
+    { id: 'dizzy', label: 'Dizzy', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, cross: 1 }, { ...NEUTRAL_EYE, cross: 1 }] } },
     // surprised: his own eyes opened a little taller (still his size), glancing up
     { id: 'surprised', label: 'Surprised', face: { gaze: { ...REST, pitch: REST.pitch + 5 }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }, { ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
@@ -369,6 +371,7 @@
   // spots: dot positions; order(n): the spot he stands on after n hops
   function hopPose(t, spots, order, o) {
     const { k, r, step, start } = o;
+    if (typeof spots === 'function') spots = spots(t);
     const tt = t - start, n = tt < 0 ? 0 : Math.floor(tt / step), f = tt < 0 ? -1 : (tt % step) / step;
     const A = order(n), Bi = order(n + 1), from = spots[A], to = spots[Bi];
     const CR = 0.2, UP = 0.66; // crouch until CR, in the air until UP, then land and settle
@@ -403,17 +406,24 @@
     const dir = Math.abs(dx) > 1e-3 ? Math.sign(dx) : 0;
     const look = f < 0 ? 0 : 1;
     const E = { ...NEUTRAL_EYE, sx: 1.45, sy: 1.45 * (1 + (air ? 0.08 : 0)) * (1 - (L >= 0 ? 0.3 * Math.exp(-L * 6) : 0)) };
+    // every third hop is a flip: his face rolls right round him in the air
+    const flip = o.flip && tt >= 0 && n % 3 === 2 ? 360 * Ease.inOutCubic(seg(f, CR - 0.04, UP + 0.04)) * (dir || 1) : 0;
     return pose({
       sil: { k, cx: x, cy: y + k * (1 - sy), sx, sy, tail: 1 },
-      gaze: { yaw: REST.yaw + look * (dir * 16 - 4), pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
+      gaze: { yaw: REST.yaw + look * (dir * 16 - 4) + flip, pitch: REST.pitch - 2 - look * clamp(dy, -1, 1) * 10 + (air ? 5 : 0), roll: 0 },
       eyes: [E, E],
       dots,
     });
   }
-  // Thinking: three dots on a ring, he hops round them
-  const SPIN_SPOTS = [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d)) * SPIN.r, SPIN.cy + Math.sin(rad(d)) * SPIN.r]);
+  // Thinking: three dots on a ring that keeps turning; he hops round them, riding each one
+  // (the ring speeds up a little while he is in the air and the dots breathe as they go)
+  const spinSpots = (t) => {
+    const turn = Math.max(0, t - 0.5) * 62 + 10 * Math.sin(Math.max(0, t - 0.5) * 3.1);
+    const R = SPIN.r * (1 + 0.04 * Math.sin(t * 2.2));
+    return [-90, 30, 150].map((d) => [SPIN.cx + Math.cos(rad(d + turn)) * R, SPIN.cy + Math.sin(rad(d + turn)) * R]);
+  };
   function spinnerPose(t) {
-    return hopPose(t, SPIN_SPOTS, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7 });
+    return hopPose(t, spinSpots, (n) => n % 3, { k: SPIN.k, r: 0.3, step: 0.62, start: 0.7, flip: true });
   }
 
   // "?": he shrinks into the hook's head, the hook draws itself out of him, the dot drops in
@@ -691,7 +701,9 @@
   // Waiting: a row of three dots, he hops along them and back
   const TYPE_SPOTS = [0, 1, 2].map((i) => [-TYPE.gap + i * TYPE.gap, TYPE.y]);
   function typingPose(t) {
-    return hopPose(t, TYPE_SPOTS, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7 });
+    // the dots bob in a little wave while they wait for him
+    const spots = TYPE_SPOTS.map((q, i) => [q[0], q[1] - 0.05 * Math.max(0, Math.sin(t * 5.2 - i * 0.9)) * seg(t, 0.6, 1)]);
+    return hopPose(t, spots, (n) => [0, 1, 2, 1][n % 4], { k: TYPE.k, r: TYPE.r * 0.92, step: 0.56, start: 0.7, flip: true });
   }
 
   // Connecting: a comet runs round him on a faint ring and his eyes chase its head
@@ -812,7 +824,7 @@
     sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t),
     lid: lerp(a.lid || 0, b.lid || 0, t), lidAngle: lerp(a.lidAngle || 0, b.lidAngle || 0, t), lidBar: lerp(a.lidBar || 0, b.lidBar || 0, t),
     chev: lerp(a.chev || 0, b.chev || 0, t), chevDir: (b.chev || 0) > 0 ? b.chevDir : a.chevDir ?? -1,
-    arch: lerp(a.arch || 0, b.arch || 0, t),
+    arch: lerp(a.arch || 0, b.arch || 0, t), cross: lerp(a.cross || 0, b.cross || 0, t),
   });
   const lerpGaze = (a, b, t) => ({ yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t) });
   function radiiOf(sil) {
@@ -948,7 +960,8 @@
         const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
         const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, g);
         const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
-        g._p = { shape, clipPath, bar, chev, arch, lidKey: '' };
+        const cross = el('path', { d: CROSS, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
+        g._p = { shape, clipPath, bar, chev, arch, cross, lidKey: '' };
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
@@ -978,16 +991,16 @@
     }
 
     // ---- control
-    setExpression(id, t) {
+    setExpression(id, t, dur = 0.45) {
       const e = EXPR.get(id);
       if (!e || e === this.expr) return;
       this.exprPrev = this.faceAt(t);
-      this.expr = e; this.exprAt = t;
+      this.expr = e; this.exprAt = t; this.exprDur = dur;
     }
     faceAt(t) {
       const cur = this.expr.face;
       if (!this.exprPrev) return cur;
-      const p = (t - this.exprAt) / 0.45;
+      const p = (t - this.exprAt) / (this.exprDur || 0.45);
       return p >= 1 ? cur : blendFace(this.exprPrev, cur, Ease.outQuint(clamp(p)));
     }
     setState(id, t) {
@@ -1173,8 +1186,10 @@
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
-        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), mir = i === 0 ? 1 : -1;
-        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar)), chY = open * clamp(2 * ch - 1);
+        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), cr = clamp(e.cross || 0), mir = i === 0 ? 1 : -1;
+        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar, cr)), chY = open * clamp(2 * ch - 1);
+        // the X pops out of the squeezed eye
+        const crK = cr > 0.5 ? Ease.outBack(clamp(2 * cr - 1), 2.6) : 0;
         // the arc rises out of the squeezed eye with a little spring
         const arY = ar > 0.5 ? open * Ease.outBack(clamp(2 * ar - 1), 2.2) : 0;
         setA(P.shape, 'transform', `scale(1 ${eyeY.toFixed(4)})`);
@@ -1189,6 +1204,8 @@
         setA(P.bar, 'opacity', clamp(e.lidBar || 0).toFixed(3));
         setA(P.chev, 'opacity', chY < 0.02 ? 0 : 1);
         setA(P.chev, 'transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
+        setA(P.cross, 'opacity', crK < 0.02 ? 0 : 1);
+        if (crK >= 0.02) setA(P.cross, 'transform', `scale(${(crK * (0.6 + 0.4 * open)).toFixed(4)})`);
         setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
         if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
       }
@@ -1313,6 +1330,8 @@
   const CHEVRON = 'M16 -24L-14 0L16 24';
   // happy arc: a soft upside-down U the width of his eye, the same stroke as the chevron
   const ARCH = 'M-21 13C-17 -17 17 -17 21 13';
+  // dizzy X, the eye's width, same stroke
+  const CROSS = 'M-15 -15L15 15M15 -15L-15 15';
   const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path

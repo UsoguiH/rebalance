@@ -18,7 +18,7 @@ body {
   user-select: none;
 }
 
-#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: manipulation; }
+#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: none; }
 
 .top {
   position: fixed; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
@@ -30,14 +30,13 @@ body {
 /* the mini (compact) Buddy that mirrors the big one */
 .brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
 
-/* speech bubble over his head (status, or what he says): a rounded bubble with a little tail and a
+/* speech bubble over his head (status, or what he says): a flat, solid rounded bubble with a little tail and a
    trail dot under it, like a thought coming out of him. It pops up dot first, then the bubble. */
 .tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
 .bub {
   position: absolute; left: 0; bottom: 21px; display: flex; align-items: center; justify-content: center;
   overflow: hidden; max-width: 240px; width: max-content; padding: 10px 16px; border-radius: 19px;
   background: var(--lime); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.28; text-align: center;
-  box-shadow: 0 12px 28px -10px rgba(90, 150, 0, .55), inset 0 1px 0 rgba(255, 255, 255, .5), inset 0 -2px 0 rgba(60, 110, 0, .08);
   transform: translateX(-50%) translateY(8px) scale(.4); transform-origin: 50% 100%; opacity: 0;
   transition: transform .2s cubic-bezier(.4, 0, 1, 1), opacity .14s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
 }
@@ -45,7 +44,7 @@ body {
 .tag-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; vertical-align: .12em; margin-right: 6px; }
 .tail, .trail { position: absolute; background: var(--lime); transform: scale(0); }
 .tail { left: -7px; bottom: 16px; width: 14px; height: 14px; border-radius: 3px 3px 4px 3px; rotate: 45deg; transition: transform .15s; }
-.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; box-shadow: 0 4px 10px -3px rgba(90, 150, 0, .5); }
+.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; }
 .tag.on .trail { transform: scale(1); transition: transform .36s cubic-bezier(.3, 1.9, .5, 1); }
 .tag.on .tail { transform: scale(1); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1) .07s; }
 .tag.on .bub {
@@ -54,7 +53,7 @@ body {
 }
 /* each new word he says rises in */
 .w { display: inline-block; animation: w-in .34s cubic-bezier(.2, 1.3, .4, 1) both; }
-@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); filter: blur(2px); } to { opacity: 1; transform: none; filter: none; } }
+@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); } to { opacity: 1; transform: none; } }
 .txt.out { animation: t-out .22s ease-in both; }
 @keyframes t-out { to { opacity: 0; transform: translateY(-5px); } }
 .ell { display: inline-flex; gap: 3px; margin-left: 5px; align-items: flex-end; height: 10px; }

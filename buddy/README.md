@@ -17,6 +17,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 ## The page
 
 - He arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
+- **Give him a spin**: drag on him and his face rolls round his body like a ball under your
+  finger. Let go and it springs back with a jelly wobble; pulled far, he blinks first. Flick him
+  hard and his face spins round and round with X X eyes, then comes back: `^ ^` for a moment,
+  X X, and his eyes pop back. (Recreated from the "give him a spin" reference clip, frame by
+  frame; Motion › Give him a spin (J) plays it on its own.)
 - **Tap him** and he reacts. His **eyes follow** the mouse or your finger, at their regular size,
   and on a phone he glances around on his own. While he stands he **breathes** and floats
   a little (a slow bob and a slight sway).
@@ -30,7 +35,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     slides down his head, he glances around for someone, and tries again.
   - **Done**: excited `> <` eyes and the little catch. (A state can hand over to another on its own:
     `next` / `hold` / `leave` in the `AGENT` list in `app.js`.)
-- **Speech bubble** over his head, like a thought coming out of him: a lime bubble with a little
+- **Speech bubble** over his head, like a thought coming out of him: a flat, solid lime bubble with a little
   tail and a trail dot. It pops up dot first, then springs open, and resizes smoothly to its text
   (lines are evened out and the bubble hugs them). It says what he is doing, with moving dots for
   live states, and stays up for live states and Needs help. Other states show it for a moment
@@ -47,7 +52,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     the dot drops in, and the "?" rocks gently.
   - **Exclamation mark**: he stretches into the stem, the dot drops in, and he nudges every
     so often.
-  - **Loading** (Thinking): three dots on a ring, and he hops round them from dot to dot the same way.
+  - **Loading** (Thinking): three dots on a ring that keeps turning, and he hops round them from
+    dot to dot the same way, riding each one. On every third hop his face flips right round him
+    in the air. In Waiting the dots bob in a little wave and he flips too.
   - **Light bulb**: he rounds into the bulb, the base pops on, then it flickers on and glows
     with rays.
   - **Coding**: traced from the reference sheet. The closed laptop hops in and wobbles as it
@@ -103,6 +110,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - Excited: `> <`.
   - Wink: one eye plus `<`.
   - Happy: each eye squeezes shut into a smiling arc, `^ ^`.
+  - Dizzy: X X.
   - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids, and Surprised
     (his own eyes a little taller).
 

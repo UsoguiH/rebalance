@@ -217,6 +217,7 @@
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (!agent.morph && !mascot.moving) { stopIdleClip(); oneShot = null; mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
@@ -290,24 +291,50 @@
     () => { mascot.spin(Math.random() < 0.5 ? -1 : 1); return 1.5; },
   ];
   let pokeN = 0, pokeUntil = 0;
+  // press on him: drag to give him a spin (his face rolls under your finger), or just tap to poke him
+  let press = null;
+  const onHim = (e) => Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15;
+  const canRoll = () => !agent.morph && B.state === 'idle' && !(mascot.act && mascot.act.kind !== 'blink');
   stage.addEventListener('pointerdown', (e) => {
     hint.classList.add('gone');
+    if (onHim(e) && (!mascot.moving || (mascot.roll && canRoll()))) {
+      press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false };
+      try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
+      if (mascot.roll && canRoll()) { press.drag = mascot.grab(e.clientX, e.clientY, now()); stopIdleClip(); oneShot = null; }
+      return;
+    }
+    stopIdleClip();
+    const p = safe(e.clientX, e.clientY);
+    travel(p.x, p.y);
+  });
+  stage.addEventListener('pointermove', (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    if (!press.drag && Math.hypot(e.clientX - press.x, e.clientY - press.y) > 7 && canRoll()) {
+      press.drag = mascot.grab(press.x, press.y, now());
+      if (press.drag) { stopIdleClip(); oneShot = null; B.setExpression(agent.expr, now()); }
+    }
+    if (press.drag) mascot.drag(e.clientX, e.clientY, now());
+  });
+  const letGo = (e) => {
+    if (!press || e.pointerId !== press.id) return;
+    const p = press; press = null;
+    if (p.drag) { mascot.release(now()); return; }
+    if (e.type === 'pointerup') poke();
+  };
+  stage.addEventListener('pointerup', letGo);
+  stage.addEventListener('pointercancel', letGo);
+  function poke() {
     const t = now();
-    if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
-      if (t < pokeUntil) return;
+    {
+      if (t < pokeUntil || mascot.moving) return;
       stopIdleClip(); showTag(agent);
       if (agent.id === 'paused') { setAgentState(resumeTo === 'paused' ? 'idle' : resumeTo); pokeUntil = t + 0.6; return; }
       if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
       pokeUntil = t + dur;
       oneShot = { id: 'poke', until: t + dur };
-      return;
     }
-    stopIdleClip();
-    const p = safe(e.clientX, e.clientY);
-    travel(p.x, p.y);
-    hint.classList.add('gone');
-  });
+  }
   // eyes follow the mouse, and on phones whatever you touch (the page or the dock)
   const track = (e) => { pointer = { x: e.clientX, y: e.clientY, t: now() }; };
   addEventListener('pointermove', track);
@@ -350,7 +377,7 @@
     const bc = B.badge && B.badge.on ? B.badge.color : null;
     if (bc !== M.badge) { mini.setBadge(bc, t); M.badge = bc; }
     if (B.look !== M.look) { M.look = B.look; mini.setLook(B.look.mix ? B.look : null, t, B.lookMorph); }
-    const k = mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
+    const k = mascot.roll ? 'spin' : mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
     mini.blinkAt = B.blinkAt; mini.spin = k === 'spin' || k === 'nod' || k === 'hop' ? B.spin : null; mini.eyeOpen = B.eyeOpen;
     mini.deform.ox = B.deform.ox * 0.5; mini.deform.rot = B.deform.rot * 0.6; mini.deform.oy = B.deform.oy * 0.3;
     mini.breath = B.breath;
@@ -442,7 +469,7 @@
     runSay(t);
     const R = mascot.radius, k = mascot.act && mascot.act.kind;
     const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
-    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
+    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop' || !!mascot.roll;
     const on = (near || T.keep || T.say || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
     if (on !== T.on) {
       T.on = on; tag.classList.toggle('on', on);
