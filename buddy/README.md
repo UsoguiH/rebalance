@@ -14,15 +14,17 @@ Open `index.html` in a browser. It is plain HTML/SVG/JS, with no build step and 
 ## The page
 
 - He arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
+- **Tap him** and he reacts. His **eyes follow** the mouse or your finger, at their regular size,
+  and on a phone he glances around on his own. He **breathes** softly while he stands.
 - **Agent**: Idle, Listening, Thinking, Working, Done, Needs you, Error and Asleep (keys 1–8).
+  All of them use his own body and his own eyes: no shape changes, no resized eyes.
 - **Motion**: Enter, Walk, Blink, Catch, Roam, and Eyes follow cursor (keys E, W, B, C, R, F).
 - **Face**: every expression, including the four from the eye sheet:
   - Focused: flat lids with a lid bar.
   - Determined: slanted cut, nub kept.
   - Excited: `> <`.
   - Wink: one eye plus `<`.
-- **Animate**: the bloub.vercel.app animation states: thinking, wink, wide eyes, alert,
-  notification, exclamation, sleep, egg, hexagon, play, orbit, swirl, burst and comet.
+  - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids.
 
 Use it in your own UI:
 
@@ -86,7 +88,8 @@ slide onto the cap they ride on, as in the video.
     (`tools/fit.py`).
   - Each eye can be cut by a lid (flat or slanted), show a lid bar, or turn into a chevron.
   - Blinks use the blink curve captured from the video.
-- **Life layer**: eye wander, breathing, and a blink schedule. States blend with easeOutQuint morphs.
+- **Life layer**: eye wander, a small breath anchored at his base (`buddy.breath`,
+  `buddy.breathPeriod`), and a blink schedule. States blend with easeOutQuint morphs.
 
 ## Files
 
@@ -96,7 +99,7 @@ slide onto the cap they ride on, as in the video.
 | `buddy.svg` | static vector version of the character |
 | `geometry.js` | traced paths, fitted circle, eye pivots, rest gaze |
 | `motion-data.js` | motion clips captured from the reference animation |
-| `rig.js` | the puppet: morphing, gaze, eyes, expressions, animation states, smear, rendering |
+| `rig.js` | the puppet: gaze, eyes, expressions, states, breathing, smear, rendering |
 | `motion.js` | `Mascot`: plays and retargets the captured motion |
 | `app.js` | the mascot page |
 | `tools/trace.py` | traces the image to paths (`pip install potracer pillow numpy`) |

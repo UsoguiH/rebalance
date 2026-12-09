@@ -2,7 +2,8 @@
 //   click / tap anywhere   walk there (captured smear, swoop, hover, drop and bounce)
 //   Agent tab              states an AI agent goes through (idle, listening, thinking, working, ...)
 //   Motion tab             the captured clips on their own + roam / eye-follow toggles
-//   Face / Animate tabs    every expression and every animation state of the rig
+//   Face tab               every expression (his own eyes, regular size: only the lids change)
+//   tap him                a little reaction; his eyes follow the cursor or your finger
 // From the console or your own code: setAgentState('thinking'), mascot.walkTo(x, y), mascot.catchIt() ...
 (function () {
   'use strict';
@@ -30,18 +31,20 @@
   // ---- agent states
   const AGENT = [
     { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
-    { id: 'listening', label: 'Listening', key: '2', state: 'idle', expr: 'attentive', follow: 1.35, live: true },
+    { id: 'listening', label: 'Listening', key: '2', state: 'idle', expr: 'neutral', follow: 1.15, live: true },
     { id: 'thinking', label: 'Thinking', key: '3', state: 'thinking', expr: 'neutral', follow: 0, loop: true, live: true },
     { id: 'working', label: 'Working', key: '4', state: 'idle', expr: 'focused', follow: 0, look: { yaw: -8, pitch: -12, wander: 0.15 }, live: true },
     { id: 'done', label: 'Done', key: '5', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'attention', label: 'Needs you', key: '6', state: 'notify', expr: 'neutral', follow: 1, loop: true },
-    { id: 'error', label: 'Error', key: '7', state: 'alert', expr: 'determined', follow: 0, loop: true },
-    { id: 'asleep', label: 'Asleep', key: '8', state: 'sleep', expr: 'neutral', follow: 0, loop: true },
+    { id: 'error', label: 'Error', key: '7', state: 'idle', expr: 'sad', follow: 0.5, enter: () => shake() },
+    { id: 'asleep', label: 'Asleep', key: '8', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
   ];
   let agent = AGENT[0];
-  let oneShot = null; // an animation from the Animate tab, played once over the agent state
+  let oneShot = null; // a short reaction played over the agent state
+  let shakeAt = -10;
+  const shake = () => { shakeAt = now(); };
   let follow = true, roam = false, roamAt = 0;
-  let pointer = null, lookOn = false, lookFixed = false;
+  let pointer = null, lookOn = false, lookFixed = false, glance = null, glanceAt = 2;
 
   function setAgentState(id) {
     const a = AGENT.find((s) => s.id === id);
@@ -51,6 +54,7 @@
     B.setExpression(a.expr, t);
     if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
     if (a.enter) a.enter();
+    mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6;
     statusEl.querySelector('b').textContent = a.label;
     statusEl.classList.toggle('live', !!a.live);
     mark('agent', a.id);
@@ -73,12 +77,12 @@
     { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
-    { id: 'follow', label: 'Eyes follow cursor', key: 'f', toggle: () => (follow = !follow) },
+    { id: 'follow', label: 'Eyes follow you', key: 'f', toggle: () => (follow = !follow) },
   ];
 
   // ---- dock
   const rows = {};
-  for (const id of ['agent', 'move', 'face', 'anim']) rows[id] = document.getElementById('tab-' + id);
+  for (const id of ['agent', 'move', 'face']) rows[id] = document.getElementById('tab-' + id);
   function chip(row, label, key, onClick, icon) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip';
@@ -89,7 +93,7 @@
     rows[row].appendChild(b);
     return b;
   }
-  const chips = { agent: new Map(), move: new Map(), face: new Map(), anim: new Map() };
+  const chips = { agent: new Map(), move: new Map(), face: new Map() };
   function mark(row, id) { for (const [k, b] of chips[row]) b.classList.toggle('on', k === id); }
 
   for (const a of AGENT) chips.agent.set(a.id, chip('agent', a.label, a.key, () => setAgentState(a.id)));
@@ -109,20 +113,12 @@
     chips.face.set(e.id, chip('face', e.label, null, () => {
       const t = now();
       B.setExpression(e.id, t);
-      if (!['idle', 'wink', 'swirl'].includes(B.state)) B.setState('idle', t);
+      if (B.state !== 'idle') B.setState('idle', t);
+      mascot.breath = 0.01; B.breathPeriod = 3.6;
       agent = { ...AGENT[0], expr: e.id }; oneShot = null; lookFixed = false;
       mark('face', e.id); mark('agent', null);
       statusEl.querySelector('b').textContent = e.label; statusEl.classList.remove('live');
     }, svg));
-  }
-  for (const s of STATES) {
-    if (s.id === 'idle') continue;
-    chips.anim.set(s.id, chip('anim', s.label, null, () => {
-      const t = now();
-      if (B.state === s.id) B.restart(t); else B.setState(s.id, t);
-      oneShot = { id: s.id, until: t + s.duration + 0.2 };
-      mark('anim', s.id);
-    }));
   }
   for (const tab of document.querySelectorAll('.tab')) {
     tab.addEventListener('click', (e) => {
@@ -137,8 +133,8 @@
   const POKES = [
     (t) => { B.setExpression('excited', t); mascot.catchIt(); return 2.2; },
     (t) => { B.setState('wink', t); return 1.6; },
-    (t) => { B.setExpression('surprised', t); mascot.blink(); return 1.1; },
-    (t) => { B.setState('swirl', t); return 1.4; },
+    (t) => { B.setExpression('suspicious', t); mascot.blink(); return 1.3; },
+    (t) => { B.setExpression('determined', t); shake(); return 1.2; },
   ];
   let pokeN = 0, pokeUntil = 0;
   stage.addEventListener('pointerdown', (e) => {
@@ -155,7 +151,10 @@
     mascot.walkTo(p.x, p.y);
     hint.classList.add('gone');
   });
-  addEventListener('pointermove', (e) => { pointer = { x: e.clientX, y: e.clientY, t: now() }; });
+  // eyes follow the mouse, and on phones whatever you touch (the page or the dock)
+  const track = (e) => { pointer = { x: e.clientX, y: e.clientY, t: now() }; };
+  addEventListener('pointermove', track);
+  addEventListener('pointerdown', track, true);
   addEventListener('keydown', (e) => {
     if (e.metaKey || e.ctrlKey || e.altKey) return;
     const k = e.key.toLowerCase();
@@ -175,7 +174,17 @@
     const t = now(), dt = Math.min(0.05, t - last);
     last = t;
     // states: one-shots fall back to the agent state, agent states loop while held
-    if (oneShot && t > oneShot.until) { oneShot = null; mark('anim', null); B.setState(agent.state, t); B.setExpression(agent.expr, t); }
+    if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
+    // error shake: a quick damped side-to-side (body and eyes together)
+    const sa = t - shakeAt;
+    B.deform.ox = sa < 0.9 ? Math.sin(sa * Math.PI * 2 * 6) * 7 * Math.exp(-sa * 4) : 0;
+    // with no pointer around (phones), he glances about on his own now and then
+    if (!pointer || t - pointer.t > 5) {
+      if (t > glanceAt) {
+        glance = glance ? null : { x: mascot.x + (Math.random() - 0.5) * 700, y: mascot.y + (Math.random() - 0.6) * 500 };
+        glanceAt = t + (glance ? 0.9 + Math.random() * 0.8 : 2.5 + Math.random() * 3);
+      }
+    } else glance = null;
     if (!oneShot && agent.loop) {
       const def = STATES.find((s) => s.id === B.state);
       if (def && def.id !== 'idle' && t - B.tState > def.duration + 0.6) B.restart(t);
@@ -185,9 +194,13 @@
       if (lookOn || lookFixed) { B.setLook(null, t, 0.15); lookOn = lookFixed = false; }
     } else if (agent.look && !oneShot) {
       if (!lookFixed) { B.setLook(agent.look, t, 0.5); lookFixed = true; }
-    } else if (follow && agent.follow && pointer && t - pointer.t < 5 && !oneShot) {
-      const f = agent.follow, dx = pointer.x - mascot.x, dy = pointer.y - mascot.y, k = 360;
-      B.setLook({ yaw: clamp(dx / k, -1, 1) * 34 * f, pitch: clamp(-dy / k, -1, 1) * 28 * f, wander: 0.2 }, t, 0.3);
+    } else if (follow && agent.follow && !oneShot && ((pointer && t - pointer.t < 5) || glance)) {
+      const at = pointer && t - pointer.t < 5 ? pointer : glance;
+      const f = agent.follow, dx = at.x - mascot.x, dy = at.y - mascot.y, k = 360;
+      // a gentle range, so the eyes keep their size and stay well inside his face
+      const ny = clamp(-dy / k, -1, 1);
+      const nx = clamp(dx / k, -1, 1);
+      B.setLook({ yaw: nx * (nx > 0 ? 18 : 14) * f, pitch: ny * (ny > 0 ? 12 : 5) * f, wander: 0.2 }, t, 0.3);
       lookOn = true; lookFixed = false;
     } else if (lookOn || lookFixed) {
       B.setLook(null, t, 0.6); lookOn = lookFixed = false;

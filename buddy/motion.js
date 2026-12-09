@@ -87,6 +87,8 @@
       this.onDone = null;
       this.buddy.wander = opts.wander ?? 0.35; // the reference holds its gaze steady between moves
       this.buddy.floating = opts.float ?? false;
+      // a little breathing while he stands; it fades out while he moves
+      this.breath = opts.breath ?? 0.01; this.breathMix = 1;
     }
     get busy() { return !!this.act; }
     get moving() { return !!this.act && this.act.kind !== 'blink'; }
@@ -254,6 +256,8 @@
           const cb = this.onDone; this.onDone = null; if (cb) cb();
         }
       }
+      this.breathMix += ((this.moving ? 0 : 1) - this.breathMix) * Math.min(1, dt * 4);
+      B.breath = this.breath * this.breathMix;
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);

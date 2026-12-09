@@ -1,9 +1,10 @@
 // Buddy rig: turns the traced character (geometry.js) into a posable, animatable SVG puppet.
 //
-// Model (same idea as bloub.vercel.app's avatar engine):
+// Model:
 //  - the body is a closed outline sampled into N points; every point keeps its polar angle and
-//    radius around the body circle, so the body can squash, breathe, and morph into other
-//    silhouettes (dot, "!", egg, hexagon, triangle) and always comes back to the exact outline;
+//    radius around the body circle, so the body can squash, breathe and smear into a capsule
+//    and always comes back to the exact outline (the engine can also morph silhouettes, but no
+//    state uses that: he always keeps his own shape);
 //  - the two eyes are the exact traced eye shapes, glued onto a virtual sphere: a gaze
 //    (yaw / pitch / roll + split) slides them across the face with 3D foreshortening; the rest
 //    gaze puts them back on their original pixels with an identity transform;
@@ -242,13 +243,6 @@
   // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
   // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>'
   const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1 };
-  // convert bloub-style eye sizes (fractions of the radius) into scale factors for our eyes
-  const BW = 0.186, BH = 0.412;
-  function eye(w, h, tilt = 0, open = 1) {
-    // our eyes are much bigger than bloub's, so sizes are compressed and tilts softened
-    return { ...NEUTRAL_EYE, sx: clamp((w / BW) ** 0.3, 0.78, 1.14), sy: clamp((h / BH) ** 0.85, 0.22, 1.28), tilt: tilt * 0.6, open };
-  }
-  const SPLIT_K = REST.split / 15.46;
   function pose(o = {}) {
     return {
       sil: { shape: null, k: 1, tail: 1, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...(o.sil || {}) },
@@ -262,175 +256,41 @@
       dotsBehind: !!o.dotsBehind,
     };
   }
-  const pair = (w, h, tilt = 0, open = 1) => [eye(w, h, tilt, open), eye(w, h, -tilt, open)];
 
-  // the expression set (same 16 moods as bloub); neutral is the untouched reference art
+  // the expression set; neutral is the untouched reference art. Eyes keep their real size.
   const EXPRESSIONS = [
     { id: 'neutral', label: 'Neutral', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, NEUTRAL_EYE] } },
     { id: 'focused', label: 'Focused', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }] } },
     { id: 'determined', label: 'Determined', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }, { ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }] } },
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
-    { id: 'attentive', label: 'Attentive', face: { gaze: { yaw: 4, pitch: 5, roll: -4 }, split: 16, eyes: pair(0.21, 0.44) } },
-    { id: 'surprised', label: 'Surprised', face: { gaze: { yaw: 3, pitch: -3, roll: 0 }, split: 19, eyes: pair(0.45, 0.47) } },
-    { id: 'laughing', label: 'Laughing', face: { gaze: { yaw: 4, pitch: 14, roll: 0 }, split: 18, eyes: pair(0.34, 0.13, 20) } },
-    { id: 'angry', label: 'Angry', face: { gaze: { yaw: 3, pitch: 7, roll: 0 }, split: 17, eyes: pair(0.34, 0.15, 30) } },
-    { id: 'sad', label: 'Sad', face: { gaze: { yaw: 3, pitch: -13, roll: 0 }, split: 16, eyes: pair(0.22, 0.4, -28) } },
-    { id: 'scared', label: 'Scared', face: { gaze: { yaw: 2, pitch: -20, roll: 0 }, split: 20.5, eyes: pair(0.4, 0.6) } },
-    { id: 'suspicious', label: 'Suspicious', face: { gaze: { yaw: 12, pitch: 6, roll: -6 }, split: 16, eyes: [eye(0.21, 0.4), eye(0.22, 0.15)] } },
-    { id: 'confused', label: 'Confused', face: { gaze: { yaw: -14, pitch: 3, roll: 8 }, split: 16.5, eyes: [eye(0.2, 0.44, -18), eye(0.28, 0.17, 14)] } },
-    { id: 'curious', label: 'Curious', face: { gaze: { yaw: 16, pitch: -9, roll: -15 }, split: 16.5, eyes: [eye(0.24, 0.46, -8), eye(0.2, 0.38, -8)] } },
-    { id: 'proud', label: 'Proud', face: { gaze: { yaw: 5, pitch: 17, roll: 0 }, split: 17, eyes: pair(0.3, 0.15, 18) } },
-    { id: 'shy', label: 'Shy', face: { gaze: { yaw: -19, pitch: -14, roll: -7 }, split: 14, eyes: pair(0.17, 0.3) } },
-    { id: 'unimpressed', label: 'Unimpressed', face: { gaze: { yaw: -22, pitch: 2, roll: 0 }, split: 16, eyes: pair(0.3, 0.12) } },
-    { id: 'sleepy', label: 'Sleepy', face: { gaze: { yaw: 6, pitch: -9, roll: -3 }, split: 16, eyes: pair(0.2, 0.42, 0, 0.42) } },
+    // more moods, all with the regular eye size: only lids change
+    { id: 'sleepy', label: 'Sleepy', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.5, lidAngle: -8 }, { ...NEUTRAL_EYE, lid: 0.5, lidAngle: -8 }] } },
+    { id: 'sad', label: 'Sad', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.24, lidAngle: -20 }, { ...NEUTRAL_EYE, lid: 0.24, lidAngle: -20 }] } },
+    { id: 'suspicious', label: 'Suspicious', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.46, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.14 }] } },
+    { id: 'closed', label: 'Eyes closed', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.94, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.94, lidBar: 1 }] } },
   ];
-  for (const e of EXPRESSIONS) if (e.face.split !== REST.split) e.face.split *= SPLIT_K;
   const EXPR = new Map(EXPRESSIONS.map((e) => [e.id, e]));
 
-  // ring arcs (orbit, swirl, play, comet): tilted ellipses whose back half hides behind the body
-  function seeded(seed, count, make) { const r = rng(seed); return Array.from({ length: count }, (_, i) => make(i, r)); }
-  const RINGS = seeded(659918, 6, (t, r) => ({
-    a: 1.3 + r() * 0.1, k: 0.05 + r() * 0.4, tilt: (t / 6) * Math.PI + r() * 0.5, speed: 3 + r() * 0.7,
-    phase: r() * TAU, sweep: 0.6 + r() * 0.25, hue: (t * 360) / 6 + r() * 30, hueSpan: 60 + r() * 60,
-    width: 0.05 + r() * 0.012, cx: 0, cy: 0.1,
-  }));
-  const SWOOSH = Array.from({ length: 4 }, (_, t) => ({
-    a: 0.78 + t * 0.2, k: 0.05 + t * 0.02, tilt: -0.62 + t * 0.05, speed: 0.3, phase: 0.06 * t, sweep: 0.4,
-    hue: 95 + t * 62, hueSpan: 100, width: 0.05, cx: 0, cy: -0.12,
-  }));
-  const COMET = seeded(49383, 4, (t, r) => {
-    const n = t - 1.5;
-    return {
-      a: 0.85 * (1 + n * 0.03), k: (0.15 / 0.85) * (1 + n * 0.16), tilt: rad(34) + n * 0.035, speed: 210 / 360,
-      phase: -t * 0.045 + r() * 0.012, sweep: 0.34, hue: t * 85 + r() * 20, hueSpan: 80, width: 0.095, cx: 0, cy: 0,
-    };
-  });
-  const SPARKS = seeded(48879, 5, (t, r) => ({ birth: t * 0.2, angle: r() * TAU, rho: 0.58 + r() * 0.18 }));
-  function sparks(t) {
-    const out = [];
-    for (const s of SPARKS) {
-      const age = t - s.birth;
-      if (age < 0 || age > 0.62) continue;
-      const d = s.rho * 0.75 ** (age * 10), a = s.angle + rad(age * 100);
-      out.push({ x: Math.cos(a) * d, y: Math.sin(a) * d, r: 0.04 + 0.028 * clamp(age / 0.55), opacity: clamp(age / 0.06) * clamp((0.62 - age) / 0.08) });
-    }
-    return out;
-  }
-  const THINK_X = [-0.557, -0.013, 0.532], DOT = 0.165, PULSE = 1.25;
-  function pulse(t, i) {
-    const p = ((((t - i * 0.5) / 1.5) % 1) + 1) % 1;
-    return clamp((p < 0.5 ? 0.5 - 0.5 * Math.cos(p * TAU) : 0) * 2);
-  }
-  const triangleAt = (r) => ({ shape: 'triangle', tail: 0.12, rot: r, cx: -0.213 * Math.sin(r), cy: 0.213 * Math.cos(r) });
-
-  // the animation states (bloub's set: idle, thinking, wink, wide, alert, notify, exclaim, sleep,
-  // egg, hexagon, play, orbit, swirl, burst, comet)
+  // the animation states: his own body, his own eyes (no shape morphs, no resized eyes)
   const STATES = [
     { id: 'idle', label: 'Idle', duration: 2.4, morph: 0.45, baseFace: true, baseBody: true, pose: () => pose() },
     {
-      id: 'thinking', label: 'Thinking', duration: 2.6, morph: 0.4, blinkIn: true,
-      pose: (t) => {
-        const p = pulse(t, 1), spread = 0.3 + 0.7 * Ease.outCubic(clamp(t / 0.3));
-        return pose({
-          sil: { k: DOT * (1 + (PULSE - 1) * p), cx: THINK_X[1] },
-          eyeAlpha: 0,
-          dots: [0, 2].map((i) => { const q = pulse(t, i); return { x: THINK_X[i] * spread, y: 0, r: DOT * (1 + (PULSE - 1) * q), opacity: 0.55 + 0.45 * q }; }),
-        });
-      },
+      // eyes drift up and from side to side while he ponders (seamless loop)
+      id: 'thinking', label: 'Thinking', duration: 3.2, morph: 0.5, baseBody: true,
+      pose: (t) => { const u = (t / 3.2) * TAU; return pose({ gaze: { yaw: REST.yaw + Math.sin(u) * 14, pitch: REST.pitch + 6 + Math.sin(u * 2) * 2, roll: Math.sin(u) * 3 } }); },
     },
     {
       id: 'wink', label: 'Wink', duration: 1.6, morph: 0.3, blinkIn: true, baseBody: true,
-      pose: () => pose({ gaze: { yaw: -5.37, pitch: 4.55, roll: 6.7 }, split: 16.25 * SPLIT_K, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] }),
+      pose: () => pose({ eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] }),
     },
     {
-      id: 'wide', label: 'Wide eyes', duration: 1.8, morph: 0.55, blinkIn: true, baseBody: true,
-      pose: () => pose({ gaze: { yaw: 6.92, pitch: -21.96, roll: 11.6 }, split: 18.43 * SPLIT_K, eyes: pair(0.356, 0.875) }),
-    },
-    {
-      id: 'alert', label: 'Alert', duration: 2.4, minDuration: 2, morph: 0.45,
-      pose: (t) => {
-        const slide = Ease.inOutCubic(clamp(t / 1.5)) * 0.82 - 0.087, back = t > 1.6 ? clamp((t - 1.6) / 0.4) : 0;
-        const x = slide * (1 - back) + 0.1 * back, wob = Math.sin(t * 2.5 * TAU) * 0.005, a = rad(17.7);
-        return pose({
-          sil: { shape: 'capsuleV', tail: 0.25, rot: a, cx: x, cy: -0.325 - wob },
-          eyeAlpha: 0,
-          dots: [{ x: x - Math.sin(a) * 0.58, y: -0.325 + Math.cos(a) * 0.58 + wob * 2.8, r: 0.118, opacity: 1 }],
-        });
-      },
-    },
-    {
-      id: 'notify', label: 'Notification', duration: 2.2, morph: 0.5, blinkIn: true, baseBody: true,
+      // a notification badge pops onto his shoulder; his face stays his own
+      id: 'notify', label: 'Notification', duration: 2.2, morph: 0.5, blinkIn: true, baseFace: true, baseBody: true,
       pose: (t) => {
         const p = clamp(t / 0.45), bounce = 1 + 0.14 * Math.sin(p * Math.PI) * (1 - p * 0.35), r = 0.15 * (p < 1 ? bounce : 1);
         const a = rad(-42);
-        return pose({
-          gaze: { yaw: -21.94, pitch: -5.82, roll: -12.2 }, split: 18.89 * SPLIT_K, eyes: pair(0.36, 0.42),
-          notif: { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r, notch: r + 0.054 },
-        });
-      },
-    },
-    {
-      id: 'exclaim', label: 'Exclamation', duration: 2, morph: 0.45,
-      pose: () => pose({ sil: { shape: 'stem', tail: 0.25, cy: -0.1875 }, eyeAlpha: 0, dots: [{ x: -0.012, y: 0.526, r: 0.113, opacity: 1 }] }),
-    },
-    {
-      id: 'sleep', label: 'Sleep', duration: 2.4, morph: 0.5,
-      pose: (t) => pose({ sil: { k: 0.1585, cy: 0.11 + Math.sin((TAU / 0.6) * t) * 0.19 }, eyeAlpha: 0 }),
-    },
-    {
-      id: 'egg', label: 'Egg', duration: 1.8, morph: 0.4, blinkIn: true,
-      pose: () => pose({ sil: { shape: 'egg', tail: 0.55 }, gaze: { yaw: 19.97, pitch: 22, roll: -6 }, split: 13.5, eyes: pair(0.17, 0.36) }),
-    },
-    {
-      id: 'hexagon', label: 'Hexagon', duration: 1.6, morph: 0.4, blinkIn: true,
-      pose: () => pose({ sil: { shape: 'hexagon', tail: 0.35 }, gaze: { yaw: 18, pitch: 18, roll: -4 }, split: 14.5, eyes: pair(0.18, 0.4) }),
-    },
-    {
-      id: 'play', label: 'Play', duration: 2, morph: 0.5, blinkIn: true,
-      pose: (t) => {
-        const fade = clamp(t / 0.35) * clamp((2.2 - t) / 0.5);
-        return pose({
-          sil: triangleAt(0), gaze: { yaw: 12, pitch: -8, roll: -6 }, split: 15, eyes: pair(0.17, 0.3),
-          arcs: SWOOSH.map((s, i) => ({ id: 'sw' + i, seed: { ...s, cx: 0.45 - t * 0.42 }, t, opacity: fade * clamp((t - i * 0.08) / 0.3) })),
-        });
-      },
-    },
-    {
-      id: 'orbit', label: 'Orbit', duration: 3.4, minDuration: 2.5, morph: 0.6,
-      pose: (t) => {
-        const spinIn = Ease.inOutCubic(clamp(t / 0.35)), r = -TAU * 1.25 * t * spinIn;
-        const back = Ease.inOutCubic(clamp((t - 1.6) / 0.9)), tri = triangleAt(r);
-        const vis = clamp(t / 0.8) * clamp((3.6 - t) / 0.9);
-        return pose({
-          sil: { shape: 'triangle', mix: 1 - back, tail: lerp(0.12, 1, back), rot: r, cx: tri.cx * (1 - back), cy: tri.cy * (1 - back) },
-          gaze: { yaw: REST.yaw + Math.sin(t * 6.5) * 65 * (1 - back), pitch: lerp(-4, REST.pitch, back), roll: -6 * (1 - back) },
-          eyes: pair(0.18, lerp(0.34, 0.41, back)),
-          arcs: RINGS.map((s, i) => ({ id: 'rg' + i, seed: s, t, opacity: vis * clamp((t - i * 0.13) / 0.3) })),
-        });
-      },
-    },
-    {
-      id: 'swirl', label: 'Swirl', duration: 1.3, minDuration: 1.3, morph: 0.3, blinkIn: true, baseFace: true, baseBody: true,
-      pose: (t) => pose({ arcs: RINGS.slice(0, 3).map((s, i) => ({ id: 'sw' + i, seed: s, t, opacity: clamp((t - i * 0.06) / 0.14) * clamp((1.22 - t) / 0.34) })) }),
-    },
-    {
-      id: 'burst', label: 'Burst', duration: 2.6, minDuration: 2.4, morph: 0.4,
-      pose: (t) => {
-        const shrink = 1 - 0.834 * Ease.outQuint(clamp(t / 0.7)), grow = Ease.outQuint(clamp((t - 1.7) / 0.7));
-        return pose({ sil: { k: shrink + (1 - shrink) * grow }, eyeAlpha: clamp((t - 1.85) / 0.4), dots: sparks(t), dotsBehind: true });
-      },
-    },
-    {
-      id: 'comet', label: 'Comet', duration: 2.4, minDuration: 2.4, morph: 0.45,
-      pose: (t) => {
-        const shrink = 1 - (1 - 0.129) * Ease.outQuint(clamp(t / 0.55)), grow = Ease.outQuint(clamp((t - 1.85) / 0.6));
-        const vis = clamp((t - 0.15) / 0.25) * clamp((1.95 - t) / 0.3);
-        return pose({
-          sil: { k: shrink + (1 - shrink) * grow, cy: Math.sin(clamp(t / 1.7) * Math.PI) * 0.035 },
-          eyeAlpha: clamp((t - 2) / 0.35),
-          arcs: COMET.map((s, i) => ({ id: 'cm' + i, seed: s, t, opacity: vis })),
-        });
+        return pose({ notif: { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r, notch: r + 0.054 } });
       },
     },
   ];
@@ -565,6 +425,8 @@
       // eye openness multiplier driven from outside (captured blinks / squints)
       this.eyeOpen = 1;
       this.spring = { v: 0, x: 0, vel: 0 };
+      // breathing: amplitude (fraction of height) and period in seconds; 0 = off
+      this.breath = opts.breath ?? 0; this.breathPeriod = 3.6;
     }
 
     // ---- control
@@ -627,6 +489,7 @@
     // ---- frame
     update(t, dt = 1 / 60) {
       // built-in squash spring (critically-underdamped, wobbly like jelly)
+      this.breathPhase = ((this.breathPhase || 0) + dt / this.breathPeriod) % 1;
       const sp = this.spring, kS = 260, dS = 11;
       sp.vel += (-kS * sp.x - dS * sp.vel) * dt; sp.x += sp.vel * dt;
       const p = withRadii(this.compose(t));
@@ -665,7 +528,8 @@
       this.bodyPath.setAttribute('d', smoothPath(pts));
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
-      const q = clamp(1 + this.spring.x * 0.012, 0.55, 1.6), py = d.pivotY * U;
+      const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
+      const q = clamp((1 + this.spring.x * 0.012) * br, 0.55, 1.6), py = d.pivotY * U;
       const st = d.stretch, sa = r2(d.stretchAngle);
       let tf = `translate(${r2(d.ox)} ${r2(d.oy)}) rotate(${r2(d.rot)}) translate(0 ${py}) scale(${(1 / Math.sqrt(q)).toFixed(4)} ${q.toFixed(4)}) translate(0 ${-py})`;
       if (Math.abs(st - 1) > 1e-3) tf += ` rotate(${sa}) scale(${st.toFixed(4)} ${(1 / st).toFixed(4)}) rotate(${-sa})`;
