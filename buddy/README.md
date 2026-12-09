@@ -19,7 +19,15 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Give him a spin** (the lime button top right, L, or `?big` / `#spin` in the address) opens
   the spin screen, a state of its own: just him, as big as the ball in the reference (wider than
   a phone, rising from the bottom edge), a caption and a Done button (or Esc). The dock and the
-  status hide, and he is himself there (idle). Things to do with him:
+  status hide, and he is himself there (idle).
+  - **The orb**: on the spin screen he turns into a glossy 3D ball like the one in the reference
+    (dark backdrop with a soft glow, a light rim round his edge, a shine at top left, and
+    marbled colour inside that turns with him as he rolls). His tail tucks away so he is a
+    perfect sphere; his eyes are his own. The orb is lime (his own colours, black eyes) by
+    default. The round swatch next to Done switches it to the reference's blue (white
+    eyes); `?orb=blue` in the address starts blue. Back on the small page he is his flat self
+    again.
+  Things to do with him:
   - **Drag / flick him**: his face rolls round like a ball (below). Every hard spin pays out:
     confetti bursts from behind his head and the caption counts and cheers ("1 spin · Wheee!",
     "2 spins · Again! Again!" ...). Five spins unlock a bonus twirl; spun again and again he

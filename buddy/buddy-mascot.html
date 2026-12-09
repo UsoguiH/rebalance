@@ -109,6 +109,26 @@ body.big .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 24
 .dock { transition: opacity .35s, transform .35s; }
 body.big .status { opacity: 0; }
 .status { transition: opacity .3s; }
+/* the spin screen as in the reference: a dark screen with a glow where the orb rises */
+body { transition: background-color .5s; }
+body.big { background: #070b14; }
+body.big::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 60% at 50% 100%, var(--glow, rgba(164, 240, 37, .22)), transparent 70%),
+              linear-gradient(180deg, #05070d 0%, #0a1020 55%, var(--deep, #0d1a0a) 100%);
+}
+body.big.orb-blue { --glow: rgba(70, 140, 255, .38); --deep: #0b2a6e; }
+body.big .brand { color: #fff; }
+body.big .cap .k { color: rgba(255, 255, 255, .55); }
+body.big .cap .m { color: #fff; }
+body.big .spinbtn { background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
+.orbbtn {
+  display: none; pointer-events: auto; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08); align-items: center; justify-content: center;
+}
+.orbbtn i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #e4f1ff, #4b84f5 60%, #1a37a6); }
+body.orb-blue .orbbtn i { background: radial-gradient(circle at 38% 30%, #ecffb4, #a4f025 60%, #5f9f0b); }
+body.big .orbbtn { display: inline-flex; }
 #fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: visible; }
 
 .right { display: inline-flex; align-items: center; gap: 8px; }
@@ -122,7 +142,6 @@ body.big .status { opacity: 0; }
 .spinbtn:active { transform: scale(.96); }
 .spinbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
 .spinbtn:hover svg { transform: rotate(200deg); }
-body.big .spinbtn { background: #fff; border: 1px solid var(--line); box-shadow: none; }
 body.big .status, body.big .status * { pointer-events: none; }
 
 .dock {
@@ -177,6 +196,7 @@ body.big .status, body.big .status * { pointer-events: none; }
   <span class="brand"><svg class="mini" id="mini" viewBox="-150 -150 300 300" aria-hidden="true"></svg> buddy</span>
   <span class="right">
     <span class="status" id="status"><i></i><b>Idle</b></span>
+    <button class="orbbtn" id="orbbtn" type="button" aria-label="Orb colour: switch to blue" title="Switch his orb colour"><i></i></button>
     <button class="spinbtn" id="spinbtn" type="button" aria-pressed="false"><svg viewBox="0 0 20 20" aria-hidden="true"><path d="M15.5 6.2A6.5 6.5 0 1 0 16.4 12"/><path d="M16.6 2.8v3.9h-3.9"/></svg><span>Give him a spin</span></button>
   </span>
 </header>
@@ -352,6 +372,16 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       2 * (x * y + z * w), 1 - 2 * (x * x + z * z), 2 * (y * z - x * w),
       2 * (x * z - y * w), 2 * (y * z + x * w), 1 - 2 * (x * x + y * y)];
   }
+  // the orb look (Buddy.setOrb): base gradient (light to deep), shade, eye colour, and the marbling:
+  // patches of colour [colour, opacity] laid out on the sphere [x, y, z, size] (x right, y down, z out)
+  const ORB_PALETTES = {
+    lime: { base: ['#ecffb4', '#c2fa4c', '#a4f025', '#5f9f0b'], shade: '#2c5004', eye: '#0d0d10',
+      blobs: [['#f6ffd8', 0.75], ['#79c412', 0.6], ['#d9ff73', 0.7], ['#ffffff', 0.5], ['#5c9e08', 0.5], ['#caff52', 0.65], ['#eeffbf', 0.6], ['#8fd61b', 0.55]] },
+    blue: { base: ['#e4f1ff', '#8ab9ff', '#4b84f5', '#1a37a6'], shade: '#08175a', eye: '#ffffff',
+      blobs: [['#ffffff', 0.7], ['#1d58ee', 0.6], ['#8fe0ff', 0.6], ['#ffffff', 0.5], ['#2737c0', 0.55], ['#b6d2ff', 0.6], ['#63c8ff', 0.55], ['#3d6cff', 0.5]] },
+  };
+  const ORB_BLOBS = [[-0.5, -0.45, 0.75, 62], [0.55, 0.25, 0.8, 70], [0.1, 0.75, 0.6, 58], [-0.15, -0.1, 1, 44], [0.7, -0.55, 0.45, 55],
+    [-0.75, 0.35, 0.5, 66], [0.2, -0.85, 0.4, 50], [-0.3, 0.4, -0.85, 72], [0.6, 0.1, -0.8, 64], [-0.6, -0.5, -0.6, 60], [0.1, 0.9, -0.4, 58], [0.85, -0.3, -0.3, 54]];
   function gazeFrames(g, split, spin) {
     let fwd = [0, 0, 1], right = [1, 0, 0], up = [0, 1, 0];
     [fwd, right] = rot2(fwd, right, rad(g.yaw));
@@ -1172,7 +1202,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       // the outline is written in whole tenths (integers print much faster than decimals), so the
       // path sits in a 1/10 scale group; the mask goes on the group, in the normal units
       this.bodyG = el('g', {}, this.motionG);
-      this.bodyPath = el('path', { fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
+      this.bodyPath = el('path', { id: this.id + 'body', fill: this.colors.body, transform: 'scale(0.1)' }, this.bodyG);
+      this.orb = null; // the orb look (setOrb): a glossy sphere whose marbled surface turns with his spin
       this.masked = false;
       this.notifDot = el('circle', { r: 0, fill: '#2496e8' }, this.motionG);
       this.dotsFront = el('g', {}, this.motionG);
@@ -1222,6 +1253,86 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.press = 0; // 0..1: pressed down from above (a finger holding him), squashes him at his base
       // breathing: amplitude (fraction of height) and period in seconds; 0 = off
       this.breath = opts.breath ?? 0; this.breathPeriod = 3.6;
+    }
+
+    // ---- the orb look, as in the "give him a spin" reference: a glossy sphere lit from above (a bright
+    // rim along the top, a soft highlight, shade underneath) with a marbled surface: soft blobs of
+    // lighter and deeper colour painted on the sphere. They turn with his spin, so a flick swirls
+    // the whole surface even while his face is round the back, and drift slowly while he rests.
+    // setOrb('lime') in his own colours, setOrb('blue') in the reference's, setOrb(null) back to flat.
+    setOrb(name) {
+      const P = name && ORB_PALETTES[name];
+      if (!P) {
+        this.orb = null;
+        if (this.orbClip) this.orbClip.style.display = 'none';
+        this.setEyeColor(this.colors.eye);
+        return;
+      }
+      if (!this.orbClip) this.buildOrb();
+      this.orb = { name, P };
+      this.orbClip.style.display = '';
+      const st = (g, list) => g.querySelectorAll('stop').forEach((s, i) => { s.setAttribute('stop-color', list[i][0]); s.setAttribute('stop-opacity', list[i][1]); });
+      st(this.orbBase, P.base.map((c) => [c, 1]));
+      st(this.orbShade, [[P.shade, 0], [P.shade, 0.18], [P.shade, 0.55]]);
+      this.orbBlobs.forEach((b, i) => { const [c, a] = P.blobs[i % P.blobs.length]; b.grad.querySelectorAll('stop').forEach((s, j) => { s.setAttribute('stop-color', c); s.setAttribute('stop-opacity', j === 0 ? a : j === 1 ? a * 0.55 : 0); }); });
+      this.setEyeColor(P.eye);
+    }
+    setEyeColor(c) {
+      for (const node of this.eyeEls) {
+        node.querySelectorAll('path, rect').forEach((e) => {
+          if (e.getAttribute('fill') && e.getAttribute('fill') !== 'none') e.setAttribute('fill', c);
+          if (e.getAttribute('stroke')) e.setAttribute('stroke', c);
+        });
+      }
+    }
+    buildOrb() {
+      const defs = this.gradDefs, id = this.id;
+      const rg = (gid, attrs, n) => { const g = el('radialGradient', { id: id + gid, ...attrs }, defs); for (let i = 0; i < n; i++) el('stop', { offset: 0 }, g); return g; };
+      // base: lit from the upper left, deeper towards the rim and underneath
+      this.orbBase = rg('orbBase', { cx: 0.42, cy: 0.3, r: 0.78, fx: 0.38, fy: 0.22 }, 4);
+      [0, 0.38, 0.72, 1].forEach((o, i) => this.orbBase.children[i].setAttribute('offset', o));
+      // shade: the lower half and the rim fall into shadow
+      this.orbShade = rg('orbShade', { cx: 0.5, cy: 0.28, r: 0.8 }, 3);
+      [0.45, 0.78, 1].forEach((o, i) => this.orbShade.children[i].setAttribute('offset', o));
+      // rim light: bright along the top edge only (the gradient's centre sits low)
+      const rim = rg('orbRim', { cx: 0.5, cy: 0.66, r: 0.66 }, 4);
+      [[0.78, 0], [0.9, 0.26], [0.965, 0.75], [1, 1]].forEach(([o, a], i) => { const s = rim.children[i]; s.setAttribute('offset', o); s.setAttribute('stop-color', '#fff'); s.setAttribute('stop-opacity', a); });
+      const spec = rg('orbSpec', {}, 2);
+      [[0, 0.55], [1, 0]].forEach(([o, a], i) => { const s = spec.children[i]; s.setAttribute('offset', o); s.setAttribute('stop-color', '#fff'); s.setAttribute('stop-opacity', a); });
+      // clipped to his body outline (so it squashes and stretches with him)
+      const clip = el('clipPath', { id: id + 'orbClip' }, defs);
+      el('use', { href: `#${id}body` }, clip);
+      this.orbClip = el('g', { 'clip-path': `url(#${id}orbClip)` }, this.bodyG);
+      this.orbG = el('g', {}, this.orbClip);
+      const blobG = el('g', {}, this.orbG);
+      this.orbBlobs = ORB_BLOBS.map(([x, y, z, size], i) => {
+        const grad = rg('orbB' + i, {}, 3);
+        [0, 0.55, 1].forEach((o, j) => grad.children[j].setAttribute('offset', o));
+        const L = Math.hypot(x, y, z);
+        return { dir: [x / L, y / L, z / L], size, grad, node: el('circle', { r: size, fill: `url(#${id}orbB${i})` }, blobG) };
+      });
+      el('circle', { r: 100, fill: `url(#${id}orbShade)` }, this.orbG);
+      el('circle', { r: 100, fill: `url(#${id}orbRim)` }, this.orbG);
+      el('ellipse', { cx: -30, cy: -56, rx: 40, ry: 17, fill: `url(#${id}orbSpec)`, transform: 'rotate(-17 -30 -56)' }, this.orbG);
+    }
+    renderOrb(sil, ox, oy, breath, t) {
+      const k = sil.k ?? 1;
+      setA(this.orbG, 'transform', `translate(${r2((sil.cx + ox) * U)} ${r2((sil.cy + oy) * U)}) scale(${(k * sil.sx).toFixed(4)} ${(k * sil.sy * breath).toFixed(4)})`);
+      // the surface: his spin, plus a slow drift of its own
+      const a = t * 0.16, b = Math.sin(t * 0.11) * 0.25, ca = Math.cos(a), sa = Math.sin(a), cb = Math.cos(b), sb = Math.sin(b);
+      const S = this.spin ? quatToMat(this.spin) : null;
+      for (const bl of this.orbBlobs) {
+        let [x, y, z] = bl.dir;
+        [x, z] = [x * ca + z * sa, -x * sa + z * ca]; // drift about the vertical
+        [y, z] = [y * cb - z * sb, y * sb + z * cb];
+        if (S) [x, y, z] = apply3(S, [x, y, z]);
+        const vis = clamp((z + 0.2) / 0.4);
+        if (vis <= 0.01) { setA(bl.node, 'opacity', 0); continue; }
+        // a patch on the sphere: foreshortened along the radius as it turns towards the rim
+        const ang = (Math.atan2(y, x) * 180) / Math.PI, f = Math.max(0.12, z);
+        setA(bl.node, 'opacity', vis.toFixed(3));
+        setA(bl.node, 'transform', `translate(${r2(x * 100)} ${r2(y * 100)}) rotate(${r2(ang)}) scale(${f.toFixed(3)} 1)`);
+      }
     }
 
     // ---- control
@@ -1335,9 +1446,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     }
 
     formed(p) {
-      const fm = this.form;
-      if (fm.tail < 0.999) {
-        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(fm.tail);
+      const fm = this.form, tail = this.orb ? 0 : fm.tail; // (an orb is a perfect sphere: no tail)
+      if (tail < 0.999) {
+        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(tail);
         for (let i = 0; i < N; i++) out[i] = k + (r[i] - k) * w;
         p.sil = { ...p.sil, radii: out };
       }
@@ -1365,7 +1476,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         }
       }
       setA(this.bodyPath, 'd', smoothPath(pts));
-      setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
+      if (this.orb) { setA(this.bodyPath, 'fill', `url(#${this.id}orbBase)`); this.renderOrb(sil, ox, oy, breath, t); }
+      else setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
@@ -2752,6 +2864,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     P.asleep = false; P.lastTouch = now(); P.nudged = false; B.press = 0;
     setCap(...CAP_HOME);
     document.body.classList.toggle('big', on);
+    B.setOrb(on ? orbTheme : null); // there he is an orb, like the ball in the reference
     spinBtn.setAttribute('aria-pressed', on);
     spinBtn.querySelector('span').textContent = on ? 'Done' : 'Give him a spin';
     T.until = -1;
@@ -2766,7 +2879,18 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
   document.body.classList.toggle('big', big);
   mascot.reach = big ? 0.35 : 1; // at the big size the catch and the pop-in hops stay on screen
-  const spinBtn = document.getElementById('spinbtn');
+  const spinBtn = document.getElementById('spinbtn'), orbBtn = document.getElementById('orbbtn');
+  // the orb's colours: his own lime, or the reference's blue (?orb=blue)
+  let orbTheme = /[?&]orb=blue\b/.test(location.search) ? 'blue' : 'lime';
+  function setOrbTheme(name) {
+    orbTheme = name;
+    document.body.classList.toggle('orb-blue', name === 'blue');
+    orbBtn.setAttribute('aria-label', `Orb colour: switch to ${name === 'blue' ? 'lime' : 'blue'}`);
+    if (big) B.setOrb(name);
+  }
+  setOrbTheme(orbTheme);
+  if (big) B.setOrb(orbTheme);
+  orbBtn.addEventListener('click', (e) => { e.stopPropagation(); setOrbTheme(orbTheme === 'blue' ? 'lime' : 'blue'); orbBtn.blur(); });
   function toggleBig() { const on = setBig(!big); chips.move.get('big').classList.toggle('on', on); }
   spinBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleBig(); spinBtn.blur(); });
   if (big) { spinBtn.setAttribute('aria-pressed', true); spinBtn.querySelector('span').textContent = 'Done'; }
@@ -2875,7 +2999,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   });
   // confetti: dots, pills and sparkles burst from behind his head, fall and fade
   const fx = document.getElementById('fx'), parts = [];
-  const FX_COLORS = ['#a4f025', '#0d0d10', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f'];
+  const FX_COLORS = ['#a4f025', '#ffffff', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f']; // (on the dark spin screen)
   function confetti(n) {
     if (reduced || !fx) return;
     const R = mascot.radius, cx = mascot.x, top = mascot.y - R * 0.85;
@@ -2905,9 +3029,33 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       p.el.setAttribute('opacity', o.toFixed(2));
     }
   }
+  // a soft bloom of light around the orb, as on the reference screen (behind him, in the fx layer)
+  let halo = null;
+  function updateHalo(dt) {
+    if (!fx) return;
+    if (!halo) {
+      const NS = 'http://www.w3.org/2000/svg', defs = document.createElementNS(NS, 'defs'), g = document.createElementNS(NS, 'radialGradient');
+      g.id = 'orbHalo';
+      [[0, 0.9], [0.8, 0.9], [0.9, 0.4], [1, 0]].forEach(([o, a]) => { const st = document.createElementNS(NS, 'stop'); st.setAttribute('offset', o); st.setAttribute('stop-opacity', a); g.appendChild(st); });
+      defs.appendChild(g); fx.insertBefore(defs, fx.firstChild);
+      halo = { el: document.createElementNS(NS, 'circle'), g, o: 0, theme: '' };
+      halo.el.setAttribute('fill', 'url(#orbHalo)'); defs.after(halo.el);
+    }
+    if (halo.theme !== orbTheme) {
+      halo.theme = orbTheme;
+      const c = orbTheme === 'blue' ? '#9cc6ff' : '#d4ff8a';
+      halo.g.querySelectorAll('stop').forEach((st) => st.setAttribute('stop-color', c));
+    }
+    const want = big && !agent.morph ? 1 : 0;
+    halo.o += (want - halo.o) * (1 - Math.exp(-dt * 4));
+    halo.el.setAttribute('opacity', (halo.o * 0.55).toFixed(3));
+    halo.el.setAttribute('cx', mascot.x.toFixed(1)); halo.el.setAttribute('cy', mascot.y.toFixed(1));
+    halo.el.setAttribute('r', (mascot.radius * mascot.scale * 1.22).toFixed(1));
+  }
   // the spin screen, every frame
   function updateBig(t, dt) {
     updateFx(dt);
+    updateHalo(dt);
     if (!big) { B.press = 0; mascot.dizzyExtra = 0; return; }
     // spun again and again (a third time within 12 s): he stays dizzy longer
     mascot.dizzyExtra = P.recent.filter((x) => t - x < 12).length >= 2 ? 1.1 : 0;

@@ -98,6 +98,26 @@ body.big .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 24
 .dock { transition: opacity .35s, transform .35s; }
 body.big .status { opacity: 0; }
 .status { transition: opacity .3s; }
+/* the spin screen as in the reference: a dark screen with a glow where the orb rises */
+body { transition: background-color .5s; }
+body.big { background: #070b14; }
+body.big::before {
+  content: ''; position: fixed; inset: 0; pointer-events: none;
+  background: radial-gradient(120% 60% at 50% 100%, var(--glow, rgba(164, 240, 37, .22)), transparent 70%),
+              linear-gradient(180deg, #05070d 0%, #0a1020 55%, var(--deep, #0d1a0a) 100%);
+}
+body.big.orb-blue { --glow: rgba(70, 140, 255, .38); --deep: #0b2a6e; }
+body.big .brand { color: #fff; }
+body.big .cap .k { color: rgba(255, 255, 255, .55); }
+body.big .cap .m { color: #fff; }
+body.big .spinbtn { background: rgba(255, 255, 255, .1); border: 1px solid rgba(255, 255, 255, .16); color: #fff; box-shadow: none; }
+.orbbtn {
+  display: none; pointer-events: auto; width: 30px; height: 30px; border-radius: 50%; cursor: pointer; padding: 0;
+  border: 1px solid rgba(255, 255, 255, .2); background: rgba(255, 255, 255, .08); align-items: center; justify-content: center;
+}
+.orbbtn i { width: 16px; height: 16px; border-radius: 50%; background: radial-gradient(circle at 38% 30%, #e4f1ff, #4b84f5 60%, #1a37a6); }
+body.orb-blue .orbbtn i { background: radial-gradient(circle at 38% 30%, #ecffb4, #a4f025 60%, #5f9f0b); }
+body.big .orbbtn { display: inline-flex; }
 #fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: visible; }
 
 .right { display: inline-flex; align-items: center; gap: 8px; }
@@ -111,7 +131,6 @@ body.big .status { opacity: 0; }
 .spinbtn:active { transform: scale(.96); }
 .spinbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
 .spinbtn:hover svg { transform: rotate(200deg); }
-body.big .spinbtn { background: #fff; border: 1px solid var(--line); box-shadow: none; }
 body.big .status, body.big .status * { pointer-events: none; }
 
 .dock {

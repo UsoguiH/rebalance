@@ -399,6 +399,7 @@
     P.asleep = false; P.lastTouch = now(); P.nudged = false; B.press = 0;
     setCap(...CAP_HOME);
     document.body.classList.toggle('big', on);
+    B.setOrb(on ? orbTheme : null); // there he is an orb, like the ball in the reference
     spinBtn.setAttribute('aria-pressed', on);
     spinBtn.querySelector('span').textContent = on ? 'Done' : 'Give him a spin';
     T.until = -1;
@@ -413,7 +414,18 @@
   }
   document.body.classList.toggle('big', big);
   mascot.reach = big ? 0.35 : 1; // at the big size the catch and the pop-in hops stay on screen
-  const spinBtn = document.getElementById('spinbtn');
+  const spinBtn = document.getElementById('spinbtn'), orbBtn = document.getElementById('orbbtn');
+  // the orb's colours: his own lime, or the reference's blue (?orb=blue)
+  let orbTheme = /[?&]orb=blue\b/.test(location.search) ? 'blue' : 'lime';
+  function setOrbTheme(name) {
+    orbTheme = name;
+    document.body.classList.toggle('orb-blue', name === 'blue');
+    orbBtn.setAttribute('aria-label', `Orb colour: switch to ${name === 'blue' ? 'lime' : 'blue'}`);
+    if (big) B.setOrb(name);
+  }
+  setOrbTheme(orbTheme);
+  if (big) B.setOrb(orbTheme);
+  orbBtn.addEventListener('click', (e) => { e.stopPropagation(); setOrbTheme(orbTheme === 'blue' ? 'lime' : 'blue'); orbBtn.blur(); });
   function toggleBig() { const on = setBig(!big); chips.move.get('big').classList.toggle('on', on); }
   spinBtn.addEventListener('click', (e) => { e.stopPropagation(); toggleBig(); spinBtn.blur(); });
   if (big) { spinBtn.setAttribute('aria-pressed', true); spinBtn.querySelector('span').textContent = 'Done'; }
@@ -522,7 +534,7 @@
   });
   // confetti: dots, pills and sparkles burst from behind his head, fall and fade
   const fx = document.getElementById('fx'), parts = [];
-  const FX_COLORS = ['#a4f025', '#0d0d10', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f'];
+  const FX_COLORS = ['#a4f025', '#ffffff', '#ff8a1f', '#2496e8', '#a4f025', '#ffd23f']; // (on the dark spin screen)
   function confetti(n) {
     if (reduced || !fx) return;
     const R = mascot.radius, cx = mascot.x, top = mascot.y - R * 0.85;
@@ -552,9 +564,33 @@
       p.el.setAttribute('opacity', o.toFixed(2));
     }
   }
+  // a soft bloom of light around the orb, as on the reference screen (behind him, in the fx layer)
+  let halo = null;
+  function updateHalo(dt) {
+    if (!fx) return;
+    if (!halo) {
+      const NS = 'http://www.w3.org/2000/svg', defs = document.createElementNS(NS, 'defs'), g = document.createElementNS(NS, 'radialGradient');
+      g.id = 'orbHalo';
+      [[0, 0.9], [0.8, 0.9], [0.9, 0.4], [1, 0]].forEach(([o, a]) => { const st = document.createElementNS(NS, 'stop'); st.setAttribute('offset', o); st.setAttribute('stop-opacity', a); g.appendChild(st); });
+      defs.appendChild(g); fx.insertBefore(defs, fx.firstChild);
+      halo = { el: document.createElementNS(NS, 'circle'), g, o: 0, theme: '' };
+      halo.el.setAttribute('fill', 'url(#orbHalo)'); defs.after(halo.el);
+    }
+    if (halo.theme !== orbTheme) {
+      halo.theme = orbTheme;
+      const c = orbTheme === 'blue' ? '#9cc6ff' : '#d4ff8a';
+      halo.g.querySelectorAll('stop').forEach((st) => st.setAttribute('stop-color', c));
+    }
+    const want = big && !agent.morph ? 1 : 0;
+    halo.o += (want - halo.o) * (1 - Math.exp(-dt * 4));
+    halo.el.setAttribute('opacity', (halo.o * 0.55).toFixed(3));
+    halo.el.setAttribute('cx', mascot.x.toFixed(1)); halo.el.setAttribute('cy', mascot.y.toFixed(1));
+    halo.el.setAttribute('r', (mascot.radius * mascot.scale * 1.22).toFixed(1));
+  }
   // the spin screen, every frame
   function updateBig(t, dt) {
     updateFx(dt);
+    updateHalo(dt);
     if (!big) { B.press = 0; mascot.dizzyExtra = 0; return; }
     // spun again and again (a third time within 12 s): he stays dizzy longer
     mascot.dizzyExtra = P.recent.filter((x) => t - x < 12).length >= 2 ? 1.1 : 0;
