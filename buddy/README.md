@@ -108,7 +108,8 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     overshoot. The lid turns on a real hinge: shut, it is a real closed laptop, two layers (the
     lid with its side on top of the base with its side, a seam between them); his right hand slips under the front edge, cracks it open, then swings it up
     in one smooth arc, riding the edge most of the way, and the lid wobbles as it settles while
-    the base slides into the thin deck and the keys appear. Then the screen glow flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
+    the base flattens out towards him and the keys appear. Lid and base
+    share the hinge edge the whole time, so the laptop stays joined. Then the screen glow flickers on. He types in bursts, left and right in turn: each tap squashes a hand and
     leaves a key tick. Between bursts he pauses to read, then
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.

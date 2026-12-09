@@ -559,11 +559,14 @@
   }
   const slab = (face, t) => hull([...face, ...face.map((q) => [q[0], q[1] + t])]);
   // shut, the laptop is two layers: the lid (top face + its side) on the base (its side below a
-  // seam). As the lid lifts, the base slides into the thin deck he types on and the sides thin out
+  // seam). As the lid lifts, the base flattens into the deck he types on and the sides thin out
   function basePose(open) {
     const a = LID[3], b = LID[2], k = Ease.inOutCubic(seg(open, 0.15, 0.75));
-    const shut = [add2(a, GROUND), add2(b, GROUND), b, a];
-    const face = shut.map((q, i) => lerp2(q, DECK[i], k)).map((q) => [q[0], q[1] + 0.08 * (1 - k)]);
+    // the base always shares the hinge edge with the lid (they're joined); open, it reaches out
+    // towards him the full depth of the deck, the width of the screen
+    const shut = [add2(a, GROUND), add2(b, GROUND), b, a], ground = sub2(DECK[3], LID[3]);
+    const opened = [add2(a, ground), add2(b, ground), b, a];
+    const face = shut.map((q, i) => lerp2(q, opened[i], k)).map((q) => [q[0], q[1] + 0.08 * (1 - k)]);
     return { face, side: slab(face, lerp(0.095, 0.035, k)) };
   }
   function lidPose(th) {
