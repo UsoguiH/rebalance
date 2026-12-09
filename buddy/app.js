@@ -33,9 +33,12 @@
   // morph: he turns into a symbol (shape morph + parts growing out of him), each with its own animation
   const AGENT = [
     { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
-    { id: 'listening', label: 'Listening', key: '2', state: 'idle', expr: 'neutral', follow: 1.15, live: true },
-    { id: 'thinking', label: 'Thinking', key: '3', state: 'spinner', expr: 'neutral', follow: 0, live: true, morph: true },
-    { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true },
+    { id: 'listening', label: 'Listening', key: '2', state: 'listening', expr: 'neutral', follow: 1.15, live: true },
+    { id: 'speaking', label: 'Speaking', key: 's', state: 'speaking', expr: 'neutral', follow: 0.5, live: true },
+    { id: 'connecting', label: 'Connecting', key: 'n', state: 'connecting', expr: 'neutral', follow: 0, live: true, morph: true },
+    { id: 'waiting', label: 'Waiting', key: 't', state: 'typing', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'thinking', label: 'Thinking', key: '3', state: 'spinner', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
+    { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'idea', label: 'Got an idea', key: '5', state: 'idea', expr: 'neutral', follow: 0.4, morph: true },
     { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
     { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
@@ -45,26 +48,39 @@
     { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
+    { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
+    { id: 'offline', label: 'Offline', key: 'o', state: 'offline', expr: 'neutral', follow: 0, morph: true, breath: 0.004, sway: 0.4 },
   ];
-  const MORPHS = ['lock', 'question', 'exclaim', 'spinner', 'idea', 'coding'];
+  const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline'];
+  // work states he acknowledges with a nod before starting (when he wasn't already working)
+  const WORK = new Set(['waiting', 'thinking', 'working']);
   let agent = AGENT[0];
   let oneShot = null; // a short reaction played over the agent state
   let shakeAt = -10;
   const shake = () => { shakeAt = now(); };
   let follow = true, roam = false, roamAt = 0;
   let pointer = null, lookOn = false, lookFixed = false, glance = null, glanceAt = 2;
+  let pending = null;      // a state that starts once his acknowledging nod has landed
+  let resumeTo = 'idle';   // what a tap on Paused goes back to
+  let idleClip = null, idleNext = 6, lookScript = null;
 
   function setAgentState(id) {
     const a = AGENT.find((s) => s.id === id);
     if (!a) return;
     const t = now();
-    agent = a; oneShot = null; lookFixed = false;
+    if (a.id === 'paused' && agent.id !== 'paused') resumeTo = agent.id;
+    const ack = a.ack && !WORK.has(agent.id) && !mascot.busy && !reduced;
+    agent = a; oneShot = null; lookFixed = false; pending = null; stopIdleClip();
     B.setExpression(a.expr, t);
     B.setBadge(a.badge || null, t);
-    if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
+    if (ack) {
+      // "got it": a nod as himself, then he turns into the work state
+      if (B.state !== 'idle') B.setState('idle', t);
+      mascot.nod(); pending = { state: a.state, at: t + 0.5 };
+    } else if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
     if (a.enter) a.enter();
-    mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6;
-    statusEl.querySelector('b').textContent = a.label;
+    mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6; mascot.sway = a.sway ?? 1;
+    statusEl.querySelector('b').textContent = a.status || a.label;
     statusEl.classList.toggle('live', !!a.live);
     mark('agent', a.id); mark('morph', a.morph ? a.state : null);
   }
@@ -86,11 +102,104 @@
     return travel(h.x, h.y);
   }
 
+  // ---- one-shot reactions (played as himself; a symbol morphs back first and returns after)
+  function react(run) {
+    if (mascot.moving) return;
+    stopIdleClip();
+    const a = agent, t = now();
+    if (a.morph && B.state !== 'idle') B.setState('idle', t);
+    const p = run(t);
+    if (p && p.then) p.then(() => { if (agent === a && a.morph && !mascot.busy) B.setState(a.state, now()); });
+    return p;
+  }
+  // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
+  function surprise(t = now()) {
+    B.setExpression('surprised', t);
+    oneShot = { id: 'surprise', until: t + 1.25 };
+    return mascot.hop(0.3);
+  }
+
+  // ---- idle life: while he just stands there, small shuffled clips play now and then
+  // (looks around, a deep breath, a little spin, a double blink, a wink, a hop, a spit)
+  const IDLE_CLIPS = {
+    lookAround: () => { lookAt([[0, -12, 10], [0.7, 4, -8], [1.35, 15, 9], [2.1, null]]); after(2.15, () => mascot.spin(1)); return 3.6; },
+    swellTurn: () => { mascot.swell(); lookAt([[1.0, -13, 2], [1.6, 13, 2], [2.25, null]]); return 2.6; },
+    upAndOver: () => { lookAt([[0, 0, 14], [0.6, 6, -6], [1.15, 16, 0], [1.7, 13, 12], [2.5, null]]); after(0.6, () => mascot.nod()); return 2.8; },
+    doubleBlink: () => { mascot.blink(); after(0.26, () => B.blink(now())); return 0.8; },
+    wink: (t) => { B.setState('wink', t); oneShot = { id: 'idle', until: t + 1.4 }; return 1.6; },
+    hop: () => { mascot.hop(0.18); return 1.1; },
+    spit: () => { mascot.spit(); return 1.6; },
+  };
+  let bag = [], later = [];
+  // run fn a little later, but only while the same idle clip is still playing
+  function after(sec, fn) { later.push({ at: now() + sec, fn }); }
+  function nextIdleClip() {
+    if (!bag.length) { bag = Object.keys(IDLE_CLIPS); for (let i = bag.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); [bag[i], bag[j]] = [bag[j], bag[i]]; } }
+    return bag.pop();
+  }
+  // a little script of looks: [time, yaw, pitch] ... [time, null] lets go
+  function lookAt(keys) { lookScript = { t0: now(), keys, i: 0 }; }
+  function stopIdleClip() {
+    if (lookScript) { lookScript = null; B.setLook(null, now(), 0.4); }
+    idleClip = null; later = [];
+  }
+  function runIdleLife(t) {
+    if (idleClip && t > idleClip.until) { idleClip = null; later = []; idleNext = t + 4 + Math.random() * 5; }
+    if (later.length) { const due = later.filter((l) => t >= l.at); later = later.filter((l) => t < l.at); for (const l of due) l.fn(); }
+    if (lookScript) {
+      const L = lookScript, lt = t - L.t0;
+      while (L.i < L.keys.length && lt >= L.keys[L.i][0]) {
+        const k = L.keys[L.i++];
+        if (k[1] == null) { B.setLook(null, t, 0.5); lookScript = null; break; }
+        B.setLook({ yaw: k[1], pitch: k[2], wander: 0.15 }, t, 0.42);
+      }
+    }
+    const calm = agent.id === 'idle' && B.state === 'idle' && !oneShot && !mascot.busy && !pending && !(pointer && t - pointer.t < 4);
+    if (!idleClip && calm && t > idleNext && !reduced) {
+      const id = nextIdleClip();
+      idleClip = { id, until: t + IDLE_CLIPS[id](t) };
+    }
+  }
+
+  // ---- microphone: Listening reacts to your real voice (Speaking can be fed TTS the same way:
+  // mascot.buddy.voice(level) every frame). Without it both states play a made-up rhythm.
+  let mic = null;
+  async function startMic() {
+    try {
+      const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+      const ctx = new (window.AudioContext || window.webkitAudioContext)();
+      const an = ctx.createAnalyser(); an.fftSize = 1024;
+      ctx.createMediaStreamSource(stream).connect(an);
+      mic = { stream, ctx, an, buf: new Float32Array(an.fftSize), floor: 0.01 };
+      if (agent.id !== 'listening') setAgentState('listening');
+      return true;
+    } catch (err) { mic = null; return false; }
+  }
+  function stopMic() { if (!mic) return; mic.stream.getTracks().forEach((k) => k.stop()); mic.ctx.close(); mic = null; }
+  function toggleMic() {
+    if (mic) { stopMic(); return false; }
+    startMic().then((ok) => { const m = MOVES.find((x) => x.id === 'mic'); if (m) m.el.classList.toggle('on', ok); });
+    return true;
+  }
+  function feedMic(t) {
+    if (!mic) return;
+    mic.an.getFloatTimeDomainData(mic.buf);
+    let sum = 0; for (const v of mic.buf) sum += v * v;
+    const rms = Math.sqrt(sum / mic.buf.length);
+    mic.floor = Math.min(rms, mic.floor * 1.002 + 1e-5); // follow the room's noise floor
+    B.voice(clamp((rms - mic.floor * 1.6) * 9), t);
+  }
+
   const MOVES = [
     { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); mascot.enter(h.x, h.y); } },
     { id: 'walk', label: 'Walk', key: 'w', run: walkSomewhere },
     { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
+    { id: 'spin', label: 'Spin', key: 'g', run: () => react(() => mascot.spin(Math.random() < 0.5 ? -1 : 1)) },
+    { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
+    { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
+    { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
     { id: 'follow', label: 'Eyes follow you', key: 'f', toggle: () => (follow = !follow) },
   ];
@@ -157,6 +266,8 @@
     (t) => { B.setState('wink', t); return 1.6; },
     (t) => { B.setExpression('suspicious', t); mascot.blink(); return 1.3; },
     (t) => { B.setExpression('determined', t); shake(); return 1.2; },
+    (t) => { surprise(t); return 1.25; },
+    () => { mascot.spin(Math.random() < 0.5 ? -1 : 1); return 1.5; },
   ];
   let pokeN = 0, pokeUntil = 0;
   stage.addEventListener('pointerdown', (e) => {
@@ -164,12 +275,15 @@
     const t = now();
     if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
       if (t < pokeUntil) return;
+      stopIdleClip();
+      if (agent.id === 'paused') { setAgentState(resumeTo === 'paused' ? 'idle' : resumeTo); pokeUntil = t + 0.6; return; }
       if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
       pokeUntil = t + dur;
       oneShot = { id: 'poke', until: t + dur };
       return;
     }
+    stopIdleClip();
     const p = safe(e.clientX, e.clientY);
     travel(p.x, p.y);
     hint.classList.add('gone');
@@ -198,6 +312,9 @@
     last = t;
     // states: one-shots fall back to the agent state, agent states loop while held
     if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
+    if (pending && t >= pending.at) { B.setState(pending.state, t); pending = null; }
+    runIdleLife(t);
+    feedMic(t);
     // error shake: a quick damped side-to-side (body and eyes together)
     const sa = t - shakeAt;
     B.deform.ox = sa < 0.9 ? Math.sin(sa * Math.PI * 2 * 6) * 7 * Math.exp(-sa * 4) : 0;
@@ -213,7 +330,9 @@
       if (def && def.id !== 'idle' && t - B.tState > def.duration + 0.6) B.restart(t);
     }
     // gaze: the captured motion owns the eyes while he moves; otherwise follow the cursor / hold a look
-    if (mascot.moving) {
+    if (lookScript) {
+      // an idle clip is steering his eyes
+    } else if (mascot.moving) {
       if (lookOn || lookFixed) { B.setLook(null, t, 0.15); lookOn = lookFixed = false; }
     } else if (agent.look && !oneShot) {
       if (!lookFixed) { B.setLook(agent.look, t, 0.5); lookFixed = true; }

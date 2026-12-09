@@ -14,6 +14,9 @@
   const M = window.BUDDY_MOTION;
   const { clamp, lerp } = window.BuddyRig;
   const F = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, qx: 7, qy: 8, qz: 9, qw: 10, open: 11 };
+  const TAU = Math.PI * 2;
+  const seg01 = (x, a, b) => clamp((x - a) / (b - a));
+  const Ease = window.BuddyRig.Ease;
   const smooth = (e0, e1, x) => { const t = clamp((x - e0) / (e1 - e0)); return t * t * (3 - 2 * t); };
 
   // ---- quaternions [x, y, z, w]
@@ -174,6 +177,28 @@
       this.sway = opts.sway ?? 1;
     }
     get busy() { return !!this.act; }
+    // the dot he spits: a little ball of himself that arcs out of his tail, bounces twice and fades
+    updateSpit(t) {
+      if (this.spitAt == null) return;
+      if (!this.spitEl) {
+        this.spitEl = document.createElementNS('http://www.w3.org/2000/svg', 'ellipse');
+        this.spitEl.setAttribute('fill', this.buddy.colors.body);
+        this.layer.appendChild(this.spitEl);
+        this.tip = window.BuddyRig.tailTip();
+      }
+      const age = t - this.spitAt, [x0, y0] = this.tip, floor = 1.0, dir = x0 < 0 ? -1 : 1;
+      let x, y, sq = 0, op = 1;
+      const T1 = 0.4, T2 = 0.26, T3 = 0.16;
+      if (age < T1) { const u = age / T1; x = x0 + dir * 0.75 * u; y = lerp(y0, floor, u) - 4 * 0.28 * u * (1 - u); }
+      else if (age < T1 + T2) { const u = (age - T1) / T2; x = x0 + dir * (0.75 + 0.38 * u); y = floor - 4 * 0.11 * u * (1 - u); sq = u < 0.2 ? 1 - u / 0.2 : 0; }
+      else if (age < T1 + T2 + T3) { const u = (age - T1 - T2) / T3; x = x0 + dir * (1.13 + 0.16 * u); y = floor - 4 * 0.035 * u * (1 - u); sq = u < 0.25 ? 0.6 * (1 - u / 0.25) : 0; }
+      else { const u = Math.min(1, (age - T1 - T2 - T3) / 0.45); x = x0 + dir * (1.29 + 0.1 * Ease.outCubic(u)); y = floor; op = 1 - u; }
+      const r = 0.12 * clamp(age / 0.08), U = 100;
+      if (op <= 0) { this.spitAt = null; this.spitEl.setAttribute('rx', 0); this.spitEl.setAttribute('ry', 0); return; }
+      this.spitEl.setAttribute('cx', (x * U).toFixed(1)); this.spitEl.setAttribute('cy', ((y - r * (1 - 0.35 * sq)) * U).toFixed(1));
+      this.spitEl.setAttribute('rx', (r * (1 + 0.35 * sq) * U).toFixed(1)); this.spitEl.setAttribute('ry', (r * (1 - 0.35 * sq) * U).toFixed(1));
+      this.spitEl.setAttribute('opacity', op.toFixed(3));
+    }
     get moving() { return !!this.act && this.act.kind !== 'blink'; }
 
     // the captured arrival, played 1:1 so that it comes to rest at (x, y)
@@ -256,6 +281,35 @@
       return this.promise();
     }
 
+    // ---- one-shot moves (round 2). Each owns the face sphere while it plays and hands it back at rest.
+    // spin: a full 3D turn about his vertical axis: wind up the other way, whip round (his eyes slide
+    // round the back of him and come back from the other side), then a wobbly settle
+    spin(dir = 1, turns = 1, t = now()) {
+      const turn = 0.5 + 0.22 * turns;
+      this.act = { kind: 'spin', t0: t, dir: dir < 0 ? -1 : 1, turns, turn, dur: 0.2 + turn + 0.55, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // nod: "got it" - two quick dips of the face with the body, the second one smaller
+    nod(t = now()) {
+      this.act = { kind: 'nod', t0: t, dur: 0.95, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // hop: a little jump in place (surprise, mischief); h in body radii
+    hop(h = 0.32, t = now()) {
+      this.act = { kind: 'hop', t0: t, h, dur: 0.95, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // spit: puff up, then pop a little dot out of his tail that bounces away and fades
+    spit(t = now()) {
+      this.act = { kind: 'spit', t0: t, dur: 1.0, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+    // swell: a slow deep breath in and out
+    swell(t = now()) {
+      this.act = { kind: 'swell', t0: t, dur: 1.3, ax: this.x, ay: this.y };
+      return this.promise();
+    }
+
     catchIt(t = now()) {
       this.act = { kind: 'catch', t0: t, dur: clipDur(M.clips.catch.samples), ax: this.x, ay: this.y };
       return this.promise();
@@ -272,6 +326,7 @@
     update(t, dt) {
       const B = this.buddy, D = B.deform, R = this.radius;
       let s = 1, open = 1;
+      const fx = { oy: 0, rot: 0, stretch: 1 };
       D.smear = 0; D.capSide = null;
       const a = this.act;
       if (a) {
@@ -330,6 +385,44 @@
         } else if (a.kind === 'blink') {
           const f = sampleClip(M.clips.blink.samples, lt);
           open = f.open;
+        } else if (a.kind === 'spin') {
+          const W = 0.2, T = a.turn, dir = a.dir, wind = rad(22);
+          let ang;
+          if (lt < W) { const e = Ease.inOutSine(lt / W); ang = -dir * wind * e; fx.rot = -dir * 4 * e; s = 1 - 0.035 * e; }
+          else if (lt < W + T) {
+            const u = (lt - W) / T, e = Ease.inOutCubic(u);
+            ang = dir * (-wind + (TAU * a.turns + wind) * e);
+            fx.rot = dir * (-4 + 10 * Math.sin(Math.PI * u)); fx.oy = -6 * Math.sin(Math.PI * u); s = 1 + 0.03 * Math.sin(Math.PI * u);
+          } else {
+            const u = lt - W - T; ang = 0;
+            if (!a.kicked) { a.kicked = true; B.kick(-55); }
+            fx.rot = -dir * 6 * Math.exp(-u * 7) * Math.sin(u * 22);
+          }
+          B.spin = [0, Math.sin(ang / 2), 0, Math.cos(ang / 2)];
+        } else if (a.kind === 'nod') {
+          const dip = (c, w, A) => { const u = (lt - c) / w; return Math.abs(u) < 1 ? A * Math.pow(Math.cos((u * Math.PI) / 2), 2) : 0; };
+          const d = dip(0.2, 0.2, 1) + dip(0.56, 0.19, 0.6);
+          const ang = -rad(22) * d;
+          B.spin = [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)];
+          fx.oy = 9 * d; s = 1 - 0.03 * d;
+          if (!a.kicked && lt > 0.62) { a.kicked = true; B.kick(-25); }
+        } else if (a.kind === 'hop') {
+          // crouch, spring up, hang, land with a squash
+          const crouch = Math.sin(Math.PI * seg01(lt, 0, 0.14)) * (lt < 0.14 ? 1 : 0);
+          const air = seg01(lt, 0.12, 0.6), y = air > 0 && air < 1 ? 4 * air * (1 - air) : 0;
+          fx.oy = 12 * crouch - a.h * 100 * y; s = 1 - 0.05 * crouch;
+          fx.stretch = 1 + 0.07 * (air > 0 && air < 0.45 ? Math.sin((air / 0.45) * Math.PI) : 0);
+          const look = air > 0 && air < 1 ? Math.sin(Math.PI * air) : 0, ang = rad(9) * look;
+          B.spin = [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)];
+          if (!a.kicked && air >= 1) { a.kicked = true; B.kick(-70); }
+        } else if (a.kind === 'spit') {
+          const puff = lt < 0.24 ? Ease.inOutSine(lt / 0.24) : Math.max(0, 1 - (lt - 0.24) / 0.08);
+          s = 1 + 0.05 * puff; open = 1 - 0.55 * puff;
+          if (lt >= 0.24 && !a.fired) { a.fired = true; this.spitAt = t; B.kick(-60); }
+          if (a.fired) { const u = lt - 0.24; fx.rot = 6 * Math.exp(-u * 6) * Math.cos(u * 14); }
+        } else if (a.kind === 'swell') {
+          const u = lt / a.dur, e = Math.pow(Math.sin(Math.PI * u), 2);
+          s = 1 + 0.045 * e; fx.oy = -3 * e; open = 1 - 0.18 * e;
         } else if (a.kind === 'catch') {
           const f = sampleClip(M.clips.catch.samples, lt);
           this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
@@ -345,9 +438,11 @@
       this.breathMix += ((this.moving ? 0 : 1) - this.breathMix) * Math.min(1, dt * 4);
       B.breath = this.breath * this.breathMix;
       // standing still he also floats a little: a slow bob and a slight sway
-      const sw = this.sway * this.breathMix, TAU = Math.PI * 2;
+      const sw = this.sway * this.breathMix;
       D.oy = Math.sin((t / 3.3) * TAU) * 2.4 * sw;
       D.rot = Math.sin((t / 5.1) * TAU + 1) * 1.8 * sw;
+      D.oy += fx.oy; D.rot += fx.rot; D.stretch = fx.stretch;
+      this.updateSpit(t);
       this.scale = s;
       B.eyeOpen = open;
       B.update(t, dt);

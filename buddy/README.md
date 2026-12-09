@@ -20,9 +20,10 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Tap him** and he reacts. His **eyes follow** the mouse or your finger, at their regular size,
   and on a phone he glances around on his own. While he stands he **breathes** and floats
   a little (a slow bob and a slight sway).
-- **Agent** (keys 1–9, 0, Z): Idle, Listening, Thinking (loading dots), Coding, Got an idea
-  (light bulb), Has a question (?), Needs you (!), Needs permission (lock), New message (blue dot, M),
-  Warning (orange dot, X), Done, Error (red dot), Asleep. The status dot pops onto his
+- **Agent**: Idle (1), Listening (2), Speaking (S), Connecting (N), Waiting (T, typing dots),
+  Thinking (3, loading dots), Coding (4), Got an idea (5, light bulb), Has a question (6, ?),
+  Needs you (7, !), Needs permission (8, lock), New message (M, blue dot), Warning (X, orange
+  dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O). The status dot pops onto his
   shoulder and cuts a small notch in his body; it stays still (no pulse).
 - **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
   keeps its own animation:
@@ -42,15 +43,47 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     lifts a hand and hits enter, which sends sparkles over the lid. He leans and bobs as he
     types.
 
+  - **Waiting**: he shrinks into the first of three typing dots. The other two pop out of him
+    and a wave runs along them, with his eyes following it.
+  - **Connecting**: a comet runs round him on a faint ring, and his eyes chase its head.
+  - **Paused**: his eyes stretch into the two bars of a pause sign cut through him. His colour
+    calms down and he barely breathes. Tap him to resume what he was doing.
+  - **Offline**: he greys out and droops. A Wi-Fi sign over his head keeps retrying: the bars
+    light up one by one while he looks up hopefully, then it fails, the slash draws back across
+    and he sighs.
+
   He travels as himself: click somewhere while he is a symbol and he morphs back, walks
   there, then turns back into the symbol. Tap a symbol to replay its animation.
-- **Motion**: Enter, Walk, Blink, Catch, Roam, and Eyes follow cursor (keys E, W, B, C, R, F).
+- **Voice**:
+  - **Speaking**: he talks with his whole bubble, a springy pulse from his base on every
+    syllable, and each stressed syllable sends a ripple out from his face.
+  - **Listening**: ripples come in to him, he leans into them, and his eyes open up a little
+    with the voice.
+  - **Use microphone** (Motion tab) makes Listening follow your real voice. Otherwise both
+    states play a made-up speech rhythm. An app feeds the real level with
+    `mascot.buddy.voice(level)` every frame (TTS output while he speaks, the mic while he listens).
+- **Acknowledge**: when work arrives (Waiting, Thinking, Coding) he gives a quick double nod
+  ("got it") as himself, then turns into the work state.
+- **Idle life**: while he just stands there, a shuffled clip plays every 4–9 s:
+  - looks around, then spins;
+  - takes a deep breath, then looks left and right;
+  - looks up and over with a nod;
+  - double blink, wink, a little hop, or spits a dot.
+- **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
+  Surprise (H), Spit (U), Roam (R), Eyes follow cursor (F), Use microphone.
+  - **Spin**: a full 3D turn. He winds up the other way and whips round. His eyes slide
+    round his back (his face goes blank) and come back from the other side, then he settles
+    with a wobble.
+  - **Surprise**: his eyes pop taller as he hops.
+  - **Spit**: he puffs up and pops a little dot out of his tail. It bounces twice and fades.
+  - Tapping him cycles through the reactions, Surprise and Spin included.
 - **Face**: every expression, including the four from the eye sheet:
   - Focused: flat lids with a lid bar.
   - Determined: slanted cut, nub kept.
   - Excited: `> <`.
   - Wink: one eye plus `<`.
-  - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids.
+  - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids, and Surprised
+    (his own eyes a little taller).
 
 Use it in your own UI:
 
@@ -58,7 +91,8 @@ Use it in your own UI:
 const m = new Mascot(svgElement, { radius: 56 });  // body radius in px
 m.enter(x, y);                 // captured arrival, comes to rest at (x, y)
 await m.walkTo(x, y);          // captured walk, retargeted (resolves when he has landed)
-m.blink(); m.catchIt();
+m.blink(); m.catchIt(); m.spin(1); m.nod(); m.hop(0.3); m.spit(); m.swell();
+m.buddy.voice(level);          // 0..1 each frame while Speaking / Listening (TTS or mic level)
 m.buddy.setExpression('focused', performance.now() / 1000);
 m.buddy.setState('thinking', performance.now() / 1000);
 // every frame:

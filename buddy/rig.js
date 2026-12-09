@@ -36,6 +36,8 @@
     outQuint: (t) => 1 - (1 - t) ** 5,
     inQuad: (t) => t * t,
     outBack: (t, s = 1.70158) => 1 + (s + 1) * (t - 1) ** 3 + s * (t - 1) ** 2,
+    inCubic: (t) => t * t * t,
+    inOutSine: (t) => 0.5 - 0.5 * Math.cos(Math.PI * t),
   };
 
   // ---------------------------------------------------------------- noise, rng, blinks
@@ -276,6 +278,9 @@
       // whole-figure transform: rotate / scale about (px, py), then move by (tx, ty)
       xf: { rot: 0, s: 1, sx: 1, sy: 1, tx: 0, ty: 0, px: 0, py: 0, ...(o.xf || {}) },
       keyhole: o.keyhole || 0,
+      // pause: two bars cut out of him where his eyes were (0..1); tint: fade his colour toward another
+      pause: o.pause || 0,
+      tint: { amt: 0, color: '#000000', ...(o.tint || {}) },
     };
   }
 
@@ -285,6 +290,8 @@
     { id: 'focused', label: 'Focused', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }] } },
     { id: 'determined', label: 'Determined', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }, { ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }] } },
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
+    // surprised: his own eyes opened a little taller (still his size), glancing up
+    { id: 'surprised', label: 'Surprised', face: { gaze: { ...REST, pitch: REST.pitch + 5 }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }, { ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
     // more moods, all with the regular eye size: only lids change
     { id: 'sleepy', label: 'Sleepy', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.5, lidAngle: -8 }, { ...NEUTRAL_EYE, lid: 0.5, lidAngle: -8 }] } },
@@ -538,6 +545,182 @@
     });
   }
 
+  // ---------------------------------------------------------------- agent states (round 2)
+  // colour mix for tints (#rrggbb)
+  function mixHex(a, b, t) {
+    const pa = parseInt(a.slice(1), 16), pb = parseInt(b.slice(1), 16);
+    const ch = (sh) => Math.round(lerp((pa >> sh) & 255, (pb >> sh) & 255, clamp(t)));
+    return '#' + ((1 << 24) | (ch(16) << 16) | (ch(8) << 8) | ch(0)).toString(16).slice(1);
+  }
+  // an arc around (cx, cy) in body units, from angle a0 to a1 (radians, clockwise on screen)
+  const arcD = (R, a0, a1, cx = 0, cy = 0) => {
+    const x0 = (cx + Math.cos(a0) * R) * U, y0 = (cy + Math.sin(a0) * R) * U, x1 = (cx + Math.cos(a1) * R) * U, y1 = (cy + Math.sin(a1) * R) * U;
+    return `M${f2(x0)} ${f2(y0)}A${f2(R * U)} ${f2(R * U)} 0 ${a1 - a0 > Math.PI ? 1 : 0} 1 ${f2(x1)} ${f2(y1)}`;
+  };
+  // where his eyes sit across when he looks straight ahead (the pause bars grow from there)
+  const PAUSE_X = Math.max(0.24, Math.sin(rad(REST.split)) * 1.02);
+
+  // ---- voice: a live level fed by the app (buddy.voice), else a made-up speech rhythm
+  const VOICE = { now: 0, level: 0, at: -10, onsets: [], armed: true, lastOn: -10, n: 0 };
+  // syllables [start, length, stress]: words of 1-4 syllables, short gaps, now and then a breath
+  const SYL = (() => {
+    const r = rng(7781), out = [];
+    let t = 0.3;
+    while (t < 900) {
+      const n = 1 + Math.floor(r() * 4);
+      for (let i = 0; i < n; i++) { const len = 0.12 + r() * 0.1; out.push([t, len, 0.5 + r() * 0.5]); t += len + 0.025 + r() * 0.05; }
+      t += r() < 0.22 ? 0.45 + r() * 0.45 : 0.1 + r() * 0.16;
+    }
+    return out;
+  })();
+  function sylAt(t) {
+    let lo = 0, hi = SYL.length - 1, k = -1;
+    while (lo <= hi) { const m = (lo + hi) >> 1; if (SYL[m][0] <= t) { k = m; lo = m + 1; } else hi = m - 1; }
+    return k;
+  }
+  // level 0..1 and the stressed syllables of the last second (each one sends a ripple)
+  function voiceAt(t, offset) {
+    const V = VOICE;
+    if (V.now - V.at < 0.3) return { level: V.level, beats: V.onsets.map((o) => ({ id: 'e' + o.n, age: V.now - o.t })) };
+    const tt = t + offset, k = sylAt(tt), beats = [];
+    let level = 0;
+    if (k >= 0) { const [s0, len, amp] = SYL[k], p = (tt - s0) / len; if (p < 1) level = amp * Math.pow(Math.sin(Math.PI * p), 0.6); }
+    for (let j = k; j >= 0 && beats.length < 4; j--) {
+      const age = tt - SYL[j][0];
+      if (age > 1.1 || SYL[j][0] < offset) break;
+      if (SYL[j][2] > 0.62) beats.push({ id: 's' + j, age });
+    }
+    return { level, beats };
+  }
+
+  // Speaking: he talks with his whole bubble (a springy pulse from his base on every syllable)
+  // and each stressed syllable sends a ripple out from his face
+  function speakingPose(t) {
+    const { level: v, beats } = voiceAt(t, 0);
+    const c = rad(-18);
+    const props = [];
+    for (const b of beats) {
+      const a = b.age / 0.85;
+      if (a < 0 || a >= 1) continue;
+      const R = 1.22 + 0.62 * Ease.outCubic(a), half = rad(19 + 13 * a);
+      props.push({ id: 'say' + b.id, d: arcD(R, c - half, c + half), stroke: 'body', sw: 14 - 8 * a, opacity: Math.pow(1 - a, 1.3), back: true });
+    }
+    return pose({
+      sil: { k: 1 + 0.02 * v },
+      gaze: { yaw: REST.yaw + 2, pitch: REST.pitch + 2 + 4 * v, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, sy: 1 + 0.08 * v }, { ...NEUTRAL_EYE, sy: 1 + 0.08 * v }],
+      props,
+      xf: { sy: 1 + 0.05 * v, sx: 1 - 0.018 * v, rot: -1.6 * v, py: 1 },
+    });
+  }
+
+  // Listening: ripples come in to him, he leans into them and his eyes open up a little with the voice
+  function listeningPose(t) {
+    const { level: v, beats } = voiceAt(t, 41.7);
+    const c = rad(-18), intro = Ease.outCubic(seg(t, 0, 0.5));
+    const props = [];
+    for (const b of beats) {
+      const a = b.age / 0.9;
+      if (a < 0 || a >= 1) continue;
+      const R = 1.95 - 0.72 * Ease.inCubic(a), half = rad(30 - 12 * a);
+      props.push({ id: 'hear' + b.id, d: arcD(R, c - half, c + half), stroke: 'body', sw: 5 + 6 * a, opacity: Math.sin(Math.PI * a) * 0.95, back: true });
+    }
+    return pose({
+      sil: { k: 1 + 0.012 * v },
+      gaze: { yaw: REST.yaw + 3 + 3 * v, pitch: REST.pitch + 3, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, sy: 1 + (0.05 + 0.07 * v) * intro }, { ...NEUTRAL_EYE, sy: 1 + (0.05 + 0.07 * v) * intro }],
+      props,
+      xf: { rot: (1.5 + 3 * v) * intro, sy: 1 + 0.02 * v, py: 1 },
+    });
+  }
+
+  // Waiting (typing): he shrinks into the first of three dots, the other two pop out of him,
+  // and a wave runs along them; his eyes follow the wave
+  const TYPE = { y: 0.1, gap: 0.68, r: 0.31, k: 0.39, period: 1.3, lift: 0.18 };
+  function typingPose(t) {
+    const bump = (i) => {
+      const u = (t - 0.6 - i * 0.17) / TYPE.period;
+      if (u < 0) return 0;
+      const f = u - Math.floor(u);
+      return f < 0.34 ? Math.sin((f / 0.34) * Math.PI) : 0;
+    };
+    const x0 = -TYPE.gap, b0 = bump(0), b1 = bump(1), b2 = bump(2);
+    const dots = [1, 2].map((i) => {
+      const o = Ease.outBack(seg(t, 0.12 + i * 0.13, 0.48 + i * 0.13), 1.9), b = i === 1 ? b1 : b2;
+      return { x: lerp(x0, x0 + i * TYPE.gap, o), y: TYPE.y - TYPE.lift * b, r: TYPE.r * clamp(o * 1.3) * (1 + 0.1 * b), opacity: clamp(o * 2) * (0.55 + 0.45 * b) };
+    });
+    return pose({
+      sil: { k: TYPE.k * (1 + 0.1 * b0), cx: x0, cy: TYPE.y - TYPE.lift * b0, tail: 1 },
+      gaze: { yaw: REST.yaw + 8 + 10 * Math.max(b1 * 0.6, b2), pitch: REST.pitch - 2 + 6 * b0, roll: 0 },
+      eyes: SMALL_EYES(1.45),
+      dots,
+    });
+  }
+
+  // Connecting: a comet runs round him on a faint ring and his eyes chase its head
+  function connectingPose(t) {
+    const R = 1.3, head = t * 4.1 + 1.1 * Math.sin(t * 2.05), len = rad(75 + 55 * Math.sin(t * 2.05 + 1.2));
+    const grow = Ease.outBack(seg(t, 0, 0.45), 1.7);
+    const props = [{ id: 'track', d: arcD(R, 0, TAU - 1e-3), stroke: 'body', sw: 8, opacity: 0.18, back: true, s: grow }];
+    const n = 7;
+    for (let j = 0; j < n; j++) {
+      const a1 = head - (len * j) / n, a0 = head - (len * (j + 1)) / n;
+      props.push({ id: 'comet' + j, d: arcD(R, a0, a1 + 0.02), stroke: 'body', sw: 10 - j * 0.9, opacity: Math.pow(1 - j / n, 1.4), back: true, s: grow, cap: j === 0 ? 'round' : 'butt' });
+    }
+    return pose({
+      sil: { k: 0.86 + 0.015 * Math.sin(t * 4.1) },
+      gaze: { yaw: REST.yaw * 0.3 + Math.cos(head) * 15, pitch: 2 - Math.sin(head) * 10, roll: 0 },
+      props,
+    });
+  }
+
+  // Paused: his eyes stretch into the two bars of a pause sign cut through him, his colour
+  // calms down and he breathes very slowly
+  function pausedPose(t) {
+    const p = Ease.inOutCubic(seg(t, 0.05, 0.5)), fade = seg(t, 0.27, 0.4);
+    const br = 1 + 0.014 * Math.sin((t - 0.7) * 1.6) * seg(t, 0.7, 1.6);
+    return pose({
+      sil: { k: br },
+      gaze: { yaw: lerp(REST.yaw, 0, p), pitch: lerp(REST.pitch, 0, p), roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, sx: 1 - 0.3 * p, sy: 1 + 0.55 * p }, { ...NEUTRAL_EYE, sx: 1 - 0.3 * p, sy: 1 + 0.55 * p }],
+      eyeAlpha: 1 - fade,
+      pause: Ease.outBack(seg(t, 0.25, 0.62), 1.7),
+      tint: { color: '#c9d6a6', amt: 0.42 * p },
+    });
+  }
+
+  // Offline: he greys out and droops; a wifi sign over his head keeps trying: the bars light up one
+  // by one while he looks up hopefully, then it fails, the slash draws back across and he sighs
+  const WIFI = { x: 0.2, y: -1.32, r: [0.15, 0.29, 0.43], dim: '#bcc3b0', slash: '#6b7360' };
+  function offlinePose(t) {
+    const cyc = t < 1.1 ? -1 : (t - 1.1) % 3.8;
+    const lit = (i) => (cyc < 0 || cyc > 1.25 ? 0 : seg(cyc, 0.15 + i * 0.24, 0.3 + i * 0.24) * (cyc > 1.1 ? 1 - seg(cyc, 1.1, 1.25) : 1));
+    const slash = cyc < 0 ? Ease.outCubic(seg(t, 0.45, 0.8)) : cyc < 0.2 ? 1 - seg(cyc, 0, 0.2) : cyc < 1.15 ? 0 : Ease.outCubic(seg(cyc, 1.15, 1.4));
+    const hope = cyc < 0 ? 0 : Math.min(seg(cyc, 0.05, 0.4), 1 - seg(cyc, 1.2, 1.6));
+    const sigh = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 1.45, 2.4));
+    const pop = Ease.outBack(seg(t, 0.15, 0.5), 2.2);
+    const fail = cyc > 1.15 && cyc < 1.6 ? Math.sin((cyc - 1.15) * 40) * 2.5 * (1 - seg(cyc, 1.15, 1.6)) : 0;
+    const props = [];
+    const at = { x: WIFI.x, y: WIFI.y, s: pop, ax: WIFI.x, ay: WIFI.y + 0.2, rot: fail };
+    props.push({ id: 'wdot', d: arcD(0.055, 0, TAU - 1e-3, WIFI.x, WIFI.y), fill: WIFI.dim, ...at, x: 0, y: 0 });
+    WIFI.r.forEach((r, i) => {
+      const d = arcD(r, rad(-135), rad(-45), WIFI.x, WIFI.y);
+      props.push({ id: 'wbar' + i, d, stroke: WIFI.dim, sw: 8, ...at, x: 0, y: 0 });
+      const L = lit(i + 1);
+      if (L > 0.01) props.push({ id: 'wlit' + i, d, stroke: 'body', sw: 8.5, opacity: L, ...at, x: 0, y: 0 });
+    });
+    const s0 = WIFI.r[2] * 0.95;
+    props.push({ id: 'wslash', d: `M${f2((WIFI.x - s0 * 0.8) * U)} ${f2((WIFI.y - s0 * 1.05) * U)}L${f2((WIFI.x + s0 * 0.8) * U)} ${f2((WIFI.y + s0 * 0.25) * U)}`, stroke: WIFI.slash, sw: 8, dash: slash, ...at, x: 0, y: 0 });
+    return pose({
+      sil: { k: 1 },
+      gaze: { yaw: REST.yaw - 4 + 4 * hope, pitch: REST.pitch - 9 + 24 * hope, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, lid: 0.42 - 0.3 * hope + 0.12 * sigh, lidAngle: -12 }, { ...NEUTRAL_EYE, lid: 0.42 - 0.3 * hope + 0.12 * sigh, lidAngle: -12 }],
+      props,
+      xf: { sy: 0.975 - 0.03 * sigh + 0.02 * hope, sx: 1.012 + 0.015 * sigh, py: 1 },
+      tint: { color: '#c3c8b8', amt: 0.62 - 0.18 * hope },
+    });
+  }
+
   STATES.push(
     { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
     { id: 'question', label: 'Question', duration: 3, morph: 0.5, hold: true, pose: questionPose },
@@ -545,6 +728,12 @@
     { id: 'spinner', label: 'Loading', duration: 3, morph: 0.5, hold: true, pose: spinnerPose },
     { id: 'idea', label: 'Light bulb', duration: 3, morph: 0.55, hold: true, pose: bulbPose },
     { id: 'coding', label: 'Coding', duration: 3, morph: 0.5, hold: true, pose: codingPose },
+    { id: 'typing', label: 'Typing dots', duration: 3, morph: 0.5, hold: true, pose: typingPose },
+    { id: 'speaking', label: 'Speaking', duration: 3, morph: 0.4, hold: true, pose: speakingPose },
+    { id: 'listening', label: 'Listening', duration: 3, morph: 0.45, hold: true, pose: listeningPose },
+    { id: 'connecting', label: 'Connecting', duration: 3, morph: 0.5, hold: true, pose: connectingPose },
+    { id: 'paused', label: 'Paused', duration: 3, morph: 0.5, hold: true, pose: pausedPose },
+    { id: 'offline', label: 'Offline', duration: 3.8, morph: 0.6, hold: true, pose: offlinePose },
   );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }
   const STATE = new Map(STATES.map((s) => [s.id, s]));
@@ -590,6 +779,8 @@
       ],
       xf: Object.fromEntries(Object.keys(a.xf).map((k) => [k, lerp(a.xf[k], b.xf[k], t)])),
       keyhole: lerp(a.keyhole, b.keyhole, t),
+      pause: lerp(a.pause || 0, b.pause || 0, t),
+      tint: { amt: lerp(a.tint.amt, b.tint.amt, t), color: b.tint.amt > 1e-3 ? b.tint.color : a.tint.color },
     };
   }
   function blendFace(a, b, t) {
@@ -644,6 +835,7 @@
       el('rect', { x: -400, y: -400, width: 800, height: 800, fill: '#fff' }, this.mask);
       this.notch = el('circle', { r: 0, fill: '#000' }, this.mask);
       this.keyholeEl = el('path', { d: KEYHOLE, fill: '#000', opacity: 0 }, this.mask);
+      this.pauseEls = [0, 1].map(() => el('rect', { width: 0, height: 0, fill: '#000' }, this.mask));
       this.gradDefs = defs;
       this.motionG = el('g', {}, this.root);
       // soft light for the bulb
@@ -771,6 +963,16 @@
     }
     // squash/stretch impulse: positive = stretch tall, negative = squash wide
     kick(amount) { this.spring.vel += amount; }
+    // feed a live voice level 0..1 (TTS output while Speaking, the microphone while Listening);
+    // with no feed for 0.3 s those states play a made-up speech rhythm instead
+    voice(level, t = performance.now() / 1000) {
+      const V = VOICE, v = clamp(level);
+      V.level += (v - V.level) * (v > V.level ? 0.6 : 0.2);
+      if (V.armed && V.level > 0.34 && t - V.lastOn > 0.2) { V.onsets.push({ t, n: ++V.n }); V.lastOn = t; V.armed = false; }
+      if (V.level < 0.2) V.armed = true;
+      V.onsets = V.onsets.filter((o) => t - o.t < 1.2);
+      V.at = t;
+    }
 
     // ---- pose evaluation
     posed(def, t, face) {
@@ -793,6 +995,7 @@
       this.breathPhase = ((this.breathPhase || 0) + dt / this.breathPeriod) % 1;
       const sp = this.spring, kS = 260, dS = 11;
       sp.vel += (-kS * sp.x - dS * sp.vel) * dt; sp.x += sp.vel * dt;
+      VOICE.now = t;
       const p = withRadii(this.compose(t));
       const showEyes = p.eyeAlpha > 0.01;
       const look = this.lookAt_(t);
@@ -827,6 +1030,7 @@
         }
       }
       setA(this.bodyPath, 'd', smoothPath(pts));
+      setA(this.bodyPath, 'fill', p.tint && p.tint.amt > 0.004 ? mixHex(this.colors.body, p.tint.color, p.tint.amt) : this.colors.body);
       // squash & stretch around the contact point
       // spring squash is anchored at the contact point (bottom), velocity stretch at the centre
       const br = this.breath ? 1 + Math.sin((this.breathPhase || 0) * TAU) * this.breath : 1;
@@ -845,6 +1049,14 @@
         const kh = p.keyhole, kx = (sil.cx + ox) * U, ky = (sil.cy + 0.3 + oy) * U;
         setA(this.keyholeEl, 'transform', `translate(${r2(kx)} ${r2(ky)}) scale(${(kh * 0.9).toFixed(3)})`);
       }
+
+      // pause bars: grow out of where his eyes are, cut through him like a pause sign
+      const pz = p.pause || 0;
+      this.pauseEls.forEach((r, i) => {
+        if (pz <= 0.01) { setA(r, 'width', 0); return; }
+        const w = 0.2 * U * Math.min(1, pz * 1.4), h = 0.62 * U * pz, bx = (sil.cx + ox + (i ? 1 : -1) * PAUSE_X) * U, by = (sil.cy + oy) * U;
+        setA(r, 'x', r2(bx - w / 2)); setA(r, 'y', r2(by - h / 2)); setA(r, 'width', r2(w)); setA(r, 'height', r2(h)); setA(r, 'rx', r2(w / 2));
+      });
 
       // eyes
       const frames = gazeFrames(gaze, p.split, this.spin ? quatToMat(this.spin) : null);
@@ -907,7 +1119,7 @@
         setA(this.notch, 'cx', r2(x)); setA(this.notch, 'cy', r2(y)); setA(this.notch, 'r', r2(n.notch * U));
       } else { setA(this.notifDot, 'r', 0); setA(this.notch, 'r', 0); }
       // the mask is only attached while something is cut out of him (it costs a lot to paint)
-      this.useMask(!!n || p.keyhole > 0.01);
+      this.useMask(!!n || p.keyhole > 0.01 || (p.pause || 0) > 0.01);
 
       // dots
       const dots = p.dots.filter((q) => q.opacity > 0.01 && q.r > 5e-4);
@@ -1046,5 +1258,12 @@
   }
 
   window.Buddy = Buddy;
-  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry };
+  // tip of his speech-bubble tail (the outline point furthest from his centre), in body radii
+  function tailTip() {
+    const g = initGeometry();
+    let k = 0;
+    for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
+    return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
+  }
+  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip };
 })();
