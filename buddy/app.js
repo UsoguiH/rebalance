@@ -133,7 +133,24 @@
   }
 
   // ---- input
+  // poking him: a little reaction instead of a walk
+  const POKES = [
+    (t) => { B.setExpression('excited', t); mascot.catchIt(); return 2.2; },
+    (t) => { B.setState('wink', t); return 1.6; },
+    (t) => { B.setExpression('surprised', t); mascot.blink(); return 1.1; },
+    (t) => { B.setState('swirl', t); return 1.4; },
+  ];
+  let pokeN = 0, pokeUntil = 0;
   stage.addEventListener('pointerdown', (e) => {
+    hint.classList.add('gone');
+    const t = now();
+    if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
+      if (t < pokeUntil) return;
+      const dur = POKES[pokeN++ % POKES.length](t);
+      pokeUntil = t + dur;
+      oneShot = { id: 'poke', until: t + dur };
+      return;
+    }
     const p = safe(e.clientX, e.clientY);
     mascot.walkTo(p.x, p.y);
     hint.classList.add('gone');
@@ -158,7 +175,7 @@
     const t = now(), dt = Math.min(0.05, t - last);
     last = t;
     // states: one-shots fall back to the agent state, agent states loop while held
-    if (oneShot && t > oneShot.until) { oneShot = null; mark('anim', null); B.setState(agent.state, t); }
+    if (oneShot && t > oneShot.until) { oneShot = null; mark('anim', null); B.setState(agent.state, t); B.setExpression(agent.expr, t); }
     if (!oneShot && agent.loop) {
       const def = STATES.find((s) => s.id === B.state);
       if (def && def.id !== 'idle' && t - B.tState > def.duration + 0.6) B.restart(t);
