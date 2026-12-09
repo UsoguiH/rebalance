@@ -11,6 +11,9 @@ blink and the catch are replayed from measured data, not hand-keyed.
 
 Open `index.html` in a browser. It is plain HTML/SVG/JS, with no build step and no libraries.
 
+**One-file version:** `buddy-mascot.html` holds the whole mascot (page, rig, motion data) in a
+single file you can open anywhere or drop into a project. Rebuild it with `python3 tools/bundle.py`.
+
 ## The page
 
 - He arrives exactly the way the reference does. **Click or tap anywhere and he walks there.**
