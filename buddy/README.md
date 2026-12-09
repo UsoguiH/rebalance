@@ -22,9 +22,20 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   a little (a slow bob and a slight sway).
 - **Agent**: Idle (1), Listening (2), Speaking (S), Connecting (N), Waiting (T, typing dots),
   Thinking (3, loading dots), Coding (4), Got an idea (5, light bulb), Has a question (6, ?),
-  Needs you (7, !), Needs permission (8, lock), New message (M, blue dot), Warning (X, orange
-  dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O). The status dot pops onto his
-  shoulder and cuts a small notch in his body; it stays still (no pulse).
+  Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
+  Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O).
+  The status dot pops onto his shoulder and cuts a small notch in his body; it stays still (no pulse).
+  - **Needs help** (blocked): he looks out at you with worried eyes and a little arm pops out of
+    his side to wave for help: three waves up on tiptoe, with swish marks. Then the arm sags, a
+    sweat drop slides down his head, he glances around for someone, and tries again.
+  - **Done**: his eyes squeeze into happy `^ ^` arcs and he does the little catch. After a few
+    seconds he takes a relaxed breath and goes back to Idle on his own (`next` / `hold` in the
+    `AGENT` list in `app.js`).
+- **Label**: a small pill over his head says what he is doing (with moving dots for live states).
+  It follows him and springs in. On a computer it shows while the mouse is near him; on a phone it
+  shows for a moment after each change, or when you tap him. It stays out of the way while he flies.
+- **Mini Buddy** in the header: the compact version, mirroring the big one live (state, face,
+  status dot, looks, blinks, nods and spins).
 - **Morph**: his body flows into a symbol and the extra parts grow out of him. Each symbol
   keeps its own animation:
   - **Lock**: the shackle comes down and clicks, and the keyhole appears. Now and then the
@@ -70,7 +81,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Roam (R), Eyes follow cursor (F), Use microphone.
+  Surprise (H), Spit (U), Pop in (I), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
+  - **Pop in**: a first appearance in place. A tiny dot pops up and bounces twice, crouches,
+    then inflates into him with an elastic overshoot, a ripple and a burst of little dots. His
+    tail grows out, his eyes open last, and he blinks.
+  - **Compact**: the small size an app would use as an avatar: calmer motion, bolder lines,
+    a bigger status dot (`new Buddy(svg, { compact: true })`).
   - **Spin**: a full 3D turn. He winds up the other way and whips round. His eyes slide
     round his back (his face goes blank) and come back from the other side, then he settles
     with a wobble.
@@ -82,21 +98,24 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - Determined: slanted cut, nub kept.
   - Excited: `> <`.
   - Wink: one eye plus `<`.
+  - Happy: each eye squeezes shut into a smiling arc, `^ ^`.
   - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids, and Surprised
     (his own eyes a little taller).
 
 Use it in your own UI:
 
 ```js
-const m = new Mascot(svgElement, { radius: 56 });  // body radius in px
+const m = new Mascot(svgElement, { radius: 56 });  // body radius in px ({ compact: true } for small sizes)
+const now = () => BuddyRig.Clock.now();            // his clock: stops while he is paused
 m.enter(x, y);                 // captured arrival, comes to rest at (x, y)
+m.popIn(x, y);                 // or: appear out of a dot right there
 await m.walkTo(x, y);          // captured walk, retargeted (resolves when he has landed)
 m.blink(); m.catchIt(); m.spin(1); m.nod(); m.hop(0.3); m.spit(); m.swell();
 m.buddy.voice(level);          // 0..1 each frame while Speaking / Listening (TTS or mic level)
-m.buddy.setExpression('focused', performance.now() / 1000);
-m.buddy.setState('thinking', performance.now() / 1000);
-// every frame:
-m.update(performance.now() / 1000, dt);
+m.buddy.setExpression('happy', now());
+m.buddy.setState('blocked', now());
+// every frame, paused automatically while the tab is hidden or svgElement is off screen:
+BuddyLoop((t, dt) => m.update(t, dt), svgElement);
 ```
 
 ## Motion capture (`tools/capture/`)
@@ -178,6 +197,10 @@ slide onto the cap they ride on, as in the video.
     (taps on him are found by distance).
   - The first entrance waits for the web font and a few settled frames, so nothing reflows
     mid-swoop. The dock has no backdrop blur.
+  - **Pause when off screen**: `BuddyLoop` draws nothing while the tab is hidden or the stage is
+    scrolled out of view (`IntersectionObserver`), and stops his clock (`BuddyRig.Clock`), so a
+    walk or a pop-in picks up on the exact frame it left instead of jumping ahead.
+  - The header mini Buddy draws every other frame.
 
 ## Files
 

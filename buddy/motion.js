@@ -7,6 +7,10 @@
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
+//   popIn(x, y)    a first appearance in place: a tiny dot pops up, bounces twice, then inflates into
+//                  him with an elastic overshoot, a ripple and a burst of little dots; his eyes open last
+//   BuddyLoop(frame, el)  runs frame(t, dt) every animation frame on his clock, and stops (clock too)
+//                  while the tab is hidden or `el` is off screen, so nothing jumps when he comes back
 //
 // Positions are in pixels of the page; `radius` is the body radius in pixels (the reference was 72px).
 (function () {
@@ -310,6 +314,45 @@
       return this.promise();
     }
 
+    // pop-in: he appears out of a single dot right where he stands
+    popIn(x = this.x, y = this.y, t = now()) {
+      this.x = x; this.y = y;
+      this.act = { kind: 'pop', t0: t, dur: 1.75, ax: x, ay: y };
+      this.buddy.form.tail = 0; this.buddy.form.eyes = 0;
+      return this.promise();
+    }
+    // the ripple and the little dots of the pop-in (drawn in his layer, sized in body units)
+    updatePop(lt, s) {
+      const NSv = 'http://www.w3.org/2000/svg';
+      if (!this.popEls) {
+        const g = document.createElementNS(NSv, 'g');
+        this.layer.insertBefore(g, this.layer.firstChild);
+        const ring = document.createElementNS(NSv, 'circle');
+        ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', this.buddy.colors.body);
+        g.appendChild(ring);
+        const dots = Array.from({ length: 7 }, (_, i) => {
+          const c = document.createElementNS(NSv, 'circle');
+          c.setAttribute('fill', this.buddy.colors.body); g.appendChild(c);
+          return { c, a: -Math.PI / 2 + (i - 3) * 0.5 + (i % 2 ? 0.12 : -0.08), d: 1.45 + (i % 3) * 0.22, r: 0.055 + (i % 2) * 0.03 };
+        });
+        this.popEls = { g, ring, dots };
+      }
+      const E = this.popEls, k = 1 / Math.max(0.05, s); // undo his own scale: the burst keeps its size
+      const u = seg01(lt, 0.86, 1.4);
+      if (u <= 0 || u >= 1) { E.g.setAttribute('display', 'none'); return; }
+      E.g.removeAttribute('display');
+      const e = Ease.outCubic(u);
+      E.ring.setAttribute('r', ((0.55 + 1.05 * e) * 100 * k).toFixed(1));
+      E.ring.setAttribute('stroke-width', ((0.1 * (1 - e) + 0.005) * 100 * k).toFixed(1));
+      E.ring.setAttribute('opacity', (0.9 * (1 - u)).toFixed(3));
+      for (const d of E.dots) {
+        const dd = (0.7 + (d.d - 0.7) * e) * 100 * k;
+        d.c.setAttribute('cx', (Math.cos(d.a) * dd).toFixed(1));
+        d.c.setAttribute('cy', (Math.sin(d.a) * dd + 40 * u * u * k).toFixed(1));
+        d.c.setAttribute('r', (d.r * 100 * k * (1 - Ease.inQuad(u))).toFixed(1));
+      }
+    }
+
     catchIt(t = now()) {
       this.act = { kind: 'catch', t0: t, dur: clipDur(M.clips.catch.samples), ax: this.x, ay: this.y };
       return this.promise();
@@ -423,6 +466,36 @@
         } else if (a.kind === 'swell') {
           const u = lt / a.dur, e = Math.pow(Math.sin(Math.PI * u), 2);
           s = 1 + 0.045 * e; fx.oy = -3 * e; open = 1 - 0.18 * e;
+        } else if (a.kind === 'pop') {
+          // 1. a tiny dot pops up, 2. bounces twice, 3. crouches, 4. inflates into him (elastic),
+          // 5. the tail grows out and his eyes blink open
+          const DOT = 0.15, F = B.form;
+          let hopY = 0;
+          if (lt < 0.18) s = DOT * Ease.outBack(lt / 0.18, 3);
+          else if (lt < 0.72) {
+            s = DOT;
+            const b1 = seg01(lt, 0.18, 0.46), b2 = seg01(lt, 0.48, 0.68);
+            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R;
+            const land = lt > 0.46 && lt < 0.52 ? Math.sin(Math.PI * seg01(lt, 0.46, 0.52)) : lt > 0.68 ? Math.sin(Math.PI * seg01(lt, 0.68, 0.74)) : 0;
+            fx.stretch = 1 - 0.3 * land;
+            D.stretchAngle = 90;
+          } else if (lt < 0.86) {
+            const u = seg01(lt, 0.72, 0.86); // crouch, about to burst
+            s = DOT * (1 - 0.12 * Math.sin(Math.PI * u * 0.5)); fx.stretch = 1 - 0.28 * Math.sin(Math.PI * u * 0.5);
+          } else {
+            const u = seg01(lt, 0.86, 1.75);
+            // elastic inflate: overshoots, rings back, settles
+            const el = u >= 1 ? 1 : 1 - Math.exp(-6.5 * u) * Math.cos(u * 15.5);
+            s = DOT + (1 - DOT) * el;
+            fx.stretch = 1 + 0.12 * Math.exp(-5 * u) * Math.sin(u * 15.5);
+          }
+          F.tail = Ease.outBack(seg01(lt, 0.98, 1.3), 1.8);
+          const eo = seg01(lt, 1.12, 1.3);
+          F.eyes = eo > 0 ? 1 : 0;
+          open = lt < 1.12 ? 0 : lt < 1.3 ? Ease.outBack(eo, 2.4) : lt > 1.48 && lt < 1.66 ? 1 - Math.sin(Math.PI * seg01(lt, 1.48, 1.66)) * 0.95 : 1; // eyes open, then a happy blink
+          this.y = a.ay - hopY;
+          if (!a.kicked && lt > 1.0) { a.kicked = true; B.kick(30); }
+          this.updatePop(lt, s);
         } else if (a.kind === 'catch') {
           const f = sampleClip(M.clips.catch.samples, lt);
           this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
@@ -431,6 +504,7 @@
         if (lt >= a.dur) {
           if (a.kind !== 'blink') { this.x = a.ax; this.y = a.ay; }
           B.spin = null; D.smear = 0; s = 1; open = 1;
+          if (a.kind === 'pop') { B.form.tail = 1; B.form.eyes = 1; this.updatePop(9, 1); }
           this.act = null;
           const cb = this.onDone; this.onDone = null; if (cb) cb();
         }
@@ -451,7 +525,33 @@
     }
   }
 
-  const now = () => performance.now() / 1000;
+  const now = () => window.BuddyRig.Clock.now();
+
+  // the animation loop, paused while nobody can see him (hidden tab, or `el` scrolled off screen):
+  // no frames are drawn, and his clock stops, so a walk or a pop-in resumes where it was
+  function BuddyLoop(frame, el) {
+    const C = window.BuddyRig.Clock;
+    let raf = 0, last = C.now(), seen = true;
+    const live = () => !document.hidden && seen;
+    const tick = () => {
+      raf = 0;
+      const t = C.now(), dt = Math.min(0.05, Math.max(0, t - last));
+      last = t;
+      frame(t, dt);
+      if (live()) raf = requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      if (live()) { C.start(); if (!raf) { last = C.now(); raf = requestAnimationFrame(tick); } }
+      else { C.stop(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    };
+    document.addEventListener('visibilitychange', sync);
+    if (el && 'IntersectionObserver' in window) {
+      new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; sync(); }).observe(el);
+    }
+    sync();
+    return { get running() { return !!raf; }, get paused() { return !live(); } };
+  }
+  window.BuddyLoop = BuddyLoop;
   window.Mascot = Mascot;
   window.BuddyMotion = { sampleClip, clipDur, ARRIVE };
 })();

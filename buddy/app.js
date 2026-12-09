@@ -13,11 +13,14 @@
   const statusEl = document.getElementById('status');
   const hint = document.getElementById('hint');
   const dock = document.querySelector('.dock');
-  const now = () => performance.now() / 1000;
+  const now = () => window.BuddyRig.Clock.now(); // his clock: stops while he is off screen
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const sizeFor = () => clamp(Math.min(innerWidth, innerHeight) * 0.075, 38, 72);
-  const mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
+  // compact: the small size an app would use as an avatar (calmer, bolder; see rig.js)
+  const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : sizeFor());
+  let mascot = null;
+  mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
   const B = mascot.buddy;
   window.mascot = mascot;
 
@@ -41,11 +44,13 @@
     { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'idea', label: 'Got an idea', key: '5', state: 'idea', expr: 'neutral', follow: 0.4, morph: true },
     { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
+    { id: 'blocked', label: 'Needs help', status: 'Blocked · needs your help', key: 'y', state: 'blocked', expr: 'neutral', follow: 0, morph: true },
     { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
-    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
+    // done: happy ^ ^ eyes and a little catch, then after a while a relaxed breath and back to Idle
+    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'happy', follow: 0.6, enter: () => mascot.catchIt(), next: 'idle', hold: 3.6, leave: () => mascot.swell() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
@@ -63,6 +68,7 @@
   let pending = null;      // a state that starts once his acknowledging nod has landed
   let resumeTo = 'idle';   // what a tap on Paused goes back to
   let idleClip = null, idleNext = 6, lookScript = null;
+  let autoNext = null;     // { id, at }: a state that hands over to another on its own (Done -> Idle)
 
   function setAgentState(id) {
     const a = AGENT.find((s) => s.id === id);
@@ -71,6 +77,7 @@
     if (a.id === 'paused' && agent.id !== 'paused') resumeTo = agent.id;
     const ack = a.ack && !WORK.has(agent.id) && !mascot.busy && !reduced;
     agent = a; oneShot = null; lookFixed = false; pending = null; stopIdleClip();
+    autoNext = a.next ? { id: a.next, at: t + (a.hold || 3), leave: a.leave } : null;
     B.setExpression(a.expr, t);
     B.setBadge(a.badge || null, t);
     if (ack) {
@@ -82,7 +89,9 @@
     mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6; mascot.sway = a.sway ?? 1;
     statusEl.querySelector('b').textContent = a.status || a.label;
     statusEl.classList.toggle('live', !!a.live);
+    statusEl.classList.toggle('help', a.id === 'blocked');
     mark('agent', a.id); mark('morph', a.morph ? a.state : null);
+    showTag(a);
   }
   window.setAgentState = setAgentState;
 
@@ -111,6 +120,14 @@
     const p = run(t);
     if (p && p.then) p.then(() => { if (agent === a && a.morph && !mascot.busy) B.setState(a.state, now()); });
     return p;
+  }
+  // pop in: he vanishes and appears again out of a dot where he stands (cuts off any small move)
+  function popInNow() {
+    const k = mascot.act && mascot.act.kind;
+    if (k === 'walk' || k === 'enter' || k === 'pop') return;
+    if (mascot.act) mascot.set(mascot.act.ax, mascot.act.ay);
+    B.spin = null; B.deform.smear = 0;
+    return react(() => mascot.popIn());
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
   function surprise(t = now()) {
@@ -154,6 +171,8 @@
         B.setLook({ yaw: k[1], pitch: k[2], wander: 0.15 }, t, 0.42);
       }
     }
+    // (after any move or reaction he stands quietly for a moment before the next clip)
+    if (!idleClip && (mascot.busy || oneShot)) idleNext = Math.max(idleNext, t + 2.5);
     const calm = agent.id === 'idle' && B.state === 'idle' && !oneShot && !mascot.busy && !pending && !(pointer && t - pointer.t < 4);
     if (!idleClip && calm && t > idleNext && !reduced) {
       const id = nextIdleClip();
@@ -199,6 +218,8 @@
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
+    { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
     { id: 'follow', label: 'Eyes follow you', key: 'f', toggle: () => (follow = !follow) },
@@ -275,7 +296,7 @@
     const t = now();
     if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
       if (t < pokeUntil) return;
-      stopIdleClip();
+      stopIdleClip(); showTag(agent);
       if (agent.id === 'paused') { setAgentState(resumeTo === 'paused' ? 'idle' : resumeTo); pokeUntil = t + 0.6; return; }
       if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
@@ -301,18 +322,85 @@
     if (m) m.el.click();
   });
   addEventListener('resize', () => {
-    mascot.radius = sizeFor();
+    mascot.radius = radiusNow();
     if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
   });
 
+  // ---- compact mode
+  function setCompact(on) {
+    B.compact = on;
+    mascot.radius = radiusNow();
+    if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
+    return on;
+  }
+
+  // ---- mini Buddy in the header: the compact version, mirroring the big one (state, face, badge,
+  // looks, blinks, nods and spins). It draws every other frame, which is plenty at that size.
+  const miniSvg = document.getElementById('mini');
+  const mini = miniSvg ? new window.Buddy(miniSvg, { compact: true, wander: 0.5, float: false }) : null;
+  const M = { look: null, badge: null, ts: null, n: 0, dt: 0 };
+  if (mini) mini.form = B.form;
+  function updateMini(t, dt) {
+    if (!mini) return;
+    M.dt += dt;
+    if (++M.n % 2) return;
+    if (mini.state !== B.state) mini.setState(B.state, t);
+    else if (M.ts !== B.tState && B.state !== 'idle') mini.restart(t);
+    M.ts = B.tState;
+    if (mini.expr !== B.expr) mini.setExpression(B.expr.id, t);
+    const bc = B.badge && B.badge.on ? B.badge.color : null;
+    if (bc !== M.badge) { mini.setBadge(bc, t); M.badge = bc; }
+    if (B.look !== M.look) { M.look = B.look; mini.setLook(B.look.mix ? B.look : null, t, B.lookMorph); }
+    const k = mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
+    mini.blinkAt = B.blinkAt; mini.spin = k === 'spin' || k === 'nod' || k === 'hop' ? B.spin : null; mini.eyeOpen = B.eyeOpen;
+    mini.deform.ox = B.deform.ox * 0.5; mini.deform.rot = B.deform.rot * 0.6; mini.deform.oy = B.deform.oy * 0.3;
+    mini.breath = B.breath;
+    mini.update(t, M.dt); M.dt = 0;
+  }
+
+  // ---- hover label: a little pill over his head with what he is doing. On a computer it shows
+  // while the mouse is near him; on a phone for a moment after each change (or when you tap him).
+  const tag = document.getElementById('tag');
+  const tagText = tag && tag.querySelector('b'), tagDot = tag && tag.querySelector('.tag-dot');
+  const canHover = matchMedia('(hover: hover)').matches;
+  const T = { until: -1, on: false, top: null, n: 0, text: '' };
+  function showTag(a) {
+    if (!tag) return;
+    const text = a.status || a.label;
+    if (text !== T.text) {
+      T.text = text; tagText.textContent = text;
+      if (T.on && tagText.animate && !reduced) tagText.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    }
+    tag.classList.toggle('live', !!a.live);
+    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : a.id === 'blocked' ? '#ffb020' : '#c4c4cc');
+    T.until = now() + 2.6;
+  }
+  function updateTag(t) {
+    if (!tag) return;
+    const R = mascot.radius, k = mascot.act && mascot.act.kind;
+    const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
+    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
+    const on = (near || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
+    if (on !== T.on) { T.on = on; tag.classList.toggle('on', on); if (on) T.top = null; }
+    if (!on) return;
+    // how far up his drawing reaches (symbols above his head, a waving arm...), measured now and then
+    if (T.top == null || ++T.n % 8 === 0) {
+      const bb = mascot.layer.getBBox(), top = Math.max(R * 1.05, -bb.y * (R * mascot.scale) / 100);
+      T.top = T.top == null ? top : T.top + (top - T.top) * 0.5;
+    }
+    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 12).toFixed(1)}px)`;
+  }
+
   // ---- loop
-  let last = now();
-  function frame() {
-    const t = now(), dt = Math.min(0.05, t - last);
-    last = t;
+  function frame(t, dt) {
     // states: one-shots fall back to the agent state, agent states loop while held
     if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
     if (pending && t >= pending.at) { B.setState(pending.state, t); pending = null; }
+    if (autoNext && t >= autoNext.at && !mascot.busy && !oneShot && !pending) {
+      const n = autoNext; autoNext = null;
+      setAgentState(n.id);
+      if (n.leave && !reduced) n.leave();
+    }
     runIdleLife(t);
     feedMic(t);
     // error shake: a quick damped side-to-side (body and eyes together)
@@ -349,7 +437,8 @@
     }
     if (roam && !mascot.busy && t > roamAt) { walkSomewhere(); roamAt = t + 3 + Math.random() * 4; }
     mascot.update(t, dt);
-    requestAnimationFrame(frame);
+    updateMini(t, dt);
+    updateTag(t);
   }
 
   // he arrives the way the reference does
@@ -369,7 +458,8 @@
       mascot.layer.style.visibility = '';
     });
   }
-  setAgentState('idle');
+  setAgentState('idle'); T.until = -1; // no label for the first state, he is still on his way in
   mark('face', 'neutral');
-  requestAnimationFrame(frame);
+  // draws only while he can be seen; a hidden tab (or an embed scrolled away) costs nothing
+  window.BuddyLoop(frame, stage);
 })();

@@ -22,6 +22,15 @@
   const lerp = (a, b, t) => a + (b - a) * t;
   const rad = (d) => (d * Math.PI) / 180;
   const r2 = (v) => Math.round(v * 100) / 100;
+  // his clock (seconds): page time that stops while he is paused (tab hidden / scrolled off screen),
+  // so every animation picks up exactly where it left off instead of jumping ahead
+  const Clock = {
+    off: 0, at: null,
+    now() { return (this.at ?? performance.now() / 1000) - this.off; },
+    stop() { if (this.at == null) this.at = performance.now() / 1000; },
+    start() { if (this.at != null) { this.off += performance.now() / 1000 - this.at; this.at = null; } },
+    get running() { return this.at == null; },
+  };
   // set an attribute only when its value changes: unchanged writes still cost the browser a
   // style recalc, and most of his parts sit still in any given frame
   const setA = (node, k, v) => {
@@ -260,8 +269,9 @@
 
   // ---------------------------------------------------------------- poses
   // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
-  // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>'
-  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1 };
+  // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>',
+  // arch: 0..1 morph into a smiling arc (^ ^, happy)
+  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0 };
   function pose(o = {}) {
     return {
       sil: { shape: null, k: 1, tail: 1, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...(o.sil || {}) },
@@ -290,6 +300,8 @@
     { id: 'focused', label: 'Focused', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }] } },
     { id: 'determined', label: 'Determined', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }, { ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }] } },
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
+    // happy: each eye squeezes shut into a smiling arc (^ ^), the face lifted a touch
+    { id: 'happy', label: 'Happy', face: { gaze: { ...REST, pitch: REST.pitch + 3 }, split: REST.split + 0.6, eyes: [{ ...NEUTRAL_EYE, arch: 1, tilt: 7 }, { ...NEUTRAL_EYE, arch: 1, tilt: -7 }] } },
     // surprised: his own eyes opened a little taller (still his size), glancing up
     { id: 'surprised', label: 'Surprised', face: { gaze: { ...REST, pitch: REST.pitch + 5 }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }, { ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
@@ -721,7 +733,59 @@
     });
   }
 
+  // Blocked / needs help: he looks out at you, worried, and a little arm pops out of his side to wave
+  // for help in bursts: three waves up on tiptoe (with swish marks), then the arm sags, a sweat drop
+  // slides down his head, he glances around for someone... and tries again
+  const sweat = (r) => {
+    const q = (x, y) => f2(x * r * U) + ' ' + f2(y * r * U);
+    return `M${q(0, -1.75)}C${q(0.42, -1.05)} ${q(1, -0.5)} ${q(1, 0)}C${q(1, 0.56)} ${q(0.56, 1)} ${q(0, 1)}C${q(-0.56, 1)} ${q(-1, 0.56)} ${q(-1, 0)}C${q(-1, -0.5)} ${q(-0.42, -1.05)} ${q(0, -1.75)}Z`;
+  };
+  const dir2 = (a) => [Math.cos(rad(a)), Math.sin(rad(a))];
+  function blockedPose(t) {
+    const T = 2.9, cyc = t < 0.55 ? -1 : (t - 0.55) % T;
+    const grow = Ease.outBack(seg(t, 0.08, 0.5), 1.4);
+    // how high the arm is: up for the burst, sagging while he waits
+    const up = cyc < 0 ? Ease.outCubic(seg(t, 0.15, 0.55))
+      : cyc < 1.35 ? 1 : cyc < 1.75 ? 1 - 0.75 * Ease.inOutCubic(seg(cyc, 1.35, 1.75)) : cyc < 2.55 ? 0.25 : 0.25 + 0.75 * Ease.inOutCubic(seg(cyc, 2.55, 2.9));
+    const wu = cyc < 0 ? 0 : seg(cyc, 0, 1.35), env = cyc >= 0 && cyc < 1.35 ? Math.sqrt(Math.sin(Math.PI * wu)) : 0;
+    const wv = Math.sin(wu * 3 * TAU) * env; // three waves
+    const bounce = env * Math.abs(Math.sin(wu * 3 * Math.PI)); // a little tiptoe hop on every wave
+    // the arm comes out of his right side: the upper arm stays low, the forearm swings up beside him
+    const S = [0.84, 0.2], a1 = lerp(30, -6, up), a2 = lerp(58, -88, up) + 26 * wv;
+    const E = [S[0] + 0.32 * dir2(a1)[0], S[1] + 0.32 * dir2(a1)[1]];
+    const tip = [E[0] + 0.44 * dir2(a2)[0], E[1] + 0.44 * dir2(a2)[1]];
+    const p1 = [S[0] + 0.2 * dir2(a1)[0], S[1] + 0.2 * dir2(a1)[1]];
+    const p2 = [tip[0] - 0.18 * dir2(a2)[0], tip[1] - 0.18 * dir2(a2)[1]];
+    const props = [...limb('helpArm', S, p1, p2, tip, 0.4, 0.25, grow, 0.18 * Math.abs(wv))];
+    // swish marks around the elbow on the side the hand just swung to
+    for (const sg of [1, -1]) {
+      const o = clamp((sg * wv - 0.35) / 0.65);
+      if (o < 0.02) continue;
+      [0.62, 0.76].forEach((r, k) => {
+        const c0 = a2 + sg * (16 + 6 * k), c1 = a2 + sg * (34 + 4 * k);
+        props.push({ id: `swish${sg}${k}`, d: arcD(r, rad(Math.min(c0, c1)), rad(Math.max(c0, c1)), E[0], E[1]), stroke: DARK, sw: 4.6, opacity: o * (k ? 0.45 : 0.7) });
+      });
+    }
+    // the sweat drop: pops on at the top of his head while he waits, slides down and fades
+    const dU = cyc < 0 ? -1 : seg(cyc, 1.45, 2.75);
+    if (dU > 0 && dU < 1) {
+      props.push({ id: 'sweat', d: sweat(0.1), fill: '#a8dcff', stroke: '#4fa3dc', sw: 2.4, x: -0.5, y: -0.86 + 0.16 * Ease.inQuad(dU), s: Ease.outBack(seg(dU, 0, 0.18), 2.6), opacity: 1 - seg(dU, 0.75, 1) });
+    }
+    // eyes: wide and hopeful at you while waving; worried glances around while waiting
+    const hopeful = env, look = cyc < 0 ? 0 : -15 * Math.sin(Math.PI * seg(cyc, 1.6, 2.05)) + 17 * Math.sin(Math.PI * seg(cyc, 2.05, 2.55));
+    const sigh = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 1.4, 2.0));
+    const E1 = { ...NEUTRAL_EYE, lid: 0.2 - 0.14 * hopeful + 0.06 * sigh, lidAngle: -18, sy: 1 + 0.07 * hopeful, sx: 1 + 0.02 * hopeful };
+    return pose({
+      sil: { k: 1, tail: 1 },
+      gaze: { yaw: REST.yaw - 9 + look + 3 * wv, pitch: REST.pitch - 3 + 6 * hopeful - 4 * sigh, roll: 0 },
+      eyes: [E1, E1],
+      props,
+      xf: { ty: -0.05 * bounce, sy: 1 + 0.03 * bounce - 0.02 * sigh, sx: 1 - 0.015 * bounce + 0.012 * sigh, rot: 3 * up * grow + 1.6 * wv, py: 1 },
+    });
+  }
+
   STATES.push(
+    { id: 'blocked', label: 'Needs help', duration: 2.9, morph: 0.45, hold: true, pose: blockedPose },
     { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
     { id: 'question', label: 'Question', duration: 3, morph: 0.5, hold: true, pose: questionPose },
     { id: 'exclaim', label: 'Exclamation', duration: 3, morph: 0.45, hold: true, pose: bangPose },
@@ -743,6 +807,7 @@
     sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t),
     lid: lerp(a.lid || 0, b.lid || 0, t), lidAngle: lerp(a.lidAngle || 0, b.lidAngle || 0, t), lidBar: lerp(a.lidBar || 0, b.lidBar || 0, t),
     chev: lerp(a.chev || 0, b.chev || 0, t), chevDir: (b.chev || 0) > 0 ? b.chevDir : a.chevDir ?? -1,
+    arch: lerp(a.arch || 0, b.arch || 0, t),
   });
   const lerpGaze = (a, b, t) => ({ yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t) });
   function radiiOf(sil) {
@@ -829,6 +894,10 @@
       initGeometry();
       this.id = 'bd' + ++UID;
       this.colors = { ...G.colors, ...(opts.colors || {}) };
+      // compact: for small sizes (an avatar, a header icon): calmer motion, bolder lines and badge
+      this.compact = !!opts.compact;
+      // form: tail 0 = a plain round dot, eyes 0 = no face (the pop-in grows him out of a dot)
+      this.form = { tail: 1, eyes: 1 };
       this.root = el('g', { class: 'buddy' }, host);
       const defs = el('defs', {}, this.root);
       this.mask = el('mask', { id: this.id + 'm', maskUnits: 'userSpaceOnUse', x: -400, y: -400, width: 800, height: 800 }, defs);
@@ -873,7 +942,8 @@
         el('path', { d, fill: this.colors.eye, transform: `scale(${k}) translate(${-pv.x} ${-pv.y})` }, cut);
         const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
         const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, g);
-        g._p = { shape, clipPath, bar, chev, lidKey: '' };
+        const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
+        g._p = { shape, clipPath, bar, chev, arch, lidKey: '' };
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
@@ -965,7 +1035,7 @@
     kick(amount) { this.spring.vel += amount; }
     // feed a live voice level 0..1 (TTS output while Speaking, the microphone while Listening);
     // with no feed for 0.3 s those states play a made-up speech rhythm instead
-    voice(level, t = performance.now() / 1000) {
+    voice(level, t = Clock.now()) {
       const V = VOICE, v = clamp(level);
       V.level += (v - V.level) * (v > V.level ? 0.6 : 0.2);
       if (V.armed && V.level > 0.34 && t - V.lastOn > 0.2) { V.onsets.push({ t, n: ++V.n }); V.lastOn = t; V.armed = false; }
@@ -996,10 +1066,10 @@
       const sp = this.spring, kS = 260, dS = 11;
       sp.vel += (-kS * sp.x - dS * sp.vel) * dt; sp.x += sp.vel * dt;
       VOICE.now = t;
-      const p = withRadii(this.compose(t));
+      const p = this.formed(withRadii(this.compose(t)));
       const showEyes = p.eyeAlpha > 0.01;
       const look = this.lookAt_(t);
-      const idle = idleLayer(t, (showEyes ? look.wander : 0) * this.wander, showEyes && this.blinking, this.floating && this.wander > 0);
+      const idle = idleLayer(t, (showEyes ? look.wander : 0) * this.wander * (this.compact ? 0.55 : 1), showEyes && this.blinking, this.floating && this.wander > 0);
       const gaze = {
         yaw: lerp(p.gaze.yaw, look.yaw, look.mix) + idle.dYaw - look.spin,
         pitch: lerp(p.gaze.pitch, look.pitch, look.mix) + idle.dPitch,
@@ -1008,6 +1078,17 @@
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
       const lid = Math.min(idle.lid, forced);
       this.render(p, gaze, lid, idle, t);
+    }
+
+    formed(p) {
+      const fm = this.form;
+      if (fm.tail < 0.999) {
+        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(fm.tail);
+        for (let i = 0; i < N; i++) out[i] = k + (r[i] - k) * w;
+        p.sil = { ...p.sil, radii: out };
+      }
+      if (fm.eyes < 0.999) p.eyeAlpha *= clamp(fm.eyes);
+      return p;
     }
 
     render(p, gaze, lid, idle, t) {
@@ -1038,7 +1119,7 @@
       const st = d.stretch, sa = r2(d.stretchAngle);
       let tf = `translate(${r2(d.ox)} ${r2(d.oy)}) rotate(${r2(d.rot)}) translate(0 ${py}) scale(${(1 / Math.sqrt(q)).toFixed(4)} ${q.toFixed(4)}) translate(0 ${-py})`;
       if (Math.abs(st - 1) > 1e-3) tf += ` rotate(${sa}) scale(${st.toFixed(4)} ${(1 / st).toFixed(4)}) rotate(${-sa})`;
-      const X = p.xf;
+      const X = this.compact && p.xf ? { ...p.xf, rot: p.xf.rot * 0.5 } : p.xf;
       if (X && (X.rot || X.s !== 1 || X.sx !== 1 || X.sy !== 1 || X.tx || X.ty)) {
         const px = X.px * U, py2 = X.py * U;
         tf = `translate(${r2(X.tx * U)} ${r2(X.ty * U)}) translate(${r2(px)} ${r2(py2)}) rotate(${r2(X.rot)}) scale(${(X.s * X.sx).toFixed(4)} ${(X.s * X.sy).toFixed(4)}) translate(${r2(-px)} ${r2(-py2)}) ` + tf;
@@ -1087,8 +1168,10 @@
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
-        const P = node._p, ch = clamp(e.chev || 0), mir = i === 0 ? 1 : -1;
-        const eyeY = open * clamp(1 - 2 * ch), chY = open * clamp(2 * ch - 1);
+        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), mir = i === 0 ? 1 : -1;
+        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar)), chY = open * clamp(2 * ch - 1);
+        // the arc rises out of the squeezed eye with a little spring
+        const arY = ar > 0.5 ? open * Ease.outBack(clamp(2 * ar - 1), 2.2) : 0;
         setA(P.shape, 'transform', `scale(1 ${eyeY.toFixed(4)})`);
         setA(P.shape, 'opacity', eyeY < 0.02 ? 0 : 1);
         const lidV = clamp(e.lid || 0), lidA = (e.lidAngle || 0) * mir, key = lidV.toFixed(3) + '|' + lidA.toFixed(2);
@@ -1101,13 +1184,15 @@
         setA(P.bar, 'opacity', clamp(e.lidBar || 0).toFixed(3));
         setA(P.chev, 'opacity', chY < 0.02 ? 0 : 1);
         setA(P.chev, 'transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
+        setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
+        if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
       }
 
       // notification dot + notch: from the pose (the notify state), else the persistent badge
       let n = p.notif, color = '#2496e8';
       const bk = !n && this.badge ? this.badgeK(t) : 0;
       if (bk > 0.002) {
-        const a = rad(-42), b = this.badge, r = 0.15 * bk;
+        const a = rad(-42), b = this.badge, r = (this.compact ? 0.21 : 0.15) * bk;
         n = { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r: Math.max(0, r), notch: Math.max(0, r + 0.054 * Math.min(1, bk)) };
         color = b.color;
       }
@@ -1176,7 +1261,7 @@
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
         setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
-        if (q.sw) setA(node, 'stroke-width', q.sw);
+        if (q.sw) setA(node, 'stroke-width', this.compact ? r2(q.sw * 1.6) : q.sw);
         if (q.dash != null) { setA(node, 'pathLength', 1); setA(node, 'stroke-dasharray', `${Math.max(0, q.dash).toFixed(4)} 2`); }
         else { remA(node, 'pathLength'); remA(node, 'stroke-dasharray'); }
         setA(node, 'opacity', op >= 0.999 ? 1 : op.toFixed(3));
@@ -1221,6 +1306,8 @@
   }
   // '<' chevron, ~0.5 radius tall, stroke ~0.125 radius (matches the reference wink/excited eyes)
   const CHEVRON = 'M16 -24L-14 0L16 24';
+  // happy arc: a soft upside-down U the width of his eye, the same stroke as the chevron
+  const ARCH = 'M-21 13C-17 -17 17 -17 21 13';
   const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path
@@ -1265,5 +1352,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip };
+  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();

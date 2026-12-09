@@ -38,12 +38,39 @@ body {
 }
 .brand { display: inline-flex; align-items: center; gap: 8px; }
 .brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); display: inline-block; }
+/* the mini (compact) Buddy that mirrors the big one */
+.brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
+
+/* hover label over his head */
+.tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
+.tag-in {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px 5px 9px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(20, 20, 40, .08); font-size: 12px; font-weight: 500; white-space: nowrap;
+  transform: translate(-50%, -100%) translateY(6px) scale(.5); transform-origin: 50% 100%; opacity: 0;
+  transition: transform .22s cubic-bezier(.4, 0, 1, 1), opacity .16s;
+}
+.tag.on .tag-in { transform: translate(-50%, -100%) scale(1); opacity: 1; transition: transform .42s cubic-bezier(.3, 1.6, .5, 1), opacity .18s; }
+.tag-in::after {
+  content: ""; position: absolute; left: 50%; bottom: -4.5px; width: 8px; height: 8px; background: #fff;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 2px;
+}
+.tag-dot { width: 7px; height: 7px; border-radius: 50%; background: #c4c4cc; flex: none; }
+.tag b { font-weight: 500; display: inline-block; }
+.ell { display: none; gap: 2.5px; margin-left: -2px; align-items: flex-end; height: 9px; }
+.tag.live .ell { display: inline-flex; }
+.ell i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .3; animation: ell 1.2s infinite ease-in-out; }
+.ell i:nth-child(2) { animation-delay: .16s; }
+.ell i:nth-child(3) { animation-delay: .32s; }
+@keyframes ell { 0%, 55%, 100% { opacity: .3; transform: none; } 25% { opacity: 1; transform: translateY(-2.5px); } }
+@media (prefers-reduced-motion: reduce) { .ell i { animation: none; opacity: .7; } .tag-in, .tag.on .tag-in { transition: opacity .2s; } }
 .status {
   display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px;
   padding: 7px 12px 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
 }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #c4c4cc; transition: background .3s; }
 .status.live i { background: var(--lime); box-shadow: 0 0 0 3px rgba(164, 240, 37, .25); }
+.status.help i { background: #ffb020; box-shadow: 0 0 0 3px rgba(255, 176, 32, .22); }
 .status b { font-weight: 500; }
 
 .hint {
@@ -100,9 +127,11 @@ body {
 <svg id="stage" aria-label="Buddy, the agent mascot. Click anywhere to send him there." role="img"></svg>
 
 <header class="top">
-  <span class="brand"><i class="dot"></i> buddy</span>
+  <span class="brand"><svg class="mini" id="mini" viewBox="-150 -150 300 300" aria-hidden="true"></svg> buddy</span>
   <span class="status" id="status"><i></i><b>Idle</b></span>
 </header>
+
+<div class="tag" id="tag" aria-hidden="true"><span class="tag-in"><i class="tag-dot"></i><b></b><span class="ell"><i></i><i></i><i></i></span></span></div>
 
 <p class="hint" id="hint">Click anywhere and he walks there · tap him to poke him</p>
 
@@ -170,6 +199,15 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const lerp = (a, b, t) => a + (b - a) * t;
   const rad = (d) => (d * Math.PI) / 180;
   const r2 = (v) => Math.round(v * 100) / 100;
+  // his clock (seconds): page time that stops while he is paused (tab hidden / scrolled off screen),
+  // so every animation picks up exactly where it left off instead of jumping ahead
+  const Clock = {
+    off: 0, at: null,
+    now() { return (this.at ?? performance.now() / 1000) - this.off; },
+    stop() { if (this.at == null) this.at = performance.now() / 1000; },
+    start() { if (this.at != null) { this.off += performance.now() / 1000 - this.at; this.at = null; } },
+    get running() { return this.at == null; },
+  };
   // set an attribute only when its value changes: unchanged writes still cost the browser a
   // style recalc, and most of his parts sit still in any given frame
   const setA = (node, k, v) => {
@@ -408,8 +446,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 
   // ---------------------------------------------------------------- poses
   // lid: 0 = open .. 1 = shut from the top (flat cut), lidAngle: slant of the cut (deg, mirrored on
-  // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>'
-  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1 };
+  // the right eye), lidBar: flat lid line (focused), chev: 0..1 morph into a chevron, chevDir: -1 '<', +1 '>',
+  // arch: 0..1 morph into a smiling arc (^ ^, happy)
+  const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, chev: 0, chevDir: -1, arch: 0 };
   function pose(o = {}) {
     return {
       sil: { shape: null, k: 1, tail: 1, rot: 0, cx: 0, cy: 0, sx: 1, sy: 1, ...(o.sil || {}) },
@@ -438,6 +477,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'focused', label: 'Focused', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.56, lidBar: 1 }] } },
     { id: 'determined', label: 'Determined', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }, { ...NEUTRAL_EYE, lid: 0.2, lidAngle: 20 }] } },
     { id: 'excited', label: 'Excited', face: { gaze: { ...REST }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, chev: 1, chevDir: 1 }, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
+    // happy: each eye squeezes shut into a smiling arc (^ ^), the face lifted a touch
+    { id: 'happy', label: 'Happy', face: { gaze: { ...REST, pitch: REST.pitch + 3 }, split: REST.split + 0.6, eyes: [{ ...NEUTRAL_EYE, arch: 1, tilt: 7 }, { ...NEUTRAL_EYE, arch: 1, tilt: -7 }] } },
     // surprised: his own eyes opened a little taller (still his size), glancing up
     { id: 'surprised', label: 'Surprised', face: { gaze: { ...REST, pitch: REST.pitch + 5 }, split: REST.split, eyes: [{ ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }, { ...NEUTRAL_EYE, sx: 0.97, sy: 1.17 }] } },
     { id: 'wink', label: 'Wink', face: { gaze: { ...REST }, split: REST.split, eyes: [NEUTRAL_EYE, { ...NEUTRAL_EYE, chev: 1, chevDir: -1 }] } },
@@ -869,7 +910,59 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     });
   }
 
+  // Blocked / needs help: he looks out at you, worried, and a little arm pops out of his side to wave
+  // for help in bursts: three waves up on tiptoe (with swish marks), then the arm sags, a sweat drop
+  // slides down his head, he glances around for someone... and tries again
+  const sweat = (r) => {
+    const q = (x, y) => f2(x * r * U) + ' ' + f2(y * r * U);
+    return `M${q(0, -1.75)}C${q(0.42, -1.05)} ${q(1, -0.5)} ${q(1, 0)}C${q(1, 0.56)} ${q(0.56, 1)} ${q(0, 1)}C${q(-0.56, 1)} ${q(-1, 0.56)} ${q(-1, 0)}C${q(-1, -0.5)} ${q(-0.42, -1.05)} ${q(0, -1.75)}Z`;
+  };
+  const dir2 = (a) => [Math.cos(rad(a)), Math.sin(rad(a))];
+  function blockedPose(t) {
+    const T = 2.9, cyc = t < 0.55 ? -1 : (t - 0.55) % T;
+    const grow = Ease.outBack(seg(t, 0.08, 0.5), 1.4);
+    // how high the arm is: up for the burst, sagging while he waits
+    const up = cyc < 0 ? Ease.outCubic(seg(t, 0.15, 0.55))
+      : cyc < 1.35 ? 1 : cyc < 1.75 ? 1 - 0.75 * Ease.inOutCubic(seg(cyc, 1.35, 1.75)) : cyc < 2.55 ? 0.25 : 0.25 + 0.75 * Ease.inOutCubic(seg(cyc, 2.55, 2.9));
+    const wu = cyc < 0 ? 0 : seg(cyc, 0, 1.35), env = cyc >= 0 && cyc < 1.35 ? Math.sqrt(Math.sin(Math.PI * wu)) : 0;
+    const wv = Math.sin(wu * 3 * TAU) * env; // three waves
+    const bounce = env * Math.abs(Math.sin(wu * 3 * Math.PI)); // a little tiptoe hop on every wave
+    // the arm comes out of his right side: the upper arm stays low, the forearm swings up beside him
+    const S = [0.84, 0.2], a1 = lerp(30, -6, up), a2 = lerp(58, -88, up) + 26 * wv;
+    const E = [S[0] + 0.32 * dir2(a1)[0], S[1] + 0.32 * dir2(a1)[1]];
+    const tip = [E[0] + 0.44 * dir2(a2)[0], E[1] + 0.44 * dir2(a2)[1]];
+    const p1 = [S[0] + 0.2 * dir2(a1)[0], S[1] + 0.2 * dir2(a1)[1]];
+    const p2 = [tip[0] - 0.18 * dir2(a2)[0], tip[1] - 0.18 * dir2(a2)[1]];
+    const props = [...limb('helpArm', S, p1, p2, tip, 0.4, 0.25, grow, 0.18 * Math.abs(wv))];
+    // swish marks around the elbow on the side the hand just swung to
+    for (const sg of [1, -1]) {
+      const o = clamp((sg * wv - 0.35) / 0.65);
+      if (o < 0.02) continue;
+      [0.62, 0.76].forEach((r, k) => {
+        const c0 = a2 + sg * (16 + 6 * k), c1 = a2 + sg * (34 + 4 * k);
+        props.push({ id: `swish${sg}${k}`, d: arcD(r, rad(Math.min(c0, c1)), rad(Math.max(c0, c1)), E[0], E[1]), stroke: DARK, sw: 4.6, opacity: o * (k ? 0.45 : 0.7) });
+      });
+    }
+    // the sweat drop: pops on at the top of his head while he waits, slides down and fades
+    const dU = cyc < 0 ? -1 : seg(cyc, 1.45, 2.75);
+    if (dU > 0 && dU < 1) {
+      props.push({ id: 'sweat', d: sweat(0.1), fill: '#a8dcff', stroke: '#4fa3dc', sw: 2.4, x: -0.5, y: -0.86 + 0.16 * Ease.inQuad(dU), s: Ease.outBack(seg(dU, 0, 0.18), 2.6), opacity: 1 - seg(dU, 0.75, 1) });
+    }
+    // eyes: wide and hopeful at you while waving; worried glances around while waiting
+    const hopeful = env, look = cyc < 0 ? 0 : -15 * Math.sin(Math.PI * seg(cyc, 1.6, 2.05)) + 17 * Math.sin(Math.PI * seg(cyc, 2.05, 2.55));
+    const sigh = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 1.4, 2.0));
+    const E1 = { ...NEUTRAL_EYE, lid: 0.2 - 0.14 * hopeful + 0.06 * sigh, lidAngle: -18, sy: 1 + 0.07 * hopeful, sx: 1 + 0.02 * hopeful };
+    return pose({
+      sil: { k: 1, tail: 1 },
+      gaze: { yaw: REST.yaw - 9 + look + 3 * wv, pitch: REST.pitch - 3 + 6 * hopeful - 4 * sigh, roll: 0 },
+      eyes: [E1, E1],
+      props,
+      xf: { ty: -0.05 * bounce, sy: 1 + 0.03 * bounce - 0.02 * sigh, sx: 1 - 0.015 * bounce + 0.012 * sigh, rot: 3 * up * grow + 1.6 * wv, py: 1 },
+    });
+  }
+
   STATES.push(
+    { id: 'blocked', label: 'Needs help', duration: 2.9, morph: 0.45, hold: true, pose: blockedPose },
     { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
     { id: 'question', label: 'Question', duration: 3, morph: 0.5, hold: true, pose: questionPose },
     { id: 'exclaim', label: 'Exclamation', duration: 3, morph: 0.45, hold: true, pose: bangPose },
@@ -891,6 +984,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     sx: lerp(a.sx, b.sx, t), sy: lerp(a.sy, b.sy, t), tilt: lerp(a.tilt, b.tilt, t), open: lerp(a.open, b.open, t),
     lid: lerp(a.lid || 0, b.lid || 0, t), lidAngle: lerp(a.lidAngle || 0, b.lidAngle || 0, t), lidBar: lerp(a.lidBar || 0, b.lidBar || 0, t),
     chev: lerp(a.chev || 0, b.chev || 0, t), chevDir: (b.chev || 0) > 0 ? b.chevDir : a.chevDir ?? -1,
+    arch: lerp(a.arch || 0, b.arch || 0, t),
   });
   const lerpGaze = (a, b, t) => ({ yaw: lerp(a.yaw, b.yaw, t), pitch: lerp(a.pitch, b.pitch, t), roll: lerp(a.roll, b.roll, t) });
   function radiiOf(sil) {
@@ -977,6 +1071,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       initGeometry();
       this.id = 'bd' + ++UID;
       this.colors = { ...G.colors, ...(opts.colors || {}) };
+      // compact: for small sizes (an avatar, a header icon): calmer motion, bolder lines and badge
+      this.compact = !!opts.compact;
+      // form: tail 0 = a plain round dot, eyes 0 = no face (the pop-in grows him out of a dot)
+      this.form = { tail: 1, eyes: 1 };
       this.root = el('g', { class: 'buddy' }, host);
       const defs = el('defs', {}, this.root);
       this.mask = el('mask', { id: this.id + 'm', maskUnits: 'userSpaceOnUse', x: -400, y: -400, width: 800, height: 800 }, defs);
@@ -1021,7 +1119,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         el('path', { d, fill: this.colors.eye, transform: `scale(${k}) translate(${-pv.x} ${-pv.y})` }, cut);
         const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
         const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, g);
-        g._p = { shape, clipPath, bar, chev, lidKey: '' };
+        const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, g);
+        g._p = { shape, clipPath, bar, chev, arch, lidKey: '' };
         return g;
       });
       this.frontArcs = el('g', {}, this.motionG);
@@ -1113,7 +1212,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     kick(amount) { this.spring.vel += amount; }
     // feed a live voice level 0..1 (TTS output while Speaking, the microphone while Listening);
     // with no feed for 0.3 s those states play a made-up speech rhythm instead
-    voice(level, t = performance.now() / 1000) {
+    voice(level, t = Clock.now()) {
       const V = VOICE, v = clamp(level);
       V.level += (v - V.level) * (v > V.level ? 0.6 : 0.2);
       if (V.armed && V.level > 0.34 && t - V.lastOn > 0.2) { V.onsets.push({ t, n: ++V.n }); V.lastOn = t; V.armed = false; }
@@ -1144,10 +1243,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       const sp = this.spring, kS = 260, dS = 11;
       sp.vel += (-kS * sp.x - dS * sp.vel) * dt; sp.x += sp.vel * dt;
       VOICE.now = t;
-      const p = withRadii(this.compose(t));
+      const p = this.formed(withRadii(this.compose(t)));
       const showEyes = p.eyeAlpha > 0.01;
       const look = this.lookAt_(t);
-      const idle = idleLayer(t, (showEyes ? look.wander : 0) * this.wander, showEyes && this.blinking, this.floating && this.wander > 0);
+      const idle = idleLayer(t, (showEyes ? look.wander : 0) * this.wander * (this.compact ? 0.55 : 1), showEyes && this.blinking, this.floating && this.wander > 0);
       const gaze = {
         yaw: lerp(p.gaze.yaw, look.yaw, look.mix) + idle.dYaw - look.spin,
         pitch: lerp(p.gaze.pitch, look.pitch, look.mix) + idle.dPitch,
@@ -1156,6 +1255,17 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
       const lid = Math.min(idle.lid, forced);
       this.render(p, gaze, lid, idle, t);
+    }
+
+    formed(p) {
+      const fm = this.form;
+      if (fm.tail < 0.999) {
+        const r = p.sil.radii, k = p.sil.k ?? 1, out = new Float64Array(N), w = clamp(fm.tail);
+        for (let i = 0; i < N; i++) out[i] = k + (r[i] - k) * w;
+        p.sil = { ...p.sil, radii: out };
+      }
+      if (fm.eyes < 0.999) p.eyeAlpha *= clamp(fm.eyes);
+      return p;
     }
 
     render(p, gaze, lid, idle, t) {
@@ -1186,7 +1296,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       const st = d.stretch, sa = r2(d.stretchAngle);
       let tf = `translate(${r2(d.ox)} ${r2(d.oy)}) rotate(${r2(d.rot)}) translate(0 ${py}) scale(${(1 / Math.sqrt(q)).toFixed(4)} ${q.toFixed(4)}) translate(0 ${-py})`;
       if (Math.abs(st - 1) > 1e-3) tf += ` rotate(${sa}) scale(${st.toFixed(4)} ${(1 / st).toFixed(4)}) rotate(${-sa})`;
-      const X = p.xf;
+      const X = this.compact && p.xf ? { ...p.xf, rot: p.xf.rot * 0.5 } : p.xf;
       if (X && (X.rot || X.s !== 1 || X.sx !== 1 || X.sy !== 1 || X.tx || X.ty)) {
         const px = X.px * U, py2 = X.py * U;
         tf = `translate(${r2(X.tx * U)} ${r2(X.ty * U)}) translate(${r2(px)} ${r2(py2)}) rotate(${r2(X.rot)}) scale(${(X.s * X.sx).toFixed(4)} ${(X.s * X.sy).toFixed(4)}) translate(${r2(-px)} ${r2(-py2)}) ` + tf;
@@ -1235,8 +1345,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         setA(node, 'opacity', alpha >= 0.999 ? 1 : alpha.toFixed(3));
         setA(node, 'transform', `matrix(${m.a.toFixed(5)},${m.b.toFixed(5)},${m.c.toFixed(5)},${m.d.toFixed(5)},${r2(x)},${r2(y)})`);
         // eye shape: lid cut + bar, closes first when morphing into a chevron
-        const P = node._p, ch = clamp(e.chev || 0), mir = i === 0 ? 1 : -1;
-        const eyeY = open * clamp(1 - 2 * ch), chY = open * clamp(2 * ch - 1);
+        const P = node._p, ch = clamp(e.chev || 0), ar = clamp(e.arch || 0), mir = i === 0 ? 1 : -1;
+        const eyeY = open * clamp(1 - 2 * Math.max(ch, ar)), chY = open * clamp(2 * ch - 1);
+        // the arc rises out of the squeezed eye with a little spring
+        const arY = ar > 0.5 ? open * Ease.outBack(clamp(2 * ar - 1), 2.2) : 0;
         setA(P.shape, 'transform', `scale(1 ${eyeY.toFixed(4)})`);
         setA(P.shape, 'opacity', eyeY < 0.02 ? 0 : 1);
         const lidV = clamp(e.lid || 0), lidA = (e.lidAngle || 0) * mir, key = lidV.toFixed(3) + '|' + lidA.toFixed(2);
@@ -1249,13 +1361,15 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         setA(P.bar, 'opacity', clamp(e.lidBar || 0).toFixed(3));
         setA(P.chev, 'opacity', chY < 0.02 ? 0 : 1);
         setA(P.chev, 'transform', `scale(${(e.chevDir || -1) < 0 ? 1 : -1} ${chY.toFixed(4)})`);
+        setA(P.arch, 'opacity', arY < 0.02 ? 0 : 1);
+        if (arY >= 0.02) setA(P.arch, 'transform', `scale(${(0.85 + 0.15 * clamp(arY)).toFixed(4)} ${arY.toFixed(4)})`);
       }
 
       // notification dot + notch: from the pose (the notify state), else the persistent badge
       let n = p.notif, color = '#2496e8';
       const bk = !n && this.badge ? this.badgeK(t) : 0;
       if (bk > 0.002) {
-        const a = rad(-42), b = this.badge, r = 0.15 * bk;
+        const a = rad(-42), b = this.badge, r = (this.compact ? 0.21 : 0.15) * bk;
         n = { x: Math.cos(a) * 1.003, y: Math.sin(a) * 1.003, r: Math.max(0, r), notch: Math.max(0, r + 0.054 * Math.min(1, bk)) };
         color = b.color;
       }
@@ -1324,7 +1438,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
         setA(node, 'stroke', q.stroke ? col(q.stroke) : 'none');
-        if (q.sw) setA(node, 'stroke-width', q.sw);
+        if (q.sw) setA(node, 'stroke-width', this.compact ? r2(q.sw * 1.6) : q.sw);
         if (q.dash != null) { setA(node, 'pathLength', 1); setA(node, 'stroke-dasharray', `${Math.max(0, q.dash).toFixed(4)} 2`); }
         else { remA(node, 'pathLength'); remA(node, 'stroke-dasharray'); }
         setA(node, 'opacity', op >= 0.999 ? 1 : op.toFixed(3));
@@ -1369,6 +1483,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
   // '<' chevron, ~0.5 radius tall, stroke ~0.125 radius (matches the reference wink/excited eyes)
   const CHEVRON = 'M16 -24L-14 0L16 24';
+  // happy arc: a soft upside-down U the width of his eye, the same stroke as the chevron
+  const ARCH = 'M-21 13C-17 -17 17 -17 21 13';
   const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
 
   // Catmull-Rom through the samples -> cubic Bezier path
@@ -1413,7 +1529,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip };
+  window.BuddyRig = { EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();
 
 </script>
@@ -1427,6 +1543,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
+//   popIn(x, y)    a first appearance in place: a tiny dot pops up, bounces twice, then inflates into
+//                  him with an elastic overshoot, a ripple and a burst of little dots; his eyes open last
+//   BuddyLoop(frame, el)  runs frame(t, dt) every animation frame on his clock, and stops (clock too)
+//                  while the tab is hidden or `el` is off screen, so nothing jumps when he comes back
 //
 // Positions are in pixels of the page; `radius` is the body radius in pixels (the reference was 72px).
 (function () {
@@ -1730,6 +1850,45 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       return this.promise();
     }
 
+    // pop-in: he appears out of a single dot right where he stands
+    popIn(x = this.x, y = this.y, t = now()) {
+      this.x = x; this.y = y;
+      this.act = { kind: 'pop', t0: t, dur: 1.75, ax: x, ay: y };
+      this.buddy.form.tail = 0; this.buddy.form.eyes = 0;
+      return this.promise();
+    }
+    // the ripple and the little dots of the pop-in (drawn in his layer, sized in body units)
+    updatePop(lt, s) {
+      const NSv = 'http://www.w3.org/2000/svg';
+      if (!this.popEls) {
+        const g = document.createElementNS(NSv, 'g');
+        this.layer.insertBefore(g, this.layer.firstChild);
+        const ring = document.createElementNS(NSv, 'circle');
+        ring.setAttribute('fill', 'none'); ring.setAttribute('stroke', this.buddy.colors.body);
+        g.appendChild(ring);
+        const dots = Array.from({ length: 7 }, (_, i) => {
+          const c = document.createElementNS(NSv, 'circle');
+          c.setAttribute('fill', this.buddy.colors.body); g.appendChild(c);
+          return { c, a: -Math.PI / 2 + (i - 3) * 0.5 + (i % 2 ? 0.12 : -0.08), d: 1.45 + (i % 3) * 0.22, r: 0.055 + (i % 2) * 0.03 };
+        });
+        this.popEls = { g, ring, dots };
+      }
+      const E = this.popEls, k = 1 / Math.max(0.05, s); // undo his own scale: the burst keeps its size
+      const u = seg01(lt, 0.86, 1.4);
+      if (u <= 0 || u >= 1) { E.g.setAttribute('display', 'none'); return; }
+      E.g.removeAttribute('display');
+      const e = Ease.outCubic(u);
+      E.ring.setAttribute('r', ((0.55 + 1.05 * e) * 100 * k).toFixed(1));
+      E.ring.setAttribute('stroke-width', ((0.1 * (1 - e) + 0.005) * 100 * k).toFixed(1));
+      E.ring.setAttribute('opacity', (0.9 * (1 - u)).toFixed(3));
+      for (const d of E.dots) {
+        const dd = (0.7 + (d.d - 0.7) * e) * 100 * k;
+        d.c.setAttribute('cx', (Math.cos(d.a) * dd).toFixed(1));
+        d.c.setAttribute('cy', (Math.sin(d.a) * dd + 40 * u * u * k).toFixed(1));
+        d.c.setAttribute('r', (d.r * 100 * k * (1 - Ease.inQuad(u))).toFixed(1));
+      }
+    }
+
     catchIt(t = now()) {
       this.act = { kind: 'catch', t0: t, dur: clipDur(M.clips.catch.samples), ax: this.x, ay: this.y };
       return this.promise();
@@ -1843,6 +2002,36 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         } else if (a.kind === 'swell') {
           const u = lt / a.dur, e = Math.pow(Math.sin(Math.PI * u), 2);
           s = 1 + 0.045 * e; fx.oy = -3 * e; open = 1 - 0.18 * e;
+        } else if (a.kind === 'pop') {
+          // 1. a tiny dot pops up, 2. bounces twice, 3. crouches, 4. inflates into him (elastic),
+          // 5. the tail grows out and his eyes blink open
+          const DOT = 0.15, F = B.form;
+          let hopY = 0;
+          if (lt < 0.18) s = DOT * Ease.outBack(lt / 0.18, 3);
+          else if (lt < 0.72) {
+            s = DOT;
+            const b1 = seg01(lt, 0.18, 0.46), b2 = seg01(lt, 0.48, 0.68);
+            hopY = (b1 < 1 ? 4 * b1 * (1 - b1) * 0.55 : 4 * b2 * (1 - b2) * 0.26) * R;
+            const land = lt > 0.46 && lt < 0.52 ? Math.sin(Math.PI * seg01(lt, 0.46, 0.52)) : lt > 0.68 ? Math.sin(Math.PI * seg01(lt, 0.68, 0.74)) : 0;
+            fx.stretch = 1 - 0.3 * land;
+            D.stretchAngle = 90;
+          } else if (lt < 0.86) {
+            const u = seg01(lt, 0.72, 0.86); // crouch, about to burst
+            s = DOT * (1 - 0.12 * Math.sin(Math.PI * u * 0.5)); fx.stretch = 1 - 0.28 * Math.sin(Math.PI * u * 0.5);
+          } else {
+            const u = seg01(lt, 0.86, 1.75);
+            // elastic inflate: overshoots, rings back, settles
+            const el = u >= 1 ? 1 : 1 - Math.exp(-6.5 * u) * Math.cos(u * 15.5);
+            s = DOT + (1 - DOT) * el;
+            fx.stretch = 1 + 0.12 * Math.exp(-5 * u) * Math.sin(u * 15.5);
+          }
+          F.tail = Ease.outBack(seg01(lt, 0.98, 1.3), 1.8);
+          const eo = seg01(lt, 1.12, 1.3);
+          F.eyes = eo > 0 ? 1 : 0;
+          open = lt < 1.12 ? 0 : lt < 1.3 ? Ease.outBack(eo, 2.4) : lt > 1.48 && lt < 1.66 ? 1 - Math.sin(Math.PI * seg01(lt, 1.48, 1.66)) * 0.95 : 1; // eyes open, then a happy blink
+          this.y = a.ay - hopY;
+          if (!a.kicked && lt > 1.0) { a.kicked = true; B.kick(30); }
+          this.updatePop(lt, s);
         } else if (a.kind === 'catch') {
           const f = sampleClip(M.clips.catch.samples, lt);
           this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
@@ -1851,6 +2040,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         if (lt >= a.dur) {
           if (a.kind !== 'blink') { this.x = a.ax; this.y = a.ay; }
           B.spin = null; D.smear = 0; s = 1; open = 1;
+          if (a.kind === 'pop') { B.form.tail = 1; B.form.eyes = 1; this.updatePop(9, 1); }
           this.act = null;
           const cb = this.onDone; this.onDone = null; if (cb) cb();
         }
@@ -1871,7 +2061,33 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     }
   }
 
-  const now = () => performance.now() / 1000;
+  const now = () => window.BuddyRig.Clock.now();
+
+  // the animation loop, paused while nobody can see him (hidden tab, or `el` scrolled off screen):
+  // no frames are drawn, and his clock stops, so a walk or a pop-in resumes where it was
+  function BuddyLoop(frame, el) {
+    const C = window.BuddyRig.Clock;
+    let raf = 0, last = C.now(), seen = true;
+    const live = () => !document.hidden && seen;
+    const tick = () => {
+      raf = 0;
+      const t = C.now(), dt = Math.min(0.05, Math.max(0, t - last));
+      last = t;
+      frame(t, dt);
+      if (live()) raf = requestAnimationFrame(tick);
+    };
+    const sync = () => {
+      if (live()) { C.start(); if (!raf) { last = C.now(); raf = requestAnimationFrame(tick); } }
+      else { C.stop(); if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    };
+    document.addEventListener('visibilitychange', sync);
+    if (el && 'IntersectionObserver' in window) {
+      new IntersectionObserver((es) => { seen = es[es.length - 1].isIntersecting; sync(); }).observe(el);
+    }
+    sync();
+    return { get running() { return !!raf; }, get paused() { return !live(); } };
+  }
+  window.BuddyLoop = BuddyLoop;
   window.Mascot = Mascot;
   window.BuddyMotion = { sampleClip, clipDur, ARRIVE };
 })();
@@ -1893,11 +2109,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   const statusEl = document.getElementById('status');
   const hint = document.getElementById('hint');
   const dock = document.querySelector('.dock');
-  const now = () => performance.now() / 1000;
+  const now = () => window.BuddyRig.Clock.now(); // his clock: stops while he is off screen
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   const sizeFor = () => clamp(Math.min(innerWidth, innerHeight) * 0.075, 38, 72);
-  const mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
+  // compact: the small size an app would use as an avatar (calmer, bolder; see rig.js)
+  const radiusNow = () => (mascot && mascot.buddy.compact ? clamp(sizeFor() * 0.42, 20, 30) : sizeFor());
+  let mascot = null;
+  mascot = new window.Mascot(stage, { radius: sizeFor(), wander: 0.35, float: false });
   const B = mascot.buddy;
   window.mascot = mascot;
 
@@ -1921,11 +2140,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'working', label: 'Coding', key: '4', state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'idea', label: 'Got an idea', key: '5', state: 'idea', expr: 'neutral', follow: 0.4, morph: true },
     { id: 'question', label: 'Has a question', key: '6', state: 'question', expr: 'neutral', follow: 0, morph: true },
+    { id: 'blocked', label: 'Needs help', status: 'Blocked · needs your help', key: 'y', state: 'blocked', expr: 'neutral', follow: 0, morph: true },
     { id: 'attention', label: 'Needs you', key: '7', state: 'exclaim', expr: 'neutral', follow: 0, morph: true },
     { id: 'locked', label: 'Needs permission', key: '8', state: 'lock', expr: 'neutral', follow: 0, morph: true },
     { id: 'message', label: 'New message', key: 'm', state: 'idle', expr: 'neutral', follow: 1, badge: '#2496e8', enter: () => B.blink(now() + 0.35) },
     { id: 'warning', label: 'Warning', key: 'x', state: 'idle', expr: 'suspicious', follow: 0.6, badge: '#ff8a1f' },
-    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'excited', follow: 0.6, enter: () => mascot.catchIt() },
+    // done: happy ^ ^ eyes and a little catch, then after a while a relaxed breath and back to Idle
+    { id: 'done', label: 'Done', key: '9', state: 'idle', expr: 'happy', follow: 0.6, enter: () => mascot.catchIt(), next: 'idle', hold: 3.6, leave: () => mascot.swell() },
     { id: 'error', label: 'Error', key: '0', state: 'idle', expr: 'sad', follow: 0.5, badge: '#f2433a', enter: () => shake() },
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
@@ -1943,6 +2164,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   let pending = null;      // a state that starts once his acknowledging nod has landed
   let resumeTo = 'idle';   // what a tap on Paused goes back to
   let idleClip = null, idleNext = 6, lookScript = null;
+  let autoNext = null;     // { id, at }: a state that hands over to another on its own (Done -> Idle)
 
   function setAgentState(id) {
     const a = AGENT.find((s) => s.id === id);
@@ -1951,6 +2173,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     if (a.id === 'paused' && agent.id !== 'paused') resumeTo = agent.id;
     const ack = a.ack && !WORK.has(agent.id) && !mascot.busy && !reduced;
     agent = a; oneShot = null; lookFixed = false; pending = null; stopIdleClip();
+    autoNext = a.next ? { id: a.next, at: t + (a.hold || 3), leave: a.leave } : null;
     B.setExpression(a.expr, t);
     B.setBadge(a.badge || null, t);
     if (ack) {
@@ -1962,7 +2185,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6; mascot.sway = a.sway ?? 1;
     statusEl.querySelector('b').textContent = a.status || a.label;
     statusEl.classList.toggle('live', !!a.live);
+    statusEl.classList.toggle('help', a.id === 'blocked');
     mark('agent', a.id); mark('morph', a.morph ? a.state : null);
+    showTag(a);
   }
   window.setAgentState = setAgentState;
 
@@ -1991,6 +2216,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const p = run(t);
     if (p && p.then) p.then(() => { if (agent === a && a.morph && !mascot.busy) B.setState(a.state, now()); });
     return p;
+  }
+  // pop in: he vanishes and appears again out of a dot where he stands (cuts off any small move)
+  function popInNow() {
+    const k = mascot.act && mascot.act.kind;
+    if (k === 'walk' || k === 'enter' || k === 'pop') return;
+    if (mascot.act) mascot.set(mascot.act.ax, mascot.act.ay);
+    B.spin = null; B.deform.smear = 0;
+    return react(() => mascot.popIn());
   }
   // surprise: his eyes pop open taller as he hops, then settle back to the agent's face
   function surprise(t = now()) {
@@ -2034,6 +2267,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         B.setLook({ yaw: k[1], pitch: k[2], wander: 0.15 }, t, 0.42);
       }
     }
+    // (after any move or reaction he stands quietly for a moment before the next clip)
+    if (!idleClip && (mascot.busy || oneShot)) idleNext = Math.max(idleNext, t + 2.5);
     const calm = agent.id === 'idle' && B.state === 'idle' && !oneShot && !mascot.busy && !pending && !(pointer && t - pointer.t < 4);
     if (!idleClip && calm && t > idleNext && !reduced) {
       const id = nextIdleClip();
@@ -2079,6 +2314,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
+    { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
+    { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
     { id: 'roam', label: 'Roam', key: 'r', toggle: () => (roam = !roam, roamAt = now() + 0.4, roam) },
     { id: 'follow', label: 'Eyes follow you', key: 'f', toggle: () => (follow = !follow) },
@@ -2155,7 +2392,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const t = now();
     if (Math.hypot(e.clientX - mascot.x, e.clientY - mascot.y) < mascot.radius * 1.15 && !mascot.moving) {
       if (t < pokeUntil) return;
-      stopIdleClip();
+      stopIdleClip(); showTag(agent);
       if (agent.id === 'paused') { setAgentState(resumeTo === 'paused' ? 'idle' : resumeTo); pokeUntil = t + 0.6; return; }
       if (agent.morph) { B.restart(t); pokeUntil = t + 0.6; return; }
       const dur = POKES[pokeN++ % POKES.length](t);
@@ -2181,18 +2418,85 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     if (m) m.el.click();
   });
   addEventListener('resize', () => {
-    mascot.radius = sizeFor();
+    mascot.radius = radiusNow();
     if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
   });
 
+  // ---- compact mode
+  function setCompact(on) {
+    B.compact = on;
+    mascot.radius = radiusNow();
+    if (!mascot.busy) { const p = safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
+    return on;
+  }
+
+  // ---- mini Buddy in the header: the compact version, mirroring the big one (state, face, badge,
+  // looks, blinks, nods and spins). It draws every other frame, which is plenty at that size.
+  const miniSvg = document.getElementById('mini');
+  const mini = miniSvg ? new window.Buddy(miniSvg, { compact: true, wander: 0.5, float: false }) : null;
+  const M = { look: null, badge: null, ts: null, n: 0, dt: 0 };
+  if (mini) mini.form = B.form;
+  function updateMini(t, dt) {
+    if (!mini) return;
+    M.dt += dt;
+    if (++M.n % 2) return;
+    if (mini.state !== B.state) mini.setState(B.state, t);
+    else if (M.ts !== B.tState && B.state !== 'idle') mini.restart(t);
+    M.ts = B.tState;
+    if (mini.expr !== B.expr) mini.setExpression(B.expr.id, t);
+    const bc = B.badge && B.badge.on ? B.badge.color : null;
+    if (bc !== M.badge) { mini.setBadge(bc, t); M.badge = bc; }
+    if (B.look !== M.look) { M.look = B.look; mini.setLook(B.look.mix ? B.look : null, t, B.lookMorph); }
+    const k = mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
+    mini.blinkAt = B.blinkAt; mini.spin = k === 'spin' || k === 'nod' || k === 'hop' ? B.spin : null; mini.eyeOpen = B.eyeOpen;
+    mini.deform.ox = B.deform.ox * 0.5; mini.deform.rot = B.deform.rot * 0.6; mini.deform.oy = B.deform.oy * 0.3;
+    mini.breath = B.breath;
+    mini.update(t, M.dt); M.dt = 0;
+  }
+
+  // ---- hover label: a little pill over his head with what he is doing. On a computer it shows
+  // while the mouse is near him; on a phone for a moment after each change (or when you tap him).
+  const tag = document.getElementById('tag');
+  const tagText = tag && tag.querySelector('b'), tagDot = tag && tag.querySelector('.tag-dot');
+  const canHover = matchMedia('(hover: hover)').matches;
+  const T = { until: -1, on: false, top: null, n: 0, text: '' };
+  function showTag(a) {
+    if (!tag) return;
+    const text = a.status || a.label;
+    if (text !== T.text) {
+      T.text = text; tagText.textContent = text;
+      if (T.on && tagText.animate && !reduced) tagText.animate([{ opacity: 0, transform: 'translateY(5px)' }, { opacity: 1, transform: 'none' }], { duration: 260, easing: 'cubic-bezier(.2,.9,.3,1.2)' });
+    }
+    tag.classList.toggle('live', !!a.live);
+    tagDot.style.background = a.badge || (a.live ? 'var(--lime)' : a.id === 'blocked' ? '#ffb020' : '#c4c4cc');
+    T.until = now() + 2.6;
+  }
+  function updateTag(t) {
+    if (!tag) return;
+    const R = mascot.radius, k = mascot.act && mascot.act.kind;
+    const near = canHover && pointer && t - pointer.t < 8 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.6;
+    const travelling = k === 'walk' || k === 'enter' || k === 'catch' || k === 'pop';
+    const on = (near || t < T.until) && !travelling && mascot.layer.style.visibility !== 'hidden';
+    if (on !== T.on) { T.on = on; tag.classList.toggle('on', on); if (on) T.top = null; }
+    if (!on) return;
+    // how far up his drawing reaches (symbols above his head, a waving arm...), measured now and then
+    if (T.top == null || ++T.n % 8 === 0) {
+      const bb = mascot.layer.getBBox(), top = Math.max(R * 1.05, -bb.y * (R * mascot.scale) / 100);
+      T.top = T.top == null ? top : T.top + (top - T.top) * 0.5;
+    }
+    tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 12).toFixed(1)}px)`;
+  }
+
   // ---- loop
-  let last = now();
-  function frame() {
-    const t = now(), dt = Math.min(0.05, t - last);
-    last = t;
+  function frame(t, dt) {
     // states: one-shots fall back to the agent state, agent states loop while held
     if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
     if (pending && t >= pending.at) { B.setState(pending.state, t); pending = null; }
+    if (autoNext && t >= autoNext.at && !mascot.busy && !oneShot && !pending) {
+      const n = autoNext; autoNext = null;
+      setAgentState(n.id);
+      if (n.leave && !reduced) n.leave();
+    }
     runIdleLife(t);
     feedMic(t);
     // error shake: a quick damped side-to-side (body and eyes together)
@@ -2229,7 +2533,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     }
     if (roam && !mascot.busy && t > roamAt) { walkSomewhere(); roamAt = t + 3 + Math.random() * 4; }
     mascot.update(t, dt);
-    requestAnimationFrame(frame);
+    updateMini(t, dt);
+    updateTag(t);
   }
 
   // he arrives the way the reference does
@@ -2249,9 +2554,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       mascot.layer.style.visibility = '';
     });
   }
-  setAgentState('idle');
+  setAgentState('idle'); T.until = -1; // no label for the first state, he is still on his way in
   mark('face', 'neutral');
-  requestAnimationFrame(frame);
+  // draws only while he can be seen; a hidden tab (or an embed scrolled away) costs nothing
+  window.BuddyLoop(frame, stage);
 })();
 
 </script>

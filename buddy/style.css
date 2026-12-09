@@ -27,12 +27,39 @@ body {
 }
 .brand { display: inline-flex; align-items: center; gap: 8px; }
 .brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); display: inline-block; }
+/* the mini (compact) Buddy that mirrors the big one */
+.brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
+
+/* hover label over his head */
+.tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
+.tag-in {
+  position: relative; display: inline-flex; align-items: center; gap: 6px;
+  padding: 5px 11px 5px 9px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 6px 18px rgba(20, 20, 40, .08); font-size: 12px; font-weight: 500; white-space: nowrap;
+  transform: translate(-50%, -100%) translateY(6px) scale(.5); transform-origin: 50% 100%; opacity: 0;
+  transition: transform .22s cubic-bezier(.4, 0, 1, 1), opacity .16s;
+}
+.tag.on .tag-in { transform: translate(-50%, -100%) scale(1); opacity: 1; transition: transform .42s cubic-bezier(.3, 1.6, .5, 1), opacity .18s; }
+.tag-in::after {
+  content: ""; position: absolute; left: 50%; bottom: -4.5px; width: 8px; height: 8px; background: #fff;
+  border-right: 1px solid var(--line); border-bottom: 1px solid var(--line); transform: translateX(-50%) rotate(45deg); border-bottom-right-radius: 2px;
+}
+.tag-dot { width: 7px; height: 7px; border-radius: 50%; background: #c4c4cc; flex: none; }
+.tag b { font-weight: 500; display: inline-block; }
+.ell { display: none; gap: 2.5px; margin-left: -2px; align-items: flex-end; height: 9px; }
+.tag.live .ell { display: inline-flex; }
+.ell i { width: 3px; height: 3px; border-radius: 50%; background: currentColor; opacity: .3; animation: ell 1.2s infinite ease-in-out; }
+.ell i:nth-child(2) { animation-delay: .16s; }
+.ell i:nth-child(3) { animation-delay: .32s; }
+@keyframes ell { 0%, 55%, 100% { opacity: .3; transform: none; } 25% { opacity: 1; transform: translateY(-2.5px); } }
+@media (prefers-reduced-motion: reduce) { .ell i { animation: none; opacity: .7; } .tag-in, .tag.on .tag-in { transition: opacity .2s; } }
 .status {
   display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px;
   padding: 7px 12px 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
 }
 .status i { width: 8px; height: 8px; border-radius: 50%; background: #c4c4cc; transition: background .3s; }
 .status.live i { background: var(--lime); box-shadow: 0 0 0 3px rgba(164, 240, 37, .25); }
+.status.help i { background: #ffb020; box-shadow: 0 0 0 3px rgba(255, 176, 32, .22); }
 .status b { font-weight: 500; }
 
 .hint {
