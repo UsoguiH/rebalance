@@ -266,6 +266,7 @@
       folder: sample(radialOf(roundedRect(1.02, 0.66, 0.16))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
       mic: sample(radialOf(roundedRect(0.7, 0.9, 0.7, 24))), // the mic's head: a capsule (wide enough for his own eyes)
+      phone: sample(radialOf(roundedRect(0.64, 1.06, 0.26, 16))), // a smartphone standing up (his eyes on its face)
     };
     return lib;
   }
@@ -1362,34 +1363,6 @@
     });
   }
 
-  // Using the computer: a screen pops up beside him and he works it: his pointer glides about and
-  // clicks (a ripple on each click, the thing clicked lights up), his eyes following it
-  const SCR = { x: 1.78, y: -0.5, w: 1.18, h: 0.82 };
-  const SCR_SPOTS = [[0.22, 0.36], [0.74, 0.58], [0.36, 0.8], [0.8, 0.3]];
-  function computerPose(t) {
-    const s = pop(t, 0.05, 0.42), ps = pop(t, 0.35, 0.6), lt = Math.max(0, t - 0.45), per = 1.15;
-    const k = Math.floor(lt / per), u = (lt % per) / per, A = SCR_SPOTS[k % 4], Bp = SCR_SPOTS[(k + 1) % 4];
-    const e = Ease.inOutCubic(seg(u, 0, 0.6)), L = -SCR.w / 2, T = -SCR.h / 2;
-    const px = SCR.x + L + lerp(A[0], Bp[0], e) * SCR.w, py = SCR.y + T + lerp(A[1], Bp[1], e) * SCR.h;
-    const press = u > 0.62 && u < 0.76 ? Math.sin(Math.PI * seg(u, 0.62, 0.76)) : 0, rip = seg(u, 0.66, 1);
-    const at = { x: SCR.x, y: SCR.y, s, ax: 0, ay: SCR.h / 2 + 0.2 };
-    const props = [
-      { id: 'scrStand', d: `M0 ${f2((SCR.h / 2) * U)}V${f2((SCR.h / 2 + 0.17) * U)}M-24 ${f2((SCR.h / 2 + 0.19) * U)}H24`, stroke: 'body', sw: 9, ...at },
-      { id: 'scr', d: rr(L, T, SCR.w, SCR.h, 0.1), fill: '#ffffff', stroke: 'body', sw: 9, ...at },
-      { id: 'scrBar', d: rr(L + 0.06, T + 0.06, SCR.w - 0.12, 0.1, 0.05), fill: 'soft', ...at },
-      { id: 'scrL1', d: rr(L + 0.12, T + 0.27, 0.5, 0.07, 0.035), fill: '#e3e5ea', ...at },
-      { id: 'scrL2', d: rr(L + 0.12, T + 0.41, 0.36, 0.07, 0.035), fill: '#e3e5ea', ...at },
-      { id: 'scrBtn', d: rr(SCR.w * 0.62 + L, T + 0.5, 0.36, 0.17, 0.085), fill: 'body', ...at, opacity: 0.45 + 0.55 * (k % 2 ? rip : 1 - rip) },
-    ];
-    if (t > 0.45 && u > 0.66) props.push({ id: 'scrRip', d: circ(0.05 + 0.14 * Ease.outCubic(rip)), stroke: 'body', sw: 5, x: px, y: py, opacity: (1 - rip) * ps });
-    props.push({ id: 'ptr', d: CURSOR, fill: INK, stroke: '#ffffff', sw: 3, x: px, y: py, s: ps * (1 - 0.14 * press) });
-    const lx = (px - SCR.x) / SCR.w, ly = (py - SCR.y) / SCR.h, on = Ease.inOutSine(seg(t, 0.1, 0.5));
-    return pose({
-      gaze: { yaw: REST.yaw + (16 + 8 * lx) * on, pitch: REST.pitch + (6 - 10 * ly) * on, roll: 0 }, eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
-      props, xf: { rot: 3 * on - 1.5 * press, py: 1 },
-    });
-  }
-
   // You took over: your pointer comes in (a ring pulsing round it) and he leans back out of the way,
   // relaxed, watching you work.
   function takeoverPose(t) {
@@ -1523,60 +1496,82 @@
     });
   }
 
-  // On a call: a phone handset beside him, sound waves rolling out of it in the rhythm of the
-  // talk; he listens, looking a little toward it, and nods along now and then
-  // a classic phone handset standing on end: a curved grip with the ear and mouth cups turned toward him
-  const cupD = (cx, cy, ang) => {
-    const a = rad(ang), c = Math.cos(a), sn = Math.sin(a), w = 0.17, h = 0.1;
-    return PR([[-w, -h], [w * 0.6, -h], [w * 0.6, h], [-w, h]].map(([x, y]) => [cx + x * c - y * sn, cy + x * sn + y * c]), 0.06);
-  };
-  const HANDSET = { grip: 'M4 -30Q20 0 4 30', ear: cupD(-0.02, -0.34, -28), mouth: cupD(-0.02, 0.34, 28) };
-  const PH = { x: 1.36, y: -0.42 };
-  function callPose(t) {
-    const s = pop(t, 0.05, 0.4), at = { x: PH.x, y: PH.y, rot: -18, s, ax: 0, ay: 0 };
-    const props = [
-      { id: 'hsG', d: HANDSET.grip, stroke: 'body', sw: 15, cap: 'round', ...at },
-      { id: 'hsE', d: HANDSET.ear, fill: 'body', ...at },
-      { id: 'hsM', d: HANDSET.mouth, fill: 'body', ...at },
+  // The phone (On a call, Calling for you): his body flows into a smartphone standing up, his eyes
+  // on its face. A deeper rim runs round it, side buttons stick out, a speaker slit at the top and a
+  // home bar at the bottom grow out of him.
+  //   On a call: it rings first (shakes in bursts, rings flash out of both sides, his eyes go wide and
+  //     look up), he answers (a hop, ^ ^, a green call badge pops on the corner), then talks: sound
+  //     waves roll out of the speaker in the rhythm of the talk, his body pulsing with his own words
+  //     and holding still while he listens, a nod now and then.
+  //   Calling for you: three dots light up in turn under his eyes as it dials, then it rings out
+  //     (rings from both sides, a little shake) while he waits, hopeful.
+  const PHONE_CY = -0.04, PHONE_HW = 0.64, PHONE_HH = 1.06;
+  const CALL_GLYPH = 'M-10.5 -12.5C-14 -9 -13.5 -2 -6.5 5.5C1 13 8.5 14 12 10.5L13 8.5L6.5 3L2.5 5.5C0 4 -2.5 1.5 -4 -1L-1.5 -5L-6.5 -12Z';
+  function phoneParts(t, k) {
+    const top = PHONE_CY - PHONE_HH, bot = PHONE_CY + PHONE_HH, g = Ease.outBack(seg(t, 0.2, 0.5), 2), g2 = Ease.outBack(seg(t, 0.28, 0.58), 2);
+    return [
+      { id: 'phRim', d: rr(-PHONE_HW - 0.045, top - 0.045, 2 * PHONE_HW + 0.09, 2 * PHONE_HH + 0.09, 0.3), fill: 'deep', back: true, opacity: clamp(k * 1.6 - 0.4), y: 0, s: 1 },
+      { id: 'phBtnR', d: rr(-0.03, -0.17, 0.06, 0.34, 0.03), fill: 'deep', back: true, x: PHONE_HW + 0.06, y: PHONE_CY - 0.38, s: g },
+      { id: 'phBtnL1', d: rr(-0.03, -0.1, 0.06, 0.2, 0.03), fill: 'deep', back: true, x: -PHONE_HW - 0.06, y: PHONE_CY - 0.52, s: g },
+      { id: 'phBtnL2', d: rr(-0.03, -0.1, 0.06, 0.2, 0.03), fill: 'deep', back: true, x: -PHONE_HW - 0.06, y: PHONE_CY - 0.24, s: g },
+      { id: 'phSpk', d: rr(-0.15, -0.03, 0.3, 0.06, 0.03), fill: 'eye', x: 0, y: top + 0.17, s: g2 },
+      { id: 'phHome', d: rr(-0.2, -0.025, 0.4, 0.05, 0.025), fill: 'eye', x: 0, y: bot - 0.13, s: g2, opacity: 0.85 },
     ];
-    // speech-ish level for the waves: overlapping slow sines, gated into phrases
-    const lv = clamp(0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1)) * (Math.sin(t * 0.9) > -0.3 ? 1 : 0.15);
-    for (let i = 0; i < 3; i++) {
-      const q = (t * 1.2 + i / 3) % 1;
-      props.push({ id: 'hw' + i, d: arcD(0.32 + 0.34 * q, rad(-50), rad(50)), stroke: 'body', sw: 7, cap: 'round', x: PH.x + 0.05, y: PH.y, rot: -18, opacity: s * Math.sin(Math.PI * q) * (0.25 + 0.75 * lv) });
+  }
+  // rings flashing out of both sides (q: 0..1 through one ring)
+  const sideRings = (q, a) => [-1, 1].flatMap((side) => [0, 1].map((i) => {
+    const u = seg(q, i * 0.18, 0.55 + i * 0.18);
+    return { id: 'phR' + side + i, d: arcD(0.9 + 0.16 * i + 0.12 * u, side > 0 ? rad(-32) : rad(148), side > 0 ? rad(32) : rad(212)), stroke: 'body', sw: 7, cap: 'round', y: PHONE_CY - 0.25, opacity: a * Math.sin(Math.PI * u) };
+  }));
+  const ANSWER = 1.55;
+  function callPose(t) {
+    const k = Ease.inOutCubic(seg(t, 0, 0.45));
+    const props = phoneParts(t, k);
+    // ringing: three bursts, then he answers
+    const ringing = t > 0.35 && t < ANSWER - 0.05, rq = ((t - 0.35) % 0.4) / 0.4;
+    const shake = ringing ? Math.sin(t * 60) * 5.5 * Math.sin(Math.PI * rq) : 0;
+    if (ringing) props.push(...sideRings(rq, 1));
+    const ans = t - ANSWER, hop = ans > 0 && ans < 0.45 ? Math.sin(Math.PI * ans / 0.45) : 0;
+    const b = Ease.outBack(seg(ans, 0.1, 0.4), 2.6);
+    if (ans > 0) props.push(
+      { id: 'phB', d: circ(0.25), fill: '#34c759', stroke: '#ffffff', sw: 7, x: PHONE_HW - 0.02, y: PHONE_CY - PHONE_HH + 0.06, s: b },
+      { id: 'phBG', d: CALL_GLYPH, fill: '#ffffff', x: PHONE_HW - 0.02, y: PHONE_CY - PHONE_HH + 0.06, s: b * 0.95 },
+    );
+    // talking: who speaks swaps every few seconds; his words push waves out of the speaker
+    const tt = Math.max(0, ans - 0.6), mine = Math.floor(tt / 2.6) % 2 === 1, lv = tt > 0 ? clamp(0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.3 + 1)) : 0;
+    if (ans > 0.4) for (let i = 0; i < 3; i++) {
+      const q = (t * 1.25 + i / 3) % 1;
+      props.push({ id: 'phW' + i, d: arcD(0.22 + 0.4 * q, rad(-145), rad(-35)), stroke: 'body', sw: 8, cap: 'round', y: PHONE_CY - PHONE_HH + 0.02, opacity: Math.sin(Math.PI * q) * (mine ? 0.5 + 0.5 * lv : 0.45) * clamp((ans - 0.4) * 3) });
     }
-    const cyc = t % 4, nod = Math.sin(Math.PI * seg(cyc, 2.6, 3.1));
+    const wide = ringing ? 1 : 1 - seg(ans, 0, 0.3), happy = ans > 0.05 && ans < 0.85;
+    const nod = Math.sin(Math.PI * seg(tt % 2.6, 1.7, 2.2)) * (mine ? 0 : 1);
+    const E = { ...NEUTRAL_EYE, sx: 0.82 + 0.06 * wide, sy: 0.82 + 0.14 * wide };
     return pose({
-      gaze: { yaw: REST.yaw + 10, pitch: REST.pitch + 4 - 8 * nod, roll: 0 }, eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
-      props, xf: { rot: 2.5, py: 1 },
+      sil: { shape: 'phone', k: 1, tail: 0, cy: PHONE_CY },
+      gaze: { yaw: REST.yaw - 4 * wide, pitch: REST.pitch + 14 * wide + 3 - 7 * nod, roll: 0 },
+      eyes: happy ? [{ ...HAPPY[0], sx: 0.85, sy: 0.85 }, { ...HAPPY[1], sx: 0.85, sy: 0.85 }] : [E, E],
+      props,
+      xf: { rot: shake, ty: -0.14 * hop, s: 1 + (mine ? 0.018 * lv : 0), sy: 1 - 0.05 * Math.sin(Math.PI * seg(ans, 0.38, 0.55)), py: 1.1 },
     });
   }
-
-  // Calling someone for you: a phone pops up, three dots light up in turn on its screen as it dials,
-  // then it rings (a little shake, rings flashing out of both sides); he watches it, hopeful
-  const CPH = { x: 1.45, y: -0.42 };
   function callingPose(t) {
-    const s = pop(t, 0.05, 0.4), lt = Math.max(0, t - 0.4), cyc = lt % 1.6, ringing = cyc < 0.8 && t > 0.4;
-    const shake = ringing ? Math.sin(cyc * 55) * 7 * Math.sin(Math.PI * cyc / 0.8) : 0;
-    const at = { x: CPH.x, y: CPH.y, s, rot: shake, ax: 0, ay: 0.42 };
-    const props = [
-      { id: 'cpB', d: rr(-0.24, -0.42, 0.48, 0.84, 0.1), fill: '#ffffff', stroke: 'body', sw: 8, ...at },
-      { id: 'cpSp', d: rr(-0.07, -0.34, 0.14, 0.035, 0.0175), fill: 'body', ...at },
-    ];
+    const k = Ease.inOutCubic(seg(t, 0, 0.45)), props = phoneParts(t, k);
+    const lt = Math.max(0, t - 0.5), cyc = lt % 2.2, dialing = cyc < 1.1;
     for (let j = 0; j < 3; j++) {
-      const lit = ((lt * 2.2) % 3) >= j ? 1 : 0.25;
-      props.push({ id: 'cpD' + j, d: rr(-0.165 + j * 0.12 - 0.035 + 0.035, -0.035, 0.07, 0.07, 0.035), fill: INK, ...at, opacity: lit });
+      const lit = dialing ? (Math.floor(cyc / 0.22) % 4 > j ? 1 : 0.3) : 0.3;
+      props.push({ id: 'phD' + j, d: circ(0.065), fill: 'eye', x: -0.22 + j * 0.22, y: PHONE_CY + 0.5, s: Ease.outBack(seg(t, 0.4, 0.7), 2), opacity: lit });
     }
-    props.push({ id: 'cpCall', d: rr(-0.1, 0.18, 0.2, 0.1, 0.05), fill: '#34c759', ...at });
-    for (const k of [-1, 1]) for (let i = 0; i < 2; i++) {
-      const q = ringing ? seg(cyc, i * 0.2, 0.5 + i * 0.2) : 1;
-      props.push({ id: 'cpR' + k + i, d: arcD(0.36 + 0.13 * i + 0.08 * q, k > 0 ? rad(-35) : rad(145), k > 0 ? rad(35) : rad(215)), stroke: 'body', sw: 6, cap: 'round', x: CPH.x, y: CPH.y, opacity: s * Math.sin(Math.PI * q) });
-    }
-    const hope = Ease.inOutSine(seg(t, 0.2, 0.6)), bob = ringing ? 0.025 * Math.abs(Math.sin(cyc * 12)) : 0;
+    const rq = seg(cyc, 1.1, 2.0), ring = !dialing && rq < 1;
+    if (ring) props.push(...sideRings(rq, 1));
+    const shake = ring ? Math.sin(t * 60) * 4 * Math.sin(Math.PI * rq) : 0;
+    const hope = Ease.inOutSine(seg(t, 0.3, 0.7));
+    const E = { ...NEUTRAL_EYE, sx: 0.82, sy: 0.86 + 0.06 * hope };
     return pose({
-      gaze: { yaw: REST.yaw + 15 * hope, pitch: REST.pitch + 8 * hope, roll: 0 },
-      eyes: [{ ...NEUTRAL_EYE, sy: 1 + 0.06 * hope }, { ...NEUTRAL_EYE, sy: 1 + 0.06 * hope }],
-      props, xf: { ty: -bob, rot: 2 * hope, py: 1 },
+      sil: { shape: 'phone', k: 1, tail: 0, cy: PHONE_CY },
+      gaze: { yaw: REST.yaw + 4 * Math.sin(t * 1.3) * hope, pitch: REST.pitch + 13 * hope, roll: 0 },
+      eyes: [E, E],
+      props,
+      xf: { rot: shake, ty: ring ? -0.02 * Math.abs(Math.sin(rq * 18)) : 0, py: 1.1 },
     });
   }
 
@@ -1724,15 +1719,14 @@
     { id: 'handoff', label: 'Handing off', duration: 3.3, morph: 0.35, hold: true, pose: handoffPose },
     { id: 'reminder', label: 'Reminder set', duration: 2.9, morph: 0.3, hold: true, pose: reminderPose },
     { id: 'busy', label: 'Working', duration: 3, morph: 0.4, hold: true, pose: busyPose },
-    { id: 'computer', label: 'Using the computer', duration: 4.6, morph: 0.4, hold: true, pose: computerPose },
     { id: 'takeover', label: 'You took over', duration: 3, morph: 0.4, hold: true, pose: takeoverPose },
     { id: 'handback', label: 'Handed back', duration: 2.4, morph: 0.25, hold: true, pose: handbackPose },
     { id: 'routine', label: 'Running a routine', duration: 3.2, morph: 0.4, hold: true, pose: routinePose },
     { id: 'routinePaused', label: 'Routine paused', duration: 3, morph: 0.4, hold: true, pose: routinePausedPose },
     { id: 'huddle', label: 'Huddle', duration: 4.1, morph: 0.4, hold: true, pose: huddlePose },
     { id: 'workback', label: 'Work came back', duration: 2.8, morph: 0.3, hold: true, pose: workbackPose },
-    { id: 'call', label: 'On a call', duration: 4, morph: 0.4, hold: true, pose: callPose },
-    { id: 'calling', label: 'Calling', duration: 3.2, morph: 0.4, hold: true, pose: callingPose },
+    { id: 'call', label: 'On a call', duration: 7.3, morph: 0.45, hold: true, pose: callPose },
+    { id: 'calling', label: 'Calling', duration: 2.7, morph: 0.45, hold: true, pose: callingPose },
     { id: 'memo', label: 'Voice memo', duration: 3, morph: 0.4, hold: true, pose: memoPose },
     { id: 'meeting', label: 'In a meeting', duration: 4.6, morph: 0.5, hold: true, pose: meetingPose },
     { id: 'summon', label: 'Summon', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: (t) => summonPose(t, 'his') },

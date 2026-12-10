@@ -60,8 +60,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   a screen, a clock, a phone, boxes for other agents; he stays exactly himself):
   - **Working**: heads down, a steady little working bounce, focused eyes glancing side to side,
     three dots orbiting him on a tilted ring (behind him across the top, in front across the bottom).
-  - **Using the computer**: a screen pops up beside him; his pointer glides about it and clicks
-    (a ripple each time, the button lights up) while his eyes follow it.
+  - **Using the computer**: the Coding animation (the laptop hops in, his round hands open it and type).
   - **You took over**: your pointer comes in with a ring pulsing round it; he leans back out of the
     way, relaxed, watching. **Handed back**: it zips off, he springs back, ^ ^ and a check.
   - **Running a routine**: a clock over his shoulder, hands sweeping, a loop arrow circling it; he
@@ -73,10 +72,14 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Work came back**: the box he handed off to pops up, a parcel flies back and he catches it
     (a squash), ^ ^, a check badge.
   Voice:
-  - **On a call**: a phone handset beside him, sound waves rolling out of it in the rhythm of the
-    talk; he listens and nods now and then. The status counts up ("On a call · 1:05").
-  - **Calling for you**: a phone pops up, three dots light up in turn as it dials, then it rings
-    (a little shake, rings flashing out of both sides) while he watches it, hopeful.
+  - **On a call** (a morph): his body flows into a smartphone standing up, his eyes on its face (a
+    deeper rim, side buttons, a speaker slit and a home bar grow out of him). It rings first:
+    shakes in bursts, rings flash out of both sides, his eyes go wide. He answers with a hop and
+    ^ ^, a green call badge pops on its corner, then he talks: sound waves roll out of the speaker
+    in the rhythm of the talk, his body pulsing with his own words and still while he listens,
+    a nod now and then. The status counts up ("On a call · 1:05").
+  - **Calling for you** (a morph): the same phone; three dots light up in turn under his eyes as
+    it dials, then it rings out (rings from both sides, a little shake) while he waits, hopeful.
   - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
   - **In a meeting**: a size smaller and a shade quieter, soft attentive eyes, a slow nod now and
     then, jotting notes on a little pad.
