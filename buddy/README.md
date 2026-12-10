@@ -172,12 +172,14 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     frames 190 to 298, about 1.8 s; the dome and eyes were tracked in every frame). The page dims.
     He rises from the bottom edge as a giant dome as wide as the screen and 58% of its height, as in
     the clip. He looks right, then left, then at you, and winks, the dome sinking a little. Right
-    after the wink the dome gives a little lift and dives straight back down out of sight, and he
+    after the wink the dome gives a little lift and dives straight back down out of sight (its eyes
+    squash as it lifts, then trail and stretch like jelly as it plunges), and he
     swoops in at once with his **jumping entry** (his entrance, the same as when the page opens) while
     the page brightens. One move, no cut (the clip's collapse into a ball and its hands are left out).
     His eyes are replayed straight off the clip, every frame (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
     bend (the "((" as they whip left, the spring back through "))") and the wink that squashes to a
-    dash. **Summon** draws
+    dash. The measured eyes are softly smoothed in time (about 2 frames), so where the clip only
+    shows a hard switch blurred by the camera they flow through it instead of snapping. **Summon** draws
     them as his own eyes, notch and all; **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
     screen the dome is wider than the screen, so it still stands half its height.
     `buddySummon()` plays it (`buddySummon('clip')` for the clip's eyes).

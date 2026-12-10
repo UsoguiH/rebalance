@@ -804,7 +804,7 @@
   };
   // the dive: from clip frame DIVE.f0 the dome lifts a touch, then plunges out of the bottom edge
   // (an ease-in-back over DIVE.n frames); the page starts brightening as it goes (over DIVE.fade s)
-  const DIVE = { f0: 298, n: 24, fade: 1.1 };
+  const DIVE = { ...window.BuddyRig.SUMMON_DIVE, fade: 1.2 };
   const tab = (rows, f, j = 1) => {
     if (f <= rows[0][0]) return rows[0][j];
     for (let i = 1; i < rows.length; i++) if (f <= rows[i][0]) { const a = rows[i - 1], b = rows[i]; return a[j] + ((b[j] - a[j]) * (f - a[0])) / (b[0] - a[0]); }
@@ -849,7 +849,7 @@
     let x = W / 2, R = Rd;
     let h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
     if (f >= DIVE.f0) {
-      const u = clamp((f - DIVE.f0) / DIVE.n), c = 1.9;
+      const u = clamp((f - DIVE.f0) / DIVE.n), c = DIVE.c;
       h *= 1 - u * u * ((c + 1) * u - c);
     }
     let y = H - h + Rd;
