@@ -1799,7 +1799,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.frontArcs = el('g', {}, this.motionG);
       this.propsFront = el('g', {}, this.motionG);
       // the slash bar itself sits over everything, in the gap it cuts
-      this.slashBar = el('path', { d: '', fill: 'none', stroke: this.colors.body, 'stroke-linecap': 'round', pathLength: 1 }, this.motionG);
+      this.slashBar = el('path', { d: '', fill: 'none', stroke: '#010101', 'stroke-linecap': 'round', pathLength: 1 }, this.motionG);
       this.propPool = new Map();
       this.arcPool = new Map();
       this.dotPool = [];
@@ -2032,7 +2032,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
         for (const [e, w] of [[this.slashEl, sl.w], [this.propSlashEl, sl.w], [this.slashBar, sl.bar || 0]]) {
           setA(e, 'd', w ? sl.d : ''); setA(e, 'stroke-width', w); setA(e, 'stroke-dasharray', da); setA(e, 'transform', tr);
         }
-        setA(this.slashBar, 'stroke', this.colors.body);
+        setA(this.slashBar, 'stroke', '#010101'); // the mute line is always black
         if (!this.slashOn) for (const g of [this.propsBack, this.propsFront]) setA(g, 'mask', `url(#${this.id}pm)`);
       } else if (this.slashOn) {
         for (const e of [this.slashEl, this.propSlashEl, this.slashBar]) setA(e, 'd', '');
