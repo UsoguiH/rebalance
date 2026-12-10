@@ -168,19 +168,18 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
   Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
-  - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (frames
-    190 to 486 at 60 fps, about 5 s; the dome, ball, eyes and hands were tracked in every frame). The
+  - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (clip
+    frames 190 to 343 then its launch, about 3 s; the dome, ball and eyes were tracked in every frame). The
     page dims. He rises from the bottom edge as a giant dome as wide as the screen and 58% of its
     height, as in the clip. He looks right, then left, then at you, and winks. The dome sinks a
     little, then collapses up into him in the middle of the screen while his eyes roll over his top,
-    round the back, and peek back over. His hands come out and drift slowly round him, he bobs
-    toward you, crouches, and shoots up off the top of the screen as the page brightens (back to his
-    own size on the way), and his entrance swoops him straight back down to his place: one move,
-    no cut. His eyes are replayed straight off the clip, every frame
-    (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
+    round the back, and peek back over. The moment they do, he shoots up off the top of the screen
+    as the page brightens (back to his own size on the way), and his entrance swoops him straight
+    back down to his place: one move, no cut (the clip's ball part with the hands is left out).
+    His eyes are replayed straight off the clip, every frame (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
     bend (the "((" as they whip left, the spring back through "))"), the wink that squashes to a
-    dash, and the roll over his top. **Summon** draws them as his own eyes, notch and all;
-    **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
+    dash, and the roll over his top; as he launches they come round to face you. **Summon** draws
+    them as his own eyes, notch and all; **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
     screen the dome is wider than the screen, so it still stands half its height.
     `buddySummon()` plays it (`buddySummon('clip')` for the clip's eyes).
   - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames

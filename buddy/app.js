@@ -794,21 +794,22 @@
   // rig's 'summon' state does his eyes and hands on the same clock). The page dims; he rises from the
   // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
   // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
-  // the screen while his eyes roll over his top and come back round; his hands come out and drift
-  // round him; he bobs toward you, crouches, and shoots up off the top of the screen as the page
-  // brightens, back to his own size on the way, and swoops straight back in with his entrance (the
-  // same arrival as when the page opens) to land at his place: one move, no cut. His eyes are replayed off the clip
+  // the screen while his eyes roll over his top; the moment they peek back round he shoots up off
+  // the top of the screen as the page brightens, back to his own size on the way, and swoops straight
+  // back in with his entrance (the same arrival as when the page opens) to land at his place: one
+  // move, no cut. (The clip's ball part, hands, drift, bob and crouch, is skipped: see the rig's
+  // summonClipFrame.) His eyes are replayed off the clip
   // frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
   const SUM = {
     rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
     sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
     // [f, size (log, dome -> ball), top edge (dome -> ball)]
     coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
-    // [f, radius / ball radius, dx, dy (ball radii)]: a slow drift, the bob toward you, the crouch
-    ball: [[335, 1, 0, 0], [347, 1, 0, 0], [355, 1.008, 0.008, 0.024], [363, 1.016, 0, 0.056], [371, 1.024, 0, 0.087], [379, 1.04, 0.008, 0.127], [387, 1.056, 0.008, 0.143], [395, 1.063, 0.008, 0.151], [403, 1.071, 0.008, 0.127], [411, 1.079, -0.04, 0.087], [415, 1.079, -0.071, 0.071], [417, 1.198, -0.063, 0.008], [419, 1.397, -0.04, -0.206], [421, 1.421, -0.04, -0.278], [423, 1.333, -0.04, -0.183], [425, 1.183, -0.048, -0.024], [427, 1.04, -0.056, 0.127], [429, 0.96, -0.056, 0.198], [431, 0.937, -0.056, 0.222], [433, 0.968, -0.048, 0.19], [435, 1.032, -0.04, 0.135], [437, 1.087, -0.032, 0.167], [439, 1.127, 0, 0.167], [441, 1.103, 0, 0.048]],
+    // [f, radius / ball radius, dx, dy (ball radii)]: he holds still while his eyes peek back round
+    ball: [[335, 1, 0, 0], [343, 1, 0, 0]],
     // [f, path (ball -> just past the top edge), size (log, ball -> his own size)]
     fly: [[441, 0, 0], [443, 0.13, 0.068], [446, 0.42, 0.2], [448, 0.57, 0.345], [450, 0.71, 0.455], [452, 0.81, 0.574], [454, 0.91, 0.68], [456, 0.95, 0.81], [458, 0.99, 0.9], [460, 1, 1], [462, 1, 1.64]],
-    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68], [438, 0.68], [440, 0.6], [442, 0.45], [444, 0.3], [446, 0.18], [448, 0.08], [450, 0]],
+    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68], [441, 0.68], [443, 0.6], [445, 0.45], [447, 0.3], [449, 0.18], [451, 0.08], [453, 0]],
     END: 460, HOLD: 0,
   };
   const tab = (rows, f, j = 1) => {
@@ -847,7 +848,7 @@
     mascot.enter(p.x, p.y);
   }
   function runSummon(t, dt) {
-    const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;
+    const f = window.BuddyRig.summonClipFrame(190 + (t - SUMMON.t0) * 60), W = innerWidth, H = innerHeight;
     sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
     // the dome: a circle through the screen's bottom corners, its top 58% of the way up, as in the clip
     // (on a narrow screen the dome is wider than the screen, so it still stands half its height and
@@ -875,7 +876,8 @@
       R = Rb * tab(SUM.ball, f); x = bx + Rb * tab(SUM.ball, f, 2); y = by + Rb * tab(SUM.ball, f, 3);
     } else {
       const u = tab(SUM.fly, f), v = tab(SUM.fly, f, 2);
-      const x0 = bx, y0 = by + 0.048 * Rb, R0 = 1.103 * Rb, R1 = Rn;
+      // (from the ball as it was when the ball part was cut, so nothing jumps)
+      const x0 = bx, y0 = by, R0 = Rb, R1 = Rn;
       x = x0 + (lx - x0) * u; y = y0 + (ly - y0) * u;
       R = R0 * Math.pow(R1 / R0, Math.min(1, v));
     }
