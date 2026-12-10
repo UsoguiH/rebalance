@@ -170,7 +170,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     about 5 s; the dome, ball, eyes and hands were tracked in every frame). The page dims. He rises
     from the bottom edge as a giant dome as wide as the screen and about two thirds of its height
     (the clip's is 58%; his eyes are bigger than its figure's, so his dome stands a little taller to
-    hold them). He looks right, then left, then at you, and winks. The dome sinks a little, then
+    hold them). He looks right, then left, then at you, and winks. His eyes jiggle like jelly as
+    they swing, as in the clip: they lean into the turn, bend into "((" as they whip left, then
+    spring back through "))" and settle upright (the lean and bend were measured in every frame). The dome sinks a little, then
     collapses up into him in the middle of the screen while his eyes roll over his top and come
     back round. His hands come out and drift slowly round him, he bobs toward you, crouches, and
     flies up into a dark pill at the top as the page brightens. The pill opens a little and shows
