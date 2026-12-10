@@ -265,6 +265,7 @@
 
   const MOVES = [
     { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.enter(h.x, h.y); } },
+    { id: 'jumpin', label: 'Jumping entry', key: null, run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.jumpIn(h.x, h.y); } },
     { id: 'walk', label: 'Walk', key: 'w', run: walkSomewhere },
     { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
@@ -794,16 +795,17 @@
   // rig's 'summon' state does his eyes and hands on the same clock). The page dims; he rises from the
   // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
   // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
-  // the screen while his eyes roll over his top; the moment the ball has formed he flows on, like
-  // water, straight into the end of his entrance: he rises to the hover, shrinking to his size, drops
-  // stretched and bounces in at his place while the page brightens (Mascot.flowIn). One move, no cut. His eyes are replayed off the clip
+  // the screen while his eyes roll over his top; the moment the ball has formed he does his jumping
+  // entry (Mascot.jumpIn): a crouch, a spring up, a round curl over the top into his entrance's smeared
+  // swoop, the hover, the drop and the bounce at his place, shrinking to his size while the page
+  // brightens. One move, no cut. His eyes are replayed off the clip
   // frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
   const SUM = {
     rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
     sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
     // [f, size (log, dome -> ball), top edge (dome -> ball)]
     coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
-    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68]], // it lifts as he flows home (flowHome)
+    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68]], // it lifts as he jumps home (flowHome)
   };
   const tab = (rows, f, j = 1) => {
     if (f <= rows[0][0]) return rows[0][j];
@@ -828,15 +830,15 @@
     T.until = -1; T.say = null;
   }
   window.buddySummon = summon;
-  // the ball has just formed: from rest he flows straight on into his landing at his place, the
-  // page brightening as he goes (the dim fades out over him, then he drops back into the page)
+  // the ball has just formed: from rest he jumps straight home (the jumping entry), the page
+  // brightening as he goes
   function flowHome() {
     SUMMON.on = false; SUMMON.fadeAt = now(); SUMMON.fadeUntil = SUMMON.fadeAt + 0.6;
     mascot.act = null;
     const p = home();
     setAgentState('idle');
     B.spin = null; B.deform.smear = 0;
-    mascot.flowIn(p.x, p.y, radiusNow());
+    mascot.jumpIn(p.x, p.y, radiusNow());
   }
   function runSummon(t, dt) {
     const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;

@@ -166,21 +166,25 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
+  Surprise (H), Spit (U), Wave, Shake head, Leave, Jumping entry, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
+  - **Jumping entry** (`mascot.jumpIn(x, y)`): his entrance's running swoop, from wherever he is. A
+    quick crouch, then he springs straight up, curls over the top in a round arc and runs into the
+    smeared swoop of his entrance on its own line: down past his place, the loop, up to the hover,
+    the stretched drop and the bounce. The swoop starts at half its captured speed and eases up to
+    full speed, so the curl stays round; the path, its speed and the smear's direction are continuous
+    the whole way. The swoop and the curl are sized (and mirrored if needed) to stay on screen.
   - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (clip
     frames 190 to 336, about 2.4 s, then he flows home; the dome, ball and eyes were tracked in every frame). The
     page dims. He rises from the bottom edge as a giant dome as wide as the screen and 58% of its
     height, as in the clip. He looks right, then left, then at you, and winks. The dome sinks a
     little, then collapses up into him in the middle of the screen while his eyes roll over his top
-    and round the back. The moment the ball has formed he flows on like water, with no stop and no
-    exit: he eases up from rest into the end of his entrance, rising to the hover as he shrinks to his
-    own size, drops stretched and bounces in at his place while the page brightens and his eyes melt
-    back in (`Mascot.flowIn`). The arrival curve it rides is smoothed in time so the drop has no held
-    steps. One move, no cut (the clip's ball part with the hands is left out).
+    and round the back. The moment the ball has formed he does his **jumping entry** (above),
+    shrinking to his own size on the way, while the page brightens and his eyes melt back in. One
+    move, no cut, never off screen (the clip's ball part with the hands is left out).
     His eyes are replayed straight off the clip, every frame (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
     bend (the "((" as they whip left, the spring back through "))"), the wink that squashes to a
-    dash, and the roll over his top; as he flows home they melt back into his own eyes. **Summon** draws
+    dash, and the roll over his top; as he jumps home they melt back into his own eyes. **Summon** draws
     them as his own eyes, notch and all; **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
     screen the dome is wider than the screen, so it still stands half its height.
     `buddySummon()` plays it (`buddySummon('clip')` for the clip's eyes).
