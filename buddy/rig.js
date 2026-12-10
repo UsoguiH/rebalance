@@ -266,7 +266,8 @@
       folder: sample(radialOf(roundedRect(1.02, 0.66, 0.16))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
       mic: sample(radialOf(roundedRect(0.7, 0.9, 0.7, 24))), // the mic's head: a capsule (wide enough for his own eyes)
-      phone: sample(radialOf(roundedRect(0.64, 1.06, 0.26, 16))), // a smartphone standing up (his eyes on its face)
+      phone: sample(radialOf(roundedRect(0.64, 1.06, 0.26, 16))),
+      note: sample(radialOf([[-0.8, -1], [0.8, -1], [0.8, 0.76], [0.56, 1], [-0.8, 1]])), // a notepad page, its bottom-right corner folded // a smartphone standing up (his eyes on its face)
     };
     return lib;
   }
@@ -1393,50 +1394,6 @@
     });
   }
 
-  // Running a routine: a clock pops up over his shoulder, its hands sweeping round, a loop arrow
-  // circling it; every so often he looks up to check on it.
-  // Routine paused: the clock greys and stops, a pause badge on it, and he settles down to wait.
-  const CLK = { x: 1.02, y: -1.04, r: 0.3 };
-  function clockProps(s, mins, loop, col, loopOp = 1) {
-    const at = { x: CLK.x, y: CLK.y, s }, a1 = 4.3, R = CLK.r + 0.15;
-    const ex = Math.cos(a1) * R, ey = Math.sin(a1) * R, tx = -Math.sin(a1), ty = Math.cos(a1), h = 0.075;
-    const head = P([[ex + tx * h * 1.3, ey + ty * h * 1.3], [ex + Math.cos(a1) * h, ey + Math.sin(a1) * h], [ex - Math.cos(a1) * h, ey - Math.sin(a1) * h]]);
-    return [
-      { id: 'clkLoop', d: arcD(R, 0.1, a1), stroke: col, sw: 6, cap: 'round', ...at, rot: loop, opacity: loopOp },
-      { id: 'clkHead', d: head, fill: col, stroke: col, sw: 3, ...at, rot: loop, opacity: loopOp },
-      { id: 'clkFace', d: circ(CLK.r), fill: '#ffffff', stroke: col, sw: 8, ...at },
-      { id: 'clkH', d: 'M0 0V-14', stroke: col, sw: 7, cap: 'round', ...at, rot: mins / 12 },
-      { id: 'clkM', d: 'M0 0V-21', stroke: col, sw: 5.5, cap: 'round', ...at, rot: mins },
-      { id: 'clkPin', d: circ(0.035), fill: col, ...at },
-    ];
-  }
-  function routinePose(t) {
-    const s = pop(t, 0.05, 0.4), cyc = t % 3.2, check = Math.sin(Math.PI * seg(cyc, 1.7, 2.8));
-    return pose({
-      gaze: { yaw: REST.yaw + 10 * check, pitch: REST.pitch + 18 * check, roll: 0 },
-      eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
-      props: clockProps(s, 90 + t * 200, t * 50, 'body'),
-      xf: { ty: -0.025 * Math.abs(Math.sin(t * 3.3)), py: 1 },
-    });
-  }
-  function routinePausedPose(t) {
-    const g = Ease.inOutSine(seg(t, 0.05, 0.5)), b = Ease.outBack(seg(t, 0.25, 0.55), 2.4);
-    const grey = g > 0.5 ? '#b4baa9' : 'body', bx = CLK.x + 0.25, by = CLK.y + 0.24;
-    const br = 1 + 0.012 * Math.sin(t * 1.5) * seg(t, 0.6, 1.4);
-    return pose({
-      sil: { k: br },
-      gaze: { yaw: REST.yaw + 6 * g, pitch: REST.pitch + 10 * g, roll: 0 },
-      eyes: [{ ...NEUTRAL_EYE, lid: 0.3 * g, lidAngle: -6 }, { ...NEUTRAL_EYE, lid: 0.3 * g, lidAngle: -6 }],
-      props: [
-        ...clockProps(1, 90, 0, grey, 1 - 0.5 * g),
-        { id: 'clkPB', d: circ(0.15), fill: INK, stroke: '#ffffff', sw: 5, x: bx, y: by, s: b },
-        { id: 'clkPB1', d: rr(-0.06, -0.065, 0.04, 0.13, 0.018), fill: '#ffffff', x: bx, y: by, s: b },
-        { id: 'clkPB2', d: rr(0.02, -0.065, 0.04, 0.13, 0.018), fill: '#ffffff', x: bx, y: by, s: b },
-      ],
-      tint: { color: '#c9d6a6', amt: 0.25 * g },
-    });
-  }
-
   // Huddle: two other agents (plain boxes with a sparkle, like the one he hands off to) pop up on
   // either side, dotted links draw out to them, and pings pass back and forth while he looks from
   // one to the other and nods along; whoever is "talking" gets three little dots over it.
@@ -1598,25 +1555,132 @@
     });
   }
 
-  // In a meeting, listening quietly: he goes a size smaller and a shade quieter, eyes soft and
-  // attentive, a slow nod now and then, jotting notes on a little pad beside him
-  function meetingPose(t) {
-    const q = Ease.inOutSine(seg(t, 0.05, 0.7)), cyc = t % 4.6, nod = Math.sin(Math.PI * seg(cyc, 3.2, 3.8));
-    const s = pop(t, 0.3, 0.65), nx = 1.2, ny = 0.36;
-    const props = [{ id: 'pad', d: rr(-0.2, -0.26, 0.4, 0.52, 0.06), fill: '#ffffff', stroke: 'body', sw: 6, x: nx, y: ny, s, rot: 6 }];
-    const w = (t * 0.45) % 1;
-    for (let j = 0; j < 3; j++) {
-      const d = clamp(w * 3 - j);
-      props.push({ id: 'padL' + j, d: `M-12 ${-10 + j * 10}H${j === 2 ? 4 : 12}`, stroke: '#9aa0a8', sw: 3.5, cap: 'round', dash: d, x: nx, y: ny, s, rot: 6, opacity: d > 0 ? 1 : 0 });
+  // Taking notes (in a meeting): his body flows into a spiral notepad page (rings along the top, a
+  // folded corner, ruled lines drawing themselves across), his eyes up top. A pen flies in with a
+  // spin and writes on him in joined-up handwriting, line by line (lifting between words, a jump
+  // back for each new line) while his eyes follow its tip. When the page is full he gives it a
+  // little satisfied nod; the page flips up over the rings, taking the writing with it, and the pen
+  // starts on the fresh page.
+  const NOTE = { cy: 0.12, hw: 0.8, hh: 1.0, ch: 0.24, lines: [0.38, 0.62, 0.86], x0: -0.58, x1: 0.52 };
+  NOTE.top = NOTE.cy - NOTE.hh;
+  // handwriting for one line: words of looped strokes (a trochoid: each turn is a letter), letters of
+  // varying height and now and then a tall one; returns the pen's path: [x, y, down] points
+  const HAND_STEP = 0.0078;
+  function handLine(seed, base, x0, x1) {
+    const r = rng(seed), pts = [], W = 0.062, k = TAU / W;
+    let x = x0;
+    while (x < x1 - 0.14) {
+      // a word: its own letter shapes (loopy "e l", or rounder "u n" when the loops close up), a tall letter or two
+      const L = Math.min(x1 - x, 0.15 + r() * 0.24), h = 0.062 + r() * 0.012, a = 0.012 + r() * 0.012, tall = [Math.floor(r() * 5)];
+      const n = Math.max(8, Math.round(L / HAND_STEP));
+      for (let i = 0; i <= n; i++) {
+        const s = (i / n) * L, loop = Math.floor(s / W), hh = tall.includes(loop) ? h * 1.9 : h * (0.88 + 0.16 * Math.sin(loop * 2.7 + seed));
+        const y = base - 0.014 - hh * 0.5 * (1 - Math.cos(k * s));
+        pts.push([x + s - a * Math.sin(k * s) + (base - y) * 0.22, y, 1]); // (slanted, like handwriting)
+      }
+      const gx = x + L + 0.06 + r() * 0.03;
+      for (let i = 1; i <= 4; i++) pts.push([lerp(x + L, gx, i / 4), base - 0.05 - 0.03 * Math.sin(Math.PI * i / 4), 0]); // pen up across the gap
+      x = gx;
     }
+    return pts;
+  }
+  const SCRIPT = [0, 1, 2].map((j) => handLine(311 + j * 97, NOTE.lines[j], NOTE.x0, j === 2 ? NOTE.x1 - 0.3 : NOTE.x1));
+  // the path of the first m points of a line, ink only where the pen was down
+  function inkD(pts, m) {
+    let d = '', down = false;
+    for (let i = 0; i < m && i < pts.length; i++) {
+      const [x, y, dn] = pts[i];
+      if (dn && !down) d += `M${f2(x * U)} ${f2(y * U)}`; else if (dn) d += `L${f2(x * U)} ${f2(y * U)}`;
+      down = !!dn;
+    }
+    return d;
+  }
+  // a pen, its tip at (0, 0) and its barrel going up (turned to write)
+  const PEN = {
+    barrel: 'M-6.5 -16L-6.5 -70A6.5 6.5 0 0 1 6.5 -70L6.5 -16Z',
+    cone: 'M-6.5 -16L-1.6 -2.5Q0 0 1.6 -2.5L6.5 -16Z',
+    band: 'M-6.8 -56H6.8V-49H-6.8Z',
+    clip: 'M2.5 -70V-44Q2.5 -40 4.5 -40',
+  };
+  const LINE_T = 1.45, PAGE_T = 0.95 + 3 * LINE_T + 1.35;
+  function notesPose(t) {
+    const k = Ease.inOutCubic(seg(t, 0, 0.5)), props = [], top = NOTE.top;
+    // the page: rim, rings, folded corner, ruled lines
+    props.push({ id: 'ntRim', d: P([[-NOTE.hw - 0.04, top - 0.04], [NOTE.hw + 0.04, top - 0.04], [NOTE.hw + 0.04, NOTE.cy + NOTE.hh - NOTE.ch + 0.02], [NOTE.hw - NOTE.ch + 0.02, NOTE.cy + NOTE.hh + 0.04], [-NOTE.hw - 0.04, NOTE.cy + NOTE.hh + 0.04]]), fill: 'deep', back: true, opacity: clamp(k * 1.6 - 0.4) });
+    const ex = NOTE.hw, ey = NOTE.cy + NOTE.hh, fold = Ease.outBack(seg(t, 0.35, 0.65), 2);
+    props.push({ id: 'ntFold', d: PR([[ex, ey - NOTE.ch], [ex - NOTE.ch, ey], [ex - NOTE.ch, ey - NOTE.ch]], 0.03), fill: 'deep', s: fold, ax: ex - NOTE.ch, ay: ey - NOTE.ch });
+    // the page cycle (after the pen arrives): three lines written, a nod, the flip
+    const lt = t - 0.95, cyc = lt < 0 ? -1 : lt % PAGE_T, page = lt < 0 ? 0 : Math.floor(lt / PAGE_T);
+    const flipU = seg(cyc, 3 * LINE_T + 0.5, 3 * LINE_T + 0.98), flipping = cyc >= 0 && flipU > 0 && flipU < 1;
+    const lineA = clamp(seg(t, 0.4, 0.9) * 1.2);
+    for (let j = 0; j < 3; j++) {
+      const L = Ease.outCubic(clamp(lineA * 3 - j * 0.6));
+      props.push({ id: 'ntL' + j, d: `M${f2((NOTE.x0 - 0.06) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.14 - (j === 2 ? NOTE.ch * 0.7 : 0)) * U)}`, stroke: 'deep', sw: 3.5, cap: 'round', dash: L, opacity: L > 0.01 ? 1 : 0 });
+    }
+    // the ink so far (or the full page, riding the sheet as it flips)
+    // (it folds up toward the rings; past upright it is behind the pad, out of sight)
+    const sy = flipping ? Math.cos(Math.PI * Ease.inCubic(flipU)) : 1, over = sy < 0;
+    const sheet = flipping ? { sy: Math.max(0.02, Math.abs(sy)), ax: 0, ay: top } : {};
+    if (flipping) {
+      if (!over) props.push({ id: 'ntSheet', d: P([[-NOTE.hw, top], [NOTE.hw, top], [NOTE.hw, NOTE.cy + NOTE.hh], [-NOTE.hw, NOTE.cy + NOTE.hh]]), fill: 'body', stroke: 'deep', sw: 3, ...sheet });
+      // a soft shadow line under the lifting edge
+      if (!over) props.push({ id: 'ntShade', d: `M${f2(-NOTE.hw * U)} 0H${f2(NOTE.hw * U)}`, stroke: 'deep', sw: 6, cap: 'round', y: top + (NOTE.hh * 2) * sheet.sy, opacity: 0.6 * (1 - sheet.sy) });
+      if (!over) for (let j = 0; j < 3; j++) props.push({ id: 'ntSL' + j, d: `M${f2((NOTE.x0 - 0.06) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.14) * U)}`, stroke: 'deep', sw: 3.5, cap: 'round', ...sheet });
+    }
+    let pen = null;
+    if (cyc >= 0) {
+      for (let j = 0; j < 3; j++) {
+        const u = seg(cyc, j * LINE_T, (j + 1) * LINE_T - 0.18), pts = SCRIPT[j];
+        const m = cyc >= 3 * LINE_T + 0.5 ? pts.length : Math.floor(u * pts.length);
+        if (m > 1 && !(flipping && over) && !(flipU >= 1)) props.push({ id: 'ntInk' + j, d: inkD(pts, m), stroke: 'eye', sw: 3.6, cap: 'round', ...sheet });
+        if (cyc >= j * LINE_T && cyc < (j + 1) * LINE_T) {
+          const i = Math.min(pts.length - 1, Math.floor(u * (pts.length - 1)));
+          if (u < 1) pen = { x: pts[i][0], y: pts[i][1], down: pts[i][2], line: j };
+          else { // back to the start of the next line, lifted
+            const nx = j < 2 ? SCRIPT[j + 1][0] : [NOTE.x1 + 0.2, NOTE.lines[2] - 0.35], v = Ease.inOutSine(seg(cyc, (j + 1) * LINE_T - 0.18, (j + 1) * LINE_T));
+            const e = pts[pts.length - 1];
+            pen = { x: lerp(e[0], nx[0], v), y: lerp(e[1], nx[1], v) - 0.12 * Math.sin(Math.PI * v), down: 0, line: j };
+          }
+        }
+      }
+      if (!pen) { // the page is full: the pen hops up out of the way, then back for the next page
+        const away = Math.sin(Math.PI * seg(cyc, 3 * LINE_T, PAGE_T)), back = seg(cyc, PAGE_T - 0.35, PAGE_T);
+        pen = { x: lerp(NOTE.x1 + 0.2 + 0.35 * away, SCRIPT[0][0][0], Ease.inOutSine(back)), y: lerp(NOTE.lines[2] - 0.35 - 0.6 * away, SCRIPT[0][0][1], Ease.inOutSine(back)) - 0.1 * Math.sin(Math.PI * back), down: 0, line: 3 };
+      }
+    }
+    // the pen: flies in from the right with a spin, then writes
+    const arrive = Ease.outBack(seg(t, 0.45, 0.95), 1.4), start = SCRIPT[0][0];
+    let px = start[0], py = start[1], rot = 52, lift = 0;
+    if (pen) { px = pen.x; py = pen.y; lift = pen.down ? 0 : 0.04; rot = 52 + (pen.down ? 4 * Math.sin(t * 40) : -5); }
+    if (t < 0.95) { px = lerp(1.9, start[0], arrive); py = lerp(-0.9, start[1], arrive); rot = 52 - 360 * (1 - arrive); }
+    const ps = Ease.outBack(seg(t, 0.45, 0.7), 2), pat = { x: px, y: py - lift, rot, s: ps * 1.15, ax: 0, ay: 0 };
+    props.push(
+      { id: 'pnBarrel', d: PEN.barrel, fill: '#2b2d33', ...pat },
+      { id: 'pnBand', d: PEN.band, fill: '#ff8a1f', ...pat },
+      { id: 'pnClip', d: PEN.clip, stroke: '#c9ccd3', sw: 2.6, cap: 'round', ...pat },
+      { id: 'pnCone', d: PEN.cone, fill: '#d9dce2', ...pat },
+      { id: 'pnNib', d: circ(0.018), fill: '#2b2d33', ...pat },
+    );
+    // the rings over the top edge, drawn last so they sit over the flipping sheet
+    for (let i = 0; i < 6; i++) {
+      const x = -0.55 + i * 0.22, rs = Ease.outBack(seg(t, 0.3 + i * 0.04, 0.55 + i * 0.04), 2.4);
+      props.push({ id: 'ntHole' + i, d: circ(0.032), fill: 'deep', x, y: top + 0.09, s: rs });
+      props.push({ id: 'ntRing' + i, d: rr(-0.032, -0.11, 0.064, 0.2, 0.032), stroke: 'eye', sw: 4.6, x, y: top + 0.0, s: rs });
+    }
+    // his eyes: up top, following the pen; a nod when the page is full, a blink as it flips
+    const look = pen ? 1 : 0, nod = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 3 * LINE_T - 0.05, 3 * LINE_T + 0.45));
+    const happy = cyc >= 0 && cyc > 3 * LINE_T && cyc < 3 * LINE_T + 0.5;
+    const E = { ...NEUTRAL_EYE, sx: 0.7, sy: 0.7 };
     return pose({
-      gaze: { yaw: REST.yaw - 4 * q, pitch: REST.pitch + 2 * q - 7 * nod, roll: 0 },
-      eyes: [{ ...NEUTRAL_EYE, lid: 0.26 * q }, { ...NEUTRAL_EYE, lid: 0.26 * q }],
+      sil: { shape: 'note', k: 1, tail: 0, cy: NOTE.cy },
+      gaze: { yaw: REST.yaw + look * clamp(px / 0.6, -1, 1) * 14, pitch: REST.pitch + 9 - look * 7 * clamp((py - 0.3) / 0.5, -1, 1) - 6 * nod, roll: 0 },
+      eyes: happy ? [{ ...HAPPY[0], sx: 0.72, sy: 0.72 }, { ...HAPPY[1], sx: 0.72, sy: 0.72 }] : [E, E],
       props,
-      xf: { s: 1 - 0.12 * q, py: 1 },
-      tint: { color: '#c9d6a6', amt: 0.18 * q },
+      xf: { rot: 1.5 * Math.sin(t * 0.8), sy: 1 - 0.025 * nod, py: 1.1 },
     });
   }
+
+
 
   // ---------------------------------------------------------------- accessories (optional, off by default)
   // Little things he can wear on top of himself: drawn over him, never changing him. They fade away
@@ -1721,14 +1785,12 @@
     { id: 'busy', label: 'Working', duration: 3, morph: 0.4, hold: true, pose: busyPose },
     { id: 'takeover', label: 'You took over', duration: 3, morph: 0.4, hold: true, pose: takeoverPose },
     { id: 'handback', label: 'Handed back', duration: 2.4, morph: 0.25, hold: true, pose: handbackPose },
-    { id: 'routine', label: 'Running a routine', duration: 3.2, morph: 0.4, hold: true, pose: routinePose },
-    { id: 'routinePaused', label: 'Routine paused', duration: 3, morph: 0.4, hold: true, pose: routinePausedPose },
     { id: 'huddle', label: 'Huddle', duration: 4.1, morph: 0.4, hold: true, pose: huddlePose },
     { id: 'workback', label: 'Work came back', duration: 2.8, morph: 0.3, hold: true, pose: workbackPose },
     { id: 'call', label: 'On a call', duration: 7.3, morph: 0.45, hold: true, pose: callPose },
     { id: 'calling', label: 'Calling', duration: 2.7, morph: 0.45, hold: true, pose: callingPose },
     { id: 'memo', label: 'Voice memo', duration: 3, morph: 0.4, hold: true, pose: memoPose },
-    { id: 'meeting', label: 'In a meeting', duration: 4.6, morph: 0.5, hold: true, pose: meetingPose },
+    { id: 'notes', label: 'Taking notes', duration: 7.6, morph: 0.5, hold: true, pose: notesPose },
     { id: 'summon', label: 'Summon', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: (t) => summonPose(t, 'his') },
     { id: 'summonClip', label: 'Summon (clip eyes)', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: (t) => summonPose(t, 'clip') },
     { id: 'wave', label: 'Wave', duration: 2.72, morph: 0.12, hold: true, scripted: true, pose: wavePose },

@@ -63,9 +63,6 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Using the computer**: the Coding animation (the laptop hops in, his round hands open it and type).
   - **You took over**: your pointer comes in with a ring pulsing round it; he leans back out of the
     way, relaxed, watching. **Handed back**: it zips off, he springs back, ^ ^ and a check.
-  - **Running a routine**: a clock over his shoulder, hands sweeping, a loop arrow circling it; he
-    checks on it now and then; the status counts up. **Routine paused**: the clock greys and stops
-    with a pause badge, and he settles down to wait.
   - **Huddle**: two other agents (plain boxes with a sparkle) pop up either side, dotted links draw
     out to them, pings pass back and forth, a chat pill over whoever is talking; he looks from one
     to the other and nods along.
@@ -81,8 +78,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Calling for you** (a morph): the same phone; three dots light up in turn under his eyes as
     it dials, then it rings out (rings from both sides, a little shake) while he waits, hopeful.
   - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
-  - **In a meeting**: a size smaller and a shade quieter, soft attentive eyes, a slow nod now and
-    then, jotting notes on a little pad.
+  - **Taking notes** (a morph; "In a meeting · taking notes", the status counts up): his body flows
+    into a spiral notepad page (rings along the top, a folded corner, ruled lines drawing
+    themselves across), his eyes up top. A pen flies in with a spin and writes on him in joined-up
+    handwriting, line by line, lifting between words and jumping back for each new line, while his
+    eyes follow its tip. When the page is full he gives it a pleased nod (^ ^), the page folds up
+    over the rings taking the writing with it, he blinks at the fresh page and the pen starts again.
   Hover over him (with a mouse) and a small label under him says what he is doing right now.
   Agentic work states (his own body, with a few parts beside him):
   - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns

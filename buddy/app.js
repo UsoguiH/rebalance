@@ -88,22 +88,20 @@
     { id: 'handoff', label: 'Handing off', status: 'Handed off · waiting', key: null, state: 'handoff', expr: 'neutral', follow: 0, live: true },
     { id: 'reminder', label: 'Reminder set', key: null, state: 'reminder', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.85 },
     { id: 'offline', label: 'Offline', key: 'o', state: 'offline', expr: 'neutral', follow: 0, morph: true, breath: 0.004, sway: 0.4 },
-    // working for you on its own (a computer, a routine, other agents) and handing control back and forth
+    // working for you on its own (a computer, other agents) and handing control back and forth
     { id: 'busy', label: 'Working', status: 'Working on it', key: null, state: 'busy', expr: 'neutral', follow: 0, live: true, ack: true },
     { id: 'computer', label: 'Using the computer', key: null, state: 'coding', expr: 'neutral', follow: 0, live: true, morph: true, ack: true },
     { id: 'takeover', label: 'You took over', status: 'You\u2019re in control', key: null, state: 'takeover', expr: 'neutral', follow: 0, sway: 0.5 },
     { id: 'handback', label: 'Handed back', status: 'Back to me \u00b7 thanks!', key: null, state: 'handback', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.3 },
-    { id: 'routine', label: 'Running a routine', status: 'Running your routine', key: null, state: 'routine', expr: 'neutral', follow: 0, live: true, timer: true },
-    { id: 'routinePaused', label: 'Routine paused', key: null, state: 'routinePaused', expr: 'neutral', follow: 0, breath: 0, sway: 0.3 },
     { id: 'huddle', label: 'Huddle', status: 'Huddling with 2 agents', key: null, state: 'huddle', expr: 'neutral', follow: 0, live: true },
     { id: 'workback', label: 'Work came back', status: 'Work came back', key: null, state: 'workback', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.75 },
     // voice
     { id: 'call', label: 'On a call', key: null, state: 'call', expr: 'neutral', follow: 0, live: true, morph: true, timer: true },
     { id: 'calling', label: 'Calling for you', status: 'Calling for you', key: null, state: 'calling', expr: 'neutral', follow: 0, live: true, morph: true },
     { id: 'memo', label: 'Voice memo', status: 'Recording a memo', key: null, state: 'memo', expr: 'neutral', follow: 0, live: true, timer: true },
-    { id: 'meeting', label: 'In a meeting', status: 'In a meeting \u00b7 taking notes', key: null, state: 'meeting', expr: 'neutral', follow: 0, live: true, breath: 0.005, sway: 0.4, timer: true },
+    { id: 'meeting', label: 'Taking notes', status: 'In a meeting \u00b7 taking notes', key: null, state: 'notes', expr: 'neutral', follow: 0, live: true, morph: true, breath: 0.004, sway: 0.4, timer: true },
   ];
-  const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline', 'muted', 'call', 'calling'];
+  const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline', 'muted', 'call', 'calling', 'notes'];
   // work states he acknowledges with a nod before starting (when he wasn't already working)
   const WORK = new Set(['waiting', 'thinking', 'working', 'busy', 'computer']);
   let agent = AGENT[0];
@@ -117,7 +115,7 @@
   let idleClip = null, idleNext = 6, lookScript = null;
   let autoNext = null;     // { id, at }: a state that hands over to another on its own (Done -> Idle)
 
-  // the status line; timed states (a call, a memo, a routine, a meeting) count up: "On a call · 1:05"
+  // the status line; timed states (a call, a memo, a meeting) count up: "On a call · 1:05"
   let agentAt = 0, statusKey = '';
   function statusText(t = now()) {
     const a = agent, base = a.status || a.label;
