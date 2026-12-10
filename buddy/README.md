@@ -174,8 +174,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     height, as in the clip. He looks right, then left, then at you, and winks. The dome sinks a
     little, then collapses up into him in the middle of the screen while his eyes roll over his top,
     round the back, and peek back over. His hands come out and drift slowly round him, he bobs
-    toward you, crouches, and flies up to the top as the page brightens, shrinking away to nothing,
-    then pops back in at his place. His eyes are replayed straight off the clip, every frame
+    toward you, crouches, and shoots up off the top of the screen as the page brightens (back to his
+    own size on the way), and his entrance swoops him straight back down to his place: one move,
+    no cut. His eyes are replayed straight off the clip, every frame
     (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
     bend (the "((" as they whip left, the spring back through "))"), the wink that squashes to a
     dash, and the roll over his top. **Summon** draws them as his own eyes, notch and all;
