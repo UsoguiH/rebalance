@@ -169,16 +169,18 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
   - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (clip
-    frames 190 to 343 then its launch, about 3 s; the dome, ball and eyes were tracked in every frame). The
+    frames 190 to 336, about 2.4 s, then he flows home; the dome, ball and eyes were tracked in every frame). The
     page dims. He rises from the bottom edge as a giant dome as wide as the screen and 58% of its
     height, as in the clip. He looks right, then left, then at you, and winks. The dome sinks a
-    little, then collapses up into him in the middle of the screen while his eyes roll over his top,
-    round the back, and peek back over. The moment they do, he shoots up off the top of the screen
-    as the page brightens (back to his own size on the way), and his entrance swoops him straight
-    back down to his place: one move, no cut (the clip's ball part with the hands is left out).
+    little, then collapses up into him in the middle of the screen while his eyes roll over his top
+    and round the back. The moment the ball has formed he flows on like water, with no stop and no
+    exit: he eases up from rest into the end of his entrance, rising to the hover as he shrinks to his
+    own size, drops stretched and bounces in at his place while the page brightens and his eyes melt
+    back in (`Mascot.flowIn`). The arrival curve it rides is smoothed in time so the drop has no held
+    steps. One move, no cut (the clip's ball part with the hands is left out).
     His eyes are replayed straight off the clip, every frame (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
     bend (the "((" as they whip left, the spring back through "))"), the wink that squashes to a
-    dash, and the roll over his top; as he launches they come round to face you. **Summon** draws
+    dash, and the roll over his top; as he flows home they melt back into his own eyes. **Summon** draws
     them as his own eyes, notch and all; **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
     screen the dome is wider than the screen, so it still stands half its height.
     `buddySummon()` plays it (`buddySummon('clip')` for the clip's eyes).

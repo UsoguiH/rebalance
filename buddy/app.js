@@ -794,23 +794,16 @@
   // rig's 'summon' state does his eyes and hands on the same clock). The page dims; he rises from the
   // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
   // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
-  // the screen while his eyes roll over his top; the moment they peek back round he shoots up off
-  // the top of the screen as the page brightens, back to his own size on the way, and swoops straight
-  // back in with his entrance (the same arrival as when the page opens) to land at his place: one
-  // move, no cut. (The clip's ball part, hands, drift, bob and crouch, is skipped: see the rig's
-  // summonClipFrame.) His eyes are replayed off the clip
+  // the screen while his eyes roll over his top; the moment the ball has formed he flows on, like
+  // water, straight into the end of his entrance: he rises to the hover, shrinking to his size, drops
+  // stretched and bounces in at his place while the page brightens (Mascot.flowIn). One move, no cut. His eyes are replayed off the clip
   // frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
   const SUM = {
     rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
     sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
     // [f, size (log, dome -> ball), top edge (dome -> ball)]
     coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
-    // [f, radius / ball radius, dx, dy (ball radii)]: he holds still while his eyes peek back round
-    ball: [[335, 1, 0, 0], [343, 1, 0, 0]],
-    // [f, path (ball -> just past the top edge), size (log, ball -> his own size)]
-    fly: [[441, 0, 0], [443, 0.13, 0.068], [446, 0.42, 0.2], [448, 0.57, 0.345], [450, 0.71, 0.455], [452, 0.81, 0.574], [454, 0.91, 0.68], [456, 0.95, 0.81], [458, 0.99, 0.9], [460, 1, 1], [462, 1, 1.64]],
-    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68], [441, 0.68], [443, 0.6], [445, 0.45], [447, 0.3], [449, 0.18], [451, 0.08], [453, 0]],
-    END: 460, HOLD: 0,
+    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68]], // it lifts as he flows home (flowHome)
   };
   const tab = (rows, f, j = 1) => {
     if (f <= rows[0][0]) return rows[0][j];
@@ -827,7 +820,7 @@
     stopIdleClip(); oneShot = null; pending = null; autoNext = null;
     B.spin = null; mascot.roll = null; B.deform.smear = 0;
     const t = now();
-    SUMMON.on = true; SUMMON.t0 = t; SUMMON.home = home();
+    SUMMON.on = true; SUMMON.t0 = t; SUMMON.home = home(); SUMMON.fadeUntil = 0;
     mascot.act = { kind: 'summon', t0: t, dur: 1e9, ax: mascot.x, ay: mascot.y };
     mascot.sway = 0; mascot.breath = 0;
     B.setExpression('neutral', t); B.setState(shape === 'clip' ? 'summonClip' : 'summon', t);
@@ -835,28 +828,25 @@
     T.until = -1; T.say = null;
   }
   window.buddySummon = summon;
-  function endSummon() {
-    SUMMON.on = false;
-    document.body.classList.remove('summoning');
-    sumDim.style.opacity = 0;
-    mascot.layer.style.opacity = '';
-    mascot.act = null; mascot.radius = radiusNow();
-    const p = home(); mascot.set(p.x, p.y);
+  // the ball has just formed: from rest he flows straight on into his landing at his place, the
+  // page brightening as he goes (the dim fades out over him, then he drops back into the page)
+  function flowHome() {
+    SUMMON.on = false; SUMMON.fadeAt = now(); SUMMON.fadeUntil = SUMMON.fadeAt + 0.6;
+    mascot.act = null;
+    const p = home();
     setAgentState('idle');
-    // he left through the top: his entrance brings him straight back down to his place
     B.spin = null; B.deform.smear = 0;
-    mascot.enter(p.x, p.y);
+    mascot.flowIn(p.x, p.y, radiusNow());
   }
   function runSummon(t, dt) {
-    const f = window.BuddyRig.summonClipFrame(190 + (t - SUMMON.t0) * 60), W = innerWidth, H = innerHeight;
+    const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;
+    if (f >= window.BuddyRig.SUMMON_CUT) { flowHome(); return; }
     sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
     // the dome: a circle through the screen's bottom corners, its top 58% of the way up, as in the clip
     // (on a narrow screen the dome is wider than the screen, so it still stands half its height and
     // the notch under his tail stays below the edge)
     const hMax = Math.min(H * 0.58, W), cw = Math.max(W, hMax * 1.6), Rd = (cw * cw) / 4 / (2 * hMax) + hMax / 2;
     const Rb = Math.min(H * 0.1326, W * 0.17), bx = W / 2, by = H * 0.509;
-    // where he flies to: up out of the top of the screen, at his own size by then
-    const Rn = radiusNow(), lx = bx, ly = -1.4 * Rn;
     let x = bx, y, R;
     if (f < 305) {
       const h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
@@ -872,22 +862,20 @@
       R = Rb * Math.pow(Rd / Rb, 1 - q);
       const top0 = H - hMax * 0.855, top1 = by - Rb;
       y = top0 + (top1 - top0) * p + R;
-    } else if (f < 441) {
-      R = Rb * tab(SUM.ball, f); x = bx + Rb * tab(SUM.ball, f, 2); y = by + Rb * tab(SUM.ball, f, 3);
     } else {
-      const u = tab(SUM.fly, f), v = tab(SUM.fly, f, 2);
-      // (from the ball as it was when the ball part was cut, so nothing jumps)
-      const x0 = bx, y0 = by, R0 = Rb, R1 = Rn;
-      x = x0 + (lx - x0) * u; y = y0 + (ly - y0) * u;
-      R = R0 * Math.pow(R1 / R0, Math.min(1, v));
+      R = Rb; y = by;
     }
     mascot.x = x; mascot.y = y; mascot.radius = Math.max(R, 0.5);
     mascot.act.ax = x; mascot.act.ay = y;
-    if (f >= SUM.END + SUM.HOLD * 60) endSummon();
   }
 
   function frame(t, dt) {
     if (SUMMON.on) runSummon(t, dt);
+    else if (SUMMON.fadeUntil) {
+      const u = clamp((t - SUMMON.fadeAt) / (SUMMON.fadeUntil - SUMMON.fadeAt));
+      sumDim.style.opacity = (0.68 * (1 - window.BuddyRig.Ease.inOutSine(u))).toFixed(3);
+      if (u >= 1) { SUMMON.fadeUntil = 0; document.body.classList.remove('summoning'); }
+    }
     // states: one-shots fall back to the agent state, agent states loop while held
     if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
     if (pending && t >= pending.at) { B.setState(pending.state, t); pending = null; }

@@ -168,6 +168,28 @@
   for (const c of Object.values(M.clips)) c.samples = cleanEyes(c.samples);
 
   const ARRIVE = M.clips.arrive.samples;
+  // the arrival for flowIn, made very smooth: the capture holds each body position for two samples
+  // (30 fps), so the held copies are dropped and what is left is softly smoothed (path, squash, smear)
+  const FLOWCLIP = (() => {
+    const keep = [];
+    for (const r of ARRIVE) {
+      const p = keep[keep.length - 1];
+      if (p && Math.hypot(r[F.x] - p[F.x], r[F.y] - p[F.y]) < 0.006 && r !== ARRIVE[ARRIVE.length - 1]) continue;
+      keep.push(r);
+    }
+    // a short gaussian in time (sigma 22 ms) over the real samples, read back at every sample time
+    const sig = 0.022;
+    return ARRIVE.map((r, i) => {
+      if (i === 0 || i === ARRIVE.length - 1) return r.slice();
+      const o = r.slice();
+      for (const k of [F.x, F.y, F.s, F.c]) {
+        let a = 0, w = 0;
+        for (const q of keep) { const d = (q[0] - r[0]) / sig; if (Math.abs(d) > 3) continue; const g = Math.exp(-0.5 * d * d); a += q[k] * g; w += g; }
+        o[k] = a / w;
+      }
+      return o;
+    });
+  })();
   const tAt = (f) => (f - M.clips.arrive.from) / 60;
   const T48 = tAt(48), T87 = tAt(M.clips.arrive.swoopEnd);
   const P87 = sampleClip(ARRIVE, T87), P48 = sampleClip(ARRIVE, T48);
@@ -363,6 +385,19 @@
       return this.promise();
     }
 
+    // flowIn = from wherever (and however big) he is, straight into the last part of his arrival: he
+    // rises to the hover, drops stretched and bounces in at x, y, ending at radius R1. No jump: he
+    // starts from rest, and the gap to the arrival's path and his size both melt away as he goes.
+    flowIn(x, y, R1, t = now()) {
+      const ts = 0.36, ramp = 0.18, f0 = sampleClip(FLOWCLIP, ts), R0 = this.radius;
+      this.act = {
+        kind: 'flow', t0: t, ax: x, ay: y, ts, ramp, blend: 0.42, grow: 0.5, R0, R1,
+        ox: this.x - (x + f0.x * R0), oy: this.y - (y + f0.y * R0), q0: this.buddy.spin || I,
+        dur: clipDur(ARRIVE) - ts + ramp / 2,
+      };
+      return this.promise();
+    }
+
     // walk = the captured arrival retargeted to start where it stands.
     // The captured swoop (the hook that overshoots past the spot and loops back up to hover) is kept at
     // the video's size in body radii. Longer walks add a straight, smeared fly-in along the captured
@@ -521,7 +556,8 @@
     set(x, y) { this.x = x; this.y = y; this.act = null; }
 
     update(t, dt) {
-      const B = this.buddy, D = B.deform, R = this.radius;
+      const B = this.buddy, D = B.deform;
+      let R = this.radius;
       let s = 1, open = 1;
       const fx = { oy: 0, rot: 0, stretch: 1 };
       D.smear = 0; D.capSide = null;
@@ -539,6 +575,16 @@
             this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
             s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
           }
+        } else if (a.kind === 'flow') {
+          // flowing into his landing like water: the arrival played from a.ts (the rise to the hover),
+          // eased in from rest, growing or shrinking to his size, the gap to the clip's path melting away
+          const x = clamp(lt / a.ramp), adv = lt < a.ramp ? a.ramp * (x * x * x - (x * x * x * x) / 2) : a.ramp / 2 + (lt - a.ramp);
+          const u = smooth(0, a.ramp, lt), f = sampleClip(FLOWCLIP, a.ts + adv);
+          R = lerp(a.R0, a.R1, Ease.inOutSine(clamp(lt / a.grow))); this.radius = R;
+          const k = 1 - smooth(0, a.blend, lt);
+          this.x = a.ax + f.x * R + a.ox * k; this.y = a.ay + f.y * R + a.oy * k;
+          s = 1 + (f.s - 1) * u; D.smear = f.c * u; D.smearAngle = f.ang; D.capSide = f.side;
+          B.spin = slerp(a.q0, f.q, smooth(0, 0.3, lt)); open = f.open;
         } else if (a.kind === 'walk') {
           const lead = lt < T48;
           const f = sampleClip(ARRIVE, lead ? T48 : lt);
