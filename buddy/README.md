@@ -56,6 +56,31 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
   Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O),
   Muted, Interrupted, Stopped, Saved to memory, Handing off, Reminder set.
+  Working on his own, and handing control back and forth (the parts beside him are plain things:
+  a screen, a clock, a phone, boxes for other agents; he stays exactly himself):
+  - **Working**: heads down, a steady little working bounce, focused eyes glancing side to side,
+    three dots orbiting him on a tilted ring (behind him across the top, in front across the bottom).
+  - **Using the computer**: a screen pops up beside him; his pointer glides about it and clicks
+    (a ripple each time, the button lights up) while his eyes follow it.
+  - **You took over**: your pointer comes in with a ring pulsing round it; he leans back out of the
+    way, relaxed, watching. **Handed back**: it zips off, he springs back, ^ ^ and a check.
+  - **Running a routine**: a clock over his shoulder, hands sweeping, a loop arrow circling it; he
+    checks on it now and then; the status counts up. **Routine paused**: the clock greys and stops
+    with a pause badge, and he settles down to wait.
+  - **Huddle**: two other agents (plain boxes with a sparkle) pop up either side, dotted links draw
+    out to them, pings pass back and forth, a chat pill over whoever is talking; he looks from one
+    to the other and nods along.
+  - **Work came back**: the box he handed off to pops up, a parcel flies back and he catches it
+    (a squash), ^ ^, a check badge.
+  Voice:
+  - **On a call**: a phone handset beside him, sound waves rolling out of it in the rhythm of the
+    talk; he listens and nods now and then. The status counts up ("On a call · 1:05").
+  - **Calling for you**: a phone pops up, three dots light up in turn as it dials, then it rings
+    (a little shake, rings flashing out of both sides) while he watches it, hopeful.
+  - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
+  - **In a meeting**: a size smaller and a shade quieter, soft attentive eyes, a slow nod now and
+    then, jotting notes on a little pad.
+  Hover over him (with a mouse) and a small label under him says what he is doing right now.
   Agentic work states (his own body, with a few parts beside him):
   - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns
     into the ring (a hole opens through him, white glass on lime, deep-blue glass on blue), his
@@ -166,8 +191,18 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Jumping entry (E, his entrance), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
-  Eyes follow cursor (F), Use microphone.
+  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Notice & bounce in,
+  Tuck away, Corner peek, Cursor buddy, Spin screen (L), Compact (V), Roam (R), Eyes follow cursor (F), Use microphone.
+  - **Notice & bounce in**: he pops up off to one side, notices the app (a little start, looking
+    at it), then bounces over to his place in three springy hops (`mascot.hopTo(x, y, n)`).
+  - **Tuck away**: he flies up into a little dark pill at the top centre and stays there, tiny
+    (a live copy of him inside it). When something needs you (a question, an error, Done, a
+    message...) he pops out under it, and tucks back in after. Tap the pill and it opens into a
+    small workspace: what he's doing, for how long, and Pause / Stop / Hide.
+  - **Corner peek**: he leans in from the right edge, half out of view, and watches; tap him to
+    bring him back. (His speech bubble always stays on screen.)
+  - **Cursor buddy**: he follows your pointer around, trailing a little behind it on a soft
+    spring, leaning into the way he is going.
   - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (clip
     frames 190 to 298, about 1.8 s; the dome and eyes were tracked in every frame). The page dims.
     He rises from the bottom edge as a giant dome as wide as the screen and 58% of its height, as in
@@ -217,6 +252,16 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - Dizzy: X X.
   - Plus Sleepy, Sad, Suspicious and Eyes closed, made only with the lids, and Surprised
     (his own eyes a little taller).
+
+- **Looks**: things he can wear, all optional and off by default (Just him). They sit on top of
+  him and never change him, and they fade away while he is a symbol (the lock, ?, the mic...):
+  Party hat, Cap, Crown, Flower, and the **Headset** from the reference clip: a thick green band
+  hugging the top of his head with a thin light gap under it, a big ear cup on the near side with a
+  short boom to a round mic, the far cup peeking out behind him. Putting it on plays as in the clip:
+  it pops up small and tilted over his head, grows as it floats, drops onto him, and he swells a
+  third bigger with it and settles back with a blink (`mascot.buddy.setAccessory('headset', now())`).
+  **Name tag**: a small tag under him, "Buddy – Chief of Staff". Double-click it to edit either
+  part; it is remembered (`buddyName('Buddy', 'Chief of Staff')`, `buddyName(null)` hides it).
 
 Use it in your own UI:
 

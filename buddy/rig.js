@@ -1332,6 +1332,369 @@
 
 
 
+  // ---------------------------------------------------------------- more agent states
+  // The things around him here are plain objects (a screen, a clock, a phone, boxes for other agents);
+  // he stays exactly himself.
+  const FOCUS = [{ ...NEUTRAL_EYE, lid: 0.32, lidBar: 1 }, { ...NEUTRAL_EYE, lid: 0.32, lidBar: 1 }];
+  const CURSOR = 'M0 0L0 27L7.5 20.5L12.5 31L17.5 28.7L12.6 18.5H22Z'; // a pointer arrow, its tip at (0, 0)
+  const TICK = 'M-12 1L-3 10L13 -8';
+  const okBadge = (t0, t1) => (t) => {
+    const b = Ease.outBack(seg(t, t0, t0 + 0.3), 2.6) * (1 - Ease.inBack(seg(t, t1, t1 + 0.35), 1.6));
+    return badge('ok', { d: TICK, stroke: 'eye', sw: 7.5, cap: 'round', dash: Ease.outCubic(seg(t, t0 + 0.15, t0 + 0.45)) }, b);
+  };
+
+  // Working (busy in general): heads down, a steady little working bounce, focused eyes glancing from
+  // side to side, and three dots orbiting him (behind him across the top, in front across the bottom)
+  function busyPose(t) {
+    const on = Ease.outCubic(seg(t, 0.05, 0.5));
+    const beat = (t * 1.6) % 1, up = beat < 0.5 ? Math.sin(Math.PI * beat / 0.5) : 0;
+    const land = beat > 0.5 && beat < 0.7 ? Math.sin(Math.PI * seg(beat, 0.5, 0.7)) : 0;
+    const props = [];
+    for (let i = 0; i < 3; i++) {
+      // (a tilted ring round him: high on the left behind him, low on the right in front)
+      const a = t * 2.4 + (i * TAU) / 3, sn = Math.sin(a), cs = Math.cos(a), x = cs * 1.4, y = sn * 0.36;
+      props.push({ id: 'orb' + i, d: circ(0.1), fill: 'body', x: x * 0.985 - y * 0.17, y: -0.08 + x * 0.17 + y * 0.985, s: on * (0.78 + 0.28 * sn), back: sn < 0 });
+    }
+    const g = Math.sin(t * 1.15);
+    return pose({
+      gaze: { yaw: REST.yaw + 9 * g, pitch: REST.pitch - 5, roll: 0 }, eyes: FOCUS, props,
+      xf: { ty: -0.06 * up * on, sy: 1 + (0.03 * up - 0.05 * land) * on, sx: 1 + 0.04 * land * on, py: 1 },
+    });
+  }
+
+  // Using the computer: a screen pops up beside him and he works it: his pointer glides about and
+  // clicks (a ripple on each click, the thing clicked lights up), his eyes following it
+  const SCR = { x: 1.78, y: -0.5, w: 1.18, h: 0.82 };
+  const SCR_SPOTS = [[0.22, 0.36], [0.74, 0.58], [0.36, 0.8], [0.8, 0.3]];
+  function computerPose(t) {
+    const s = pop(t, 0.05, 0.42), ps = pop(t, 0.35, 0.6), lt = Math.max(0, t - 0.45), per = 1.15;
+    const k = Math.floor(lt / per), u = (lt % per) / per, A = SCR_SPOTS[k % 4], Bp = SCR_SPOTS[(k + 1) % 4];
+    const e = Ease.inOutCubic(seg(u, 0, 0.6)), L = -SCR.w / 2, T = -SCR.h / 2;
+    const px = SCR.x + L + lerp(A[0], Bp[0], e) * SCR.w, py = SCR.y + T + lerp(A[1], Bp[1], e) * SCR.h;
+    const press = u > 0.62 && u < 0.76 ? Math.sin(Math.PI * seg(u, 0.62, 0.76)) : 0, rip = seg(u, 0.66, 1);
+    const at = { x: SCR.x, y: SCR.y, s, ax: 0, ay: SCR.h / 2 + 0.2 };
+    const props = [
+      { id: 'scrStand', d: `M0 ${f2((SCR.h / 2) * U)}V${f2((SCR.h / 2 + 0.17) * U)}M-24 ${f2((SCR.h / 2 + 0.19) * U)}H24`, stroke: 'body', sw: 9, ...at },
+      { id: 'scr', d: rr(L, T, SCR.w, SCR.h, 0.1), fill: '#ffffff', stroke: 'body', sw: 9, ...at },
+      { id: 'scrBar', d: rr(L + 0.06, T + 0.06, SCR.w - 0.12, 0.1, 0.05), fill: 'soft', ...at },
+      { id: 'scrL1', d: rr(L + 0.12, T + 0.27, 0.5, 0.07, 0.035), fill: '#e3e5ea', ...at },
+      { id: 'scrL2', d: rr(L + 0.12, T + 0.41, 0.36, 0.07, 0.035), fill: '#e3e5ea', ...at },
+      { id: 'scrBtn', d: rr(SCR.w * 0.62 + L, T + 0.5, 0.36, 0.17, 0.085), fill: 'body', ...at, opacity: 0.45 + 0.55 * (k % 2 ? rip : 1 - rip) },
+    ];
+    if (t > 0.45 && u > 0.66) props.push({ id: 'scrRip', d: circ(0.05 + 0.14 * Ease.outCubic(rip)), stroke: 'body', sw: 5, x: px, y: py, opacity: (1 - rip) * ps });
+    props.push({ id: 'ptr', d: CURSOR, fill: INK, stroke: '#ffffff', sw: 3, x: px, y: py, s: ps * (1 - 0.14 * press) });
+    const lx = (px - SCR.x) / SCR.w, ly = (py - SCR.y) / SCR.h, on = Ease.inOutSine(seg(t, 0.1, 0.5));
+    return pose({
+      gaze: { yaw: REST.yaw + (16 + 8 * lx) * on, pitch: REST.pitch + (6 - 10 * ly) * on, roll: 0 }, eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props, xf: { rot: 3 * on - 1.5 * press, py: 1 },
+    });
+  }
+
+  // You took over: your pointer comes in (a ring pulsing round it) and he leans back out of the way,
+  // relaxed, watching you work.
+  function takeoverPose(t) {
+    const inn = Ease.outCubic(seg(t, 0.1, 0.75)), lean = Ease.inOutSine(seg(t, 0.3, 0.9));
+    const wx = Math.sin(t * 0.9) * 0.2, wy = Math.sin(t * 1.3 + 1) * 0.12;
+    const px = lerp(2.6, 1.18, inn) + wx * inn, py = lerp(-1.9, -1.0, inn) + wy * inn, ring = (t * 0.8) % 1;
+    return pose({
+      gaze: { yaw: REST.yaw + (13 + 16 * wx) * inn, pitch: REST.pitch + (10 + 18 * wy) * inn, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, lid: 0.2 * lean }, { ...NEUTRAL_EYE, lid: 0.2 * lean }],
+      props: [
+        { id: 'tkRing', d: circ(0.14 + 0.2 * ring), stroke: 'body', sw: 6, x: px, y: py, opacity: inn * (1 - ring) },
+        { id: 'tkPtr', d: CURSOR, fill: INK, stroke: '#ffffff', sw: 3, x: px, y: py, s: 1.45 * Math.max(0.02, inn) },
+      ],
+      xf: { rot: -6 * lean, tx: -0.08 * lean, py: 1 },
+    });
+  }
+  // Handed back: your pointer zips off, he hops back to his spot, ^ ^, and a check badge. (Idle follows.)
+  const handbackOk = okBadge(0.75, 1.9);
+  function handbackPose(t) {
+    const out = Ease.inCubic(seg(t, 0.05, 0.45)), back = 1 - Ease.outBack(seg(t, 0.25, 0.65), 2);
+    const hop = Math.sin(Math.PI * seg(t, 0.4, 0.8)), look = 1 - seg(t, 0.25, 0.6);
+    const props = out < 1 ? [{ id: 'tkPtr', d: CURSOR, fill: INK, stroke: '#ffffff', sw: 3, x: lerp(1.18, 2.9, out), y: lerp(-1.0, -2.1, out), s: 1.45 }] : [];
+    return pose({
+      gaze: { yaw: REST.yaw + 14 * look, pitch: REST.pitch + 12 * look + 3, roll: 0 },
+      eyes: t > 0.7 && t < 1.9 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: [...props, ...handbackOk(t)],
+      xf: { rot: -6 * back, tx: -0.08 * back, ty: -0.12 * hop, py: 1 },
+    });
+  }
+
+  // Running a routine: a clock pops up over his shoulder, its hands sweeping round, a loop arrow
+  // circling it; every so often he looks up to check on it.
+  // Routine paused: the clock greys and stops, a pause badge on it, and he settles down to wait.
+  const CLK = { x: 1.02, y: -1.04, r: 0.3 };
+  function clockProps(s, mins, loop, col, loopOp = 1) {
+    const at = { x: CLK.x, y: CLK.y, s }, a1 = 4.3, R = CLK.r + 0.15;
+    const ex = Math.cos(a1) * R, ey = Math.sin(a1) * R, tx = -Math.sin(a1), ty = Math.cos(a1), h = 0.075;
+    const head = P([[ex + tx * h * 1.3, ey + ty * h * 1.3], [ex + Math.cos(a1) * h, ey + Math.sin(a1) * h], [ex - Math.cos(a1) * h, ey - Math.sin(a1) * h]]);
+    return [
+      { id: 'clkLoop', d: arcD(R, 0.1, a1), stroke: col, sw: 6, cap: 'round', ...at, rot: loop, opacity: loopOp },
+      { id: 'clkHead', d: head, fill: col, stroke: col, sw: 3, ...at, rot: loop, opacity: loopOp },
+      { id: 'clkFace', d: circ(CLK.r), fill: '#ffffff', stroke: col, sw: 8, ...at },
+      { id: 'clkH', d: 'M0 0V-14', stroke: col, sw: 7, cap: 'round', ...at, rot: mins / 12 },
+      { id: 'clkM', d: 'M0 0V-21', stroke: col, sw: 5.5, cap: 'round', ...at, rot: mins },
+      { id: 'clkPin', d: circ(0.035), fill: col, ...at },
+    ];
+  }
+  function routinePose(t) {
+    const s = pop(t, 0.05, 0.4), cyc = t % 3.2, check = Math.sin(Math.PI * seg(cyc, 1.7, 2.8));
+    return pose({
+      gaze: { yaw: REST.yaw + 10 * check, pitch: REST.pitch + 18 * check, roll: 0 },
+      eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: clockProps(s, 90 + t * 200, t * 50, 'body'),
+      xf: { ty: -0.025 * Math.abs(Math.sin(t * 3.3)), py: 1 },
+    });
+  }
+  function routinePausedPose(t) {
+    const g = Ease.inOutSine(seg(t, 0.05, 0.5)), b = Ease.outBack(seg(t, 0.25, 0.55), 2.4);
+    const grey = g > 0.5 ? '#b4baa9' : 'body', bx = CLK.x + 0.25, by = CLK.y + 0.24;
+    const br = 1 + 0.012 * Math.sin(t * 1.5) * seg(t, 0.6, 1.4);
+    return pose({
+      sil: { k: br },
+      gaze: { yaw: REST.yaw + 6 * g, pitch: REST.pitch + 10 * g, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, lid: 0.3 * g, lidAngle: -6 }, { ...NEUTRAL_EYE, lid: 0.3 * g, lidAngle: -6 }],
+      props: [
+        ...clockProps(1, 90, 0, grey, 1 - 0.5 * g),
+        { id: 'clkPB', d: circ(0.15), fill: INK, stroke: '#ffffff', sw: 5, x: bx, y: by, s: b },
+        { id: 'clkPB1', d: rr(-0.06, -0.065, 0.04, 0.13, 0.018), fill: '#ffffff', x: bx, y: by, s: b },
+        { id: 'clkPB2', d: rr(0.02, -0.065, 0.04, 0.13, 0.018), fill: '#ffffff', x: bx, y: by, s: b },
+      ],
+      tint: { color: '#c9d6a6', amt: 0.25 * g },
+    });
+  }
+
+  // Huddle: two other agents (plain boxes with a sparkle, like the one he hands off to) pop up on
+  // either side, dotted links draw out to them, and pings pass back and forth while he looks from
+  // one to the other and nods along; whoever is "talking" gets three little dots over it.
+  const HUD_PATH = (side) => (u) => {
+    const p0 = [0.98 * side, -0.3], c = [1.32 * side, -0.88], p1 = [1.7 * side, -0.16];
+    return [0, 1].map((i) => (1 - u) * (1 - u) * p0[i] + 2 * (1 - u) * u * c[i] + u * u * p1[i]);
+  };
+  function huddlePose(t) {
+    const props = [], turn = Math.floor(Math.max(0, t - 0.9) / 1.6), talk = turn % 2 ? -1 : 1, ct = Math.max(0, t - 0.9) % 1.6;
+    for (const side of [-1, 1]) {
+      const pt = HUD_PATH(side), k = side > 0 ? 'R' : 'L', d0 = side > 0 ? 0 : 0.12;
+      const box = Ease.outBack(seg(t, 0.05 + d0, 0.4 + d0), 2.2), path = seg(t, 0.3 + d0, 0.7 + d0);
+      for (let i = 1; i < 7; i++) { const u = i / 7, [x, y] = pt(u); props.push({ id: 'hu' + k + i, d: circ(0.035), fill: 'body', x, y, s: clamp((path - u * 0.9) * 8), opacity: 0.55 }); }
+      const speaking = t > 0.9 && talk === side, bump = speaking ? Math.sin(Math.PI * seg(ct, 0, 0.25)) : 0;
+      const [bx, by] = pt(1), bob = 0.03 * Math.sin(t * 2.6 + side);
+      props.push({ id: 'hub' + k, d: rr(-0.25, -0.25, 0.5, 0.5, 0.11), stroke: 'body', sw: 9, x: bx, y: by + bob, s: box * (1 + 0.1 * bump) });
+      props.push({ id: 'hus' + k, d: sparkle(0, 0, 0.13), fill: 'body', x: bx, y: by + bob, s: box, rot: t * 60 * side });
+      // a little chat pill over whoever is talking, its three dots bobbing
+      const chat = speaking ? Ease.outBack(seg(ct, 0.05, 0.3), 2.2) * (1 - Ease.inBack(seg(ct, 1.3, 1.5), 1.6)) : 0, cy = by + bob - 0.52;
+      props.push({ id: 'huc' + k, d: rr(-0.27, -0.12, 0.54, 0.24, 0.12), fill: '#ffffff', stroke: 'body', sw: 5, x: bx, y: cy, s: chat, ax: 0, ay: 0.12 });
+      for (let j = 0; j < 3; j++) props.push({ id: 'hut' + k + j, d: circ(0.04), fill: INK, x: bx - 0.13 + j * 0.13, y: cy - 0.03 * Math.max(0, Math.sin(t * 9 - j * 0.9)), s: chat });
+      // a ping along the link: from whoever just talked to him, then from him to the other
+      if (t > 0.9 && ct < 0.8) {
+        const u = Ease.inOutSine(ct / 0.8), toHim = talk === side, [x, y] = pt(toHim ? 1 - u : u);
+        if (toHim || talk !== side) props.push({ id: 'hup' + k, d: circ(0.06), fill: 'body', x, y, opacity: Math.sin(Math.PI * ct / 0.8) * (toHim ? 1 : 0.6) });
+      }
+    }
+    const look = t < 0.9 ? 0 : talk, lk = Ease.inOutSine(seg(ct, 0, 0.35)), prev = turn > 0 ? -talk : 0;
+    const yaw = lerp(prev, look, lk), nod = Math.sin(Math.PI * seg(ct, 0.6, 0.95));
+    return pose({
+      gaze: { yaw: REST.yaw + 17 * yaw, pitch: REST.pitch + 5 - 6 * nod, roll: 0 }, eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props, xf: { rot: 3 * yaw, py: 1 },
+    });
+  }
+
+  // Work came back: the box he handed off to pops up, a parcel flies back out of it along the dotted
+  // path and he catches it (a squash), ^ ^, then a check badge on his shoulder. (Idle follows.)
+  const workbackOk = okBadge(1.25, 2.4);
+  function workbackPose(t) {
+    const box = Ease.outBack(seg(t, 0.05, 0.38), 2.2) * (1 - Ease.inBack(seg(t, 1.45, 1.75), 1.6));
+    const path = seg(t, 0.2, 0.5) * (1 - seg(t, 1.25, 1.5)), fly = seg(t, 0.6, 1.02), got = Math.sin(Math.PI * seg(t, 1.0, 1.3));
+    const props = [];
+    for (let i = 1; i < 7; i++) { const u = i / 7, [x, y] = handPt(u); props.push({ id: 'hd' + i, d: circ(0.035), fill: 'body', x, y, s: clamp((path - (1 - u) * 0.9) * 8), opacity: 0.55 }); }
+    const [bx, by] = HAND.p1, out = Math.sin(Math.PI * seg(t, 0.5, 0.75));
+    props.push({ id: 'box', d: rr(-0.25, -0.25, 0.5, 0.5, 0.11), stroke: 'body', sw: 9, x: bx, y: by, s: box * (1 + 0.14 * out) });
+    props.push({ id: 'boxS', d: sparkle(0, 0, 0.13), fill: 'body', x: bx, y: by, s: box, rot: t * 120 });
+    if (t > 0.5 && fly < 1) {
+      const u = Ease.inOutSine(fly), [x, y] = handPt(1 - u);
+      props.push({ id: 'parcel', d: rr(-0.11, -0.11, 0.22, 0.22, 0.05), fill: 'body', x, y, s: Ease.outBack(seg(t, 0.5, 0.68), 2.4) * (1 - 0.4 * u * u), rot: -200 * u });
+    }
+    const watch = Ease.inOutSine(seg(t, 0.15, 0.5)) * (1 - Ease.inOutSine(seg(t, 0.9, 1.2)));
+    return pose({
+      gaze: { yaw: REST.yaw + 16 * watch, pitch: REST.pitch + 6 * watch + 3 * got, roll: 0 },
+      eyes: t > 1.05 && t < 2.3 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: [...props, ...workbackOk(t)],
+      xf: { sy: 1 - 0.08 * got, sx: 1 + 0.05 * got, rot: 4 * got, py: 1 },
+    });
+  }
+
+  // On a call: a phone handset beside him, sound waves rolling out of it in the rhythm of the
+  // talk; he listens, looking a little toward it, and nods along now and then
+  // a classic phone handset standing on end: a curved grip with the ear and mouth cups turned toward him
+  const cupD = (cx, cy, ang) => {
+    const a = rad(ang), c = Math.cos(a), sn = Math.sin(a), w = 0.17, h = 0.1;
+    return PR([[-w, -h], [w * 0.6, -h], [w * 0.6, h], [-w, h]].map(([x, y]) => [cx + x * c - y * sn, cy + x * sn + y * c]), 0.06);
+  };
+  const HANDSET = { grip: 'M4 -30Q20 0 4 30', ear: cupD(-0.02, -0.34, -28), mouth: cupD(-0.02, 0.34, 28) };
+  const PH = { x: 1.36, y: -0.42 };
+  function callPose(t) {
+    const s = pop(t, 0.05, 0.4), at = { x: PH.x, y: PH.y, rot: -18, s, ax: 0, ay: 0 };
+    const props = [
+      { id: 'hsG', d: HANDSET.grip, stroke: 'body', sw: 15, cap: 'round', ...at },
+      { id: 'hsE', d: HANDSET.ear, fill: 'body', ...at },
+      { id: 'hsM', d: HANDSET.mouth, fill: 'body', ...at },
+    ];
+    // speech-ish level for the waves: overlapping slow sines, gated into phrases
+    const lv = clamp(0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.1 + 1)) * (Math.sin(t * 0.9) > -0.3 ? 1 : 0.15);
+    for (let i = 0; i < 3; i++) {
+      const q = (t * 1.2 + i / 3) % 1;
+      props.push({ id: 'hw' + i, d: arcD(0.32 + 0.34 * q, rad(-50), rad(50)), stroke: 'body', sw: 7, cap: 'round', x: PH.x + 0.05, y: PH.y, rot: -18, opacity: s * Math.sin(Math.PI * q) * (0.25 + 0.75 * lv) });
+    }
+    const cyc = t % 4, nod = Math.sin(Math.PI * seg(cyc, 2.6, 3.1));
+    return pose({
+      gaze: { yaw: REST.yaw + 10, pitch: REST.pitch + 4 - 8 * nod, roll: 0 }, eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props, xf: { rot: 2.5, py: 1 },
+    });
+  }
+
+  // Calling someone for you: a phone pops up, three dots light up in turn on its screen as it dials,
+  // then it rings (a little shake, rings flashing out of both sides); he watches it, hopeful
+  const CPH = { x: 1.45, y: -0.42 };
+  function callingPose(t) {
+    const s = pop(t, 0.05, 0.4), lt = Math.max(0, t - 0.4), cyc = lt % 1.6, ringing = cyc < 0.8 && t > 0.4;
+    const shake = ringing ? Math.sin(cyc * 55) * 7 * Math.sin(Math.PI * cyc / 0.8) : 0;
+    const at = { x: CPH.x, y: CPH.y, s, rot: shake, ax: 0, ay: 0.42 };
+    const props = [
+      { id: 'cpB', d: rr(-0.24, -0.42, 0.48, 0.84, 0.1), fill: '#ffffff', stroke: 'body', sw: 8, ...at },
+      { id: 'cpSp', d: rr(-0.07, -0.34, 0.14, 0.035, 0.0175), fill: 'body', ...at },
+    ];
+    for (let j = 0; j < 3; j++) {
+      const lit = ((lt * 2.2) % 3) >= j ? 1 : 0.25;
+      props.push({ id: 'cpD' + j, d: rr(-0.165 + j * 0.12 - 0.035 + 0.035, -0.035, 0.07, 0.07, 0.035), fill: INK, ...at, opacity: lit });
+    }
+    props.push({ id: 'cpCall', d: rr(-0.1, 0.18, 0.2, 0.1, 0.05), fill: '#34c759', ...at });
+    for (const k of [-1, 1]) for (let i = 0; i < 2; i++) {
+      const q = ringing ? seg(cyc, i * 0.2, 0.5 + i * 0.2) : 1;
+      props.push({ id: 'cpR' + k + i, d: arcD(0.36 + 0.13 * i + 0.08 * q, k > 0 ? rad(-35) : rad(145), k > 0 ? rad(35) : rad(215)), stroke: 'body', sw: 6, cap: 'round', x: CPH.x, y: CPH.y, opacity: s * Math.sin(Math.PI * q) });
+    }
+    const hope = Ease.inOutSine(seg(t, 0.2, 0.6)), bob = ringing ? 0.025 * Math.abs(Math.sin(cyc * 12)) : 0;
+    return pose({
+      gaze: { yaw: REST.yaw + 15 * hope, pitch: REST.pitch + 8 * hope, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, sy: 1 + 0.06 * hope }, { ...NEUTRAL_EYE, sy: 1 + 0.06 * hope }],
+      props, xf: { ty: -bob, rot: 2 * hope, py: 1 },
+    });
+  }
+
+  // Voice memo: a red record light pulses on his shoulder and a waveform scrolls out beside him
+  // while he listens, eyes on you
+  const WAVE_N = 9, WAVE_X = 1.2;
+  function memoPose(t) {
+    const on = Ease.outCubic(seg(t, 0.05, 0.45)), rec = Ease.outBack(seg(t, 0.1, 0.4), 2.4), pulse = 0.5 + 0.5 * Math.cos(t * 4.2);
+    const props = [
+      { id: 'recHalo', d: circ(0.27), fill: '#f2433a', x: BADGE_AT[0], y: BADGE_AT[1], s: rec * (1 + 0.35 * (1 - pulse)), opacity: 0.25 * pulse },
+      { id: 'recB', d: circ(0.2), fill: '#f2433a', stroke: '#ffffff', sw: 6, x: BADGE_AT[0], y: BADGE_AT[1], s: rec },
+    ];
+    const step = 0.11, sh = (t * 3.2) % 1;
+    for (let i = 0; i < WAVE_N; i++) {
+      const n = Math.floor(t * 3.2) - i, v = 0.5 + 0.5 * Math.sin(n * 2.39) * Math.cos(n * 0.73 + 1.1);
+      const h = (0.06 + 0.36 * v) * on * clamp(1.6 - (i + sh) / WAVE_N * 1.2), x = WAVE_X + (i + sh) * step;
+      props.push({ id: 'wv' + i, d: rr(-0.03, -h / 2, 0.06, Math.max(0.06, h), 0.03), fill: 'body', x, y: -0.12, opacity: on * clamp((WAVE_N - i - sh) / 2) });
+    }
+    const lean = Ease.inOutSine(seg(t, 0.1, 0.5));
+    return pose({
+      gaze: { yaw: REST.yaw - 4 * lean, pitch: REST.pitch + 4 * lean, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, sy: 1.05 }, { ...NEUTRAL_EYE, sy: 1.05 }],
+      props, xf: { s: 1 + 0.012 * Math.sin(t * 9) * lean, py: 1 },
+    });
+  }
+
+  // In a meeting, listening quietly: he goes a size smaller and a shade quieter, eyes soft and
+  // attentive, a slow nod now and then, jotting notes on a little pad beside him
+  function meetingPose(t) {
+    const q = Ease.inOutSine(seg(t, 0.05, 0.7)), cyc = t % 4.6, nod = Math.sin(Math.PI * seg(cyc, 3.2, 3.8));
+    const s = pop(t, 0.3, 0.65), nx = 1.2, ny = 0.36;
+    const props = [{ id: 'pad', d: rr(-0.2, -0.26, 0.4, 0.52, 0.06), fill: '#ffffff', stroke: 'body', sw: 6, x: nx, y: ny, s, rot: 6 }];
+    const w = (t * 0.45) % 1;
+    for (let j = 0; j < 3; j++) {
+      const d = clamp(w * 3 - j);
+      props.push({ id: 'padL' + j, d: `M-12 ${-10 + j * 10}H${j === 2 ? 4 : 12}`, stroke: '#9aa0a8', sw: 3.5, cap: 'round', dash: d, x: nx, y: ny, s, rot: 6, opacity: d > 0 ? 1 : 0 });
+    }
+    return pose({
+      gaze: { yaw: REST.yaw - 4 * q, pitch: REST.pitch + 2 * q - 7 * nod, roll: 0 },
+      eyes: [{ ...NEUTRAL_EYE, lid: 0.26 * q }, { ...NEUTRAL_EYE, lid: 0.26 * q }],
+      props,
+      xf: { s: 1 - 0.12 * q, py: 1 },
+      tint: { color: '#c9d6a6', amt: 0.18 * q },
+    });
+  }
+
+  // ---------------------------------------------------------------- accessories (optional, off by default)
+  // Little things he can wear on top of himself: drawn over him, never changing him. They fade away
+  // while he is a symbol (the lock, ?, the mic...) and come back when he is himself again.
+  // Each is a list of props for a pop-in scale s (0..1); the top of his head is at (0, -1).
+  const ACC_LIST = [
+    { id: 'party', label: 'Party hat' }, { id: 'cap', label: 'Cap' }, { id: 'crown', label: 'Crown' },
+    { id: 'headset', label: 'Headset' }, { id: 'flower', label: 'Flower' },
+  ];
+  const dotD = (cx, cy, r) => { const a = f2((cx - r) * U), b = f2((cx + r) * U), y = f2(cy * U), R = f2(r * U); return `M${a} ${y}A${R} ${R} 0 1 0 ${b} ${y}A${R} ${R} 0 1 0 ${a} ${y}Z`; };
+  const ellD = (rx, ry) => { const a = f2(rx * U), b = f2(ry * U); return `M-${a} 0A${a} ${b} 0 1 0 ${a} 0A${a} ${b} 0 1 0 -${a} 0Z`; };
+  const HS_GREEN = '#008c60';
+  // move a set of props as one piece: turned by rot degrees and scaled by k about his centre, then shifted
+  const asOne = (props, rot, k, dx, dy) => {
+    const c = Math.cos(rad(rot)), sn = Math.sin(rad(rot));
+    return props.map((q) => { const x = q.x || 0, y = q.y || 0; return { ...q, x: (x * c - y * sn) * k + dx, y: (x * sn + y * c) * k + dy, rot: (q.rot || 0) + rot, s: (q.s ?? 1) * k }; });
+  };
+  // putting it on, as in the reference: it pops up small over his head, tilted, grows as it floats,
+  // drops onto him; he swells with it (a third bigger) and settles back, blinking
+  const HS_LAND = 0.62;
+  function headsetOn(age) {
+    const pop = Ease.outBack(seg(age, 0, 0.14), 2.2), grow = Ease.inOutSine(seg(age, 0.12, 0.5)), drop = Ease.inQuad(seg(age, 0.5, HS_LAND));
+    const k = lerp(lerp(0.5, 0.78, grow), 1, drop) * pop;
+    const rot = lerp(lerp(-30, -18, grow), 0, drop), dy = lerp(lerp(-1.12, -1.0, grow), 0, drop);
+    const after = age - HS_LAND, swell = after < 0 ? 0 : after < 0.07 ? Ease.outCubic(after / 0.07) : 1 - Ease.inOutSine(seg(after, 0.07, 0.65));
+    return { k, rot, dy, swell: 0.32 * swell };
+  }
+  const ACCESSORIES = {
+    party: (s) => {
+      const at = { x: 0.16, y: -0.9, s, rot: 14, ax: 0, ay: 0 };
+      return [
+        { id: 'acHat', d: PR([[-0.3, 0.02], [0.3, 0.02], [0, -0.66]], 0.04), fill: '#ff8a1f', ...at },
+        { id: 'acHatS', d: 'M-20 -10L14 -24M-27 2L25 -20M-12 -32L8 -41', stroke: '#ffd23f', sw: 6, cap: 'round', ...at },
+        { id: 'acPom', d: dotD(0, -0.66, 0.09), fill: '#2496e8', ...at },
+      ];
+    },
+    cap: (s) => {
+      const at = { x: 0, y: -0.62, s, rot: -6, ax: 0, ay: 0.1 };
+      return [
+        { id: 'acCap', d: 'M-74 0C-74 -44 -40 -50 0 -50C40 -50 74 -44 74 0Z', fill: '#f2433a', ...at },
+        { id: 'acBrim', d: 'M40 -6Q90 -16 128 0Q92 12 40 6Z', fill: '#c92d25', ...at },
+        { id: 'acBtn', d: dotD(0, -0.5, 0.07), fill: '#c92d25', ...at },
+      ];
+    },
+    crown: (s) => {
+      const at = { x: 0.06, y: -0.93, s, rot: 8, ax: 0, ay: 0.05 };
+      const pts = [[-0.34, 0.06], [-0.4, -0.3], [-0.17, -0.12], [0, -0.38], [0.17, -0.12], [0.4, -0.3], [0.34, 0.06]];
+      return [
+        { id: 'acCrown', d: PR(pts, 0.035), fill: '#ffd23f', stroke: '#e5a800', sw: 4, ...at },
+        { id: 'acGems', d: dotD(-0.4, -0.3, 0.05) + dotD(0.4, -0.3, 0.05), fill: '#2496e8', ...at },
+        { id: 'acGem', d: dotD(0, -0.38, 0.055), fill: '#f2433a', ...at },
+      ];
+    },
+    // the headset from the reference: a thick green band hugging the top of his head (a thin light
+    // gap under it), a big ear cup on the near side with a short boom to a round mic, the far cup just
+    // peeking out behind him
+    headset: (s) => [
+      { id: 'acCupB', d: ellD(0.17, 0.35), fill: HS_GREEN, x: 0.99, y: -0.02, rot: -6, s, back: true },
+      { id: 'acGap', d: arcD(1.0, rad(198), rad(342)), stroke: '#f8f8fc', sw: 17, cap: 'round', s },
+      { id: 'acBand', d: arcD(1.04, rad(194), rad(346)), stroke: HS_GREEN, sw: 17, cap: 'round', s },
+      { id: 'acBoom', d: 'M0 0Q8 18 34 17', stroke: HS_GREEN, sw: 7.5, cap: 'round', x: -0.93, y: 0.4, s },
+      { id: 'acMic', d: ellD(0.15, 0.095), fill: HS_GREEN, x: -0.5, y: 0.57, rot: -8, s },
+      { id: 'acCupF', d: ellD(0.21, 0.4), fill: HS_GREEN, x: -0.98, y: 0.1, rot: 8, s },
+    ],
+    flower: (s) => {
+      const at = { x: -0.62, y: -0.86, s, ax: 0, ay: 0 };
+      return [
+        ...Array.from({ length: 6 }, (_, i) => ({ id: 'acPet' + i, d: `M0 0C-10 -10 -8 -24 0 -27C8 -24 10 -10 0 0Z`, fill: '#ffffff', stroke: '#e8e8ee', sw: 2, ...at, rot: i * 60 + 10 })),
+        { id: 'acCore', d: circ(0.08), fill: '#ffd23f', ...at },
+      ];
+    },
+  };
+
   STATES.push(
     { id: 'blocked', label: 'Needs help', duration: 2.9, morph: 0.45, hold: true, pose: blockedPose },
     { id: 'lock', label: 'Lock', duration: 3, morph: 0.55, hold: true, pose: lockPose },
@@ -1360,6 +1723,18 @@
     { id: 'memory', label: 'Saved to memory', duration: 2.7, morph: 0.3, hold: true, pose: memoryPose },
     { id: 'handoff', label: 'Handing off', duration: 3.3, morph: 0.35, hold: true, pose: handoffPose },
     { id: 'reminder', label: 'Reminder set', duration: 2.9, morph: 0.3, hold: true, pose: reminderPose },
+    { id: 'busy', label: 'Working', duration: 3, morph: 0.4, hold: true, pose: busyPose },
+    { id: 'computer', label: 'Using the computer', duration: 4.6, morph: 0.4, hold: true, pose: computerPose },
+    { id: 'takeover', label: 'You took over', duration: 3, morph: 0.4, hold: true, pose: takeoverPose },
+    { id: 'handback', label: 'Handed back', duration: 2.4, morph: 0.25, hold: true, pose: handbackPose },
+    { id: 'routine', label: 'Running a routine', duration: 3.2, morph: 0.4, hold: true, pose: routinePose },
+    { id: 'routinePaused', label: 'Routine paused', duration: 3, morph: 0.4, hold: true, pose: routinePausedPose },
+    { id: 'huddle', label: 'Huddle', duration: 4.1, morph: 0.4, hold: true, pose: huddlePose },
+    { id: 'workback', label: 'Work came back', duration: 2.8, morph: 0.3, hold: true, pose: workbackPose },
+    { id: 'call', label: 'On a call', duration: 4, morph: 0.4, hold: true, pose: callPose },
+    { id: 'calling', label: 'Calling', duration: 3.2, morph: 0.4, hold: true, pose: callingPose },
+    { id: 'memo', label: 'Voice memo', duration: 3, morph: 0.4, hold: true, pose: memoPose },
+    { id: 'meeting', label: 'In a meeting', duration: 4.6, morph: 0.5, hold: true, pose: meetingPose },
     { id: 'summon', label: 'Summon', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: (t) => summonPose(t, 'his') },
     { id: 'summonClip', label: 'Summon (clip eyes)', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: (t) => summonPose(t, 'clip') },
     { id: 'wave', label: 'Wave', duration: 2.72, morph: 0.12, hold: true, scripted: true, pose: wavePose },
@@ -1605,6 +1980,26 @@
     }
     // a status dot on his shoulder that stays on through any state (null = off)
     // colour theme: 'lime' (his own, black eyes) or 'blue' (white eyes). Shape and motion stay.
+    // accessories: setAccessory('party' | 'cap' | 'crown' | 'headset' | 'flower' | null)
+    // intro: play the putting-on (the headset's drop-on); the mini mirrors skip it
+    setAccessory(id, t, intro = true) { id = ACCESSORIES[id] ? id : null; if (id === this.accessory) return; this.accessory = id; this.accAt = t; this.accIntro = intro; this.accLanded = false; }
+    wear(p, t, dt) {
+      const id = this.accessory || this.accWas;
+      const want = this.accessory && !this.shaped && this.form.eyes > 0.5 ? 1 : 0;
+      this.accA = (this.accA || 0) + (want - (this.accA || 0)) * (1 - Math.exp(-dt * (want ? 6 : 12)));
+      if (this.accessory) this.accWas = this.accessory;
+      if (!id || this.accA < 0.01) { if (!this.accessory) this.accWas = null; return; }
+      const age = t - (this.accAt || 0);
+      if (id === 'headset' && this.accessory && this.accIntro && age < 1.4) {
+        const h = headsetOn(age);
+        p.props = [...p.props, ...asOne(ACCESSORIES.headset(this.accA), h.rot, h.k, 0, h.dy)];
+        if (h.swell > 0) p.xf = { ...p.xf, s: p.xf.s * (1 + h.swell) };
+        if (age >= HS_LAND && !this.accLanded) { this.accLanded = true; this.kick(-45); this.blink(t); }
+        return;
+      }
+      const pop = this.accessory ? Ease.outBack(clamp(age / 0.38), 2.4) : 1;
+      p.props = [...p.props, ...ACCESSORIES[id](pop * this.accA)];
+    }
     setTheme(name) {
       const th = THEMES[name] || THEMES.lime;
       this.theme = THEMES[name] ? name : 'lime';
@@ -1668,6 +2063,7 @@
     compose(t) {
       const def = STATE.get(this.state), face = this.faceAt(t);
       const cur = this.posed(def, Math.max(0, t - this.tState), face);
+      this.shaped = !!cur.sil.shape || !!cur.face2d || !!cur.lens || !!def.scripted || cur.pause > 0.05;
       const age = t - this.tState;
       if (age >= def.morph) return cur;
       const from = this.frozen || (this.prev ? this.posed(STATE.get(this.prev), Math.max(0, t - this.tPrev), face) : null);
@@ -1682,6 +2078,7 @@
       sp.vel += (-kS * sp.x - dS * sp.vel) * dt; sp.x += sp.vel * dt;
       VOICE.now = t;
       const p = this.formed(withRadii(this.compose(t)));
+      this.wear(p, t, dt);
       const showEyes = p.eyeAlpha > 0.01;
       const look = this.lookAt_(t);
       // scripted states (the wave from the clip) carry their own eyes: no idle blinks or eye wander on top
@@ -2085,5 +2482,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { SUMMON_LEN, SUMMON_CUT, SUMMON_DIVE, WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
+  window.BuddyRig = { ACC_LIST, SUMMON_LEN, SUMMON_CUT, SUMMON_DIVE, WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();

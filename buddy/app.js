@@ -14,6 +14,7 @@
   const hint = document.getElementById('hint');
   const dock = document.querySelector('.dock');
   const cap = document.getElementById('cap');
+  const notch = document.getElementById('notch');
   const now = () => window.BuddyRig.Clock.now(); // his clock: stops while he is off screen
   const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 
@@ -87,10 +88,24 @@
     { id: 'handoff', label: 'Handing off', status: 'Handed off · waiting', key: null, state: 'handoff', expr: 'neutral', follow: 0, live: true },
     { id: 'reminder', label: 'Reminder set', key: null, state: 'reminder', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.85 },
     { id: 'offline', label: 'Offline', key: 'o', state: 'offline', expr: 'neutral', follow: 0, morph: true, breath: 0.004, sway: 0.4 },
+    // working for you on its own (a computer, a routine, other agents) and handing control back and forth
+    { id: 'busy', label: 'Working', status: 'Working on it', key: null, state: 'busy', expr: 'neutral', follow: 0, live: true, ack: true },
+    { id: 'computer', label: 'Using the computer', key: null, state: 'computer', expr: 'neutral', follow: 0, live: true, ack: true },
+    { id: 'takeover', label: 'You took over', status: 'You\u2019re in control', key: null, state: 'takeover', expr: 'neutral', follow: 0, sway: 0.5 },
+    { id: 'handback', label: 'Handed back', status: 'Back to me \u00b7 thanks!', key: null, state: 'handback', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.3 },
+    { id: 'routine', label: 'Running a routine', status: 'Running your routine', key: null, state: 'routine', expr: 'neutral', follow: 0, live: true, timer: true },
+    { id: 'routinePaused', label: 'Routine paused', key: null, state: 'routinePaused', expr: 'neutral', follow: 0, breath: 0, sway: 0.3 },
+    { id: 'huddle', label: 'Huddle', status: 'Huddling with 2 agents', key: null, state: 'huddle', expr: 'neutral', follow: 0, live: true },
+    { id: 'workback', label: 'Work came back', status: 'Work came back', key: null, state: 'workback', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.75 },
+    // voice
+    { id: 'call', label: 'On a call', key: null, state: 'call', expr: 'neutral', follow: 0, live: true, timer: true },
+    { id: 'calling', label: 'Calling for you', status: 'Calling for you', key: null, state: 'calling', expr: 'neutral', follow: 0, live: true },
+    { id: 'memo', label: 'Voice memo', status: 'Recording a memo', key: null, state: 'memo', expr: 'neutral', follow: 0, live: true, timer: true },
+    { id: 'meeting', label: 'In a meeting', status: 'In a meeting \u00b7 taking notes', key: null, state: 'meeting', expr: 'neutral', follow: 0, live: true, breath: 0.005, sway: 0.4, timer: true },
   ];
   const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline', 'muted'];
   // work states he acknowledges with a nod before starting (when he wasn't already working)
-  const WORK = new Set(['waiting', 'thinking', 'working']);
+  const WORK = new Set(['waiting', 'thinking', 'working', 'busy', 'computer']);
   let agent = AGENT[0];
   let oneShot = null; // a short reaction played over the agent state
   let shakeAt = -10;
@@ -102,6 +117,14 @@
   let idleClip = null, idleNext = 6, lookScript = null;
   let autoNext = null;     // { id, at }: a state that hands over to another on its own (Done -> Idle)
 
+  // the status line; timed states (a call, a memo, a routine, a meeting) count up: "On a call · 1:05"
+  let agentAt = 0, statusKey = '';
+  function statusText(t = now()) {
+    const a = agent, base = a.status || a.label;
+    if (!a.timer) return base;
+    const s = Math.max(0, Math.floor(t - agentAt));
+    return `${base} \u00b7 ${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
   function setAgentState(id) {
     const a = AGENT.find((s) => s.id === id);
     if (!a) return;
@@ -117,9 +140,10 @@
       if (B.state !== 'idle') B.setState('idle', t);
       mascot.nod(); pending = { state: a.state, at: t + 0.5 };
     } else if (B.state === a.state && a.state !== 'idle') B.restart(t); else B.setState(a.state, t);
-    if (a.enter) a.enter();
+    if (!placeFor(a) && a.enter) a.enter();
     mascot.breath = a.breath ?? 0.01; B.breathPeriod = a.breathPeriod ?? 3.6; mascot.sway = a.sway ?? 1;
-    statusEl.querySelector('b').textContent = a.status || a.label;
+    agentAt = t; statusKey = '';
+    statusEl.querySelector('b').textContent = statusText(t);
     statusEl.classList.toggle('live', !!a.live);
     statusEl.classList.toggle('help', a.id === 'blocked');
     mark('agent', a.id); mark('morph', a.morph ? a.state : null);
@@ -279,6 +303,10 @@
     { id: 'leave', label: 'Leave', key: null, run: leaveNow },
     { id: 'spinme', label: 'Give him a spin', key: 'j', run: () => { if (canRoll()) { takeHold(); mascot.spinDemo(); } } },
     { id: 'pop', label: 'Pop in', key: 'i', run: popInNow },
+    { id: 'notice', label: 'Notice & bounce in', key: null, run: () => noticeBounce() },
+    { id: 'tuck', label: 'Tuck away', key: null, toggle: () => setPlace('tuck') },
+    { id: 'peek', label: 'Corner peek', key: null, toggle: () => setPlace('peek') },
+    { id: 'cursor', label: 'Cursor buddy', key: null, toggle: () => setPlace('cursor') },
     { id: 'big', label: 'Spin screen', key: 'l', toggle: () => setBig(!big) },
     { id: 'compact', label: 'Compact', key: 'v', toggle: () => setCompact(!B.compact) },
     { id: 'mic', label: 'Use microphone', key: null, toggle: () => toggleMic() },
@@ -288,7 +316,7 @@
 
   // ---- dock
   const rows = {};
-  for (const id of ['agent', 'morph', 'move', 'face']) rows[id] = document.getElementById('tab-' + id);
+  for (const id of ['agent', 'morph', 'move', 'face', 'looks']) rows[id] = document.getElementById('tab-' + id);
   function chip(row, label, key, onClick, icon) {
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'chip';
@@ -299,7 +327,7 @@
     rows[row].appendChild(b);
     return b;
   }
-  const chips = { agent: new Map(), morph: new Map(), move: new Map(), face: new Map() };
+  const chips = { agent: new Map(), morph: new Map(), move: new Map(), face: new Map(), looks: new Map() };
   function mark(row, id) { for (const [k, b] of chips[row]) b.classList.toggle('on', k === id); }
 
   for (const a of AGENT) chips.agent.set(a.id, chip('agent', a.label, a.key, () => setAgentState(a.id)));
@@ -333,6 +361,16 @@
       statusEl.querySelector('b').textContent = e.label; statusEl.classList.remove('live');
     }, svg));
   }
+  // Looks: optional things he can wear (none by default; they never change him), and a name tag
+  const { ACC_LIST } = window.BuddyRig;
+  function wear(id, save = true) {
+    B.setAccessory(id, now(), save); // (the putting-on plays when you pick it, not when the page opens wearing it)
+    for (const [k, c] of chips.looks) if (k !== 'name') c.classList.toggle('on', k === (id || 'none'));
+    if (save) try { localStorage.setItem('buddy-acc', id || ''); } catch (e) { /* private mode */ }
+  }
+  chips.looks.set('none', chip('looks', 'Just him', null, () => wear(null)));
+  for (const a of ACC_LIST) chips.looks.set(a.id, chip('looks', a.label, null, () => wear(B.accessory === a.id ? null : a.id)));
+  chips.looks.set('name', chip('looks', 'Name tag', null, () => setNameTag(!NT.on)));
   for (const tab of document.querySelectorAll('.tab')) {
     tab.addEventListener('click', (e) => {
       e.stopPropagation();
@@ -370,6 +408,8 @@
     if (SUMMON.on) return;
     hint.classList.add('gone');
     if (big) { if (P.asleep) { wake(); return; } touched(); }
+    if (PL.mode === 'peek' && onHim(e)) { setPlace('home'); return; }
+    if (PL.mode === 'tuck' && !PL.out) return;
     if (onHim(e) && (!mascot.moving || canRoll())) {
       press = { id: e.pointerId, x: e.clientX, y: e.clientY, drag: false, at: now(), squish: false };
       try { stage.setPointerCapture(e.pointerId); } catch (_) { /* fine without */ }
@@ -377,6 +417,7 @@
       return;
     }
     if (big) return; // the big one stays put: drag him to spin him, tap him to poke him
+    if (PL.mode !== 'home') return; // (tucked away, peeking or following your cursor: he stays where he is)
     stopIdleClip();
     const p = safe(e.clientX, e.clientY);
     travel(p.x, p.y);
@@ -425,7 +466,11 @@
   });
   addEventListener('resize', () => {
     mascot.radius = radiusNow();
-    if (!mascot.busy) { const p = big ? bigSpot() : safe(mascot.x, mascot.y); mascot.set(p.x, p.y); }
+    if (!mascot.busy) {
+      const p = big ? bigSpot() : PL.mode === 'tuck' && !PL.out ? notchAt() : PL.mode === 'peek' ? peekSpot() : safe(mascot.x, mascot.y);
+      mascot.set(p.x, p.y);
+      if (PL.mode === 'tuck' && !PL.out) mascot.shrink = mascot.shrinkNow = NOTCH_R / mascot.radius;
+    }
   });
 
   // ---- compact mode
@@ -438,6 +483,7 @@
   }
   // big <-> small: he pops back in at the new size, in his new spot
   function setBig(on) {
+    if (on && PL.mode !== 'home') setPlace('home');
     big = on;
     if (on && B.compact) { B.compact = false; chips.move.get('compact').classList.remove('on'); }
     // the spin screen is its own state: he is just himself there (idle), and wakes up fresh
@@ -654,6 +700,10 @@
   const mini = miniSvg ? new window.Buddy(miniSvg, { compact: true, wander: 0.5, float: false }) : null;
   const M = { look: null, badge: null, ts: null, n: 0, dt: 0 };
   if (mini) mini.form = B.form;
+  // (and the one in the tuck-away pill)
+  const nminiSvg = document.getElementById('nmini');
+  const nmini = nminiSvg ? new window.Buddy(nminiSvg, { compact: true, wander: 0.5, float: false }) : null;
+  if (nmini) nmini.form = B.form;
 
   // ---- his colour: lime (his own) or blue, the switch at the top right (or ?color=blue). Remembered.
   const colorSw = document.getElementById('colorsw');
@@ -662,6 +712,7 @@
     name = name === 'blue' ? 'blue' : 'lime';
     B.setTheme(name);
     if (mini) mini.setTheme(name);
+    if (nmini) nmini.setTheme(name);
     if (mascot.spitEl) mascot.spitEl.setAttribute('fill', B.colors.body);
     document.body.classList.toggle('theme-blue', name === 'blue');
     if (colorSw) colorSw.setAttribute('aria-checked', name === 'blue');
@@ -669,8 +720,12 @@
   }
   setColor(/[?&]color=blue\b/.test(location.search) ? 'blue' : savedColor, false);
   if (colorSw) colorSw.addEventListener('click', (e) => { e.stopPropagation(); setColor(B.theme === 'blue' ? 'lime' : 'blue'); colorSw.blur(); });
+  // the mirrors: the header's mini Buddy, and the one in the tuck-away pill (updated only while it shows)
+  const MIRRORS = [[mini, M], [nmini, { look: null, badge: null, ts: null, n: 1, dt: 0, when: () => notch.classList.contains('on') }]];
   function updateMini(t, dt) {
-    if (!mini) return;
+    for (const [m, S] of MIRRORS) if (m && (!S.when || S.when())) mirror(m, S, t, dt);
+  }
+  function mirror(mini, M, t, dt) {
     M.dt += dt;
     if (++M.n % 2) return;
     if (mini.state !== B.state) mini.setState(B.state, t);
@@ -680,6 +735,7 @@
     const bc = B.badge && B.badge.on ? B.badge.color : null;
     if (bc !== M.badge) { mini.setBadge(bc, t); M.badge = bc; }
     if (B.look !== M.look) { M.look = B.look; mini.setLook(B.look.mix ? B.look : null, t, B.lookMorph); }
+    if (mini.accessory !== B.accessory) mini.setAccessory(B.accessory, t, false);
     const k = mascot.roll ? 'spin' : mascot.act && mascot.act.kind; // (travel moves tumble the face: the mini keeps his upright)
     mini.blinkAt = B.blinkAt; mini.spin = k === 'spin' || k === 'nod' || k === 'hop' ? B.spin : null; mini.eyeOpen = B.eyeOpen;
     mini.deform.ox = B.deform.ox * 0.5; mini.deform.rot = B.deform.rot * 0.6; mini.deform.oy = B.deform.oy * 0.3;
@@ -787,6 +843,187 @@
       T.top = T.top == null ? top : T.top + (top - T.top) * 0.5;
     }
     tag.style.transform = `translate(${mascot.x.toFixed(1)}px, ${(mascot.y - T.top - 6).toFixed(1)}px)`;
+    // near an edge (the corner peek) the bubble slides back in on screen; its tail stays over his head
+    const hw = bub.offsetWidth / 2, dx = clamp(mascot.x, hw + 10, Math.max(hw + 10, innerWidth - hw - 10)) - mascot.x;
+    const ml = Math.abs(dx) > 0.5 ? dx.toFixed(1) + 'px' : '';
+    if (bub.style.marginLeft !== ml) bub.style.marginLeft = ml;
+  }
+
+  // ---- where he lives on the page. Home: anywhere you send him. Or (Motion tab):
+  //   Tuck away     he flies up into a little dark pill at the top and stays there, tiny. When something
+  //                 needs you (a question, an error, done...) he pops out under it, and tucks back after.
+  //                 Tap the pill and it opens into a small workspace: what he's doing, for how long,
+  //                 and Pause / Stop.
+  //   Corner peek   he leans in from the right edge, half out of view, watching
+  //   Cursor buddy  he follows your pointer around, trailing a little behind it on a soft spring
+  const PL = { mode: 'home', out: false, vx: 0, vy: 0 };
+  const EMERGE = new Set(['blocked', 'attention', 'question', 'locked', 'error', 'done', 'message', 'warning', 'gotit', 'celebrate', 'workback', 'handback', 'speaking']);
+  const NOTCH_R = 15; // his size inside the pill, in px
+  const notchAt = () => ({ x: innerWidth / 2, y: 12 + 19 });
+  function showHim(on) { mascot.layer.style.visibility = on ? '' : 'hidden'; notch.classList.toggle('has', !on); }
+  function tuckIn() {
+    PL.out = false;
+    const n = notchAt();
+    notch.classList.add('on');
+    mascot.shrink = NOTCH_R / mascot.radius;
+    if (mascot.layer.style.visibility === 'hidden') return Promise.resolve();
+    if (B.state !== agent.state && !oneShot) B.setState(agent.state, now());
+    return mascot.glide(n.x, n.y, 0.55).then(() => { if (PL.mode === 'tuck' && !PL.out) showHim(false); });
+  }
+  // out of the pill and down under it (then the state's own move, e.g. Done's catch)
+  function emerge() {
+    if (notch.classList.contains('open')) return Promise.resolve(false);
+    const n = notchAt(), R = mascot.radius;
+    if (!PL.out) { mascot.set(n.x, n.y); mascot.shrinkNow = NOTCH_R / R; }
+    PL.out = true; showHim(true);
+    mascot.shrink = 1;
+    return mascot.glide(n.x, n.y + 26 + R * 2.4, 0.5).then(() => true);
+  }
+  function peekSpot() {
+    const R = mascot.radius, dockTop = dock.getBoundingClientRect().top;
+    return { x: innerWidth - R * 0.42, y: clamp(dockTop - R * 1.5, 64 + R * 2.2, innerHeight * 0.62) };
+  }
+  function setPlace(mode) {
+    if (big || SUMMON.on) return false;
+    if (mode === PL.mode) mode = 'home';
+    const prev = PL.mode;
+    PL.mode = mode;
+    for (const id of ['tuck', 'peek', 'cursor']) { const c = chips.move.get(id); if (c) c.classList.toggle('on', id === mode); }
+    if (prev === 'tuck') { notch.classList.remove('on', 'open', 'has'); mascot.layer.style.visibility = ''; }
+    mascot.tilt = 0; mascot.shrink = 1; PL.vx = PL.vy = 0;
+    stopIdleClip();
+    if (mascot.act && mascot.act.kind !== 'blink') mascot.set(mascot.x, mascot.y);
+    if (mode === 'tuck') {
+      if (prev === 'tuck') return true;
+      if (EMERGE.has(agent.id)) { notch.classList.add('on'); mascot.shrink = 1; PL.out = true; const n = notchAt(); mascot.glide(n.x, n.y + 26 + mascot.radius * 2.4, 0.6); }
+      else tuckIn();
+    } else if (mode === 'peek') {
+      const p = peekSpot();
+      mascot.tilt = -22;
+      mascot.glide(p.x, p.y, 0.75).then(() => { if (PL.mode === 'peek') { B.blink(now()); B.kick(-14); } });
+    } else if (mode === 'home' && prev !== 'cursor') {
+      if (prev === 'tuck' && !PL.out) { const n = notchAt(); mascot.set(n.x, n.y); mascot.shrinkNow = NOTCH_R / mascot.radius; }
+      const h = home(); travel(h.x, h.y);
+    }
+    PL.out = false;
+    return mode !== 'home';
+  }
+  // a state changes while he is tucked away: out he comes when it needs you, back in when it doesn't
+  function placeFor(a) {
+    if (PL.mode !== 'tuck') return false;
+    if (EMERGE.has(a.id)) {
+      if (PL.out && !mascot.moving) return false;
+      emerge().then((ok) => { if (ok && agent === a && a.enter && !reduced) a.enter(); });
+      return true;
+    }
+    if (PL.out) tuckIn();
+    return false;
+  }
+  // the workspace: the pill opens; its buttons pause / resume and stop him
+  notch.addEventListener('pointerdown', (e) => e.stopPropagation());
+  notch.addEventListener('click', (e) => {
+    e.stopPropagation();
+    const b = e.target.closest('button');
+    if (!b) { if (!notch.classList.contains('open')) openWorkspace(true); return; }
+    const w = b.dataset.ws;
+    if (w === 'close') openWorkspace(false);
+    else if (w === 'pause') setAgentState(agent.id === 'paused' ? (resumeTo === 'paused' ? 'idle' : resumeTo) : 'paused');
+    else if (w === 'stop') setAgentState('stopped');
+  });
+  function openWorkspace(on) {
+    if (on && PL.out) { mascot.set(mascot.x, mascot.y); tuckIn(); }
+    notch.classList.toggle('open', on);
+  }
+  const wsTime = document.getElementById('wsTime'), wsStatus = document.getElementById('wsStatus'), wsPause = notch.querySelector('[data-ws="pause"]');
+  function updatePlace(t, dt) {
+    if (notch.classList.contains('open')) {
+      const s = Math.max(0, Math.floor(t - agentAt)), tx = `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+      if (wsTime.textContent !== tx) wsTime.textContent = tx;
+      const st = agent.status || agent.label;
+      if (wsStatus.textContent !== st) wsStatus.textContent = st;
+      const pz = agent.id === 'paused' ? 'Resume' : 'Pause';
+      if (wsPause.textContent !== pz) wsPause.textContent = pz;
+    }
+    // cursor buddy: a soft spring toward a spot just below-right of your pointer; he leans into the
+    // way he is going and squashes a touch when he stops
+    if (PL.mode === 'cursor' && pointer && !mascot.act && !mascot.roll && !press) {
+      const R = mascot.radius, tx = clamp(pointer.x + R * 1.5, R * 1.2, innerWidth - R * 1.2), ty = clamp(pointer.y + R * 1.6, 64 + R * 1.4, innerHeight - R * 1.3);
+      const k = 38, c = 10.5;
+      PL.vx += ((tx - mascot.x) * k - PL.vx * c) * dt; PL.vy += ((ty - mascot.y) * k - PL.vy * c) * dt;
+      mascot.x += PL.vx * dt; mascot.y += PL.vy * dt;
+      mascot.tilt = clamp(PL.vx * 0.018, -14, 14);
+      const sp = Math.hypot(PL.vx, PL.vy);
+      B.deform.stretch = 1 + clamp(sp / 4000, 0, 0.12); B.deform.stretchAngle = Math.atan2(PL.vy, PL.vx) * 180 / Math.PI;
+    }
+  }
+
+  // Notice & bounce in: he pops up off to one side, notices the app (a little start, looking at it),
+  // then bounces over to his place in a few springy hops
+  function noticeBounce() {
+    if (big || SUMMON.on || mascot.roll) return;
+    if (PL.mode !== 'home') setPlace('home');
+    stopIdleClip(); oneShot = null;
+    if (agent.id !== 'idle') setAgentState('idle');
+    const h = home(), R = mascot.radius, side = Math.random() < 0.5 ? -1 : 1;
+    const p = safe(h.x + side * Math.min(innerWidth * 0.32, R * 7), h.y - Math.min(innerHeight * 0.18, R * 2.2));
+    mascot.set(p.x, p.y);
+    mascot.popIn(p.x, p.y).then(() => {
+      const t = now(), dir = Math.sign(h.x - p.x) || 1;
+      B.setExpression('surprised', t, 0.08); B.kick(-25);
+      B.setLook({ yaw: 20 * dir, pitch: -6, wander: 0 }, t, 0.25);
+      oneShot = { id: 'notice', until: t + 1.6 };
+      setTimeout(() => {
+        B.setExpression(agent.expr, now(), 0.2);
+        mascot.hopTo(h.x, h.y, 3).then(() => { B.setLook(null, now(), 0.4); B.setExpression('happy', now(), 0.1); oneShot = { id: 'landed', until: now() + 0.9 }; });
+      }, 750);
+    });
+  }
+
+  // ---- hover label (what he's doing, under him while your mouse is on him) and his name tag
+  const hoverEl = document.getElementById('hoverlbl'), nameEl = document.getElementById('nametag');
+  const NT = { on: false };
+  try { const n = JSON.parse(localStorage.getItem('buddy-name') || 'null'); if (n) { nameEl.querySelector('.nm').textContent = n.name; nameEl.querySelector('.tt').textContent = n.title; NT.on = !!n.on; } } catch (e) { /* fine */ }
+  nameEl.classList.toggle('on', NT.on);
+  if (chips.looks.get('name')) chips.looks.get('name').classList.toggle('on', NT.on);
+  wear((() => { try { return localStorage.getItem('buddy-acc') || null; } catch (e) { return null; } })(), false);
+  const saveName = () => { try { localStorage.setItem('buddy-name', JSON.stringify({ name: nameEl.querySelector('.nm').textContent, title: nameEl.querySelector('.tt').textContent, on: NT.on })); } catch (e) { /* private mode */ } };
+  nameEl.addEventListener('pointerdown', (e) => e.stopPropagation());
+  nameEl.addEventListener('dblclick', (e) => {
+    const f = e.target.closest('.nm, .tt') || nameEl.querySelector('.nm');
+    f.contentEditable = 'true'; f.focus();
+    const r = document.createRange(); r.selectNodeContents(f); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r);
+  });
+  for (const f of nameEl.querySelectorAll('.nm, .tt')) {
+    f.addEventListener('keydown', (e) => { e.stopPropagation(); if (e.key === 'Enter' || e.key === 'Escape') { e.preventDefault(); f.blur(); } });
+    f.addEventListener('blur', () => { f.contentEditable = 'false'; if (!f.textContent.trim()) f.textContent = f.classList.contains('nm') ? 'Buddy' : 'Chief of Staff'; saveName(); });
+  }
+  // from your own code: buddyName('Buddy', 'Chief of Staff') (shows the tag), buddyName(null) hides it
+  window.buddyName = (name, title) => {
+    if (name == null) { setNameTag(false); return; }
+    nameEl.querySelector('.nm').textContent = name; if (title != null) nameEl.querySelector('.tt').textContent = title;
+    setNameTag(true);
+  };
+  function setNameTag(on) { NT.on = on; nameEl.classList.toggle('on', on); const c = chips.looks.get('name'); if (c) c.classList.toggle('on', on); saveName(); return on; }
+  const HV = { on: false, txt: '' };
+  function updateLabels(t) {
+    const R = mascot.radius * mascot.shrinkNow * (mascot.scale || 1), seen = mascot.layer.style.visibility !== 'hidden' && mascot.x > -R && mascot.x < innerWidth + R;
+    let y = mascot.y + R * 1.12 + 6 + Math.min(0, B.deform.oy) * R / 100; // (up with him when he hops)
+    if (NT.on) {
+      const show = seen && !big && !SUMMON.on;
+      nameEl.style.visibility = show ? '' : 'hidden';
+      if (show) nameEl.style.transform = `translate(${mascot.x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+      y += 30;
+    }
+    const near = canHover && pointer && t - pointer.t < 4 && Math.hypot(pointer.x - mascot.x, pointer.y - mascot.y) < R * 1.25;
+    const on = !!near && seen && !T.on && !press && !mascot.moving && !big && !SUMMON.on;
+    if (on) {
+      const tx = statusText(t);
+      if (tx !== HV.txt) { HV.txt = tx; hoverEl.textContent = tx; }
+      hoverEl.style.transform = `translate(${mascot.x.toFixed(1)}px, ${y.toFixed(1)}px)`;
+    }
+    if (on !== HV.on) { HV.on = on; hoverEl.classList.toggle('on', on); }
+    // the status line counts up for timed states
+    if (agent.timer) { const s = statusText(t); if (s !== statusKey) { statusKey = s; statusEl.querySelector('b').textContent = s; } }
   }
 
   // ---- loop
@@ -815,6 +1052,7 @@
   // shape: 'his' (his own eyes) or 'clip' (the clip's plain rounded eyes)
   function summon(shape = 'his') {
     if (SUMMON.on || reduced) return;
+    if (PL.mode !== 'home') setPlace('home');
     if (big) { setBig(false); chips.move.get('big').classList.remove('on'); }
     if (agent.id !== 'idle') setAgentState('idle');
     stopIdleClip(); oneShot = null; pending = null; autoNext = null;
@@ -920,10 +1158,12 @@
     } else if (lookOn || lookFixed) {
       B.setLook(null, t, 0.6); lookOn = lookFixed = false;
     }
-    if (roam && !mascot.busy && t > roamAt) { walkSomewhere(); roamAt = t + 3 + Math.random() * 4; }
+    if (roam && PL.mode === 'home' && !mascot.busy && t > roamAt) { walkSomewhere(); roamAt = t + 3 + Math.random() * 4; }
+    updatePlace(t, dt);
     mascot.update(t, dt);
     updateMini(t, dt);
     updateTag(t);
+    updateLabels(t);
   }
 
   // he arrives the way the reference does

@@ -24,6 +24,19 @@
   </span>
 </header>
 
+<!-- tucked away: a little pill at the top he lives in; tap it and it opens into a small workspace -->
+<div class="notch" id="notch" aria-label="Buddy, tucked away" role="button" tabindex="-1">
+  <svg class="nmini" id="nmini" viewBox="-150 -150 300 300" aria-hidden="true"></svg>
+  <div class="ws">
+    <div class="ws-h"><b class="ws-name">Buddy</b><span class="ws-time" id="wsTime">0:00</span></div>
+    <p class="ws-status" id="wsStatus">Idle</p>
+    <div class="ws-b"><button type="button" data-ws="pause">Pause</button><button type="button" data-ws="stop">Stop</button><button type="button" data-ws="close">Hide</button></div>
+  </div>
+</div>
+<!-- what he's doing, when you hover over him; and his name tag (double-click it to edit) -->
+<div class="hoverlbl" id="hoverlbl" aria-hidden="true"></div>
+<div class="nametag" id="nametag" title="Double-click to edit"><b class="nm" spellcheck="false">Buddy</b><span class="tt" spellcheck="false">Chief of Staff</span></div>
+
 <div class="tag" id="tag" aria-live="polite"><div class="bub"><span class="txt"></span></div><i class="tail"></i><i class="trail"></i></div>
 
 <p class="cap" id="cap" aria-live="polite"><span class="k">Give him a spin</span><span class="m">for a little surprise</span></p>
@@ -35,11 +48,13 @@
     <button role="tab" class="tab" data-tab="morph" type="button">Morph</button>
     <button role="tab" class="tab" data-tab="move" type="button">Motion</button>
     <button role="tab" class="tab" data-tab="face" type="button">Face</button>
+    <button role="tab" class="tab" data-tab="looks" type="button">Looks</button>
   </div>
   <div class="row" id="tab-agent"></div>
   <div class="row" id="tab-morph" hidden></div>
   <div class="row" id="tab-move" hidden></div>
   <div class="row" id="tab-face" hidden></div>
+  <div class="row" id="tab-looks" hidden></div>
 </nav>
 
 <script src="geometry.js"></script>

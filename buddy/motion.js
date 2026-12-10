@@ -201,6 +201,8 @@
       // a little breathing while he stands; it fades out while he moves
       this.breath = opts.breath ?? 0.01; this.breathMix = 1;
       this.sway = opts.sway ?? 1;
+      // a held tilt (degrees) and size (1: his size), eased to over ~0.3 s: the corner peek and tucking away
+      this.tilt = 0; this.tiltNow = 0; this.shrink = 1; this.shrinkNow = 1;
     }
     get busy() { return !!this.act || !!this.roll; }
 
@@ -468,6 +470,20 @@
       return this.promise();
     }
 
+    // hop to (x, y): a few springy hops along the way (crouch, arc, squash on each landing), his
+    // eyes leading toward where he is going; n: hops (by distance when left out)
+    hopTo(x, y, n, t = now()) {
+      const d = Math.hypot(x - this.x, y - this.y) / this.radius;
+      n = n || Math.max(1, Math.min(4, Math.round(d / 2.2)));
+      this.act = { kind: 'hopto', t0: t, n, hop: 0.5, dur: n * 0.5 + 0.28, x0: this.x, y0: this.y, ax: x, ay: y, h: Math.min(1.3, 0.45 + d * 0.12), dir: Math.sign(x - this.x) || 1 };
+      return this.promise();
+    }
+    // glide to (x, y) over dur s, eased in and out (no hops): tucking away, the corner peek
+    glide(x, y, dur = 0.6, t = now()) {
+      this.act = { kind: 'glide', t0: t, dur, x0: this.x, y0: this.y, ax: x, ay: y };
+      return this.promise();
+    }
+
     // pop-in: he appears out of a single dot right where he stands
     popIn(x = this.x, y = this.y, t = now()) {
       this.x = x; this.y = y;
@@ -629,6 +645,25 @@
           const look = air > 0 && air < 1 ? Math.sin(Math.PI * air) : 0, ang = rad(9) * look;
           B.spin = [Math.sin(ang / 2), 0, 0, Math.cos(ang / 2)];
           if (!a.kicked && air >= 1) { a.kicked = true; B.kick(-70); }
+        } else if (a.kind === 'hopto') {
+          // each hop: a short crouch, a parabolic arc (stretched going up), a squash on landing
+          const k = Math.min(a.n - 1, Math.floor(lt / a.hop)), u = clamp((lt - k * a.hop) / a.hop);
+          const done = lt >= a.n * a.hop, p = done ? 1 : (k + Ease.inOutSine(seg01(u, 0.12, 0.88))) / a.n;
+          this.x = lerp(a.x0, a.ax, p); this.y = lerp(a.y0, a.ay, p);
+          const air = done ? 0 : seg01(u, 0.12, 0.88), y = air > 0 && air < 1 ? 4 * air * (1 - air) : 0;
+          const h = a.h * (1 - 0.25 * k / a.n);
+          const crouch = !done && u < 0.12 ? Math.sin(Math.PI * u / 0.12) : 0;
+          const land = done ? Math.sin(Math.PI * seg01(lt - a.n * a.hop, 0, 0.28)) : u > 0.88 ? Math.sin(Math.PI * seg01(u, 0.88, 1)) * 0.6 : 0;
+          fx.oy = (12 * crouch + 14 * land) - h * 100 * y;
+          fx.stretch = 1 + 0.16 * (air > 0 && air < 0.5 ? Math.sin((air / 0.5) * Math.PI) : 0) - 0.2 * land - 0.12 * crouch;
+          D.stretchAngle = 90;
+          fx.rot = a.dir * 7 * (air > 0 && air < 1 ? Math.sin(Math.PI * air) : 0);
+          const ang = rad(10) * a.dir * (done ? 1 - seg01(lt - a.n * a.hop, 0, 0.28) : 1);
+          B.spin = [0, Math.sin(ang / 2), 0, Math.cos(ang / 2)];
+          if (u > 0.88 && a.kickN !== k) { a.kickN = k; B.kick(-40); }
+        } else if (a.kind === 'glide') {
+          const e = Ease.inOutCubic(clamp(lt / a.dur));
+          this.x = lerp(a.x0, a.ax, e); this.y = lerp(a.y0, a.ay, e);
         } else if (a.kind === 'spit') {
           const puff = lt < 0.24 ? Ease.inOutSine(lt / 0.24) : Math.max(0, 1 - (lt - 0.24) / 0.08);
           s = 1 + 0.05 * puff; open = 1 - 0.55 * puff;
@@ -687,7 +722,10 @@
       const sw = this.sway * this.breathMix;
       D.oy = Math.sin((t / 3.3) * TAU) * 2.4 * sw;
       D.rot = Math.sin((t / 5.1) * TAU + 1) * 1.8 * sw;
-      D.oy += fx.oy; D.rot += fx.rot; D.stretch = fx.stretch;
+      const ke = 1 - Math.exp(-dt * 7);
+      this.tiltNow += (this.tilt - this.tiltNow) * ke; this.shrinkNow += (this.shrink - this.shrinkNow) * ke;
+      s *= this.shrinkNow;
+      D.oy += fx.oy; D.rot += fx.rot + this.tiltNow; D.stretch = fx.stretch;
       this.updateSpit(t);
       this.runDemo(t);
       if (!this.act || this.act.kind === 'blink') this.updateRoll(t, dt);
