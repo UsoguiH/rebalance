@@ -287,6 +287,9 @@
       split: o.split ?? REST.split,
       eyes: o.eyes || [NEUTRAL_EYE, NEUTRAL_EYE],
       eyeAlpha: o.eyeAlpha ?? 1,
+      // lookAdd: 0..1, how far your pointer only nudges his eyes from where the pose puts them
+      // (instead of taking them over): flat faces (the phone, the notepad) keep their eyes centred
+      lookAdd: o.lookAdd || 0,
       dots: o.dots || [],
       arcs: o.arcs || [],
       notif: o.notif || null,
@@ -1463,6 +1466,8 @@
   //   Calling for you: three dots light up in turn under his eyes as it dials, then it rings out
   //     (rings from both sides, a little shake) while he waits, hopeful.
   const PHONE_CY = -0.04, PHONE_HW = 0.64, PHONE_HH = 1.06;
+  // where his eyes sit on the phone's screen: straight on, centred, a little above the middle
+  const PH_FACE = { yaw: 0, pitch: 12, split: REST.split + 1 };
   const CALL_GLYPH = 'M-10.5 -12.5C-14 -9 -13.5 -2 -6.5 5.5C1 13 8.5 14 12 10.5L13 8.5L6.5 3L2.5 5.5C0 4 -2.5 1.5 -4 -1L-1.5 -5L-6.5 -12Z';
   const CALL_GLYPH_S = CALL_GLYPH.replace(/-?[0-9.]+/g, (v) => f2(+v * 0.6)); // (sized for the call pill's button)
   function phoneParts(t, k) {
@@ -1507,13 +1512,20 @@
         props.push({ id: 'phV' + i, d: rr(-0.022, -h / 2, 0.044, h, 0.022), fill: '#34c759', x: -0.15 + i * 0.085, ...at, ax: 0.15 - i * 0.085 });
       }
     }
+    // his eyes, centred on the screen: wide while it rings (a startled glance toward each ring),
+    // ^ ^ as he picks up, then lively: little squints on the beats of his own words, and while he
+    // listens a soft, attentive look with a nod now and then. Your pointer nudges them around.
     const wide = ringing ? 1 : 1 - seg(ans, 0, 0.3), happy = ans > 0.05 && ans < 0.85;
     const nod = Math.sin(Math.PI * seg(tt % 2.6, 1.7, 2.2)) * (mine ? 0 : 1);
-    const E = { ...NEUTRAL_EYE, sx: 0.82 + 0.06 * wide, sy: 0.82 + 0.14 * wide };
+    const burst = Math.floor(Math.max(0, t - 0.35) / 0.4), glance = ringing ? (burst % 2 ? 1 : -1) * Ease.outCubic(seg(rq, 0, 0.35)) : 0;
+    const talk = tt > 0 ? clamp(tt * 2) : 0, beat = mine ? lv * talk : 0, listen = mine ? 0 : talk;
+    const E = { ...NEUTRAL_EYE, sx: 0.8 + 0.05 * wide, sy: 0.84 + 0.12 * wide - 0.1 * beat, lid: 0.1 * listen };
     return pose({
       sil: { shape: 'phone', k: 1, tail: 0, cy: PHONE_CY },
-      gaze: { yaw: REST.yaw - 4 * wide, pitch: REST.pitch + 14 * wide + 3 - 7 * nod, roll: 0 },
-      eyes: happy ? [{ ...HAPPY[0], sx: 0.85, sy: 0.85 }, { ...HAPPY[1], sx: 0.85, sy: 0.85 }] : [E, E],
+      gaze: { yaw: PH_FACE.yaw + 7 * glance - 3 * listen * Math.sin(tt * 0.9), pitch: PH_FACE.pitch + 2 * wide - 5 * nod + 1.5 * beat, roll: 0 },
+      split: happy ? PH_FACE.split + 3 : PH_FACE.split,
+      eyes: happy ? [{ ...HAPPY[0], sx: 0.84, sy: 0.84 }, { ...HAPPY[1], sx: 0.84, sy: 0.84 }] : [E, E],
+      lookAdd: 1,
       props,
       xf: { rot: shake, ty: -0.14 * hop, s: 1 + (mine ? 0.018 * lv : 0), sy: 1 - 0.05 * Math.sin(Math.PI * seg(ans, 0.38, 0.55)), py: 1.1 },
     });
@@ -1528,11 +1540,16 @@
     const rq = seg(cyc, 1.1, 2.0), ring = !dialing && rq < 1;
     if (ring) props.push(...sideRings(rq, 1));
     const shake = ring ? Math.sin(t * 60) * 4 * Math.sin(Math.PI * rq) : 0;
-    const hope = Ease.inOutSine(seg(t, 0.3, 0.7));
-    const E = { ...NEUTRAL_EYE, sx: 0.82, sy: 0.86 + 0.06 * hope };
+    // his eyes, centred on the screen: they watch the dots light up, then while it rings out they
+    // perk up, hopeful, and glance from side to side as he waits; your pointer nudges them around
+    const hope = Ease.inOutSine(seg(t, 0.3, 0.7)), down = dialing ? Ease.inOutSine(seg(cyc, 0, 0.25)) * (1 - Ease.inOutSine(seg(cyc, 0.9, 1.1))) : 0;
+    const perk = ring ? Math.sin(Math.PI * rq) : 0;
+    const E = { ...NEUTRAL_EYE, sx: 0.8 + 0.03 * perk, sy: 0.86 + 0.06 * hope + 0.08 * perk };
     return pose({
       sil: { shape: 'phone', k: 1, tail: 0, cy: PHONE_CY },
-      gaze: { yaw: REST.yaw + 4 * Math.sin(t * 1.3) * hope, pitch: REST.pitch + 13 * hope, roll: 0 },
+      gaze: { yaw: PH_FACE.yaw + 6 * Math.sin(t * 1.6) * hope * (1 - down), pitch: PH_FACE.pitch + 2 * hope - 6 * down, roll: 0 },
+      split: PH_FACE.split,
+      lookAdd: 1,
       eyes: [E, E],
       props,
       xf: { rot: shake, ty: ring ? -0.02 * Math.abs(Math.sin(rq * 18)) : 0, py: 1.1 },
@@ -1569,6 +1586,8 @@
   // little satisfied nod; the page flips up over the rings, taking the writing with it, and the pen
   // starts on the fresh page.
   const NOTE = { cy: 0.12, hw: 0.8, hh: 1.0, r: 0.24, band: 0.27, lines: [0.38, 0.62, 0.86], x0: -0.5, x1: 0.56 };
+  // where his eyes sit on the page: straight on, centred, between the header band and the writing
+  const NT_FACE = { yaw: 0, pitch: 15, split: REST.split - 0.5 };
   NOTE.top = NOTE.cy - NOTE.hh; NOTE.bot = NOTE.cy + NOTE.hh; NOTE.hinge = NOTE.top + NOTE.band;
   // a box with rounded top corners (rt) and rounded bottom corners (rb), in body units
   const boxD = (x0, y0, x1, y1, rt, rb) => {
@@ -1688,12 +1707,18 @@
     }
     // his eyes: up top, following the pen; a nod when the page is full, a blink as it flips
     const look = pen ? 1 : 0, nod = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 3 * LINE_T - 0.05, 3 * LINE_T + 0.45));
+    // (centred on the page between the header band and the first line; they glance along with the
+    // pen in a small range so they never slide off the page, a blink as the page flips over, and
+    // your pointer nudges them around)
     const happy = cyc >= 0 && cyc > 3 * LINE_T && cyc < 3 * LINE_T + 0.5;
-    const E = { ...NEUTRAL_EYE, sx: 0.7, sy: 0.7 };
+    const blinkF = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 3 * LINE_T + 0.52, 3 * LINE_T + 0.8));
+    const E = { ...NEUTRAL_EYE, sx: 0.64, sy: 0.66, open: 1 - 0.85 * blinkF };
     return pose({
       sil: { shape: 'note', k: 1, tail: 0, cy: NOTE.cy },
-      gaze: { yaw: REST.yaw + look * clamp(px / 0.6, -1, 1) * 14, pitch: REST.pitch + 9 - look * 7 * clamp((py - 0.3) / 0.5, -1, 1) - 6 * nod, roll: 0 },
-      eyes: happy ? [{ ...HAPPY[0], sx: 0.72, sy: 0.72 }, { ...HAPPY[1], sx: 0.72, sy: 0.72 }] : [E, E],
+      gaze: { yaw: NT_FACE.yaw + look * clamp(px / 0.6, -1, 1) * 7, pitch: NT_FACE.pitch - look * 2.5 * clamp((py - 0.6) / 0.3, -1, 1) - 4 * nod, roll: 0 },
+      split: happy ? NT_FACE.split + 3 : NT_FACE.split,
+      lookAdd: 1,
+      eyes: happy ? [{ ...HAPPY[0], sx: 0.66, sy: 0.66 }, { ...HAPPY[1], sx: 0.66, sy: 0.66 }] : [E, E],
       props,
       xf: { rot: 1.5 * Math.sin(t * 0.8), sy: 1 - 0.025 * nod, py: 1.1 },
     });
@@ -1850,6 +1875,7 @@
       split: lerp(a.split, b.split, t),
       eyes: [lerpEye(a.eyes[0], b.eyes[0], t), lerpEye(a.eyes[1], b.eyes[1], t)],
       eyeAlpha: lerp(a.eyeAlpha, b.eyeAlpha, t),
+      lookAdd: lerp(a.lookAdd || 0, b.lookAdd || 0, t),
       dots: [...a.dots.map((d) => ({ ...d, r: d.r * u, opacity: d.opacity * clamp(u * 3) })), ...b.dots.map((d) => ({ ...d, r: d.r * Ease.outCubic(t), opacity: d.opacity * clamp(t * 3) }))],
       arcs: [...a.arcs.map((d) => ({ ...d, id: 'a' + d.id, opacity: d.opacity * u })), ...b.arcs.map((d) => ({ ...d, id: 'b' + d.id, opacity: d.opacity * t }))],
       notif: t < 0.5 ? a.notif : b.notif,
@@ -2159,9 +2185,11 @@
       // scripted states (the wave from the clip) carry their own eyes: no idle blinks or eye wander on top
       const scripted = !!STATE.get(this.state).scripted;
       const idle = idleLayer(t, (showEyes && !scripted ? look.wander : 0) * this.wander * (this.compact ? 0.55 : 1), showEyes && this.blinking && !scripted, this.floating && this.wander > 0);
+      // (on a flat face your pointer only nudges his eyes, a gentle range round where the pose has them)
+      const la = scripted ? 0 : clamp(p.lookAdd || 0), mixA = scripted ? 0 : look.mix * (1 - la), nudge = la * look.mix * 0.5;
       const gaze = {
-        yaw: lerp(p.gaze.yaw, look.yaw, scripted ? 0 : look.mix) + idle.dYaw - look.spin,
-        pitch: lerp(p.gaze.pitch, look.pitch, scripted ? 0 : look.mix) + idle.dPitch,
+        yaw: lerp(p.gaze.yaw, look.yaw, mixA) + nudge * look.yaw + idle.dYaw * (1 - 0.6 * la) - look.spin,
+        pitch: lerp(p.gaze.pitch, look.pitch, mixA) + nudge * look.pitch + idle.dPitch * (1 - 0.6 * la),
         roll: p.gaze.roll + idle.dRoll,
       };
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;

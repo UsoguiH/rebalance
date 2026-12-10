@@ -75,15 +75,22 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     ^ ^, and a live call pill pops up over the phone: a dark capsule with a green call button and
     green voice bars dancing to whoever is talking (taller and busier while he talks, his body
     pulsing with his words; calmer while he listens, with a nod now and then). The status counts up ("On a call · 1:05").
+    His eyes sit centred on the screen, a little above the middle (not off to one side as when he
+    is himself): wide and glancing toward each ring, a well-spaced ^ ^ as he picks up, little
+    squints on the beats of his own words, a soft attentive look while he listens. Your pointer
+    nudges them around the screen (a gentle range, so they stay on it); he still blinks.
   - **Calling for you** (a morph): the same phone; three dots light up in turn under his eyes as
-    it dials, then it rings out (rings from both sides, a little shake) while he waits, hopeful.
+    it dials (his eyes, centred on the screen, glance down at them), then it rings out (rings from
+    both sides, a little shake) while he waits, hopeful, eyes perking up with each ring and
+    glancing from side to side. Your pointer nudges his eyes here too.
   - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
   - **Taking notes** (a morph; "In a meeting · taking notes", the status counts up): his body flows
     into a notepad, softly rounded all round: a darker header band with the spiral rings on it, a
     red margin line and ruled lines drawing themselves across, the edges of the pages under it
-    peeking out below, his eyes up top. A pen flies in with a spin and writes on him in joined-up
+    peeking out below, his eyes centred on the page between the header band and the writing,
+    a little smaller so they never touch the lines. A pen flies in with a spin and writes on him in joined-up
     handwriting, line by line, lifting between words and jumping back for each new line, while his
-    eyes follow its tip. When the page is full he gives it a pleased nod (^ ^), the page folds up
+    eyes follow its tip in a small range (and your pointer nudges them). When the page is full he gives it a pleased nod (^ ^), the page folds up
     under the header band taking the writing with it, he blinks at the fresh page and the pen starts again.
   Hover over him (with a mouse) and a small label under him says what he is doing right now.
   Agentic work states (his own body, with a few parts beside him):

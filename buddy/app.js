@@ -96,10 +96,10 @@
     { id: 'huddle', label: 'Huddle', status: 'Huddling with 2 agents', key: null, state: 'huddle', expr: 'neutral', follow: 0, live: true },
     { id: 'workback', label: 'Work came back', status: 'Work came back', key: null, state: 'workback', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.75 },
     // voice
-    { id: 'call', label: 'On a call', key: null, state: 'call', expr: 'neutral', follow: 0, live: true, morph: true, timer: true },
-    { id: 'calling', label: 'Calling for you', status: 'Calling for you', key: null, state: 'calling', expr: 'neutral', follow: 0, live: true, morph: true },
+    { id: 'call', label: 'On a call', key: null, state: 'call', expr: 'neutral', follow: 0.9, live: true, morph: true, timer: true },
+    { id: 'calling', label: 'Calling for you', status: 'Calling for you', key: null, state: 'calling', expr: 'neutral', follow: 0.9, live: true, morph: true },
     { id: 'memo', label: 'Voice memo', status: 'Recording a memo', key: null, state: 'memo', expr: 'neutral', follow: 0, live: true, timer: true },
-    { id: 'meeting', label: 'Taking notes', status: 'In a meeting \u00b7 taking notes', key: null, state: 'notes', expr: 'neutral', follow: 0, live: true, morph: true, breath: 0.004, sway: 0.4, timer: true },
+    { id: 'meeting', label: 'Taking notes', status: 'In a meeting \u00b7 taking notes', key: null, state: 'notes', expr: 'neutral', follow: 0.7, live: true, morph: true, breath: 0.004, sway: 0.4, timer: true },
   ];
   const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline', 'muted', 'call', 'calling', 'notes'];
   // work states he acknowledges with a nod before starting (when he wasn't already working)
