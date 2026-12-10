@@ -1,12 +1,10 @@
 // Mascot: drives a Buddy with the motion captured from the reference animation (motion-data.js).
 //
-//   enter(x, y)    the captured arrival, 1:1: smeared swoop in from the top-right, the face sphere
-//                  rolling, hover, stretched drop, damped bounce
+//   enter(x, y)    the "jumping entry" (his entrance): the captured arrival, 1:1: smeared swoop in
+//                  from the top-right, the face sphere rolling, hover, stretched drop, damped bounce
 //   walkTo(x, y)   the same arrival retargeted from wherever it stands to any point: the swoop path is
 //                  rotated / scaled (mirrored if needed so it always dips downward), the smear and the
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
-//   jumpIn(x, y)   the "jumping entry": a crouch, a spring straight up, a round curl over the top
-//                  into the walk's smeared swoop (eased in from half speed), then the captured landing
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
 //   grab / drag / release   "give him a spin": his face rolls round him like a ball under your
@@ -170,28 +168,6 @@
   for (const c of Object.values(M.clips)) c.samples = cleanEyes(c.samples);
 
   const ARRIVE = M.clips.arrive.samples;
-  // the arrival for the jumping entry, made very smooth: the capture holds each body position for two samples
-  // (30 fps), so the held copies are dropped and what is left is softly smoothed (path, squash, smear)
-  const FLOWCLIP = (() => {
-    const keep = [];
-    for (const r of ARRIVE) {
-      const p = keep[keep.length - 1];
-      if (p && Math.hypot(r[F.x] - p[F.x], r[F.y] - p[F.y]) < 0.006 && r !== ARRIVE[ARRIVE.length - 1]) continue;
-      keep.push(r);
-    }
-    // a short gaussian in time (sigma 22 ms) over the real samples, read back at every sample time
-    const sig = 0.022;
-    return ARRIVE.map((r, i) => {
-      if (i === 0 || i === ARRIVE.length - 1) return r.slice();
-      const o = r.slice();
-      for (const k of [F.x, F.y, F.s, F.c]) {
-        let a = 0, w = 0;
-        for (const q of keep) { const d = (q[0] - r[0]) / sig; if (Math.abs(d) > 3) continue; const g = Math.exp(-0.5 * d * d); a += q[k] * g; w += g; }
-        o[k] = a / w;
-      }
-      return o;
-    });
-  })();
   const tAt = (f) => (f - M.clips.arrive.from) / 60;
   const T48 = tAt(48), T87 = tAt(M.clips.arrive.swoopEnd);
   const P87 = sampleClip(ARRIVE, T87), P48 = sampleClip(ARRIVE, T48);
@@ -206,26 +182,6 @@
     for (const r of ARRIVE) if (r[0] >= T48 && r[0] <= T87) acc += (r[F.x] - P87.x) * nx + (r[F.y] - P87.y) * ny;
     return acc < 0 ? [-nx, -ny] : [nx, ny];
   })();
-
-  // the jumping entry joins the swoop at half its captured speed, easing up to full speed over SWT
-  // seconds (lt = time on the walk's clock, returns clip time)
-  const SW0 = 0.5, SWT = 0.36;
-  const swoopWarp = (lt) => {
-    if (lt <= T48) return lt;
-    const tau = lt - T48, x = clamp(tau / SWT);
-    return T48 + SW0 * tau + (1 - SW0) * (tau < SWT ? SWT * (x * x * x - (x * x * x * x) / 2) : tau - SWT / 2);
-  };
-
-  // where a walk's eyes look on the sphere at clip time lt (see walkTo)
-  function walkEyes(a, f, lt) {
-    let q = swingOf(f.q);
-    let qr = a.mirror ? qmirrorX(q) : q;
-    const z = qz(a.phi);
-    qr = qmul(qmul(z, qr), qconj(z));
-    // (a walk to the left keeps its mirrored look through the hover, so the eyes stay on his leading side)
-    q = slerp(qr, a.mirror ? qmirrorX(q) : q, smooth(tAt(66), tAt(84), lt));
-    return q;
-  }
 
   class Mascot {
     constructor(host, opts = {}) {
@@ -407,88 +363,6 @@
       return this.promise();
     }
 
-    // jumpIn = the "jumping entry": from wherever (and however big) he is, a quick crouch, then he
-    // springs up, curls over like a wave and runs straight into the smeared swoop of his arrival
-    // (the same "running" whip as his entrance), loops in past his place, rises to the hover, drops
-    // stretched and bounces in at x, y, at radius R1. His path and its speed are continuous all the
-    // way (no stop, no cut, never off screen): the jump arrives in the swoop on its line, at its speed.
-    jumpIn(x, y, R1 = this.radius, t = now()) {
-      if (this.roll) { this.roll = null; this.demo = null; }
-      const R0 = this.radius, bw = this.bounds(), C = FLOWCLIP;
-      const hx = x + P87.x * R1, hy = y + P87.y * R1; // hover point above the landing spot
-      const air = R1 * 1.3 + 8;
-      // the captured swoop, kept on screen: mirrored if that fits better, made smaller only if it must
-      const fit = (m, k) => {
-        let out = -1e9;
-        for (const r of C) {
-          if (r[0] < T48 || r[0] > T87) continue;
-          const px = hx + m * (r[F.x] - P87.x) * k * R1, py = hy + (r[F.y] - P87.y) * k * R1;
-          out = Math.max(out, -px, px - bw.w, -py, py - bw.h);
-        }
-        return out + air;
-      };
-      // where and how fast the swoop begins, in its own frame
-      const f48 = sampleClip(C, T48), f2 = sampleClip(C, T48 + 0.02);
-      const P0x = this.x, P0y = this.y;
-      // the jump: he rises straight up out of where he is, then curls over in a round arc (a circle
-      // of radius rc) that runs into the swoop's own line, so the path turns smoothly all the way
-      const plan = (m, k, rc) => {
-        const Sx = hx + m * (f48.x - P87.x) * k * R1, Sy = hy + (f48.y - P87.y) * k * R1;
-        let vx = (m * (f2.x - f48.x) * k * R1) / 0.02, vy = ((f2.y - f48.y) * k * R1) / 0.02;
-        const v1 = Math.hypot(vx, vy); vx /= v1; vy /= v1;
-        const sg = m; // turning direction: over the top towards the swoop
-        const cx = Sx - sg * rc * vy, cy = Sy + sg * rc * vx;
-        const pe = Math.atan2(Sy - cy, Sx - cx), pa = sg > 0 ? -Math.PI : 0;
-        let sweep = sg * (pe - pa); while (sweep <= 0) sweep += TAU; while (sweep > TAU) sweep -= TAU;
-        const Ax = cx + rc * Math.cos(pa), Ay = cy + rc * Math.sin(pa);
-        const dl = Math.max(R1, P0y - Ay) * 0.42;
-        const pts = [];
-        for (let i = 0; i <= 40; i++) {
-          const u = i / 40, w = 1 - u, b0 = w * w * w, b1 = 3 * w * w * u, b2 = 3 * w * u * u, b3 = u * u * u;
-          pts.push([b0 * P0x + b1 * P0x + b2 * Ax + b3 * Ax, b0 * P0y + b1 * (P0y - dl) + b2 * (Ay + dl) + b3 * Ay]);
-        }
-        const na = Math.max(12, Math.ceil(sweep / 0.08));
-        for (let i = 1; i <= na; i++) { const ph = pa + sg * sweep * (i / na); pts.push([cx + rc * Math.cos(ph), cy + rc * Math.sin(ph)]); }
-        pts[pts.length - 1] = [Sx, Sy];
-        let out = fit(m, k);
-        for (const [px, py] of pts) out = Math.max(out, -px + air, px - bw.w + air, -py + air, py - bw.h + air);
-        if (Ay > P0y - R1 * 0.5) out = Math.max(out, 1); // it must rise before it curls
-        return { m, k, rc, v1: v1 * SW0, pts, out };
-      };
-      // the roundest curl and the biggest swoop that fit (mirrored if that fits better)
-      let pick = null;
-      search: for (const rr of [1, 0.85, 0.7, 0.55]) {
-        for (const kk of [1, 0.85, 0.72, 0.6, 0.5, 0.4, 0.3]) {
-          for (const mm of x > bw.w * 0.62 ? [-1, 1] : [1, -1]) { const o = plan(mm, kk, rr * R1); if (o.out <= 0) { pick = o; break search; } }
-        }
-      }
-      if (!pick) pick = plan(1, 0.3, 0.45 * R1);
-      const { m, k, v1, pts } = pick;
-      // arc-length table, and the direction of travel (unwrapped) along it
-      const N = pts.length - 1, lut = [];
-      let L = 0, ang = null;
-      for (let i = 0; i <= N; i++) {
-        const p = pts[i], q = pts[Math.min(N, i + 1)], r = pts[Math.max(0, i - 1)];
-        if (i) L += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-        let a = (Math.atan2(q[1] - r[1], q[0] - r[0]) * 180) / Math.PI;
-        if (ang != null) { while (a - ang > 180) a -= 360; while (a - ang < -180) a += 360; }
-        ang = a; lut.push({ s: L, x: p[0], y: p[1], a });
-      }
-      // fast off the ground, a little hang as it curls over, then the swoop's own speed
-      const Tj = Math.min(0.5, (2.4 * L) / v1), m1 = v1 * Tj, m0 = Math.min(0.9 * L, m1);
-      // the smear's axis at the hand-off, as the walk below draws it
-      const endAng = m < 0 ? 180 - f48.ang : f48.ang;
-      let dA = endAng - lut[N].a; while (dA > 180) dA -= 360; while (dA < -180) dA += 360;
-      const tc = 0.13;
-      const q0 = this.buddy.spin || I;
-      this.act = {
-        kind: 'walk', jump: { tc, Tj, L, m0, m1, lut, dA, R0, R1, v1 },
-        t0: t + tc + Tj - T48, ax: x, ay: y, hx, hy, k, d: 0, phi: 0, mirror: m < 0,
-        q0, leadDur: 0, ta: 0.09, v: V48, startT: T48 - 1, dur: clipDur(C) + ((1 - SW0) * SWT) / 2, clip: C,
-      };
-      return this.promise();
-    }
-
     // walk = the captured arrival retargeted to start where it stands.
     // The captured swoop (the hook that overshoots past the spot and loops back up to hover) is kept at
     // the video's size in body radii. Longer walks add a straight, smeared fly-in along the captured
@@ -647,8 +521,7 @@
     set(x, y) { this.x = x; this.y = y; this.act = null; }
 
     update(t, dt) {
-      const B = this.buddy, D = B.deform;
-      let R = this.radius;
+      const B = this.buddy, D = B.deform, R = this.radius;
       let s = 1, open = 1;
       const fx = { oy: 0, rot: 0, stretch: 1 };
       D.smear = 0; D.capSide = null;
@@ -666,42 +539,9 @@
             this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
             s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
           }
-        } else if (a.kind === 'walk' && a.jump && lt < T48) {
-          // the jumping entry's jump (jumpIn): crouch, spring up, curl over into the swoop
-          const J = a.jump, tau = lt - (T48 - J.tc - J.Tj), C = a.clip || ARRIVE;
-          const f = sampleClip(C, T48);
-          R = lerp(J.R0, J.R1, Ease.inOutSine(clamp(tau / (J.tc + J.Tj)))); this.radius = R;
-          const kk = a.k < 1 ? Math.pow(a.k, 0.75) : 1;
-          D.stretchAngle = 90;
-          if (tau < J.tc) {
-            // crouch: he sinks and spreads, eyes and all, winding up
-            const e = Math.sin((Math.PI / 2) * clamp(tau / J.tc));
-            fx.stretch = 1 - 0.16 * e * e; fx.oy = 12 * e * e;
-            B.spin = a.q0;
-          } else {
-            const u = clamp((tau - J.tc) / J.Tj), u2 = u * u, u3 = u2 * u;
-            // distance along the jump (a monotone cubic: launch speed m0, the swoop's speed m1 at the end)
-            const sd = (u3 - 2 * u2 + u) * J.m0 + (-2 * u3 + 3 * u2) * J.L + (u3 - u2) * J.m1;
-            const sp = ((3 * u2 - 4 * u + 1) * J.m0 + (-6 * u2 + 6 * u) * J.L + (3 * u2 - 2 * u) * J.m1) / J.Tj;
-            const lut = J.lut; let i = 1; while (i < lut.length - 1 && lut[i].s < sd) i++;
-            const p = lut[i - 1], n = lut[i], w = clamp((sd - p.s) / Math.max(1e-6, n.s - p.s));
-            this.x = lerp(p.x, n.x, w); this.y = lerp(p.y, n.y, w);
-            // the release: the crouch springs out as he leaves the ground
-            const rel = smooth(0, 0.09, tau - J.tc);
-            fx.stretch = 1 - 0.16 * (1 - rel); fx.oy = 12 * (1 - rel);
-            // stretched and smeared along his way, as much as he is fast; the axis turns onto the swoop's
-            const g = Math.pow(clamp(sp / J.v1), 1.15);
-            s = 1 + (f.s - 1) * kk * g * smooth(0.5, 1, u); // (his size swells only as he joins the swoop)
-            D.smear = f.c * kk * g;
-            D.smearAngle = lerp(p.a, n.a, w) + J.dA * smooth(0.35, 1, u);
-            D.capSide = f.side;
-            B.spin = slerp(a.q0, walkEyes(a, f, T48), smooth(0, 1, u));
-          }
-          open = f.open;
         } else if (a.kind === 'walk') {
-          const lt = a.jump ? swoopWarp(t - a.t0) : t - a.t0;
           const lead = lt < T48;
-          const f = sampleClip(a.clip || ARRIVE, lead ? T48 : lt);
+          const f = sampleClip(ARRIVE, lead ? T48 : lt);
           const inSwoop = lt <= T87;
           const ramp = smooth(a.startT, a.startT + 0.1, lt); // take-off: grow into the smear
           // smaller swoops are slower, so they smear less (the straight fly-in keeps the full captured speed)
@@ -731,7 +571,12 @@
           // the captured landing during the hover. The capture also rolls the face ~200 degrees (it tumbles
           // in from off-screen); on a walk that flipped his eyes upside down at take-off, so walks keep
           // the eyes upright and use only the tilt.
-          const q = walkEyes(a, f, lt);
+          let q = swingOf(f.q);
+          let qr = a.mirror ? qmirrorX(q) : q;
+          const z = qz(a.phi);
+          qr = qmul(qmul(z, qr), qconj(z));
+          // (a walk to the left keeps its mirrored look through the hover, so the eyes stay on his leading side)
+          q = slerp(qr, a.mirror ? qmirrorX(q) : q, smooth(tAt(66), tAt(84), lt));
           B.spin = slerp(a.q0, q, smooth(a.startT, a.startT + 0.12, lt));
           open = f.open;
         } else if (a.kind === 'blink') {

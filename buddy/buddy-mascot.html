@@ -1454,7 +1454,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 
   // Summon, measured frame by frame from the reference clip (60 fps; t = 0 at clip frame 190). This
   // part is his face and hands; the page (app.js) moves and sizes him (the giant dome rising from the
-  // bottom of the screen, the collapse into himself, the bob toward you, the flight into the pill).
+  // bottom of the screen, its dive back out of sight, his jumping entry).
   // SUMMON_FACE: his eyes replayed straight off the clip, every frame from 207 to 445 (60 fps), each
   // eye as the clip drew it: [x, y (centre, in body radii from the middle of the round body), half
   // length (body radii), squash (width / length against the clip's resting eye), axis angle (degrees,
@@ -1463,7 +1463,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // back through "))", the wink that squashes to a dash, the roll over his top as he collapses and
   // the peek back round, all as measured.
   const SUMMON_FACE = (() => { const a = [0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.817,0.124,0.88,70.2,-0.068,0.23,-0.811,0.126,0.6,70.9,-0.046,0.092,-0.818,0.124,0.88,70.2,-0.068,0.229,-0.812,0.126,0.6,70.8,-0.046,0.091,-0.82,0.127,0.9,70.2,-0.067,0.229,-0.814,0.128,0.62,70.7,-0.046,0.09,-0.821,0.129,0.91,70,-0.067,0.228,-0.815,0.13,0.63,70.4,-0.046,0.089,-0.822,0.131,0.94,69.8,-0.066,0.227,-0.816,0.133,0.65,70.2,-0.045,0.089,-0.822,0.134,0.94,69.5,-0.065,0.227,-0.816,0.135,0.66,69.9,-0.045,0.089,-0.821,0.135,0.95,69.4,-0.065,0.228,-0.816,0.137,0.66,69.7,-0.044,0.09,-0.821,0.137,0.95,69.2,-0.064,0.23,-0.816,0.138,0.66,69.5,-0.043,0.091,-0.82,0.138,0.94,69.1,-0.063,0.231,-0.815,0.14,0.66,69.4,-0.043,0.092,-0.82,0.139,0.94,69,-0.062,0.232,-0.815,0.14,0.66,69.4,-0.042,0.092,-0.82,0.14,0.94,69,-0.061,0.233,-0.815,0.141,0.65,69.3,-0.042,0.093,-0.82,0.14,0.94,68.9,-0.061,0.234,-0.815,0.141,0.65,69.3,-0.041,0.093,-0.819,0.14,0.94,68.9,-0.06,0.235,-0.814,0.142,0.65,69.3,-0.041,0.093,-0.819,0.141,0.94,68.9,-0.06,0.235,-0.814,0.142,0.65,69.3,-0.04,0.093,-0.818,0.141,0.94,68.9,-0.06,0.236,-0.813,0.142,0.65,69.3,-0.04,0.094,-0.818,0.141,0.93,69,-0.06,0.236,-0.813,0.142,0.65,69.3,-0.04,0.093,-0.818,0.141,0.93,69,-0.059,0.236,-0.813,0.143,0.65,69.3,-0.04,0.092,-0.818,0.141,0.93,69.1,-0.056,0.235,-0.813,0.143,0.65,69.4,-0.038,0.089,-0.817,0.142,0.92,69.3,-0.051,0.233,-0.813,0.143,0.65,69.6,-0.035,0.084,-0.817,0.141,0.9,69.8,-0.042,0.229,-0.813,0.143,0.65,70,-0.029,0.075,-0.817,0.141,0.9,70.7,-0.028,0.222,-0.814,0.142,0.64,70.7,-0.02,0.063,-0.818,0.14,0.87,71.8,-0.012,0.213,-0.814,0.141,0.64,71.6,-0.009,0.045,-0.818,0.139,0.87,73.2,0.011,0.2,-0.815,0.141,0.65,72.8,0.007,0.022,-0.818,0.137,0.93,75.1,0.039,0.181,-0.815,0.139,0.77,74.6,0.029,-0.009,-0.818,0.136,1,78.3,0.077,0.155,-0.817,0.137,0.78,77.2,0.061,-0.045,-0.819,0.134,1.1,83.2,0.104,0.123,-0.819,0.135,1.03,81.4,0.09,-0.085,-0.82,0.133,1.11,88,0.12,0.086,-0.821,0.132,1.06,85.8,0.111,-0.125,-0.82,0.133,1.11,93.1,0.117,0.045,-0.823,0.132,1.06,90.8,0.118,-0.162,-0.82,0.132,1.03,97.2,0.111,0.006,-0.822,0.132,1.12,95.2,0.121,-0.193,-0.821,0.133,0.99,101.5,0.101,-0.029,-0.822,0.133,1.2,99.8,0.121,-0.215,-0.821,0.135,0.95,104.6,0.093,-0.056,-0.822,0.135,1.15,103.5,0.119,-0.232,-0.822,0.136,0.91,106.6,0.086,-0.076,-0.823,0.136,1.14,105.9,0.114,-0.242,-0.821,0.136,0.86,107.9,0.077,-0.09,-0.823,0.136,1.1,107.5,0.105,-0.249,-0.822,0.136,0.82,108.6,0.068,-0.099,-0.823,0.137,1.07,108.4,0.092,-0.253,-0.822,0.136,0.78,109.1,0.058,-0.104,-0.823,0.137,1.03,109,0.079,-0.255,-0.822,0.136,0.75,109.3,0.051,-0.107,-0.822,0.138,1.01,109.4,0.07,-0.255,-0.822,0.136,0.74,109.4,0.046,-0.108,-0.822,0.138,0.99,109.5,0.063,-0.255,-0.822,0.136,0.73,109.5,0.043,-0.108,-0.822,0.138,0.98,109.5,0.058,-0.255,-0.822,0.136,0.73,109.5,0.041,-0.107,-0.822,0.138,0.98,109.5,0.056,-0.254,-0.822,0.135,0.73,109.5,0.041,-0.107,-0.823,0.137,0.98,109.6,0.056,-0.253,-0.823,0.135,0.73,109.5,0.041,-0.107,-0.823,0.137,0.98,109.6,0.056,-0.253,-0.823,0.135,0.73,109.5,0.041,-0.106,-0.824,0.137,0.98,109.6,0.056,-0.252,-0.824,0.134,0.73,109.5,0.041,-0.106,-0.824,0.136,0.98,109.6,0.056,-0.251,-0.825,0.134,0.73,109.5,0.041,-0.105,-0.825,0.136,0.98,109.6,0.056,-0.236,-0.827,0.133,0.74,108.5,0.004,-0.089,-0.826,0.135,0.98,108.1,0.006,-0.214,-0.829,0.131,0.84,106.7,-0.034,-0.063,-0.825,0.132,1.01,105.9,-0.044,-0.187,-0.83,0.13,0.85,103.9,-0.071,-0.03,-0.823,0.13,1.08,102.6,-0.092,-0.166,-0.829,0.128,0.94,101.2,-0.07,-0.005,-0.821,0.129,1.04,99.9,-0.087,-0.147,-0.827,0.128,0.99,98.4,-0.067,0.015,-0.821,0.129,1.09,96.9,-0.079,-0.128,-0.827,0.127,1,95.8,-0.062,0.035,-0.82,0.128,1.05,94.2,-0.07,-0.114,-0.826,0.127,1,93.9,-0.055,0.05,-0.82,0.128,1.04,92.3,-0.059,-0.1,-0.825,0.127,1,92.4,-0.048,0.063,-0.82,0.127,1.03,90.8,-0.049,-0.092,-0.825,0.127,1.01,91.4,-0.038,0.071,-0.82,0.127,1.03,89.9,-0.039,-0.085,-0.825,0.126,1.02,90.5,-0.029,0.078,-0.82,0.127,1.01,89,-0.03,-0.081,-0.825,0.126,1.02,89.9,-0.021,0.081,-0.82,0.127,1,88.4,-0.022,-0.08,-0.825,0.126,1.02,89.6,-0.014,0.083,-0.82,0.127,1,88.2,-0.014,-0.08,-0.825,0.126,1.01,89.5,-0.008,0.082,-0.82,0.127,0.99,88.1,-0.008,-0.081,-0.824,0.126,1.01,89.5,-0.003,0.082,-0.82,0.127,0.99,88.2,-0.002,-0.083,-0.824,0.126,1.01,89.7,0.003,0.08,-0.821,0.127,0.99,88.3,0.002,-0.085,-0.824,0.126,1.01,90,0.006,0.077,-0.821,0.127,1,88.6,0.006,-0.088,-0.824,0.126,1.01,90.3,0.009,0.075,-0.821,0.127,1,88.9,0.008,-0.09,-0.825,0.126,1.01,90.6,0.009,0.072,-0.821,0.127,1,89.3,0.008,-0.091,-0.825,0.126,1.01,90.9,0.009,0.071,-0.821,0.127,1.01,89.5,0.008,-0.092,-0.825,0.126,1.01,91.1,0.007,0.07,-0.822,0.127,1.01,89.7,0.006,-0.093,-0.825,0.126,1,91.3,0.004,0.069,-0.822,0.127,1.01,89.8,0.003,-0.093,-0.826,0.126,1,91.4,0.001,0.069,-0.822,0.127,1.01,89.9,0.001,-0.093,-0.825,0.126,1.01,91.4,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.825,0.126,1.01,91.3,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.825,0.126,1.01,91.3,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.825,0.126,1.01,91.3,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.825,0.126,1.01,91.3,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.825,0.126,1.01,91.3,0.001,0.068,-0.821,0.127,1.01,89.9,0,-0.094,-0.824,0.125,1.02,91.3,0.001,0.069,-0.821,0.127,1.01,89.9,0,-0.094,-0.824,0.089,1.43,91.3,0.001,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.094,-0.823,0.008,15.6,91.2,0,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.095,-0.823,0.008,15.6,91.3,0,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.095,-0.824,0.057,2.25,91.5,0,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.095,-0.824,0.107,1.19,91.6,0.001,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.095,-0.824,0.121,1.05,91.5,0,0.068,-0.821,0.127,1.01,89.9,-0.001,-0.094,-0.824,0.126,1.01,91.4,0,0.069,-0.82,0.127,1.01,90,-0.001,-0.093,-0.824,0.126,1,91.3,-0.001,0.07,-0.82,0.127,1.01,89.9,-0.002,-0.091,-0.824,0.126,1,91,-0.005,0.071,-0.82,0.127,1.01,89.6,-0.007,-0.088,-0.824,0.126,1,90.2,-0.013,0.075,-0.821,0.127,1,88.8,-0.014,-0.083,-0.824,0.127,1.01,89,-0.021,0.079,-0.821,0.127,0.99,87.5,-0.022,-0.077,-0.823,0.127,1.02,87.2,-0.029,0.086,-0.822,0.128,0.98,85.8,-0.029,-0.07,-0.822,0.127,1.02,85.3,-0.035,0.092,-0.823,0.128,0.97,83.9,-0.034,-0.064,-0.821,0.127,1.02,83.4,-0.039,0.098,-0.824,0.128,0.97,81.9,-0.037,-0.058,-0.82,0.128,1.03,81.5,-0.04,0.103,-0.825,0.129,0.96,80.1,-0.037,-0.052,-0.818,0.128,1.03,79.7,-0.037,0.108,-0.826,0.129,0.94,78.4,-0.034,-0.049,-0.817,0.129,1.02,78.4,-0.033,0.111,-0.827,0.13,0.93,77.2,-0.03,-0.047,-0.816,0.129,1.01,77.6,-0.026,0.112,-0.827,0.13,0.91,76.5,-0.023,-0.054,-0.813,0.129,1.01,77.3,-0.02,0.112,-0.824,0.13,0.91,76.2,-0.019,-0.061,-0.799,0.135,1.01,77.1,-0.018,0.118,-0.811,0.136,0.91,75.9,-0.016,-0.068,-0.764,0.147,1.08,76.8,-0.021,0.144,-0.779,0.148,0.97,75.5,-0.018,-0.068,-0.721,0.173,1.12,76.5,-0.024,0.183,-0.739,0.175,1,74.9,-0.02,-0.072,-0.667,0.193,1.17,76,-0.028,0.237,-0.689,0.195,1.04,74.2,-0.022,-0.076,-0.635,0.22,1.24,75.6,-0.032,0.285,-0.659,0.224,1.09,73.4,-0.025,-0.08,-0.619,0.22,1.3,73.7,-0.04,0.323,-0.645,0.224,1.16,72,-0.031,-0.08,-0.628,0.204,1.45,71.4,-0.048,0.342,-0.655,0.205,1.27,70.1,-0.036,-0.08,-0.656,0.197,1.5,69.1,-0.055,0.346,-0.681,0.199,1.3,67.1,-0.038,-0.081,-0.701,0.189,1.56,63.7,-0.051,0.348,-0.722,0.196,1.28,61.7,-0.03,-0.084,-0.762,0.154,1.85,56.1,-0.044,0.346,-0.772,0.16,1.39,53.1,-0.013,-0.087,-0.822,0.148,1.86,39.2,-0.037,0.345,-0.818,0.149,1.33,41,0.002,-0.089,-0.875,0.13,1.89,18.9,-0.028,0.34,-0.851,0.122,1.16,30.8,0.017,-0.097,-0.911,0.112,1.09,1.3,-0.024,0.338,-0.867,0.106,0.81,25.2,0.02,-0.101,-0.929,0.102,0.74,-6.8,-0.017,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0,0,0,0,90,0,0.155,-0.925,0.028,9.93,104.1,0,-0.302,-0.889,0.097,0.77,164.9,-0.023,0.144,-0.917,0.038,7.57,104.8,0,-0.311,-0.881,0.1,0.97,162.5,-0.025,0.123,-0.9,0.065,4.66,106.3,-0.002,-0.329,-0.863,0.11,1.1,157.5,-0.027,0.101,-0.878,0.081,3.73,111.7,-0.005,-0.348,-0.844,0.12,1.2,150.5,-0.025,0.079,-0.855,0.097,3.02,119.8,-0.01,-0.367,-0.824,0.129,1.29,143.4,-0.022,0.056,-0.831,0.113,2.5,127.9,-0.014,-0.386,-0.805,0.139,1.37,137.1,-0.018,0.035,-0.808,0.129,2.13,132.6,-0.002,-0.401,-0.785,0.147,1.34,132.3,-0.012,0.017,-0.786,0.136,2.02,132.4,0.019,-0.414,-0.77,0.15,1.32,129.2,-0.004,0.002,-0.769,0.14,1.99,130,0.046,-0.425,-0.756,0.152,1.31,127.4,0.003,-0.01,-0.754,0.143,1.95,126.9,0.059,-0.433,-0.746,0.155,1.28,126,0.007,-0.02,-0.744,0.146,1.89,124.7,0.066,-0.439,-0.735,0.156,1.28,125,0.009,-0.028,-0.733,0.147,1.87,123.4,0.066,-0.443,-0.727,0.157,1.27,124.2,0.011,-0.033,-0.725,0.149,1.84,122.5,0.067,-0.446,-0.723,0.157,1.27,123.7,0.014,-0.035,-0.72,0.15,1.83,121.9,0.067,-0.447,-0.72,0.158,1.25,123.4,0.017,-0.037,-0.716,0.151,1.81,121.4,0.065,-0.449,-0.719,0.158,1.25,123.2,0.017,-0.039,-0.715,0.151,1.81,121.1,0.064,-0.45,-0.717,0.159,1.24,123.1,0.018,-0.04,-0.713,0.151,1.81,121,0.062,-0.45,-0.716,0.158,1.25,122.9,0.018,-0.04,-0.712,0.151,1.8,120.9,0.062,-0.45,-0.714,0.158,1.25,122.8,0.019,-0.04,-0.711,0.151,1.79,121,0.06,-0.45,-0.714,0.158,1.25,122.8,0.019,-0.04,-0.711,0.151,1.79,121,0.061,-0.449,-0.716,0.158,1.25,122.8,0.018,-0.039,-0.712,0.151,1.79,120.9,0.062,-0.448,-0.718,0.158,1.24,122.9,0.016,-0.039,-0.715,0.151,1.79,120.8,0.062,-0.448,-0.719,0.158,1.24,122.9,0.015,-0.039,-0.715,0.151,1.78,120.9,0.062,-0.448,-0.719,0.158,1.24,123,0.015,-0.039,-0.716,0.151,1.78,121,0.062,-0.448,-0.718,0.158,1.24,122.9,0.015,-0.039,-0.715,0.151,1.78,121.1,0.061,-0.448,-0.717,0.158,1.24,123,0.015,-0.039,-0.714,0.151,1.78,121,0.061,-0.448,-0.717,0.158,1.24,123,0.016,-0.039,-0.714,0.151,1.78,121,0.06,-0.448,-0.717,0.158,1.24,123,0.017,-0.039,-0.713,0.151,1.78,121,0.061,-0.448,-0.718,0.158,1.24,123.1,0.017,-0.039,-0.715,0.151,1.78,121,0.063,-0.448,-0.719,0.158,1.24,123.1,0.016,-0.039,-0.715,0.151,1.78,120.9,0.064,-0.448,-0.719,0.159,1.24,123.1,0.016,-0.039,-0.716,0.151,1.78,120.9,0.064,-0.449,-0.718,0.159,1.24,123.1,0.016,-0.039,-0.715,0.152,1.78,120.9,0.064,-0.449,-0.719,0.159,1.24,123.1,0.017,-0.039,-0.716,0.152,1.78,120.9,0.064,-0.448,-0.72,0.159,1.24,123.1,0.017,-0.039,-0.717,0.152,1.78,121,0.063,-0.448,-0.722,0.159,1.24,123.1,0.018,-0.038,-0.719,0.151,1.79,120.9,0.062,-0.447,-0.721,0.159,1.24,123.1,0.017,-0.037,-0.718,0.151,1.79,120.9,0.061,-0.447,-0.719,0.159,1.24,123,0.017,-0.037,-0.717,0.151,1.79,120.7,0.06,-0.446,-0.717,0.159,1.24,122.5,0.017,-0.036,-0.714,0.152,1.76,120.4,0.059,-0.445,-0.715,0.159,1.24,121.9,0.017,-0.034,-0.711,0.152,1.76,120,0.058,-0.443,-0.713,0.158,1.26,121.1,0.018,-0.031,-0.709,0.152,1.75,119.3,0.056,-0.439,-0.711,0.158,1.26,120.7,0.018,-0.027,-0.706,0.152,1.75,118.4,0.053,-0.433,-0.708,0.158,1.26,119.9,0.017,-0.021,-0.703,0.152,1.74,116.9,0.05,-0.428,-0.703,0.158,1.27,119,0.017,-0.014,-0.698,0.152,1.74,115.7,0.048,-0.424,-0.698,0.158,1.3,118,0.016,-0.008,-0.692,0.152,1.73,114.2,0.046,-0.418,-0.692,0.158,1.31,117.1,0.014,-0.001,-0.686,0.153,1.73,112.8,0.041,-0.412,-0.686,0.158,1.32,116.2,0.012,0.007,-0.68,0.153,1.73,111.4,0.034,-0.404,-0.68,0.158,1.34,115.1,0.01,0.016,-0.673,0.153,1.73,109.8,0.028,-0.398,-0.673,0.159,1.35,114,0.01,0.025,-0.666,0.155,1.7,108.3,0.023,-0.391,-0.666,0.16,1.36,112.8,0.009,0.034,-0.658,0.156,1.69,106.7,0.018,-0.383,-0.658,0.161,1.37,111.5,0.009,0.043,-0.65,0.157,1.7,105.1,0.013,-0.375,-0.65,0.161,1.4,110.2,0.006,0.052,-0.642,0.157,1.7,103.6,0.009,-0.366,-0.641,0.162,1.42,108.8,0.003,0.064,-0.632,0.159,1.69,102,0.005,-0.355,-0.632,0.163,1.44,107.6,0,0.076,-0.624,0.16,1.68,100.3,0.001,-0.344,-0.625,0.164,1.44,106.3,-0.001,0.088,-0.616,0.161,1.67,98.9,-0.004,-0.333,-0.616,0.164,1.44,105.1,-0.003,0.1,-0.608,0.161,1.66,97.5,-0.006,-0.323,-0.608,0.164,1.46,103.7,-0.006,0.111,-0.599,0.163,1.64,96.2,-0.011,-0.312,-0.599,0.166,1.47,102.5,-0.008,0.123,-0.59,0.163,1.63,95,-0.014,-0.3,-0.588,0.167,1.47,101.3,-0.01,0.136,-0.578,0.166,1.6,94.1,-0.017,-0.289,-0.578,0.169,1.47,100.2,-0.013,0.148,-0.569,0.167,1.59,93.2,-0.019,-0.279,-0.569,0.169,1.49,99.2,-0.015,0.159,-0.559,0.168,1.59,92.3,-0.019,-0.269,-0.562,0.169,1.5,98.1,-0.017,0.169,-0.553,0.168,1.58,91.3,-0.02,-0.261,-0.555,0.17,1.49,97.4,-0.018,0.178,-0.545,0.17,1.56,90.4,-0.021,-0.252,-0.548,0.171,1.5,96.5,-0.019,0.187,-0.539,0.172,1.54,89.6,-0.021,-0.244,-0.541,0.172,1.49,95.9,-0.019,0.194,-0.532,0.172,1.53,89.1,-0.019,-0.237,-0.536,0.173,1.49,95.3,-0.018,0.202,-0.527,0.172,1.53,88.8,-0.018,-0.232,-0.531,0.174,1.49,94.9,-0.016,0.207,-0.522,0.173,1.52,88.6,-0.017,-0.227,-0.528,0.174,1.49,94.4,-0.014,0.212,-0.519,0.174,1.51,88.3,-0.017,-0.222,-0.525,0.174,1.49,94.1,-0.013,0.217,-0.515,0.174,1.51,88,-0.013,-0.218,-0.524,0.174,1.5,94,-0.011,0.22,-0.515,0.174,1.51,87.9,-0.01,-0.216,-0.521,0.174,1.48,93.7,-0.009,0.222,-0.512,0.174,1.5,88,-0.006,-0.216,-0.519,0.175,1.48,93.4,-0.006,0.222,-0.51,0.175,1.49,88,-0.004,-0.217,-0.517,0.175,1.48,93.1,-0.005,0.222,-0.509,0.175,1.51,87.8,-0.001,-0.217,-0.517,0.175,1.48,93.2,-0.002,0.221,-0.509,0.175,1.51,87.7,0.001,-0.217,-0.517,0.175,1.48,93.2,0,0.221,-0.509,0.175,1.5,87.5,0,-0.215,-0.518,0.174,1.49,93.2,0.001,0.222,-0.509,0.175,1.5,87.5,-0.001,-0.215,-0.518,0.174,1.48,93.3,0,0.222,-0.509,0.175,1.47,87.5,-0.003,-0.216,-0.518,0.174,1.48,93.9,-0.003,0.218,-0.51,0.175,1.47,86.7,-0.002,-0.222,-0.522,0.159,1.62,94.5,-0.007,0.214,-0.515,0.16,1.61,85.9,0.001,-0.23,-0.526,0.159,1.65,95,-0.005,0.206,-0.519,0.16,1.63,85.4,0.003,-0.237,-0.528,0.164,1.6,94.4,-0.002,0.201,-0.521,0.165,1.59,86.1,0.002,-0.241,-0.527,0.176,1.49,93.8,0.001,0.197,-0.519,0.177,1.48,86.8,0,-0.242,-0.521,0.176,1.49,93.6,0,0.198,-0.514,0.177,1.48,87.2,-0.002,-0.242,-0.52,0.172,1.52,94.2,0.001,0.198,-0.513,0.173,1.52,86.8,-0.003,-0.239,-0.519,0.162,1.62,94.8,0.002,0.198,-0.512,0.163,1.62,86.5,-0.003,-0.235,-0.521,0.162,1.6,95.2,0.003,0.202,-0.513,0.163,1.61,85.8,-0.001,-0.228,-0.519,0.158,1.62,95.3,0,0.206,-0.512,0.158,1.63,85.8,0.002,-0.223,-0.516,0.162,1.61,95.4,0.001,0.214,-0.509,0.162,1.59,85.8,0.004,-0.218,-0.514,0.162,1.64,95.1,0.003,0.219,-0.507,0.162,1.59,86.2,0.004,-0.216,-0.511,0.165,1.61,94.7,0.007,0.223,-0.504,0.167,1.56,86.6,0,-0.212,-0.515,0.168,1.53,94.3,0.006,0.227,-0.508,0.168,1.56,87,-0.003,-0.208,-0.518,0.173,1.48,93.7,0.003,0.232,-0.511,0.174,1.5,87.2,-0.007,-0.204,-0.521,0.174,1.47,93.5,0.001,0.236,-0.513,0.174,1.49,87.1,-0.005,-0.202,-0.521,0.173,1.47,93.2,0.001,0.237,-0.513,0.173,1.5,87.1,-0.007,-0.202,-0.521,0.173,1.47,93.2,-0.004,0.236,-0.513,0.173,1.5,87,-0.009,-0.202,-0.521,0.173,1.48,93.1,-0.009,0.235,-0.514,0.173,1.49,86.8,-0.012,-0.203,-0.526,0.172,1.51,93,-0.011,0.234,-0.52,0.172,1.51,86.5,-0.007,-0.204,-0.536,0.172,1.52,93,-0.006,0.233,-0.53,0.172,1.52,86.2,0,-0.208,-0.549,0.168,1.56,93.1,-0.001,0.231,-0.543,0.169,1.54,86,0.005,-0.211,-0.562,0.167,1.57,93.2,0.002,0.228,-0.556,0.169,1.55,85.6,0.003,-0.215,-0.574,0.166,1.57,93.2,0.001,0.225,-0.568,0.165,1.58,85.4,0,-0.217,-0.596,0.165,1.55,94.6,0.001,0.22,-0.59,0.164,1.59,85.9,-0.001,-0.223,-0.614,0.138,1.82,97.6,0.002,0.214,-0.608,0.139,1.75,87.3,0.003,-0.227,-0.628,0.124,1.95,100.5,0.004,0.209,-0.621,0.125,1.89,88.6,0.009,-0.231,-0.629,0.124,1.95,102,0.006,0.205,-0.622,0.125,1.89,89.4,0.014,-0.231,-0.629,0.124,1.95,102,0.006,0.205,-0.622,0.125,1.89,89.4,0.014,-0.231,-0.629,0.124,1.95,102,0.006,0.205,-0.622,0.125,1.89,89.4,0.014], o = []; for (let i = 0; i < a.length; i += 12) o.push(a.slice(i, i + 12)); return o; })();
-  const SUMMON_F0 = 190, SUMMON_LEN = (336 - 190) / 60;
+  const SUMMON_F0 = 190, SUMMON_LEN = (298 - 190) / 60 + 0.4;
   const tableAt = (tab, i0, f) => {
     const x = clamp(f - i0, 0, tab.length - 1), i = Math.min(Math.floor(x), tab.length - 2), u = x - i;
     return tab[i].map((v, j) => lerp(v, tab[i + 1][j], u));
@@ -1501,10 +1501,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     clip.push('Z');
     return (FACE_SRC = { his, clip });
   }
-  // Summon stops at clip frame SUMMON_CUT, the ball just formed with the clip's eyes round its back:
-  // from there he flows straight into his landing (app.js), his own eyes fading in as his face rolls
-  // round with it
-  const SUMMON_CUT = 336;
+  // Summon's face stops at clip frame SUMMON_CUT, just after the wink, looking at you: there the dome
+  // dives back down out of sight and he swoops straight back in with his jumping entry (app.js)
+  const SUMMON_CUT = 298;
   // shape: 'his' (his own eyes, notch and all) or 'clip' (the clip's plain rounded eyes)
   function summonPose(t, shape) {
     const f = Math.min(SUMMON_F0 + t * 60, SUMMON_CUT);
@@ -2322,13 +2321,11 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 <script>
 // Mascot: drives a Buddy with the motion captured from the reference animation (motion-data.js).
 //
-//   enter(x, y)    the captured arrival, 1:1: smeared swoop in from the top-right, the face sphere
-//                  rolling, hover, stretched drop, damped bounce
+//   enter(x, y)    the "jumping entry" (his entrance): the captured arrival, 1:1: smeared swoop in
+//                  from the top-right, the face sphere rolling, hover, stretched drop, damped bounce
 //   walkTo(x, y)   the same arrival retargeted from wherever it stands to any point: the swoop path is
 //                  rotated / scaled (mirrored if needed so it always dips downward), the smear and the
 //                  sphere roll follow the new direction, then the captured drop + bounce land it
-//   jumpIn(x, y)   the "jumping entry": a crouch, a spring straight up, a round curl over the top
-//                  into the walk's smeared swoop (eased in from half speed), then the captured landing
 //   blink()        captured blink
 //   catchIt()      captured "look up, float, fall, impact pop + squint, settle"
 //   grab / drag / release   "give him a spin": his face rolls round him like a ball under your
@@ -2492,28 +2489,6 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   for (const c of Object.values(M.clips)) c.samples = cleanEyes(c.samples);
 
   const ARRIVE = M.clips.arrive.samples;
-  // the arrival for the jumping entry, made very smooth: the capture holds each body position for two samples
-  // (30 fps), so the held copies are dropped and what is left is softly smoothed (path, squash, smear)
-  const FLOWCLIP = (() => {
-    const keep = [];
-    for (const r of ARRIVE) {
-      const p = keep[keep.length - 1];
-      if (p && Math.hypot(r[F.x] - p[F.x], r[F.y] - p[F.y]) < 0.006 && r !== ARRIVE[ARRIVE.length - 1]) continue;
-      keep.push(r);
-    }
-    // a short gaussian in time (sigma 22 ms) over the real samples, read back at every sample time
-    const sig = 0.022;
-    return ARRIVE.map((r, i) => {
-      if (i === 0 || i === ARRIVE.length - 1) return r.slice();
-      const o = r.slice();
-      for (const k of [F.x, F.y, F.s, F.c]) {
-        let a = 0, w = 0;
-        for (const q of keep) { const d = (q[0] - r[0]) / sig; if (Math.abs(d) > 3) continue; const g = Math.exp(-0.5 * d * d); a += q[k] * g; w += g; }
-        o[k] = a / w;
-      }
-      return o;
-    });
-  })();
   const tAt = (f) => (f - M.clips.arrive.from) / 60;
   const T48 = tAt(48), T87 = tAt(M.clips.arrive.swoopEnd);
   const P87 = sampleClip(ARRIVE, T87), P48 = sampleClip(ARRIVE, T48);
@@ -2528,26 +2503,6 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     for (const r of ARRIVE) if (r[0] >= T48 && r[0] <= T87) acc += (r[F.x] - P87.x) * nx + (r[F.y] - P87.y) * ny;
     return acc < 0 ? [-nx, -ny] : [nx, ny];
   })();
-
-  // the jumping entry joins the swoop at half its captured speed, easing up to full speed over SWT
-  // seconds (lt = time on the walk's clock, returns clip time)
-  const SW0 = 0.5, SWT = 0.36;
-  const swoopWarp = (lt) => {
-    if (lt <= T48) return lt;
-    const tau = lt - T48, x = clamp(tau / SWT);
-    return T48 + SW0 * tau + (1 - SW0) * (tau < SWT ? SWT * (x * x * x - (x * x * x * x) / 2) : tau - SWT / 2);
-  };
-
-  // where a walk's eyes look on the sphere at clip time lt (see walkTo)
-  function walkEyes(a, f, lt) {
-    let q = swingOf(f.q);
-    let qr = a.mirror ? qmirrorX(q) : q;
-    const z = qz(a.phi);
-    qr = qmul(qmul(z, qr), qconj(z));
-    // (a walk to the left keeps its mirrored look through the hover, so the eyes stay on his leading side)
-    q = slerp(qr, a.mirror ? qmirrorX(q) : q, smooth(tAt(66), tAt(84), lt));
-    return q;
-  }
 
   class Mascot {
     constructor(host, opts = {}) {
@@ -2729,88 +2684,6 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       return this.promise();
     }
 
-    // jumpIn = the "jumping entry": from wherever (and however big) he is, a quick crouch, then he
-    // springs up, curls over like a wave and runs straight into the smeared swoop of his arrival
-    // (the same "running" whip as his entrance), loops in past his place, rises to the hover, drops
-    // stretched and bounces in at x, y, at radius R1. His path and its speed are continuous all the
-    // way (no stop, no cut, never off screen): the jump arrives in the swoop on its line, at its speed.
-    jumpIn(x, y, R1 = this.radius, t = now()) {
-      if (this.roll) { this.roll = null; this.demo = null; }
-      const R0 = this.radius, bw = this.bounds(), C = FLOWCLIP;
-      const hx = x + P87.x * R1, hy = y + P87.y * R1; // hover point above the landing spot
-      const air = R1 * 1.3 + 8;
-      // the captured swoop, kept on screen: mirrored if that fits better, made smaller only if it must
-      const fit = (m, k) => {
-        let out = -1e9;
-        for (const r of C) {
-          if (r[0] < T48 || r[0] > T87) continue;
-          const px = hx + m * (r[F.x] - P87.x) * k * R1, py = hy + (r[F.y] - P87.y) * k * R1;
-          out = Math.max(out, -px, px - bw.w, -py, py - bw.h);
-        }
-        return out + air;
-      };
-      // where and how fast the swoop begins, in its own frame
-      const f48 = sampleClip(C, T48), f2 = sampleClip(C, T48 + 0.02);
-      const P0x = this.x, P0y = this.y;
-      // the jump: he rises straight up out of where he is, then curls over in a round arc (a circle
-      // of radius rc) that runs into the swoop's own line, so the path turns smoothly all the way
-      const plan = (m, k, rc) => {
-        const Sx = hx + m * (f48.x - P87.x) * k * R1, Sy = hy + (f48.y - P87.y) * k * R1;
-        let vx = (m * (f2.x - f48.x) * k * R1) / 0.02, vy = ((f2.y - f48.y) * k * R1) / 0.02;
-        const v1 = Math.hypot(vx, vy); vx /= v1; vy /= v1;
-        const sg = m; // turning direction: over the top towards the swoop
-        const cx = Sx - sg * rc * vy, cy = Sy + sg * rc * vx;
-        const pe = Math.atan2(Sy - cy, Sx - cx), pa = sg > 0 ? -Math.PI : 0;
-        let sweep = sg * (pe - pa); while (sweep <= 0) sweep += TAU; while (sweep > TAU) sweep -= TAU;
-        const Ax = cx + rc * Math.cos(pa), Ay = cy + rc * Math.sin(pa);
-        const dl = Math.max(R1, P0y - Ay) * 0.42;
-        const pts = [];
-        for (let i = 0; i <= 40; i++) {
-          const u = i / 40, w = 1 - u, b0 = w * w * w, b1 = 3 * w * w * u, b2 = 3 * w * u * u, b3 = u * u * u;
-          pts.push([b0 * P0x + b1 * P0x + b2 * Ax + b3 * Ax, b0 * P0y + b1 * (P0y - dl) + b2 * (Ay + dl) + b3 * Ay]);
-        }
-        const na = Math.max(12, Math.ceil(sweep / 0.08));
-        for (let i = 1; i <= na; i++) { const ph = pa + sg * sweep * (i / na); pts.push([cx + rc * Math.cos(ph), cy + rc * Math.sin(ph)]); }
-        pts[pts.length - 1] = [Sx, Sy];
-        let out = fit(m, k);
-        for (const [px, py] of pts) out = Math.max(out, -px + air, px - bw.w + air, -py + air, py - bw.h + air);
-        if (Ay > P0y - R1 * 0.5) out = Math.max(out, 1); // it must rise before it curls
-        return { m, k, rc, v1: v1 * SW0, pts, out };
-      };
-      // the roundest curl and the biggest swoop that fit (mirrored if that fits better)
-      let pick = null;
-      search: for (const rr of [1, 0.85, 0.7, 0.55]) {
-        for (const kk of [1, 0.85, 0.72, 0.6, 0.5, 0.4, 0.3]) {
-          for (const mm of x > bw.w * 0.62 ? [-1, 1] : [1, -1]) { const o = plan(mm, kk, rr * R1); if (o.out <= 0) { pick = o; break search; } }
-        }
-      }
-      if (!pick) pick = plan(1, 0.3, 0.45 * R1);
-      const { m, k, v1, pts } = pick;
-      // arc-length table, and the direction of travel (unwrapped) along it
-      const N = pts.length - 1, lut = [];
-      let L = 0, ang = null;
-      for (let i = 0; i <= N; i++) {
-        const p = pts[i], q = pts[Math.min(N, i + 1)], r = pts[Math.max(0, i - 1)];
-        if (i) L += Math.hypot(p[0] - pts[i - 1][0], p[1] - pts[i - 1][1]);
-        let a = (Math.atan2(q[1] - r[1], q[0] - r[0]) * 180) / Math.PI;
-        if (ang != null) { while (a - ang > 180) a -= 360; while (a - ang < -180) a += 360; }
-        ang = a; lut.push({ s: L, x: p[0], y: p[1], a });
-      }
-      // fast off the ground, a little hang as it curls over, then the swoop's own speed
-      const Tj = Math.min(0.5, (2.4 * L) / v1), m1 = v1 * Tj, m0 = Math.min(0.9 * L, m1);
-      // the smear's axis at the hand-off, as the walk below draws it
-      const endAng = m < 0 ? 180 - f48.ang : f48.ang;
-      let dA = endAng - lut[N].a; while (dA > 180) dA -= 360; while (dA < -180) dA += 360;
-      const tc = 0.13;
-      const q0 = this.buddy.spin || I;
-      this.act = {
-        kind: 'walk', jump: { tc, Tj, L, m0, m1, lut, dA, R0, R1, v1 },
-        t0: t + tc + Tj - T48, ax: x, ay: y, hx, hy, k, d: 0, phi: 0, mirror: m < 0,
-        q0, leadDur: 0, ta: 0.09, v: V48, startT: T48 - 1, dur: clipDur(C) + ((1 - SW0) * SWT) / 2, clip: C,
-      };
-      return this.promise();
-    }
-
     // walk = the captured arrival retargeted to start where it stands.
     // The captured swoop (the hook that overshoots past the spot and loops back up to hover) is kept at
     // the video's size in body radii. Longer walks add a straight, smeared fly-in along the captured
@@ -2969,8 +2842,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     set(x, y) { this.x = x; this.y = y; this.act = null; }
 
     update(t, dt) {
-      const B = this.buddy, D = B.deform;
-      let R = this.radius;
+      const B = this.buddy, D = B.deform, R = this.radius;
       let s = 1, open = 1;
       const fx = { oy: 0, rot: 0, stretch: 1 };
       D.smear = 0; D.capSide = null;
@@ -2988,42 +2860,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
             this.x = a.ax + f.x * R; this.y = a.ay + f.y * R;
             s = f.s; D.smear = f.c; D.smearAngle = f.ang; D.capSide = f.side; B.spin = f.q; open = f.open;
           }
-        } else if (a.kind === 'walk' && a.jump && lt < T48) {
-          // the jumping entry's jump (jumpIn): crouch, spring up, curl over into the swoop
-          const J = a.jump, tau = lt - (T48 - J.tc - J.Tj), C = a.clip || ARRIVE;
-          const f = sampleClip(C, T48);
-          R = lerp(J.R0, J.R1, Ease.inOutSine(clamp(tau / (J.tc + J.Tj)))); this.radius = R;
-          const kk = a.k < 1 ? Math.pow(a.k, 0.75) : 1;
-          D.stretchAngle = 90;
-          if (tau < J.tc) {
-            // crouch: he sinks and spreads, eyes and all, winding up
-            const e = Math.sin((Math.PI / 2) * clamp(tau / J.tc));
-            fx.stretch = 1 - 0.16 * e * e; fx.oy = 12 * e * e;
-            B.spin = a.q0;
-          } else {
-            const u = clamp((tau - J.tc) / J.Tj), u2 = u * u, u3 = u2 * u;
-            // distance along the jump (a monotone cubic: launch speed m0, the swoop's speed m1 at the end)
-            const sd = (u3 - 2 * u2 + u) * J.m0 + (-2 * u3 + 3 * u2) * J.L + (u3 - u2) * J.m1;
-            const sp = ((3 * u2 - 4 * u + 1) * J.m0 + (-6 * u2 + 6 * u) * J.L + (3 * u2 - 2 * u) * J.m1) / J.Tj;
-            const lut = J.lut; let i = 1; while (i < lut.length - 1 && lut[i].s < sd) i++;
-            const p = lut[i - 1], n = lut[i], w = clamp((sd - p.s) / Math.max(1e-6, n.s - p.s));
-            this.x = lerp(p.x, n.x, w); this.y = lerp(p.y, n.y, w);
-            // the release: the crouch springs out as he leaves the ground
-            const rel = smooth(0, 0.09, tau - J.tc);
-            fx.stretch = 1 - 0.16 * (1 - rel); fx.oy = 12 * (1 - rel);
-            // stretched and smeared along his way, as much as he is fast; the axis turns onto the swoop's
-            const g = Math.pow(clamp(sp / J.v1), 1.15);
-            s = 1 + (f.s - 1) * kk * g * smooth(0.5, 1, u); // (his size swells only as he joins the swoop)
-            D.smear = f.c * kk * g;
-            D.smearAngle = lerp(p.a, n.a, w) + J.dA * smooth(0.35, 1, u);
-            D.capSide = f.side;
-            B.spin = slerp(a.q0, walkEyes(a, f, T48), smooth(0, 1, u));
-          }
-          open = f.open;
         } else if (a.kind === 'walk') {
-          const lt = a.jump ? swoopWarp(t - a.t0) : t - a.t0;
           const lead = lt < T48;
-          const f = sampleClip(a.clip || ARRIVE, lead ? T48 : lt);
+          const f = sampleClip(ARRIVE, lead ? T48 : lt);
           const inSwoop = lt <= T87;
           const ramp = smooth(a.startT, a.startT + 0.1, lt); // take-off: grow into the smear
           // smaller swoops are slower, so they smear less (the straight fly-in keeps the full captured speed)
@@ -3053,7 +2892,12 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
           // the captured landing during the hover. The capture also rolls the face ~200 degrees (it tumbles
           // in from off-screen); on a walk that flipped his eyes upside down at take-off, so walks keep
           // the eyes upright and use only the tilt.
-          const q = walkEyes(a, f, lt);
+          let q = swingOf(f.q);
+          let qr = a.mirror ? qmirrorX(q) : q;
+          const z = qz(a.phi);
+          qr = qmul(qmul(z, qr), qconj(z));
+          // (a walk to the left keeps its mirrored look through the hover, so the eyes stay on his leading side)
+          q = slerp(qr, a.mirror ? qmirrorX(q) : q, smooth(tAt(66), tAt(84), lt));
           B.spin = slerp(a.q0, q, smooth(a.startT, a.startT + 0.12, lt));
           open = f.open;
         } else if (a.kind === 'blink') {
@@ -3480,8 +3324,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   }
 
   const MOVES = [
-    { id: 'enter', label: 'Enter', key: 'e', run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.enter(h.x, h.y); } },
-    { id: 'jumpin', label: 'Jumping entry', key: null, run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.jumpIn(h.x, h.y); } },
+    { id: 'enter', label: 'Jumping entry', key: 'e', run: () => { const h = home(); if (big) { mascot.set(h.x, h.y); popInNow(); } else mascot.enter(h.x, h.y); } },
     { id: 'walk', label: 'Walk', key: 'w', run: walkSomewhere },
     { id: 'blink', label: 'Blink', key: 'b', run: () => mascot.blink() },
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
@@ -4010,19 +3853,18 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // ---- Summon, recreated frame by frame from the reference clip (60 fps, clip frames 190..486; the
   // rig's 'summon' state does his eyes and hands on the same clock). The page dims; he rises from the
   // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
-  // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
-  // the screen while his eyes roll over his top; the moment the ball has formed he does his jumping
-  // entry (Mascot.jumpIn): a crouch, a spring up, a round curl over the top into his entrance's smeared
-  // swoop, the hover, the drop and the bounce at his place, shrinking to his size while the page
-  // brightens. One move, no cut. His eyes are replayed off the clip
-  // frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
+  // left, then at you and winks (the dome sinks a little meanwhile). Right after the wink the dome
+  // gives a little lift and dives straight back down out of sight, and he swoops in at once with his
+  // jumping entry (mascot.enter, the same entrance as when the page opens) while the page brightens.
+  // One move, no cut. His eyes are replayed off the clip frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
   const SUM = {
     rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
     sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
-    // [f, size (log, dome -> ball), top edge (dome -> ball)]
-    coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
-    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68]], // it lifts as he jumps home (flowHome)
+    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68]], // it lifts from the dive on (DIVE)
   };
+  // the dive: from clip frame DIVE.f0 the dome lifts a touch, then plunges out of the bottom edge
+  // (an ease-in-back over DIVE.n frames); the page starts brightening as it goes (over DIVE.fade s)
+  const DIVE = { f0: 298, n: 24, fade: 1.1 };
   const tab = (rows, f, j = 1) => {
     if (f <= rows[0][0]) return rows[0][j];
     for (let i = 1; i < rows.length; i++) if (f <= rows[i][0]) { const a = rows[i - 1], b = rows[i]; return a[j] + ((b[j] - a[j]) * (f - a[0])) / (b[0] - a[0]); }
@@ -4046,42 +3888,36 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     T.until = -1; T.say = null;
   }
   window.buddySummon = summon;
-  // the ball has just formed: from rest he jumps straight home (the jumping entry), the page
-  // brightening as he goes
-  function flowHome() {
-    SUMMON.on = false; SUMMON.fadeAt = now(); SUMMON.fadeUntil = SUMMON.fadeAt + 0.6;
-    mascot.act = null;
+  // the dome has dived out of sight: he swoops straight back in with his jumping entry
+  function jumpHome() {
+    SUMMON.on = false;
+    mascot.act = null; mascot.radius = radiusNow();
     const p = home();
     setAgentState('idle');
     B.spin = null; B.deform.smear = 0;
-    mascot.jumpIn(p.x, p.y, radiusNow());
+    mascot.enter(p.x, p.y);
   }
   function runSummon(t, dt) {
     const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;
-    if (f >= window.BuddyRig.SUMMON_CUT) { flowHome(); return; }
-    sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
+    if (f >= DIVE.f0 + DIVE.n) { jumpHome(); return; }
+    if (f < DIVE.f0) sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
+    else if (!SUMMON.fadeUntil) { SUMMON.fadeAt = t; SUMMON.fadeUntil = t + DIVE.fade; }
     // the dome: a circle through the screen's bottom corners, its top 58% of the way up, as in the clip
     // (on a narrow screen the dome is wider than the screen, so it still stands half its height and
     // the notch under his tail stays below the edge)
     const hMax = Math.min(H * 0.58, W), cw = Math.max(W, hMax * 1.6), Rd = (cw * cw) / 4 / (2 * hMax) + hMax / 2;
-    const Rb = Math.min(H * 0.1326, W * 0.17), bx = W / 2, by = H * 0.509;
-    let x = bx, y, R;
-    if (f < 305) {
-      const h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
-      R = Rd; y = H - h + Rd;
-      if (f < 205) {
-        // (he was on the page: he drops out of sight as it dims)
-        const u = clamp((f - 190) / 11), Rh = radiusNow();
-        x = SUMMON.home.x; y = SUMMON.home.y + Rh * 0.4 * u * u;
-        R = Rh * (1 - u * u * u);
-      }
-    } else if (f < 335) {
-      const q = tab(SUM.coll, f), p = tab(SUM.coll, f, 2);
-      R = Rb * Math.pow(Rd / Rb, 1 - q);
-      const top0 = H - hMax * 0.855, top1 = by - Rb;
-      y = top0 + (top1 - top0) * p + R;
-    } else {
-      R = Rb; y = by;
+    let x = W / 2, R = Rd;
+    let h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
+    if (f >= DIVE.f0) {
+      const u = clamp((f - DIVE.f0) / DIVE.n), c = 1.9;
+      h *= 1 - u * u * ((c + 1) * u - c);
+    }
+    let y = H - h + Rd;
+    if (f < 205) {
+      // (he was on the page: he drops out of sight as it dims)
+      const u = clamp((f - 190) / 11), Rh = radiusNow();
+      x = SUMMON.home.x; y = SUMMON.home.y + Rh * 0.4 * u * u;
+      R = Rh * (1 - u * u * u);
     }
     mascot.x = x; mascot.y = y; mascot.radius = Math.max(R, 0.5);
     mascot.act.ax = x; mascot.act.ay = y;
@@ -4089,7 +3925,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
 
   function frame(t, dt) {
     if (SUMMON.on) runSummon(t, dt);
-    else if (SUMMON.fadeUntil) {
+    if (SUMMON.fadeUntil) {
       const u = clamp((t - SUMMON.fadeAt) / (SUMMON.fadeUntil - SUMMON.fadeAt));
       sumDim.style.opacity = (0.68 * (1 - window.BuddyRig.Ease.inOutSine(u))).toFixed(3);
       if (u >= 1) { SUMMON.fadeUntil = 0; document.body.classList.remove('summoning'); }
