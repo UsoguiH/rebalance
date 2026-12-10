@@ -24,11 +24,17 @@
 </head>
 <body>
   <h1>Character rig test</h1>
-  <p class="sub">Tap him, or move your pointer: he watches it</p>
+  <p class="sub">Tap anywhere and he hops there · tap him to poke him · he watches your pointer</p>
   <div id="stage"></div>
   <div class="state" id="state">Idle</div>
+  <div class="bar" id="moves">
+    <button data-move="enter">Jumping entry</button>
+    <button data-move="spin">Spin</button>
+    <button data-move="flip">Flip</button>
+    <button data-move="nod">Nod</button>
+    <button data-move="no">Shake head</button>
+  </div>
   <div class="bar" id="bar">
-    <button data-anim="enter"><span class="dot" style="background:#86a9fb"></span>Jumping entry</button>
     <button data-anim="talk"><span class="dot" style="background:#fdaa30"></span>Talking</button>
     <button data-anim="think"><span class="dot" style="background:#c066f8"></span>Thinking</button>
     <button data-anim="happy"><span class="dot" style="background:#f364c4"></span>Happy</button>
@@ -36,8 +42,8 @@
 <script>
 // ---------------------------------------------------------------------------------------------
 // The character, traced from the drawing (image coordinates, 1254 x 1254): the head (with the crest
-// along its back), the jaw (the round chin under it, its top edge the lip line), the inner lip (the
-// darker crescent) and the eye. The rig only moves these: it never redraws them differently.
+// along its back), the jaw (the chin under it with the speech-bubble tail, its top edge the lip
+// line), the inner lip (the darker crescent) and the eye. The rig only moves these: it never redraws them differently.
 // ---------------------------------------------------------------------------------------------
 const DATA = __DATA__;
 const NS = 'http://www.w3.org/2000/svg';
@@ -86,8 +92,9 @@ const CW = HEAD.map((_, i) => sm(seg(i, 0, 10)) * sm(1 - seg(i, CREST_END - 22, 
 const stage = document.getElementById('stage');
 const svg = el('svg', { viewBox: '30 -280 1300 1340' }, stage);
 const defs = el('defs', {}, svg);
-const grad = el('linearGradient', { id: 'body', gradientUnits: 'userSpaceOnUse', x1: 900, y1: 250, x2: 423, y2: 1015 }, defs);
-[[0, '#ffd82a'], [0.11, '#fec72e'], [0.2, '#fdab31'], [0.33, '#fe9442'], [0.43, '#fc7279'], [0.56, '#f364c4'], [0.62, '#e868d0'], [0.73, '#c066f8'], [0.8, '#b870fc'], [0.88, '#9290fd'], [0.93, '#86a9fb'], [1, '#7cc2fd']]
+// (its colours sampled from the drawing: a straight gradient from the top right to the tail)
+const grad = el('linearGradient', { id: 'body', gradientUnits: 'userSpaceOnUse', x1: 801.8, y1: 286.5, x2: 376.8, y2: 1022.5 }, defs);
+[[0.0, "#feca23"], [0.077, "#feb428"], [0.154, "#ffa430"], [0.231, "#ff9240"], [0.308, "#ff8256"], [0.385, "#fe7377"], [0.462, "#fc699f"], [0.538, "#ef64c4"], [0.615, "#dd63e0"], [0.692, "#c764f8"], [0.769, "#b173fe"], [0.846, "#9294fe"], [0.923, "#78b4fd"], [1.0, "#63cdfc"]]
   .forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, grad));
 const lipG = el('linearGradient', { id: 'lip', gradientUnits: 'userSpaceOnUse', x1: 585, y1: 0, x2: 795, y2: 0 }, defs);
 [[0, '#a32cc2'], [0.45, '#ae31b7'], [1, '#bf30a3']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, lipG));
@@ -304,6 +311,108 @@ function stretcher(en) {
 }
 
 // ---------------------------------------------------------------------------------------------
+// Moves, as Buddy's (his motion.js): spin, nod, shake head, hops; plus a flip. Each returns, for
+// its time: x, y (drawing units), rot (deg, about his middle), turn (deg, about his upright axis:
+// he is flat, so a turn narrows him to an edge and shows his back past 90), s, and a jelly kick
+// (Buddy's squash spring) at the moment it lands.
+// ---------------------------------------------------------------------------------------------
+const R100 = BODY_R / 72; // Buddy's moves were made at a 72px body radius: scale his pixels to ours
+const MOVES = {
+  // spin: wind up the other way, whip round, a wobbly settle (Buddy's spin, 1:1)
+  spin: (o) => {
+    const turns = o.turns || 1, T = 0.5 + 0.22 * turns, W = 0.2, dir = o.dir;
+    return { dur: W + T + 0.55, at: (lt, m) => {
+      const r = { x: 0, y: 0, rot: 0, turn: 0, s: 1 };
+      if (lt < W) { const e = E.sine(lt / W); r.turn = -dir * 22 * e; r.rot = -dir * 4 * e; r.s = 1 - 0.035 * e; }
+      else if (lt < W + T) { const u = (lt - W) / T, e = E.inOut(u); r.turn = dir * (-22 + (360 * turns + 22) * e); r.rot = dir * (-4 + 10 * Math.sin(Math.PI * u)); r.y = -6 * R100 * Math.sin(Math.PI * u); r.s = 1 + 0.03 * Math.sin(Math.PI * u); }
+      else { const u = lt - W - T; if (!m.kicked) { m.kicked = true; kick(-55); } r.rot = -dir * 6 * Math.exp(-u * 7) * Math.sin(u * 22); }
+      return r;
+    } };
+  },
+  // nod: two quick dips, the second smaller (Buddy's nod)
+  nod: () => ({ dur: 0.95, at: (lt, m) => {
+    const dip = (c, w, A) => { const u = (lt - c) / w; return Math.abs(u) < 1 ? A * Math.pow(Math.cos((u * Math.PI) / 2), 2) : 0; };
+    const d = dip(0.2, 0.2, 1) + dip(0.56, 0.19, 0.6);
+    if (!m.kicked && lt > 0.62) { m.kicked = true; kick(-25); }
+    return { x: 0, y: 9 * R100 * d, rot: 7 * d, turn: 0, s: 1 - 0.03 * d, eyeDy: 16 * d };
+  } }),
+  // shake head: he turns side to side, a little counter-sway (Buddy's "no")
+  no: () => ({ dur: 1.0, at: (lt, m) => {
+    const env = Math.sin(Math.PI * clamp(lt / 1.0)), w = Math.sin(lt * Math.PI * 2 * 2.6);
+    if (!m.kicked && lt > 0.85) { m.kicked = true; kick(-15); }
+    return { x: 0, y: 0, rot: -2.5 * w * env, turn: 24 * w * env, s: 1, eyeDx: -14 * w * env };
+  } }),
+  // flip: a crouch, a spring up, a full backward somersault tucked in the air, a squashy landing
+  flip: (o) => ({ dur: 1.75, at: (lt, m) => {
+    const dir = o.face;
+    const air = seg(lt, 0.22, 0.98), up = air > 0 && air < 1 ? 4 * air * (1 - air) : 0;
+    const r = { x: 0, y: -330 * up, rot: -dir * 360 * E.inOut(seg(air, 0.06, 0.92)), turn: 0, s: 1 - 0.07 * Math.sin(Math.PI * air), sy: 1, happy: clamp(Math.sin(Math.PI * seg(air, 0, 1)) * 4) };
+    if (lt < 0.24) { const c = Math.sin(Math.PI * seg(lt, 0, 0.48)); r.sy = 1 - 0.16 * c; r.sx = 1 + 0.1 * c; }
+    else if (air < 0.3) { const k = Math.sin(Math.PI * seg(air, 0, 0.3)); r.sy = 1 + 0.12 * k; r.sx = 1 - 0.07 * k; }
+    if (!m.kicked && air >= 1) { m.kicked = true; kick(-75); }
+    return r;
+  } }),
+  // hop to a point: each hop a short crouch, an arc (stretched going up), a squash on landing
+  // (Buddy's hopTo), turning to face the way he goes first
+  hop: (o) => {
+    const turnT = o.turnFirst ? 0.32 : 0, hop = 0.42, n = o.n;
+    return { dur: turnT + n * hop + 0.3, at: (lt, m) => {
+      const r = { x: 0, y: 0, rot: 0, turn: turnT ? 180 : 0, s: 1 };
+      if (lt < turnT) { const u = E.inOut(lt / turnT); r.turn = 180 * u; r.y = -40 * Math.sin(Math.PI * u); return r; }
+      const ht = lt - turnT, k = Math.min(n - 1, Math.floor(ht / hop)), u = clamp((ht - k * hop) / hop), done = ht >= n * hop;
+      const p = done ? 1 : (k + E.sine(seg(u, 0.12, 0.88))) / n;
+      r.x = o.dx * p; r.y = o.dy * p;
+      const air = done ? 0 : seg(u, 0.12, 0.88), y = air > 0 && air < 1 ? 4 * air * (1 - air) : 0, h = 190 * (1 - 0.25 * k / n);
+      const crouch = !done && u < 0.12 ? Math.sin(Math.PI * u / 0.12) : 0;
+      const land = done ? Math.sin(Math.PI * seg(ht - n * hop, 0, 0.28)) : u > 0.88 ? Math.sin(Math.PI * seg(u, 0.88, 1)) * 0.6 : 0;
+      r.y += (12 * crouch + 14 * land) * R100 - h * y;
+      r.sy = 1 + 0.16 * (air > 0 && air < 0.5 ? Math.sin((air / 0.5) * Math.PI) : 0) - 0.2 * land - 0.12 * crouch; r.sx = 1 / Math.sqrt(r.sy);
+      r.rot = o.face * 7 * (air > 0 && air < 1 ? Math.sin(Math.PI * air) : 0);
+      if (u > 0.88 && m.kickN !== k) { m.kickN = k; kick(-40); }
+      return r;
+    } };
+  },
+};
+let move = null, face = 1; // face: 1 = looking right (as drawn), -1 = turned round
+const pos = { x: 0, y: 0 }; // where he stands, from home (drawing units)
+const spring = { x: 0, vel: 0 };
+function kick(a) { spring.vel += a; }
+function startMove(id, o = {}) {
+  if (entry) return;
+  const t = now();
+  move = { id, t0: t, ...MOVES[id]({ dir: Math.random() < 0.5 ? -1 : 1, face, ...o }) };
+  document.querySelectorAll('#moves button').forEach((b) => b.classList.toggle('on', b.dataset.move === id));
+}
+function moveAt(t) {
+  if (!move) return null;
+  const lt = t - move.t0;
+  if (lt >= move.dur) {
+    if (move.id === 'hop') { pos.x += move.dx; pos.y += move.dy; }
+    if (move.flipsFace) face = move.newFace;
+    move = null; document.querySelectorAll('#moves button').forEach((b) => b.classList.remove('on'));
+    return null;
+  }
+  return move.at(lt, move);
+}
+// hop over to a point on the page (in drawing units: where his feet should land)
+function hopTo(x, y) {
+  if (entry || (move && move.id !== 'hop')) return;
+  if (move) { const r = move.at(now() - move.t0, move); pos.x += r.x; pos.y += r.y; move = null; }
+  const m = svg.getScreenCTM(), inv = m.inverse();
+  // keep him on the page
+  const tl = new DOMPoint(0, 0).matrixTransform(inv), br = new DOMPoint(innerWidth, innerHeight).matrixTransform(inv);
+  const want = x - BASE[0] - pos.x > 8 ? 1 : x - BASE[0] - pos.x < -8 ? -1 : face;
+  // (his left and right edges, as he will face: turned round he is mirrored about his feet)
+  const L = want > 0 ? 243 : 2 * BASE[0] - 1010, Rr = want > 0 ? 1010 : 2 * BASE[0] - 243;
+  const tx = clamp(x - BASE[0], tl.x + 70 - L, Math.max(tl.x + 70 - L, br.x - 70 - Rr)), barY = new DOMPoint(0, document.getElementById('moves').getBoundingClientRect().top - 34).matrixTransform(inv).y;
+  const ty = clamp(y - BASE[1], tl.y + 880 - BASE[1], Math.max(tl.y + 880 - BASE[1], Math.min(br.y - 20, barY) - BASE[1]));
+  const dx = tx - pos.x, dy = ty - pos.y, dist = Math.hypot(dx, dy); if (dist < 40) return;
+  const n = Math.max(1, Math.min(6, Math.round(dist / 420)));
+  startMove('hop', { dx, dy, n, face: want, turnFirst: want !== face });
+  move.dx = dx; move.dy = dy; move.newFace = want; move.flipsFace = want !== face;
+}
+
+// ---------------------------------------------------------------------------------------------
 // runtime
 // ---------------------------------------------------------------------------------------------
 let anim = null, animAt = 0, prevPose = null, blendFrom = null, blendAt = -10;
@@ -313,18 +422,26 @@ const now = () => performance.now() / 1000;
 const stateEl = document.getElementById('state');
 function play(id) {
   const t = now();
-  if (id === 'enter') { anim = null; startEntry(); document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === 'enter')); stateEl.innerHTML = '<b>Jumping entry</b>'; return; }
+  if (id === 'enter') { anim = null; startEntry(); document.querySelectorAll('#moves button').forEach((b) => b.classList.toggle('on', b.dataset.move === 'enter')); stateEl.innerHTML = '<b>Jumping entry</b>'; return; }
   blendFrom = prevPose; blendAt = t;
   anim = id ? { id, ...ANIMS[id] } : null; animAt = t;
   document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === id));
   stateEl.innerHTML = id ? `<b>${ANIMS[id].label}</b>` : 'Idle';
 }
 document.getElementById('bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) play(b.dataset.anim); });
+document.getElementById('moves').addEventListener('click', (e) => {
+  const b = e.target.closest('button'); if (!b) return;
+  if (b.dataset.move === 'enter') { move = null; pos.x = pos.y = 0; face = 1; play('enter'); return; }
+  startMove(b.dataset.move);
+});
 const toSvg = (cx, cy) => { const m = svg.getScreenCTM(); if (!m) return null; const p = new DOMPoint(cx, cy).matrixTransform(m.inverse()); return [p.x, p.y]; };
 window.addEventListener('pointermove', (e) => { const p = toSvg(e.clientX, e.clientY); if (p) { pointer.x = p[0]; pointer.y = p[1]; pointer.at = now(); } });
-svg.addEventListener('pointerdown', (e) => {
+document.addEventListener('pointerdown', (e) => {
+  if (e.target.closest('.bar')) return;
   const p = toSvg(e.clientX, e.clientY); if (!p) return; pointer.x = p[0]; pointer.y = p[1]; pointer.at = now();
-  if (p[0] > 230 && p[0] < 1020 && p[1] > 180 && p[1] < 1060) { poke = now(); blinkAt = now(); }
+  const lx = p[0] - pos.x, ly = p[1] - pos.y;
+  if (lx > 230 && lx < 1020 && ly > 180 && ly < 1060) { poke = now(); blinkAt = now(); kick(-30); }
+  else hopTo(p[0], p[1]);
 });
 
 function mixPose(a, b, u) {
@@ -351,9 +468,16 @@ function frame() {
   const bk = (t - blinkAt) / 0.2, blink = bk >= 0 && bk < 1 ? Math.sin(Math.PI * bk) : 0;
   // follow the pointer (a gentle range)
   let tx = 0, ty = 0;
-  if (t - pointer.at < 4) { const dx = pointer.x - EYE_X, dy = pointer.y - EYE_Y, l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / 420); tx = (dx / l) * 22 * r; ty = (dy / l) * 18 * r; }
+  if (t - pointer.at < 4) { const exS = pos.x + (face > 0 ? EYE_X : 2 * BASE[0] - EYE_X), dx = face * (pointer.x - exS), dy = pointer.y - pos.y - EYE_Y, l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / 420); tx = (dx / l) * 22 * r; ty = (dy / l) * 18 * r; }
   const k = 1 - Math.exp(-dt * 9); lookX += (tx - lookX) * k; lookY += (ty - lookY) * k;
   crestPhase += dt * p.crestSpeed;
+  // Buddy's jelly spring (squash and stretch that rings after a landing)
+  spring.vel += (-260 * spring.x - 11 * spring.vel) * dt; spring.x += spring.vel * dt;
+  const mv = moveAt(t);
+  if (mv && mv.happy) p.eye.happy = Math.max(p.eye.happy, mv.happy);
+  if (mv && mv.eyeDy) p.eye.dy += mv.eyeDy;
+  if (mv && mv.eyeDx) p.eye.dx += mv.eyeDx;
+  p.mv = mv;
   const en = entryAt(t);
   if (!en && wasEntering) { wasEntering = false; if (!anim) play(null); }
   if (en) wasEntering = true;
@@ -363,14 +487,27 @@ function frame() {
 
 function draw(p, t, blink, en) {
   // the entry: where he is along the captured path, how big; and the stretch along his travel
-  if (en) mover.setAttribute('transform', `translate(${f1(en.dx)} ${f1(en.dy)}) translate(${CENTER[0]} ${CENTER[1]}) scale(${en.s.toFixed(4)}) translate(${-CENTER[0]} ${-CENTER[1]})`);
-  else mover.removeAttribute('transform');
+  // and his moves: where he stands, hops, spins (a turn about his upright axis narrows him to an
+  // edge; past 90 he shows his back: no eye, no mouth), flips, and Buddy's jelly spring
+  const mv = p.mv || { x: 0, y: 0, rot: 0, turn: 0, s: 1 };
+  const q = clamp(1 + spring.x * 0.012, 0.6, 1.5);
+  const cosT = Math.cos(((mv.turn || 0) * Math.PI) / 180), fc = face * cosT;
+  const ms = (en ? en.s : 1) * (mv.s ?? 1), msx = ms * (mv.sx ?? 1) / Math.sqrt(q) * (Math.abs(fc) < 0.03 ? Math.sign(fc || 1) * 0.03 : fc), msy = ms * (mv.sy ?? 1) * q;
+  const ox = pos.x + mv.x + (en ? en.dx : 0), oy = pos.y + mv.y + (en ? en.dy : 0);
+  // (squash and stretch about his feet; the spin and the flip about his middle)
+  const pv = mv.rot ? CENTER : BASE;
+  mover.setAttribute('transform', `translate(${f1(ox)} ${f1(oy)}) translate(${pv[0]} ${pv[1]}) rotate(${f1(mv.rot || 0)}) scale(${msx.toFixed(4)} ${msy.toFixed(4)}) translate(${-pv[0]} ${-pv[1]})`);
+  // (he is drawn from the side: turned round he simply faces the other way; only edge-on, mid-turn,
+  // do his eye and mouth slip out of sight)
+  const facing = clamp(Math.abs(cosT) * 4 - 0.1);
+  fx.setAttribute('transform', `translate(${f1(pos.x + mv.x)} ${f1(pos.y + mv.y)})`);
+  fxBack.setAttribute('transform', `translate(${f1(pos.x + mv.x)} ${f1(pos.y + mv.y)})`);
   const st = stretcher(en), S = st ? st.pts : (P) => P, at = st ? st.at : () => [0, 0];
   mover.setAttribute('opacity', waiting ? 0 : 1);
   // the whole figure: lean and squash about his feet, then move
   rig.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)}) translate(${BASE[0]} ${BASE[1]}) rotate(${f1(p.rot)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-BASE[0]} ${-BASE[1]})`);
-  const lift = clamp(-(p.y + (en ? Math.min(0, en.dy) : 0)) / 260) * (en && Math.abs(en.dx) > 1400 ? 1 : 1);
-  shadow.setAttribute('rx', f1(300 * (1 - 0.45 * lift) * p.sx)); shadow.setAttribute('opacity', (1 - 0.6 * lift).toFixed(3)); shadow.setAttribute('cx', f1(585 + p.x));
+  const lift = clamp(-(p.y + Math.min(0, mv.y - (move && move.id === 'hop' ? 0 : 0)) + (en ? Math.min(0, en.dy) : 0)) / 260);
+  shadow.setAttribute('rx', f1(300 * (1 - 0.45 * lift) * p.sx)); shadow.setAttribute('opacity', (1 - 0.6 * lift).toFixed(3)); shadow.setAttribute('cx', f1(585 + p.x + ox)); shadow.setAttribute('cy', f1(1052 + pos.y + (move && move.id === 'hop' ? move.dy * clamp((now() - move.t0) / move.dur) : 0)));
   // the head: the crest ripples along its back (a wave running along the lobes)
   const amp = p.crest, wl = 2 * Math.PI / 30;
   const head = HEAD.map((q, i) => {
@@ -401,8 +538,9 @@ function draw(p, t, blink, en) {
     const rx = vx + qw * tx + (qy * tz - qz * ty), ry = vy + qw * ty + (qz * tx - qx * tz), rz = vz + qw * tz + (qx * ty - qy * tx);
     ex += (rx - vx) * BODY_R * 0.55; eyy -= (ry - vy) * BODY_R * 0.55; eyeShow = clamp(rz * 4 + 0.2);
   }
-  eyeG.setAttribute('opacity', eyeShow.toFixed(3));
-  eyeG.setAttribute('transform', `translate(${f1(ex)} ${f1(eyy)}) rotate(3.7) scale(${ey.s.toFixed(3)})`);
+  eyeG.setAttribute('opacity', (eyeShow * facing).toFixed(3));
+  capP.setAttribute('opacity', facing.toFixed(3)); mouthG.setAttribute('opacity', facing.toFixed(3));
+  eyeG.setAttribute('transform', `translate(${f1(ex)} ${f1(eyy)}) rotate(${DATA.eyeRot.toFixed(2)}) scale(${ey.s.toFixed(3)})`);
   const happyU = clamp(ey.happy), sy = ey.sy * (1 - 0.92 * blink) * (1 - happyU);
   eyeE.setAttribute('ry', f1(Math.max(0.5, EYE_RY * sy))); eyeE.setAttribute('cy', f1(EYE_RY * (1 - sy) * 0.25));
   eyeE.setAttribute('opacity', (1 - sm(seg(happyU, 0.45, 0.85))).toFixed(3));

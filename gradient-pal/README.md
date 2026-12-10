@@ -1,10 +1,10 @@
 # Character rig test
 
-A rig for the gradient character (the crested head with one eye and a round chin), to test him as
-an agent with emotions. Open `index.html` in a browser.
+A rig for the gradient character (the crested head with one eye, the chin ending in a speech-bubble
+tail), to test him as an agent with emotions. Open `index.html` in a browser.
 
 The parts are traced from the drawing (`parts.json`, image coordinates): the head with its crest,
-the jaw (the round chin, its top edge the lip line), the inner lip (the darker crescent) and the
+the jaw (the chin with the speech-bubble tail, its top edge the lip line), the inner lip (the darker crescent) and the
 eye. The rig moves those parts; it does not redraw them. One gradient (sampled from the drawing)
 fills both head and jaw, so they stay seamless.
 
@@ -15,6 +15,14 @@ fills both head and jaw, so they stay seamless.
   stretched and lands with a little bounce, his eye rolling round with him like Buddy's face. One
   radius of the path is one of his radii, narrowed only where a small screen has no room for
   the swing or the dip.
+- **Moves**, as Buddy's (his `motion.js`), at his size:
+  - **Spin**: winds up the other way, whips round (he is drawn from the side, so he narrows to an
+    edge and comes round facing the other way, then back), a wobbly settle.
+  - **Flip**: a crouch, a spring up, a full backward somersault in the air with a ^ eye, and a
+    squashy landing that rings on Buddy's jelly spring.
+  - **Tap anywhere**: he hops there (Buddy's hops: crouch, arc, stretched going up, squash on each
+    landing), turning round first to face the way he goes; he stays on the page and above the
+    buttons. **Nod** and **Shake head** as Buddy's.
 - **Idle**: breathing, a slow sway, the crest stirring, blinks; his eye follows your pointer. Tap
   him for a squish and a blink.
 - **Talking**: a speech bubble types his words one sentence at a time while his jaw drops with
