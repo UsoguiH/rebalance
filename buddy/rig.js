@@ -265,6 +265,7 @@
       bang: sample(radialOf(twoCircles(0, -0.5, 0.47, 0, 0.62, 0.19))), // (head wide enough for his own eyes)
       folder: sample(radialOf(roundedRect(1.02, 0.66, 0.16))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
+      mic: sample(radialOf(roundedRect(0.7, 0.9, 0.7, 24))), // the mic's head: a capsule (wide enough for his own eyes)
     };
     return lib;
   }
@@ -296,6 +297,8 @@
       lens: o.lens || null,
       // pause: two bars cut out of him where his eyes were (0..1); tint: fade his colour toward another
       pause: o.pause || 0,
+      // slash: a line cut through him ({ d: path in body units x 100, w: width, dash: 0..1 drawn })
+      slash: o.slash || null,
       tint: { amt: 0, color: '#000000', ...(o.tint || {}) },
     };
   }
@@ -978,34 +981,32 @@
     });
   }
 
-  // Muted: your mic is off. A small mic pops up over his head and a slash draws across it; he
-  // glances up at it, then back at you, calm and still there, and checks it again now and then.
-  const MIC = { x: 0.2, y: -1.38, k: 1.7, slash: '#6b7360' };
-  const MIC_D = [
-    'M-6.5 -11.5A6.5 6.5 0 0 1 6.5 -11.5V0.5A6.5 6.5 0 0 1 -6.5 0.5Z', // capsule
-    'M-12 -1A12 12 0 0 0 12 -1', // holder
-    'M0 11V18M-7.5 18H7.5', // stem and base
-  ];
+  // Muted: your mic is off, and he becomes the microphone. His body stretches up into the mic's
+  // head (his own eyes stay on it), the holder swings up around him, the stand and base drop in
+  // under it, then a slash cuts right through him like a mute sign. Now and then he peeks down at
+  // the slash and gives a tiny shake, "still muted".
+  const MIC_CY = -0.2, MIC_SLASH = 'M-96 -18L66 144'; // passes under his eyes
   function mutedPose(t) {
-    const pop = Ease.outBack(seg(t, 0.12, 0.45), 2.2), slash = Ease.outCubic(seg(t, 0.42, 0.78));
-    const cyc = t < 1.4 ? -1 : (t - 1.4) % 4.2;
-    const up0 = Math.sin(Math.PI * seg(t, 0.25, 1.35));
-    const up = Math.max(up0, cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 2.6, 3.5)));
-    const bob = 0.015 * Math.sin(t * 2.1);
-    const at = { x: MIC.x, y: MIC.y + bob, s: pop * MIC.k, ax: 0, ay: 0.18 };
-    const props = [
-      { id: 'micBody', d: MIC_D[0], fill: 'body', ...at },
-      { id: 'micHold', d: MIC_D[1], stroke: 'body', sw: 4.5, cap: 'round', ...at },
-      { id: 'micStem', d: MIC_D[2], stroke: 'body', sw: 4.5, cap: 'round', ...at },
-      { id: 'micSlash', d: 'M-15 -19L15 17', stroke: MIC.slash, sw: 5, cap: 'round', dash: slash, ...at },
-    ];
-    const br = 0.008 * Math.sin(t * 1.7);
+    const hold = Ease.outBack(seg(t, 0.18, 0.5), 1.6), stem = Ease.outBack(seg(t, 0.3, 0.58), 2), base = Ease.outBack(seg(t, 0.38, 0.66), 2.2);
+    const cut = Ease.inOutCubic(seg(t, 0.62, 0.9));
+    const hit = t > 0.9 ? Math.exp(-(t - 0.9) * 8) * Math.sin((t - 0.9) * 34) : 0;
+    const cyc = t < 1.6 ? -1 : (t - 1.6) % 4;
+    const peek = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 2.2, 3.3));
+    const shake = cyc < 0 ? 0 : Math.sin(seg(cyc, 2.75, 3.15) * Math.PI * 4) * Math.sin(Math.PI * seg(cyc, 2.75, 3.15));
+    const br = 0.008 * Math.sin(t * 1.9);
+    const yH = MIC_CY + 0.2; // the holder hugs the lower half of the head
     return pose({
-      sil: { k: 1 + br },
-      gaze: { yaw: REST.yaw - 6 * up, pitch: REST.pitch + 18 * up, roll: 0 },
-      eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
-      props,
-      xf: { ty: -0.02 * up, py: 1 },
+      sil: { shape: 'mic', k: 1 + br, tail: 0, cy: MIC_CY },
+      gaze: { yaw: REST.yaw - 11 - 4 * peek, pitch: REST.pitch + 15 - 18 * peek, roll: 0 },
+      eyes: SMALL_EYES(0.8),
+      props: [
+        { id: 'micHold', d: 'M-84 -36V0A84 84 0 0 0 84 0V-36', stroke: 'body', sw: 15, cap: 'round', back: true, y: yH, s: hold, ax: 0, ay: 0.84 },
+        { id: 'micStem', d: 'M0 0V30', stroke: 'body', sw: 15, cap: 'round', y: yH + 0.84, s: stem, ax: 0, ay: 0 },
+        { id: 'micBase', d: 'M-46 0H46', stroke: 'body', sw: 15, cap: 'round', y: yH + 1.18, s: base, ax: 0, ay: 0 },
+        { id: 'micSlash', d: MIC_SLASH, stroke: 'body', sw: 13, cap: 'round', dash: cut, y: MIC_CY },
+      ],
+      slash: { d: 'M-96 ' + f2(-18 + MIC_CY * U) + 'L66 ' + f2(144 + MIC_CY * U), w: 34, dash: cut },
+      xf: { rot: 2.5 * shake + 2 * hit, sy: 1 - 0.03 * hit, sx: 1 + 0.02 * hit, py: 1.3 },
     });
   }
 
@@ -1044,6 +1045,98 @@
         { id: 'stopSq', d: 'M-7.5 -11.5H7.5A4 4 0 0 1 11.5 -7.5V7.5A4 4 0 0 1 7.5 11.5H-7.5A4 4 0 0 1 -11.5 7.5V-7.5A4 4 0 0 1 -7.5 -11.5Z', fill: 'eye', x: bx, y: by, s: Math.max(0, b) * sq },
       ],
       xf: { sy: 1 - 0.04 * sigh, sx: 1 + 0.015 * sigh, ty: 0.02 * sigh, py: 1 },
+    });
+  }
+
+  // a round badge on his shoulder (like Got it's check), holding a small glyph
+  const BADGE_AT = [Math.cos(rad(-40)) * 0.98, Math.sin(rad(-40)) * 0.98];
+  const badge = (id, glyph, s, glyphS = s) => [
+    { id: id + 'B', d: circ(0.27), fill: 'body', stroke: '#ffffff', sw: 7, x: BADGE_AT[0], y: BADGE_AT[1], s: Math.max(0, s) },
+    { ...glyph, id: id + 'G', x: BADGE_AT[0], y: BADGE_AT[1], s: Math.max(0, glyphS) },
+  ];
+
+  // Saved to memory: a little note pops up beside him, he looks at it, gulps it down (it flies into
+  // his head), blinks happily, and a bookmark badge pops onto his shoulder. (Idle follows.)
+  const NOTE_LINES = 'M-11 -12H11M-11 0H11M-11 12H3';
+  const BOOKMARK = 'M-8 -11H8V12L0 5.5L-8 12Z';
+  function memoryPose(t) {
+    const pop = Ease.outBack(seg(t, 0.05, 0.35), 2.2), fly = Ease.inOutCubic(seg(t, 0.62, 0.98));
+    const hover = 0.03 * Math.sin(t * 6) * (1 - fly);
+    const nx = lerp(1.12, 0.12, fly), ny = lerp(-0.92, -0.62, fly) + hover - 0.18 * Math.sin(Math.PI * fly);
+    const ns = pop * (1 - 0.85 * fly), gone = t > 0.98;
+    const gulp = Math.sin(Math.PI * seg(t, 0.95, 1.3));
+    const happy = t > 1.05 && t < 1.75;
+    const b = Ease.outBack(seg(t, 1.2, 1.5), 2.6) * (1 - Ease.inBack(seg(t, 2.25, 2.6), 1.6));
+    const props = gone ? [] : [
+      { id: 'note', d: rr(-0.24, -0.3, 0.48, 0.6, 0.08), fill: 'body', x: nx, y: ny, s: ns, rot: 8 - 20 * fly },
+      { id: 'noteL', d: NOTE_LINES, stroke: 'eye', sw: 5, cap: 'round', x: nx, y: ny, s: ns, rot: 8 - 20 * fly, opacity: 1 - fly },
+    ];
+    return pose({
+      gaze: { yaw: lerp(REST.yaw + 12, REST.yaw, seg(t, 0.75, 1.05)), pitch: lerp(REST.pitch + 14, REST.pitch, seg(t, 0.75, 1.05)), roll: 0 },
+      eyes: happy ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props: [...props, ...badge('mem', { d: BOOKMARK, fill: 'eye' }, b, b * Ease.outBack(seg(t, 1.3, 1.55), 2))],
+      xf: { sy: 1 - 0.07 * gulp, sx: 1 + 0.04 * gulp, py: 1 },
+    });
+  }
+
+  // Handing off: a small box (the other agent or tool, not a character) pops up to his right and a
+  // dotted path draws out to it; he tosses a little parcel along it, the box takes it with a bump,
+  // then he waits, watching it: the box's sparkle turns while it works and a dot runs along the path now and then.
+  const HAND = { p0: [0.98, -0.28], c: [1.32, -0.92], p1: [1.72, -0.12] };
+  const handPt = (u) => [0, 1].map((i) => (1 - u) * (1 - u) * HAND.p0[i] + 2 * (1 - u) * u * HAND.c[i] + u * u * HAND.p1[i]);
+  function handoffPose(t) {
+    const box = Ease.outBack(seg(t, 0.05, 0.38), 2.2);
+    const path = seg(t, 0.25, 0.65);
+    const toss = seg(t, 0.7, 1.2), land = Math.sin(Math.PI * seg(t, 1.18, 1.42));
+    const props = [];
+    const ND = 7;
+    for (let i = 1; i < ND; i++) {
+      const u = i / ND, [x, y] = handPt(u);
+      props.push({ id: 'hd' + i, d: circ(0.035), fill: 'body', x, y, s: clamp((path - u * 0.9) * 8), opacity: 0.55 });
+    }
+    // the parcel: out of his side, along the path, into the box
+    if (t > 0.45 && toss < 1) {
+      const u = Ease.inOutSine(toss), [x, y] = handPt(u), s0 = Ease.outBack(seg(t, 0.45, 0.68), 2.4);
+      props.push({ id: 'parcel', d: rr(-0.11, -0.11, 0.22, 0.22, 0.05), fill: 'body', x, y, s: s0 * (1 - 0.5 * u), rot: 200 * u });
+    }
+    // a ping running along the path while he waits
+    const pc = t < 1.5 ? -1 : (t - 1.5) % 1.8;
+    if (pc >= 0 && pc < 0.9) { const [x, y] = handPt(Ease.inOutSine(pc / 0.9)); props.push({ id: 'ping', d: circ(0.06), fill: 'body', x, y, opacity: Math.sin(Math.PI * pc / 0.9) }); }
+    const [bx, by] = HAND.p1, bs = box * (1 + 0.14 * land);
+    props.push({ id: 'box', d: rr(-0.25, -0.25, 0.5, 0.5, 0.11), stroke: 'body', sw: 9, x: bx, y: by, s: bs });
+    props.push({ id: 'boxS', d: sparkle(0, 0, 0.13), fill: 'body', x: bx, y: by, s: bs * (t > 1.2 ? 1 : 0.6), rot: t > 1.3 ? (t - 1.3) * 120 : 0 });
+    const watch = Ease.inOutSine(seg(t, 0.3, 0.8));
+    const nod = Math.sin(Math.PI * seg(t, 1.2, 1.55));
+    return pose({
+      gaze: { yaw: lerp(REST.yaw, REST.yaw + 16, watch), pitch: REST.pitch + 6 * watch - 7 * nod, roll: 0 },
+      eyes: [NEUTRAL_EYE, NEUTRAL_EYE],
+      props,
+      xf: { rot: -4 * Math.sin(Math.PI * seg(t, 0.62, 0.95)) + 2 * watch, py: 1 },
+    });
+  }
+
+  // Reminder set: a bell pops up over his shoulder and rings (ding, ding), little rings flashing out
+  // on each swing while he looks up at it; then it tucks into a badge on his shoulder. (Idle follows.)
+  const BELL = 'M0 0C-15 0 -21 13 -21 27V37L-27 45H27L21 37V27C21 13 15 0 0 0Z'; // hangs from (0, 0), where it swings
+  function reminderPose(t) {
+    const pop = Ease.outBack(seg(t, 0.05, 0.35), 2.2);
+    const rt = t - 0.4, swing = rt > 0 && rt < 1.3 ? Math.sin(rt * 19) * 24 * Math.exp(-rt * 1.9) : 0;
+    const tuck = Ease.inOutCubic(seg(t, 1.75, 2.1));
+    const bx = lerp(0.95, BADGE_AT[0], tuck), by = lerp(-1.05, BADGE_AT[1], tuck), s = pop * lerp(1.25, 0.62, tuck);
+    const ring = rt > 0 && rt < 1.3 ? Math.abs(Math.sin(rt * 19)) * Math.exp(-rt * 1.6) : 0;
+    const props = [
+      // (the badge is always listed, so it is drawn first, under the bell)
+      { id: 'remB', d: circ(0.27), fill: 'body', stroke: '#ffffff', sw: 7, x: BADGE_AT[0], y: BADGE_AT[1], s: Math.max(0.001, Ease.outBack(seg(t, 1.85, 2.15), 2.2) * (1 - Ease.inBack(seg(t, 2.45, 2.8), 1.6))) },
+      { id: 'bell', d: BELL, fill: tuck > 0.6 ? 'eye' : 'body', x: bx, y: by - 0.26 * s, s: s * (1 - Ease.inBack(seg(t, 2.45, 2.8), 1.6)), rot: swing },
+      { id: 'clap', d: circ(0.065), fill: tuck > 0.6 ? 'eye' : 'body', x: bx - Math.sin(rad(swing * 1.3)) * 0.5 * s, y: by + 0.25 * s, s: s * (1 - Ease.inBack(seg(t, 2.45, 2.8), 1.6)) },
+      ...[-1, 1].map((k) => ({ id: 'ring' + k, d: arcD(0.42, k > 0 ? rad(-40) : rad(140), k > 0 ? rad(40) : rad(220)), stroke: 'body', sw: 6, x: 0.95, y: -1.05, opacity: ring * (1 - tuck), s: 1 + 0.15 * ring })),
+    ];
+    const look = Ease.inOutSine(seg(t, 0.15, 0.5)) * (1 - Ease.inOutSine(seg(t, 1.6, 2)));
+    return pose({
+      gaze: { yaw: REST.yaw + 6 * look, pitch: REST.pitch + 20 * look, roll: 0 },
+      eyes: t > 2.05 && t < 2.6 ? HAPPY : [NEUTRAL_EYE, NEUTRAL_EYE],
+      props,
+      xf: { ty: -0.03 * Math.sin(Math.PI * seg(t, 0.4, 0.7)), py: 1 },
     });
   }
 
@@ -1094,6 +1187,38 @@
       props: [{ id: 'swirl', d: sd, stroke: 'body', sw: 8, cap: 'round', dash: Ease.outCubic(seg(t, 0.15, 0.7)), x: 0.7, y: -1.3, rot: t * 90, s: pop(t, 0.05, 0.4) }],
       xf: { rot: tilt, py: 1 },
     });
+  }
+
+  // Summon, measured frame by frame from the reference clip (60 fps; t = 0 at clip frame 190). This
+  // part is his face and hands; the page (app.js) moves and sizes him (the giant dome rising from the
+  // bottom of the screen, the collapse into himself, the bob toward you, the flight into the pill).
+  // SUMMON_GAZE: [yaw, pitch] of his look from frame 209 on, measured off the clip's eyes on the
+  // dome / ball: right, then a quick look left, then at you; as he shrinks his eyes roll up over his
+  // top and come back round. SUMMON_HANDS: from frame 343, [lx, ly, lr, rx, ry, rr] in his radii.
+  const SUMMON_GAZE = [[9.5,55.0],[9.5,55.0],[9.4,55.1],[9.4,55.2],[9.4,54.9],[9.4,54.4],[9.4,54.3],[9.3,54.6],[9.2,54.8],[9.2,54.9],[9.1,55.0],[9.0,55.0],[9.1,55.0],[9.2,54.9],[9.3,54.9],[9.3,54.9],[9.4,54.8],[9.4,54.8],[9.4,54.8],[9.4,54.7],[9.5,54.7],[9.5,54.7],[9.5,54.6],[9.4,54.6],[9.3,54.6],[9.0,54.6],[8.6,54.6],[7.9,54.7],[7.1,54.7],[5.9,54.8],[4.2,54.8],[2.2,54.9],[0.0,55.2],[-2.3,55.2],[-4.5,55.2],[-6.4,55.2],[-7.8,55.2],[-8.9,55.3],[-9.6,55.3],[-10.0,55.3],[-10.3,55.3],[-10.4,55.3],[-10.5,55.3],[-10.5,55.3],[-10.4,55.3],[-10.4,55.4],[-10.4,55.4],[-10.3,55.5],[-10.3,55.5],[-10.3,55.6],[-9.6,55.8],[-7.9,55.9],[-6.2,55.8],[-4.9,55.6],[-3.7,55.4],[-2.7,55.4],[-1.8,55.4],[-1.1,55.4],[-0.6,55.3],[-0.2,55.3],[0.0,55.3],[0.1,55.3],[0.1,55.3],[0.0,55.3],[-0.1,55.3],[-0.2,55.3],[-0.4,55.3],[-0.5,55.3],[-0.6,55.4],[-0.6,55.4],[-0.7,55.5],[-0.7,55.4],[-0.7,55.4],[-0.7,55.4],[-0.7,55.4],[-0.7,55.4],[-0.7,55.3],[-0.7,55.3],[-0.7,55.3],[-0.8,55.3],[-0.8,55.3],[-0.8,55.3],[-0.8,55.3],[-0.8,55.4],[-0.8,55.4],[-0.7,55.3],[-0.7,55.3],[-0.6,55.3],[-0.4,55.3],[-0.1,55.3],[0.2,55.3],[0.6,55.4],[1.0,55.3],[1.3,55.3],[1.6,55.3],[1.8,55.3],[1.9,55.3],[1.7,55.0],[1.3,53.8],[2.0,50.8],[3.4,46.7],[4.8,42.9],[6.0,39.3],[7.0,37.8],[7.5,39.3],[7.8,41.7],[7.6,45.4],[7.3,50.4],[7.3,55.3],[7.3,60.6],[7.0,66.9],[6.5,73.8],[6.0,80.7],[5.5,87.5],[5.0,94.3],[4.5,101.2],[3.9,106.7],[3.0,109.7],[2.0,111.3],[1.0,113.0],[0.0,114.7],[-1.0,116.3],[-1.9,116.7],[-2.7,114.3],[-3.3,110.7],[-4.0,107.0],[-4.7,103.3],[-5.3,99.7],[-5.7,95.3],[-5.5,89.5],[-5.0,83.0],[-4.5,76.5],[-4.4,70.9],[-5.2,67.0],[-6.4,63.9],[-7.6,60.9],[-8.8,57.8],[-10.0,54.8],[-11.1,52.0],[-11.9,50.2],[-12.6,49.1],[-13.1,48.1],[-13.5,47.2],[-13.8,46.5],[-13.9,46.0],[-14.0,45.9],[-14.1,45.9],[-14.2,45.8],[-14.2,45.6],[-14.2,45.4],[-14.2,45.4],[-14.2,45.6],[-14.1,45.8],[-14.2,45.8],[-14.1,45.9],[-14.1,45.8],[-14.1,45.7],[-14.1,45.6],[-14.1,45.7],[-14.1,45.8],[-14.1,45.8],[-14.1,45.8],[-14.1,45.8],[-14.1,45.8],[-14.1,46.0],[-14.0,46.2],[-14.0,46.1],[-14.0,45.9],[-14.0,45.6],[-13.8,45.4],[-13.8,45.4],[-13.5,45.2],[-13.1,44.9],[-12.8,44.5],[-12.5,44.0],[-12.1,43.5],[-11.7,43.1],[-11.2,42.6],[-10.7,42.0],[-10.3,41.5],[-9.8,40.9],[-9.3,40.2],[-8.7,39.5],[-8.0,38.9],[-7.3,38.3],[-6.7,37.8],[-6.1,37.1],[-5.4,36.5],[-4.7,35.7],[-4.0,34.9],[-3.4,34.4],[-2.9,33.9],[-2.4,33.4],[-1.9,32.9],[-1.4,32.4],[-1.0,32.1],[-0.7,31.8],[-0.4,31.5],[-0.2,31.4],[0.1,31.3],[0.2,31.1],[0.2,31.0],[0.2,30.9],[0.1,30.8],[-0.1,32.9],[-0.4,35.0],[-0.1,33.0],[0.2,30.9],[-0.2,31.3],[-0.7,31.8],[-1.1,31.8],[-1.3,31.4],[-1.3,31.0],[-1.3,30.9],[-1.2,31.1],[-1.0,31.6],[-0.6,31.3],[-0.3,31.0],[0.0,31.2],[0.2,30.8],[0.4,30.7],[0.7,31.1],[1.0,31.1],[1.0,31.1],[0.9,31.1],[1.0,31.1],[1.0,31.4],[0.9,32.2],[0.7,33.1],[0.4,34.0],[0.3,34.8],[0.1,36.1],[-0.1,38.1],[-0.6,40.6],[-0.9,42.7],[-1.0,44.2],[-1.0,45.5],[-1.0,46.8],[-1.0,47.7],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0],[-1.0,48.0]];
+  const SUMMON_HANDS = [[-1.05,0.06,0.0,1.05,0.3,0.0],[-1.2,0.07,0.08,1.18,0.33,0.08],[-1.261,0.077,0.157,1.245,0.346,0.144],[-1.322,0.083,0.234,1.309,0.362,0.208],[-1.383,0.09,0.229,1.369,0.373,0.204],[-1.417,0.096,0.229,1.404,0.374,0.205],[-1.436,0.101,0.228,1.42,0.371,0.205],[-1.439,0.105,0.228,1.424,0.363,0.206],[-1.432,0.109,0.228,1.416,0.352,0.206],[-1.417,0.112,0.228,1.4,0.339,0.207],[-1.399,0.115,0.227,1.383,0.324,0.207],[-1.383,0.12,0.227,1.367,0.311,0.207],[-1.371,0.125,0.226,1.355,0.297,0.208],[-1.37,0.13,0.226,1.354,0.286,0.208],[-1.38,0.137,0.225,1.366,0.277,0.209],[-1.397,0.146,0.225,1.382,0.269,0.21],[-1.412,0.154,0.224,1.4,0.26,0.211],[-1.429,0.164,0.223,1.418,0.25,0.211],[-1.447,0.173,0.223,1.435,0.239,0.212],[-1.464,0.184,0.222,1.453,0.229,0.212],[-1.48,0.194,0.222,1.469,0.218,0.213],[-1.498,0.205,0.221,1.487,0.207,0.214],[-1.514,0.218,0.22,1.505,0.195,0.215],[-1.53,0.23,0.219,1.522,0.182,0.216],[-1.545,0.242,0.218,1.539,0.169,0.217],[-1.561,0.255,0.217,1.554,0.157,0.218],[-1.575,0.268,0.217,1.57,0.143,0.218],[-1.589,0.283,0.215,1.585,0.129,0.219],[-1.603,0.297,0.215,1.6,0.115,0.221],[-1.616,0.311,0.214,1.612,0.1,0.22],[-1.628,0.325,0.213,1.626,0.085,0.222],[-1.638,0.34,0.212,1.637,0.07,0.223],[-1.648,0.355,0.211,1.648,0.055,0.223],[-1.658,0.37,0.211,1.659,0.04,0.225],[-1.665,0.386,0.209,1.667,0.025,0.226],[-1.672,0.401,0.209,1.676,0.009,0.226],[-1.678,0.415,0.208,1.683,-0.006,0.227],[-1.682,0.431,0.206,1.688,-0.023,0.228],[-1.687,0.446,0.206,1.692,-0.038,0.229],[-1.69,0.462,0.205,1.697,-0.054,0.229],[-1.692,0.476,0.205,1.7,-0.069,0.23],[-1.694,0.491,0.204,1.702,-0.084,0.232],[-1.694,0.506,0.203,1.702,-0.1,0.232],[-1.693,0.52,0.202,1.703,-0.114,0.233],[-1.691,0.533,0.201,1.702,-0.128,0.233],[-1.688,0.548,0.201,1.7,-0.142,0.234],[-1.686,0.561,0.201,1.698,-0.156,0.235],[-1.683,0.574,0.2,1.696,-0.168,0.235],[-1.677,0.587,0.199,1.692,-0.182,0.236],[-1.673,0.599,0.199,1.688,-0.194,0.237],[-1.666,0.611,0.198,1.683,-0.206,0.237],[-1.661,0.621,0.197,1.679,-0.218,0.238],[-1.656,0.632,0.197,1.675,-0.228,0.239],[-1.651,0.642,0.196,1.669,-0.237,0.239],[-1.644,0.651,0.196,1.664,-0.247,0.239],[-1.637,0.661,0.196,1.659,-0.255,0.24],[-1.632,0.669,0.196,1.655,-0.264,0.241],[-1.626,0.676,0.195,1.649,-0.271,0.241],[-1.619,0.684,0.195,1.643,-0.278,0.241],[-1.615,0.691,0.195,1.639,-0.283,0.241],[-1.61,0.695,0.195,1.636,-0.29,0.242],[-1.605,0.701,0.195,1.632,-0.294,0.242],[-1.603,0.705,0.194,1.63,-0.298,0.242],[-1.599,0.708,0.194,1.626,-0.302,0.243],[-1.596,0.711,0.195,1.624,-0.304,0.243],[-1.594,0.713,0.194,1.622,-0.305,0.242],[-1.594,0.714,0.194,1.621,-0.306,0.243],[-1.589,0.714,0.193,1.617,-0.306,0.242],[-1.566,0.704,0.194,1.593,-0.302,0.243],[-1.487,0.668,0.187,1.509,-0.287,0.233],[-1.361,0.61,0.178,1.381,-0.263,0.223],[-1.222,0.531,0.095,1.267,-0.22,0.079],[-1.05,0.45,0.0,1.1,-0.18,0.0]];
+  const SUMMON_F0 = 190, SUMMON_LEN = (486 - 190) / 60;
+  const tableAt = (tab, i0, f) => {
+    const x = clamp(f - i0, 0, tab.length - 1), i = Math.min(Math.floor(x), tab.length - 2), u = x - i;
+    return tab[i].map((v, j) => lerp(v, tab[i + 1][j], u));
+  };
+  function summonPose(t) {
+    const f = SUMMON_F0 + t * 60;
+    const [vy, vp] = tableAt(SUMMON_GAZE, 209, f);
+    // the clip's figure looks at you with its eyes at pitch ~31 (his rest is 11.5): its looks are
+    // taken relative to that, so his eyes sit where his own do, and turn as far across his face
+    // (on the giant dome only his top shows: there his eyes keep up high enough to fit in it)
+    const yaw = vy * 1.25, pitch = vp - lerp(12, 31 - REST.pitch, seg(f, 305, 335));
+    // a wink of his left eye while he looks at you (frames 287..294)
+    const wink = Math.sin(Math.PI * seg(f, 287, 294));
+    const E0 = { ...NEUTRAL_EYE, open: 1 - 0.68 * wink };
+    const props = [];
+    if (f >= 343 && f <= 415) {
+      const [lx, ly, lr, rx, ry, rr] = tableAt(SUMMON_HANDS, 343, f);
+      if (lr > 0.005) props.push({ id: 'sumL', d: circ(1), fill: 'body', x: lx, y: ly, s: lr });
+      if (rr > 0.005) props.push({ id: 'sumR', d: circ(1), fill: 'body', x: rx, y: ry, s: rr });
+    }
+    return pose({ gaze: { yaw, pitch, roll: 0 }, eyes: [E0, NEUTRAL_EYE], props });
   }
 
   // the wave, measured frame by frame from the reference clip (60 fps, 195 frames, 3.25 s):
@@ -1172,6 +1297,10 @@
     { id: 'muted', label: 'Muted', duration: 3, morph: 0.45, hold: true, pose: mutedPose },
     { id: 'interrupted', label: 'Interrupted', duration: 1.2, morph: 0.08, hold: true, pose: interruptedPose },
     { id: 'stopped', label: 'Stopped', duration: 2.4, morph: 0.3, hold: true, pose: stoppedPose },
+    { id: 'memory', label: 'Saved to memory', duration: 2.7, morph: 0.3, hold: true, pose: memoryPose },
+    { id: 'handoff', label: 'Handing off', duration: 3.3, morph: 0.35, hold: true, pose: handoffPose },
+    { id: 'reminder', label: 'Reminder set', duration: 2.9, morph: 0.3, hold: true, pose: reminderPose },
+    { id: 'summon', label: 'Summon', duration: SUMMON_LEN, morph: 0.05, hold: true, scripted: true, pose: summonPose },
     { id: 'wave', label: 'Wave', duration: 2.72, morph: 0.12, hold: true, scripted: true, pose: wavePose },
   );
   for (const s of STATES) { s.baseFace = !!s.baseFace; s.baseBody = !!s.baseBody; s.blinkIn = !!s.blinkIn; }
@@ -1222,6 +1351,7 @@
       lens: a.lens || b.lens ? { x: (b.lens || a.lens).x, y: (b.lens || a.lens).y, r: lerp(a.lens ? a.lens.r : 0, b.lens ? b.lens.r : 0, Ease.inOutSine(t)) } : null,
       level: a.level || b.level ? { v: (b.level || a.level).v, t: (b.level || a.level).t, a: lerp(a.level ? a.level.a : 0, b.level ? b.level.a : 0, t) } : null,
       pause: lerp(a.pause || 0, b.pause || 0, t),
+      slash: a.slash || b.slash ? { ...(b.slash || a.slash), dash: lerp(a.slash ? a.slash.dash : 0, b.slash ? b.slash.dash : 0, t) } : null,
       tint: { amt: lerp(a.tint.amt, b.tint.amt, t), color: b.tint.amt > 1e-3 ? b.tint.color : a.tint.color },
     };
   }
@@ -1288,6 +1418,7 @@
       this.lensHole = el('circle', { r: 0, fill: '#000' }, this.mask); // the magnifier: a hole through him
       this.keyholeEl = el('path', { d: KEYHOLE, fill: '#000', opacity: 0 }, this.mask);
       this.pauseEls = [0, 1].map(() => el('rect', { width: 0, height: 0, fill: '#000' }, this.mask));
+      this.slashEl = el('path', { d: '', fill: 'none', stroke: '#000', 'stroke-linecap': 'round', pathLength: 1 }, this.mask);
       this.gradDefs = defs;
       this.motionG = el('g', {}, this.root);
       // soft light for the bulb
@@ -1485,8 +1616,8 @@
       const scripted = !!STATE.get(this.state).scripted;
       const idle = idleLayer(t, (showEyes && !scripted ? look.wander : 0) * this.wander * (this.compact ? 0.55 : 1), showEyes && this.blinking && !scripted, this.floating && this.wander > 0);
       const gaze = {
-        yaw: lerp(p.gaze.yaw, look.yaw, look.mix) + idle.dYaw - look.spin,
-        pitch: lerp(p.gaze.pitch, look.pitch, look.mix) + idle.dPitch,
+        yaw: lerp(p.gaze.yaw, look.yaw, scripted ? 0 : look.mix) + idle.dYaw - look.spin,
+        pitch: lerp(p.gaze.pitch, look.pitch, scripted ? 0 : look.mix) + idle.dPitch,
         roll: p.gaze.roll + idle.dRoll,
       };
       const bp = (t - this.blinkAt) / BLINK_LEN, forced = bp >= 0 && bp < 1 ? blinkCurve(bp) : 1;
@@ -1566,6 +1697,15 @@
         const w = 0.2 * U * Math.min(1, pz * 1.4), h = 0.62 * U * pz, bx = (sil.cx + ox + (i ? 1 : -1) * PAUSE_X) * U, by = (sil.cy + oy) * U;
         setA(r, 'x', r2(bx - w / 2)); setA(r, 'y', r2(by - h / 2)); setA(r, 'width', r2(w)); setA(r, 'height', r2(h)); setA(r, 'rx', r2(w / 2));
       });
+
+      // slash: a line cut through him (a mute sign)
+      const sl = p.slash && p.slash.dash > 0.005 ? p.slash : null;
+      if (sl) {
+        setA(this.slashEl, 'd', sl.d); setA(this.slashEl, 'stroke-width', sl.w);
+        setA(this.slashEl, 'stroke-dasharray', `${sl.dash.toFixed(4)} 2`);
+        setA(this.slashEl, 'transform', `translate(${r2(ox * U)} ${r2(oy * U)})`);
+      } else if (this.slashOn) setA(this.slashEl, 'd', '');
+      this.slashOn = !!sl;
 
       // eyes
       const frames = gazeFrames(gaze, p.split, this.spin ? quatToMat(this.spin) : null);
@@ -1664,7 +1804,7 @@
       if (lens) { setA(this.lensHole, 'cx', r2((lens.x + ox) * U)); setA(this.lensHole, 'cy', r2((lens.y + oy) * U)); setA(this.lensHole, 'r', r2(lens.r * U)); }
       else if (this.lensOn) setA(this.lensHole, 'r', 0);
       this.lensOn = !!lens;
-      this.useMask(!!n || p.keyhole > 0.01 || (p.pause || 0) > 0.01 || !!lens);
+      this.useMask(!!n || p.keyhole > 0.01 || (p.pause || 0) > 0.01 || !!lens || this.slashOn);
 
       // dots
       const dots = p.dots.filter((q) => q.opacity > 0.01 && q.r > 5e-4);
@@ -1705,7 +1845,7 @@
       for (const [id, rec] of this.arcPool) if (!live.has(id)) { rec.grad.remove(); rec.front.remove(); rec.back.remove(); this.arcPool.delete(id); }
 
       // props
-      const seen = new Set();
+      const seen = new Set(), lastIn = new Map();
       for (const q of p.props || []) {
         const op = q.opacity ?? 1, sc = q.s ?? 1;
         if (op <= 0.01 || sc <= 0.01) continue;
@@ -1716,7 +1856,10 @@
           node = el('path', { 'stroke-linecap': q.cap || 'round', 'stroke-linejoin': 'round' }, parent);
           this.propPool.set(q.id, node);
         }
-        if (node.parentNode !== parent) parent.appendChild(node);
+        // drawn in the order the pose lists them (a part that shows up later still goes where it is listed)
+        const after = lastIn.get(parent), want = after ? after.nextSibling : parent.firstChild;
+        if (node !== want) parent.insertBefore(node, want);
+        lastIn.set(parent, node);
         const col = (c) => (c === 'body' ? this.colors.body : c === 'eye' ? this.colors.eye : c === 'glow' ? `url(#${this.id}glow)` : c === 'arm' ? `url(#${this.id}arm)` : c === 'armEdge' ? `url(#${this.id}armEdge)` : c === 'glass' ? this.colors.glass || '#ffffff' : c === 'soft' ? this.colors.soft || '#d2f78c' : c === 'deep' ? this.colors.deep || '#84cf12' : c === 'armHand' ? this.colors.arm || ARM : c === 'armHandEdge' ? this.colors.armEdge || ARM_EDGE : c);
         setA(node, 'd', q.d);
         setA(node, 'fill', q.fill ? col(q.fill) : 'none');
@@ -1816,5 +1959,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
+  window.BuddyRig = { SUMMON_LEN, WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
 })();

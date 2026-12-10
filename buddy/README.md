@@ -55,7 +55,7 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   Thinking (3, loading dots), Coding (4), Got an idea (5, light bulb), Has a question (6, ?),
   Needs help (Y), Needs you (7, !), Needs permission (8, lock), New message (M, blue dot),
   Warning (X, orange dot), Done (9), Error (0, red dot), Asleep (Z), Paused (P), Offline (O),
-  Muted, Interrupted, Stopped.
+  Muted, Interrupted, Stopped, Saved to memory, Handing off, Reminder set.
   Agentic work states (his own body, with a few parts beside him):
   - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns
     into the ring (a hole opens through him, white glass on lime, deep-blue glass on blue), his
@@ -129,6 +129,13 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Stopped**: you stopped his task (it is over, unlike Paused). A stop badge pops onto his
     shoulder, he lets out a breath and closes his eyes for a beat, then the badge goes and he
     is back to Idle.
+  - **Saved to memory**: a little note pops up beside him; he looks at it, gulps it down (it
+    flies into his head), blinks happily, and a bookmark badge pops onto his shoulder. Then Idle.
+  - **Handing off**: a small box (the other agent or tool) pops up to his right and a dotted path
+    draws out to it. He tosses a little parcel along it, the box takes it with a bump, and he
+    waits watching it: the box's sparkle turns while it works, and a dot runs along the path now and then.
+  - **Reminder set**: a bell pops up over his shoulder and rings (ding, ding) while he looks up at
+    it, then it tucks into a badge on his shoulder and he smiles. Then Idle.
 
   He travels as himself: click somewhere while he is a symbol and he morphs back, walks
   there, then turns back into the symbol. Tap a symbol to replay its animation.
@@ -138,9 +145,11 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **Listening**: attentive, present but not prominent: he turns to face you, tilts his
     head a little and leans in, his eyes open a touch with your voice, and he gives a small
     "mm-hm" nod now and then. No symbols around him.
-  - **Muted**: your mic is off. A small mic pops up over his head and a slash draws across it;
-    he glances up at it, then back at you, and checks it again now and then. Turning the
-    microphone off while he listens switches him to Muted.
+  - **Muted**: your mic is off, and he becomes the microphone. His body stretches up into the
+    mic's head (his own eyes stay on it), the holder swings up round him, the stand and base drop
+    in under it, then a slash cuts right through him like a mute sign, with a little jolt. Now and
+    then he peeks down at the slash and gives a tiny shake. Turning the microphone off while he
+    listens switches him to Muted.
   - **Interrupted**: you talk over him while he speaks. He stops mid-word, his last ripple
     pulls back into him, he jolts back with wide eyes, blinks, and goes to Listening. With the
     microphone on this happens by itself when your voice stays loud for about a third of a second.
@@ -155,8 +164,18 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Wave, Shake head, Leave, Pop in (I), Spin screen (L), Compact (V), Roam (R),
+  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
+  - **Summon**: recreated frame by frame from the reference clip (frames 190 to 486 at 60 fps,
+    about 5 s; the dome, ball, eyes and hands were tracked in every frame). The page dims. He rises
+    from the bottom edge as a giant dome as wide as the screen and about two thirds of its height
+    (the clip's is 58%; his eyes are bigger than its figure's, so his dome stands a little taller to
+    hold them). He looks right, then left, then at you, and winks. The dome sinks a little, then
+    collapses up into him in the middle of the screen while his eyes roll over his top and come
+    back round. His hands come out and drift slowly round him, he bobs toward you, crouches, and
+    flies up into a dark pill at the top as the page brightens. The pill opens a little and shows
+    his face, and after a moment he pops back out to his place. On a narrow screen the dome is wider
+    than the screen, so it still stands half its height. `buddySummon()` plays it.
   - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames
     tracked at 60 fps, played a little tighter (2.7 s: one of the three big bobs is skipped and
     the last settle is quicker, see `WAVE_MAP`). He dips and looks down, two round hands of his own colour pop out

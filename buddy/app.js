@@ -55,7 +55,7 @@
   const AGENT = [
     { id: 'idle', label: 'Idle', key: '1', state: 'idle', expr: 'neutral', follow: 1 },
     { id: 'listening', label: 'Listening', key: '2', state: 'listening', expr: 'neutral', follow: 1.15, live: true },
-    { id: 'muted', label: 'Muted', status: 'Mic off', key: null, state: 'muted', expr: 'neutral', follow: 0.6 },
+    { id: 'muted', label: 'Muted', status: 'Mic off', key: null, state: 'muted', expr: 'neutral', follow: 0, morph: true },
     { id: 'speaking', label: 'Speaking', key: 's', state: 'speaking', expr: 'neutral', follow: 0.5, live: true },
     { id: 'interrupted', label: 'Interrupted', key: null, state: 'interrupted', expr: 'neutral', follow: 0.8, next: 'listening', hold: 1.15 },
     { id: 'connecting', label: 'Connecting', key: 'n', state: 'connecting', expr: 'neutral', follow: 0, live: true, morph: true },
@@ -83,9 +83,12 @@
     { id: 'asleep', label: 'Asleep', key: 'z', state: 'idle', expr: 'closed', follow: 0, breath: 0.026, breathPeriod: 4.6 },
     { id: 'paused', label: 'Paused', status: 'Paused · tap to resume', key: 'p', state: 'paused', expr: 'neutral', follow: 0, morph: true, breath: 0, sway: 0.25 },
     { id: 'stopped', label: 'Stopped', key: null, state: 'stopped', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.3 },
+    { id: 'memory', label: 'Saved to memory', key: null, state: 'memory', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.75 },
+    { id: 'handoff', label: 'Handing off', status: 'Handed off · waiting', key: null, state: 'handoff', expr: 'neutral', follow: 0, live: true },
+    { id: 'reminder', label: 'Reminder set', key: null, state: 'reminder', expr: 'neutral', follow: 0.4, next: 'idle', hold: 2.85 },
     { id: 'offline', label: 'Offline', key: 'o', state: 'offline', expr: 'neutral', follow: 0, morph: true, breath: 0.004, sway: 0.4 },
   ];
-  const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline'];
+  const MORPHS = ['typing', 'spinner', 'connecting', 'coding', 'idea', 'question', 'exclaim', 'lock', 'paused', 'offline', 'muted'];
   // work states he acknowledges with a nod before starting (when he wasn't already working)
   const WORK = new Set(['waiting', 'thinking', 'working']);
   let agent = AGENT[0];
@@ -267,6 +270,7 @@
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
     { id: 'spin', label: 'Spin', key: 'g', run: () => react(() => mascot.spin(Math.random() < 0.5 ? -1 : 1)) },
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
+    { id: 'summon', label: 'Summon', key: null, run: () => summon() },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
     { id: 'wave', label: 'Wave', key: null, run: () => { clearSmallMove(); react((t) => waveHi(t, 'Hi there!')); } },
@@ -362,6 +366,7 @@
     B.setExpression(agent.expr, t);
   }
   stage.addEventListener('pointerdown', (e) => {
+    if (SUMMON.on) return;
     hint.classList.add('gone');
     if (big) { if (P.asleep) { wake(); return; } touched(); }
     if (onHim(e) && (!mascot.moving || canRoll())) {
@@ -784,7 +789,125 @@
   }
 
   // ---- loop
+  // ---- Summon, recreated frame by frame from the reference clip (60 fps, clip frames 190..486; the
+  // rig's 'summon' state does his eyes and hands on the same clock). The page dims; he rises from the
+  // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
+  // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
+  // the screen while his eyes roll over his top and come back round; his hands come out and drift
+  // round him; he bobs toward you, crouches, and flies up into a pill at the top, which then opens a
+  // little and shows his face. After a moment he pops back out to his place.
+  const SUM = {
+    rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
+    sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
+    // [f, size (log, dome -> ball), top edge (dome -> ball)]
+    coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
+    // [f, radius / ball radius, dx, dy (ball radii)]: a slow drift, the bob toward you, the crouch
+    ball: [[335, 1, 0, 0], [347, 1, 0, 0], [355, 1.008, 0.008, 0.024], [363, 1.016, 0, 0.056], [371, 1.024, 0, 0.087], [379, 1.04, 0.008, 0.127], [387, 1.056, 0.008, 0.143], [395, 1.063, 0.008, 0.151], [403, 1.071, 0.008, 0.127], [411, 1.079, -0.04, 0.087], [415, 1.079, -0.071, 0.071], [417, 1.198, -0.063, 0.008], [419, 1.397, -0.04, -0.206], [421, 1.421, -0.04, -0.278], [423, 1.333, -0.04, -0.183], [425, 1.183, -0.048, -0.024], [427, 1.04, -0.056, 0.127], [429, 0.96, -0.056, 0.198], [431, 0.937, -0.056, 0.222], [433, 0.968, -0.048, 0.19], [435, 1.032, -0.04, 0.135], [437, 1.087, -0.032, 0.167], [439, 1.127, 0, 0.167], [441, 1.103, 0, 0.048]],
+    // [f, path (ball -> pill), size (log, ball -> pill; past 1 he shrinks into it)]
+    fly: [[441, 0, 0], [443, 0.13, 0.068], [446, 0.42, 0.2], [448, 0.57, 0.345], [450, 0.71, 0.455], [452, 0.81, 0.574], [454, 0.91, 0.68], [456, 0.95, 0.81], [458, 0.99, 0.9], [460, 1, 1], [462, 1, 1.64]],
+    dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68], [438, 0.68], [440, 0.6], [442, 0.45], [444, 0.3], [446, 0.18], [448, 0.08], [450, 0]],
+    END: 486, HOLD: 2.2,
+  };
+  const tab = (rows, f, j = 1) => {
+    if (f <= rows[0][0]) return rows[0][j];
+    for (let i = 1; i < rows.length; i++) if (f <= rows[i][0]) { const a = rows[i - 1], b = rows[i]; return a[j] + ((b[j] - a[j]) * (f - a[0])) / (b[0] - a[0]); }
+    return rows[rows.length - 1][j];
+  };
+  const sumDim = document.createElement('div'); sumDim.className = 'sumdim'; document.body.appendChild(sumDim);
+  const sumPill = document.createElement('div'); sumPill.className = 'sumpill'; sumPill.setAttribute('aria-hidden', 'true');
+  sumPill.innerHTML = '<span class="lbl"><i></i>Buddy</span>'; document.body.appendChild(sumPill);
+  const pillSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); pillSvg.setAttribute('viewBox', '-150 -150 300 300');
+  sumPill.appendChild(pillSvg);
+  let pillBuddy = null;
+  const SUMMON = { on: false, t0: 0 };
+  function summon() {
+    if (SUMMON.on || reduced) return;
+    if (big) { setBig(false); chips.move.get('big').classList.remove('on'); }
+    if (agent.id !== 'idle') setAgentState('idle');
+    stopIdleClip(); oneShot = null; pending = null; autoNext = null;
+    B.spin = null; mascot.roll = null; B.deform.smear = 0;
+    const t = now();
+    SUMMON.on = true; SUMMON.t0 = t; SUMMON.home = home();
+    mascot.act = { kind: 'summon', t0: t, dur: 1e9, ax: mascot.x, ay: mascot.y };
+    mascot.sway = 0; mascot.breath = 0;
+    B.setExpression('neutral', t); B.setState('summon', t);
+    document.body.classList.add('summoning');
+    if (!pillBuddy) { pillBuddy = new window.Buddy(pillSvg, { compact: true, wander: 0.3, float: false }); }
+    pillBuddy.setTheme && pillBuddy.setTheme(B.theme);
+    T.until = -1; T.say = null;
+  }
+  window.buddySummon = summon;
+  function endSummon() {
+    SUMMON.on = false;
+    document.body.classList.remove('summoning');
+    sumDim.style.opacity = 0; sumPill.style.opacity = 0;
+    mascot.layer.style.opacity = '';
+    mascot.act = null; mascot.radius = radiusNow();
+    const p = home(); mascot.set(p.x, p.y);
+    setAgentState('idle');
+    popInNow();
+  }
+  function runSummon(t, dt) {
+    const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;
+    sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
+    // the dome: a circle through the screen's bottom corners, its top about two thirds of the way up
+    // (the clip's is 58%; his eyes are bigger than its figure's, so his dome stands a little taller to hold them)
+    // (on a narrow screen the dome is wider than the screen, so it still stands half its height and
+    // the notch under his tail stays below the edge)
+    const hMax = Math.min(H * 0.68, W), cw = Math.max(W, hMax * 1.6), Rd = (cw * cw) / 4 / (2 * hMax) + hMax / 2;
+    const Rb = Math.min(H * 0.1326, W * 0.17), bx = W / 2, by = H * 0.509;
+    // the pill: top centre, in line with the header
+    const pw = clamp(W * 0.146, 150, 280), ph = Math.max(26, H * 0.034), pcx = W / 2, pcy = W < 640 ? 82 : 32; // (under the header on a phone)
+    const open = f < 476 ? 0 : window.BuddyRig.Ease.outCubic(clamp((f - 476) / 12));
+    const pw2 = pw * (1 + 0.6 * open), ph2 = ph * (1 + 0.9 * open);
+    const lx = pcx - pw * 0.42, ly = pcy; // where he lands in it
+    let x = bx, y, R;
+    if (f < 305) {
+      const h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
+      R = Rd; y = H - h + Rd;
+      if (f < 205) {
+        // (he was on the page: he drops out of sight as it dims)
+        const u = clamp((f - 190) / 11), Rh = radiusNow();
+        x = SUMMON.home.x; y = SUMMON.home.y + Rh * 0.4 * u * u;
+        R = Rh * (1 - u * u * u);
+      }
+    } else if (f < 335) {
+      const q = tab(SUM.coll, f), p = tab(SUM.coll, f, 2);
+      R = Rb * Math.pow(Rd / Rb, 1 - q);
+      const top0 = H - hMax * 0.855, top1 = by - Rb;
+      y = top0 + (top1 - top0) * p + R;
+    } else if (f < 441) {
+      R = Rb * tab(SUM.ball, f); x = bx + Rb * tab(SUM.ball, f, 2); y = by + Rb * tab(SUM.ball, f, 3);
+    } else {
+      const u = tab(SUM.fly, f), v = tab(SUM.fly, f, 2);
+      const x0 = bx, y0 = by + 0.048 * Rb, R0 = 1.103 * Rb, R1 = ph * 0.5;
+      x = x0 + (lx - x0) * u; y = y0 + (ly - y0) * u;
+      R = R0 * Math.pow(R1 / R0, v);
+    }
+    const inPill = f >= 462;
+    mascot.layer.style.opacity = inPill ? 0 : '';
+    mascot.x = x; mascot.y = y; mascot.radius = Math.max(R, 0.5);
+    mascot.act.ax = x; mascot.act.ay = y;
+    // the pill slides in as the page brightens, opens once he is inside, and shows his face
+    const pa = clamp((f - 432) / 10);
+    sumPill.style.opacity = pa.toFixed(3);
+    sumPill.style.width = pw2.toFixed(1) + 'px'; sumPill.style.height = ph2.toFixed(1) + 'px';
+    sumPill.style.transform = `translate(${(pcx - pw2 / 2).toFixed(1)}px, ${(pcy - ph2 / 2 - 8 * (1 - pa)).toFixed(1)}px)`;
+    sumPill.querySelector('.lbl').style.opacity = (1 - open).toFixed(3);
+    const fr = 0.24 * ph2;
+    pillSvg.style.display = inPill ? '' : 'none';
+    if (inPill && pillBuddy) {
+      const fx = lx - (pcx - pw2 / 2), k = window.BuddyRig.Ease.outBack(clamp((f - 478) / 10), 2.2);
+      pillSvg.style.left = (fx - fr * 1.5).toFixed(1) + 'px'; pillSvg.style.top = (ph2 / 2 - fr * 1.5).toFixed(1) + 'px';
+      pillSvg.style.width = pillSvg.style.height = (fr * 3).toFixed(1) + 'px';
+      pillSvg.style.transform = `scale(${k.toFixed(3)})`;
+      pillBuddy.update(t, dt);
+    }
+    if (f >= SUM.END + SUM.HOLD * 60) endSummon();
+  }
+
   function frame(t, dt) {
+    if (SUMMON.on) runSummon(t, dt);
     // states: one-shots fall back to the agent state, agent states loop while held
     if (oneShot && t > oneShot.until) { oneShot = null; B.setState(agent.state, t); B.setExpression(agent.expr, t); }
     if (pending && t >= pending.at) { B.setState(pending.state, t); pending = null; }
