@@ -1,0 +1,359 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Character rig test</title>
+<style>
+  :root { --ink: #1d1530; --muted: #8a8399; --line: #ebe8f1; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: #fbfafd; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 20px 16px 28px; gap: 14px; }
+  h1 { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
+  .sub { font-size: 13px; color: var(--muted); margin: -8px 0 0; text-align: center; }
+  #stage { width: min(94vw, 560px); aspect-ratio: 1300 / 1340; touch-action: manipulation; user-select: none; -webkit-user-select: none; }
+  #stage svg { width: 100%; height: 100%; overflow: visible; display: block; }
+  .bar { display: flex; gap: 8px; flex-wrap: wrap; justify-content: center; padding: 6px; background: #fff; border: 1px solid var(--line); border-radius: 999px; box-shadow: 0 6px 24px rgba(60, 30, 90, 0.07); }
+  .bar button { font: inherit; font-size: 14px; font-weight: 560; border: 0; background: transparent; color: var(--ink); padding: 10px 18px; border-radius: 999px; cursor: pointer; display: inline-flex; align-items: center; gap: 8px; transition: background .15s, color .15s; }
+  .bar button:hover { background: #f3f0f8; }
+  .bar button.on { background: var(--ink); color: #fff; }
+  .bar button .dot { width: 9px; height: 9px; border-radius: 50%; }
+  .state { font-size: 13px; color: var(--muted); height: 18px; }
+  .state b { color: var(--ink); font-weight: 600; }
+</style>
+</head>
+<body>
+  <h1>Character rig test</h1>
+  <p class="sub">Tap him, or move your pointer: he watches it</p>
+  <div id="stage"></div>
+  <div class="state" id="state">Idle</div>
+  <div class="bar" id="bar">
+    <button data-anim="talk"><span class="dot" style="background:#fdaa30"></span>Talking</button>
+    <button data-anim="think"><span class="dot" style="background:#c066f8"></span>Thinking</button>
+    <button data-anim="happy"><span class="dot" style="background:#f364c4"></span>Happy</button>
+  </div>
+<script>
+// ---------------------------------------------------------------------------------------------
+// The character, traced from the drawing (image coordinates, 1254 x 1254): the head (with the crest
+// along its back), the jaw (the round chin under it, its top edge the lip line), the inner lip (the
+// darker crescent) and the eye. The rig only moves these: it never redraws them differently.
+// ---------------------------------------------------------------------------------------------
+const DATA = __DATA__;
+const NS = 'http://www.w3.org/2000/svg';
+const el = (tag, attrs = {}, parent) => { const e = document.createElementNS(NS, tag); for (const k in attrs) e.setAttribute(k, attrs[k]); if (parent) parent.appendChild(e); return e; };
+const clamp = (v, a = 0, b = 1) => Math.min(b, Math.max(a, v));
+const lerp = (a, b, t) => a + (b - a) * t;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const sm = (t) => t * t * (3 - 2 * t);
+const E = {
+  inOut: (t) => (t < 0.5 ? 4 * t * t * t : 1 - Math.pow(-2 * t + 2, 3) / 2),
+  out: (t) => 1 - Math.pow(1 - t, 3),
+  in: (t) => t * t * t,
+  outBack: (t, s = 1.7) => 1 + (s + 1) * Math.pow(t - 1, 3) + s * Math.pow(t - 1, 2),
+  sine: (t) => -(Math.cos(Math.PI * t) - 1) / 2,
+};
+const f1 = (v) => Math.round(v * 10) / 10;
+
+// ---- geometry helpers
+const HEAD = DATA.head, JAW = DATA.jaw, CAP = DATA.cap.map(([x, y]) => [x > 784 ? x + 9 : x, y]);
+const CORNER = DATA.corner, [EYE_X, EYE_Y, EYE_RX, EYE_RY] = DATA.eye;
+const BASE = [600, 1043]; // where he stands (bottom of his chin)
+const JAW_X0 = CORNER[0] - 2, JAW_X1 = 797; // the jaw drops more toward the front of his mouth
+// a smooth closed path through points (quadratic curves through the midpoints)
+function smooth(pts) {
+  const n = pts.length, m = (i) => { const a = pts[i % n], b = pts[(i + 1) % n]; return [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2]; };
+  let d = `M${f1(m(n - 1)[0])} ${f1(m(n - 1)[1])}`;
+  for (let i = 0; i < n; i++) { const p = pts[i], q = m(i); d += `Q${f1(p[0])} ${f1(p[1])} ${f1(q[0])} ${f1(q[1])}`; }
+  return d + 'Z';
+}
+// outward normals of the head outline, and how much each point belongs to the crest (the lobes
+// along his back, from where the head meets the chin round to the top lobe)
+const HN = HEAD.map((p, i) => {
+  const a = HEAD[(i - 1 + HEAD.length) % HEAD.length], b = HEAD[(i + 1) % HEAD.length];
+  const tx = b[0] - a[0], ty = b[1] - a[1], l = Math.hypot(tx, ty) || 1;
+  return [ty / l, -tx / l];
+});
+{ // point the normals outward
+  const c = HEAD.reduce((s, p) => [s[0] + p[0] / HEAD.length, s[1] + p[1] / HEAD.length], [0, 0]);
+  let dot = 0; HEAD.forEach((p, i) => { dot += HN[i][0] * (p[0] - c[0]) + HN[i][1] * (p[1] - c[1]); });
+  if (dot < 0) HN.forEach((n) => { n[0] = -n[0]; n[1] = -n[1]; });
+}
+const CREST_END = (() => { let best = 0, bd = 1e9; HEAD.forEach((p, i) => { const d = Math.hypot(p[0] - 650, p[1] - 272); if (d < bd) { bd = d; best = i; } }); return best; })();
+const CW = HEAD.map((_, i) => sm(seg(i, 0, 10)) * sm(1 - seg(i, CREST_END - 22, CREST_END + 4)));
+
+// ---- the scene
+const stage = document.getElementById('stage');
+const svg = el('svg', { viewBox: '30 -280 1300 1340' }, stage);
+const defs = el('defs', {}, svg);
+const grad = el('linearGradient', { id: 'body', gradientUnits: 'userSpaceOnUse', x1: 900, y1: 250, x2: 423, y2: 1015 }, defs);
+[[0, '#ffd82a'], [0.11, '#fec72e'], [0.2, '#fdab31'], [0.33, '#fe9442'], [0.43, '#fc7279'], [0.56, '#f364c4'], [0.62, '#e868d0'], [0.73, '#c066f8'], [0.8, '#b870fc'], [0.88, '#9290fd'], [0.93, '#86a9fb'], [1, '#7cc2fd']]
+  .forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, grad));
+const lipG = el('linearGradient', { id: 'lip', gradientUnits: 'userSpaceOnUse', x1: 585, y1: 0, x2: 795, y2: 0 }, defs);
+[[0, '#a32cc2'], [0.45, '#ae31b7'], [1, '#bf30a3']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, lipG));
+const shadowG = el('radialGradient', { id: 'shadow' }, defs);
+[[0, 'rgba(70,30,110,0.16)'], [1, 'rgba(70,30,110,0)']].forEach(([o, c]) => el('stop', { offset: o, 'stop-color': c }, shadowG));
+const jawClip = el('clipPath', { id: 'jawclip' }, defs), jawClipP = el('path', {}, jawClip);
+const lidClip = el('clipPath', { id: 'lidclip' }, defs), lidClipP = el('path', {}, lidClip);
+
+const shadow = el('ellipse', { cx: 585, cy: 1052, rx: 300, ry: 34, fill: 'url(#shadow)' }, svg);
+const fxBack = el('g', {}, svg);
+const rig = el('g', {}, svg);
+const cavity = el('path', { fill: '#3b0b5e' }, rig);
+const tongue = el('ellipse', { fill: '#ef5f9e', rx: 78, ry: 30 }, rig);
+const jawP = el('path', { fill: 'url(#body)' }, rig);
+const capP = el('path', { fill: 'url(#lip)', 'clip-path': 'url(#jawclip)' }, rig);
+const headP = el('path', { fill: 'url(#body)' }, rig);
+const eyeG = el('g', {}, rig);
+const eyeE = el('ellipse', { rx: EYE_RX, ry: EYE_RY, fill: '#2b085d', 'clip-path': 'url(#lidclip)' }, eyeG);
+const eyeArc = el('path', { fill: 'none', stroke: '#2b085d', 'stroke-width': 27, 'stroke-linecap': 'round' }, eyeG);
+const fx = el('g', {}, svg);
+// the speech bubble
+const bubble = el('g', { opacity: 0 }, fx);
+const bubbleBox = el('rect', { x: 0, y: 0, rx: 46, ry: 46, height: 120, fill: '#fff', stroke: '#ece6f4', 'stroke-width': 4 }, bubble);
+const bubbleTail = el('path', { d: 'M40 112 L18 168 L96 116 Z', fill: '#fff' }, bubble);
+const bubbleText = el('text', { x: 46, y: 80, 'font-size': 56, 'font-weight': 600, fill: '#1d1530', 'font-family': 'ui-sans-serif, system-ui, -apple-system, Segoe UI, Roboto, sans-serif' }, bubble);
+// thought dots and sparkles
+const dots = ['#fdab31', '#f364c4', '#c066f8'].map((c) => el('circle', { r: 0, fill: c }, fx));
+const spark = el('path', { fill: '#ffd82a', opacity: 0 }, fx);
+const confetti = Array.from({ length: 14 }, (_, i) => el('path', { fill: ['#ffd82a', '#fe9442', '#f364c4', '#c066f8', '#86a9fb'][i % 5], opacity: 0 }, fxBack));
+const star = (r, k = 0.36) => { let d = ''; for (let i = 0; i < 8; i++) { const a = (i * Math.PI) / 4 - Math.PI / 2, rr = i % 2 ? r * k : r; d += (i ? 'L' : 'M') + f1(Math.cos(a) * rr) + ' ' + f1(Math.sin(a) * rr); } return d + 'Z'; };
+const starD = (r) => { // a soft four-point sparkle
+  const k = r * 0.16; return `M0 ${-r}Q${k} ${-k} ${r} 0Q${k} ${k} 0 ${r}Q${-k} ${k} ${-r} 0Q${-k} ${-k} 0 ${-r}Z`;
+};
+
+// ---------------------------------------------------------------------------------------------
+// poses: every animation returns the same few numbers, the rig turns them into the drawing
+//   x, y: move (px); sx, sy: squash/stretch about his feet; rot: lean (deg, about his feet)
+//   jaw: how far the front of his jaw drops (px); crest: ripple size; crestSpeed
+//   eye: { dx, dy, s, sy, happy 0..1, lid 0..1 (top lid down), tilt (deg, lid slant) }, look: 0..1 how much it follows your pointer
+// ---------------------------------------------------------------------------------------------
+const REST = () => ({ x: 0, y: 0, sx: 1, sy: 1, rot: 0, jaw: 0, crest: 5, crestSpeed: 2.2, eye: { dx: 0, dy: 0, s: 1, sy: 1, happy: 0, lid: 0, tilt: 0 }, look: 1, blink: true });
+
+// Idle: breathing, a slow sway, the crest stirring, blinking, watching your pointer
+function idle(t) {
+  const p = REST(), br = Math.sin(t * 2.1);
+  p.sy = 1 + 0.012 * br; p.sx = 1 - 0.008 * br; p.rot = 1.2 * Math.sin(t * 0.9);
+  p.y = -4 * (0.5 + 0.5 * Math.sin(t * 2.1));
+  return p;
+}
+
+// Talking: a speech bubble types out his words while his jaw drops with each syllable, his head
+// bobs on the stressed ones, the crest ripples along, little squints on the beats
+const LINE = "Hi! I'm your agent. Let's get it done!";
+const SYL = (() => { // syllable onsets (s) and strengths, from the line
+  const out = []; let t = 0.35; const words = LINE.split(' ');
+  words.forEach((w, wi) => {
+    const n = Math.max(1, Math.round(w.replace(/[^a-z]/gi, '').length / 2.6));
+    for (let i = 0; i < n; i++) { out.push({ t, a: 0.55 + 0.45 * ((wi * 7 + i * 3) % 5) / 4, ch: w.length * (i + 1) / n }); t += 0.17 + ((wi + i) % 3) * 0.025; }
+    t += /[.!?]$/.test(w) ? 0.34 : 0.07;
+  });
+  return { list: out, end: t };
+})();
+const TALK_T = SYL.end + 1.1;
+function talk(t) {
+  const p = idle(t);
+  let open = 0, beat = 0;
+  for (const s of SYL.list) {
+    const u = (t - s.t) / 0.2;
+    if (u > 0 && u < 1) { const v = Math.sin(Math.PI * u) * s.a; open = Math.max(open, v); }
+    const b = (t - s.t) / 0.28; if (b > 0 && b < 1 && s.a > 0.85) beat = Math.max(beat, Math.sin(Math.PI * b));
+  }
+  const live = seg(t, 0.15, 0.35) * (1 - seg(t, SYL.end, SYL.end + 0.3));
+  const smile = seg(t, SYL.end, SYL.end + 0.25) * (1 - seg(t, TALK_T - 0.45, TALK_T));
+  p.jaw = 92 * open * live + 22 * smile;
+  p.rot += (2.5 * beat - 1.5) * live;
+  p.y += -10 * beat * live; p.sy *= 1 + 0.03 * open * live; p.sx *= 1 - 0.015 * open * live;
+  p.crest = 5 + 6 * live; p.crestSpeed = 3.4;
+  p.eye.sy = 1 - 0.14 * beat * live; p.eye.dx = 10 * live; p.eye.dy = -3 * live;
+  p.eye.happy = smile;
+  p.look = 0.45;
+  // the bubble: pops in, types in step with the syllables, then pops out
+  const shown = SYL.list.filter((s) => s.t < t).length;
+  let chars = 0, cnt = 0; const words = LINE.split(' ');
+  for (let wi = 0; wi < words.length; wi++) {
+    const n = Math.max(1, Math.round(words[wi].replace(/[^a-z]/gi, '').length / 2.6));
+    if (shown >= cnt + n) { chars += words[wi].length + 1; cnt += n; continue; }
+    const part = shown - cnt; chars += Math.round(words[wi].length * part / n); break;
+  }
+  // (one sentence at a time, so the bubble stays short)
+  const cut = LINE.indexOf('. ') + 2, typed = LINE.slice(0, chars).trimEnd();
+  const sentence = typed.length > cut ? typed.slice(cut) : typed;
+  p.bubble = { a: E.outBack(seg(t, SYL.list[0].t - 0.1, SYL.list[0].t + 0.2), 2) * (1 - E.in(seg(t, TALK_T - 0.35, TALK_T))), text: sentence };
+  return p;
+}
+
+// Thinking: he looks up and away, half-lidded, leaning back; the crest ripples slowly while three
+// thought dots float up one by one; his mouth works a little ("hmm"). Then it clicks: his eye pops
+// wide, the dots burst into a sparkle, a little hop and a smile.
+const THINK_T = 5.4, AHA = 3.5;
+function think(t) {
+  const p = idle(t);
+  const into = E.inOut(seg(t, 0.05, 0.6)), aha = t - AHA, out = E.inOut(seg(t, AHA - 0.1, AHA + 0.15));
+  const ponder = into * (1 - out);
+  const wander = Math.sin(t * 1.3);
+  p.eye.dx = lerp(0, -6 + 8 * wander, ponder) + 12 * out * (1 - seg(t, THINK_T - 0.7, THINK_T));
+  p.eye.dy = -26 * ponder + 4 * Math.cos(t * 1.3) * ponder;
+  p.eye.s = 1 - 0.06 * ponder;
+  p.rot += -4.5 * ponder; p.y += 0;
+  p.crest = 5 + 4 * ponder; p.crestSpeed = 1.2 + 2 * (1 - ponder);
+  p.jaw = ponder * 5 * (0.5 + 0.5 * Math.sin(t * 9)) * (Math.sin(t * 2.2) > 0.3 ? 1 : 0);
+  p.look = 0.15;
+  // the click
+  if (aha > 0) {
+    const pop = Math.sin(Math.PI * seg(aha, 0, 0.5)), hop = Math.sin(Math.PI * seg(aha, 0.05, 0.5));
+    p.eye.s = 1 + 0.22 * pop; p.y += -70 * hop; p.sy *= 1 + 0.06 * hop - 0.08 * Math.sin(Math.PI * seg(aha, 0.5, 0.7)); p.sx *= 1 - 0.04 * hop;
+    const grin = seg(aha, 0.1, 0.35) * (1 - seg(t, THINK_T - 0.5, THINK_T));
+    p.jaw = Math.max(p.jaw, 40 * grin); p.eye.happy = grin * seg(aha, 0.5, 0.75);
+    p.crest = 5 + 10 * Math.sin(Math.PI * seg(aha, 0, 0.8)); p.crestSpeed = 5;
+  }
+  p.dots = [0, 1, 2].map((i) => {
+    const a = E.outBack(seg(t, 0.6 + i * 0.45, 0.95 + i * 0.45), 2.2) * (1 - seg(aha, 0, 0.12));
+    return { a, bob: 8 * Math.sin(t * 2.6 + i * 1.4) };
+  });
+  p.spark = aha > 0 ? { a: Math.sin(Math.PI * seg(aha, 0, 0.9)), s: E.outBack(seg(aha, 0, 0.35), 3), rot: 40 * aha } : null;
+  return p;
+}
+
+// Happy: crouch, a big jump with his eye turning to ^ and his mouth wide open, the crest flapping,
+// confetti bursting out at the top; he lands with a squash and does a happy little wiggle.
+const HAPPY_T = 3.4;
+function happy(t) {
+  const p = idle(t);
+  const crouch = Math.sin(Math.PI * seg(t, 0, 0.36)) * (t < 0.3 ? 1 : 1), air = seg(t, 0.28, 0.98), land = Math.sin(Math.PI * seg(t, 0.98, 1.24));
+  const up = air > 0 && air < 1 ? Math.sin(Math.PI * air) : 0;
+  p.y += -250 * Math.pow(up, 0.85);
+  p.sy *= 1 - 0.14 * crouch * (t < 0.28 ? 1 : 0) + 0.1 * (air > 0 && air < 0.5 ? Math.sin(Math.PI * air * 2) : 0) - 0.16 * land;
+  p.sx *= 1 + 0.1 * crouch * (t < 0.28 ? 1 : 0) - 0.05 * (air > 0 && air < 0.5 ? Math.sin(Math.PI * air * 2) : 0) + 0.12 * land;
+  if (t < 0.28) p.sy = 1 - 0.14 * Math.sin(Math.PI * seg(t, 0, 0.56)), p.sx = 1 + 0.1 * Math.sin(Math.PI * seg(t, 0, 0.56));
+  const wig = seg(t, 1.25, 2.85), wiggle = Math.sin(wig * Math.PI * 4) * Math.sin(Math.PI * wig);
+  p.rot += -8 * up + 7 * wiggle;
+  p.y += -14 * Math.abs(Math.sin(wig * Math.PI * 4)) * Math.sin(Math.PI * wig);
+  const joy = seg(t, 0.2, 0.4) * (1 - seg(t, HAPPY_T - 0.45, HAPPY_T));
+  p.eye.happy = joy; p.eye.dy = -4 * joy;
+  p.jaw = 105 * seg(t, 0.25, 0.45) * (1 - 0.45 * seg(t, 1.0, 1.3)) * (1 - seg(t, HAPPY_T - 0.5, HAPPY_T - 0.1)) + 6 * wiggle * wiggle;
+  p.crest = 5 + 13 * (seg(t, 0.25, 0.5) * (1 - seg(t, 2.6, 3.2))); p.crestSpeed = 6;
+  p.look = 0; p.blink = false;
+  p.confetti = t > 0.55 ? seg(t, 0.55, 1.9) : 0;
+  return p;
+}
+
+const ANIMS = { talk: { fn: talk, dur: TALK_T, label: 'Talking' }, think: { fn: think, dur: THINK_T, label: 'Thinking' }, happy: { fn: happy, dur: HAPPY_T, label: 'Happy' } };
+
+// ---------------------------------------------------------------------------------------------
+// runtime
+// ---------------------------------------------------------------------------------------------
+let anim = null, animAt = 0, prevPose = null, blendFrom = null, blendAt = -10;
+const pointer = { x: 0, y: 0, at: -10 };
+let poke = -10, nextBlink = 1.5, blinkAt = -10;
+const now = () => performance.now() / 1000;
+const stateEl = document.getElementById('state');
+function play(id) {
+  const t = now();
+  blendFrom = prevPose; blendAt = t;
+  anim = id ? { id, ...ANIMS[id] } : null; animAt = t;
+  document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === id));
+  stateEl.innerHTML = id ? `<b>${ANIMS[id].label}</b>` : 'Idle';
+}
+document.getElementById('bar').addEventListener('click', (e) => { const b = e.target.closest('button'); if (b) play(b.dataset.anim); });
+const toSvg = (cx, cy) => { const m = svg.getScreenCTM(); if (!m) return null; const p = new DOMPoint(cx, cy).matrixTransform(m.inverse()); return [p.x, p.y]; };
+window.addEventListener('pointermove', (e) => { const p = toSvg(e.clientX, e.clientY); if (p) { pointer.x = p[0]; pointer.y = p[1]; pointer.at = now(); } });
+svg.addEventListener('pointerdown', (e) => {
+  const p = toSvg(e.clientX, e.clientY); if (!p) return; pointer.x = p[0]; pointer.y = p[1]; pointer.at = now();
+  if (p[0] > 230 && p[0] < 1020 && p[1] > 180 && p[1] < 1060) { poke = now(); blinkAt = now(); }
+});
+
+function mixPose(a, b, u) {
+  const L = (x, y) => lerp(x, y, u), e = {};
+  for (const k in b.eye) e[k] = L(a.eye[k], b.eye[k]);
+  return { ...b, x: L(a.x, b.x), y: L(a.y, b.y), sx: L(a.sx, b.sx), sy: L(a.sy, b.sy), rot: L(a.rot, b.rot), jaw: L(a.jaw, b.jaw), crest: L(a.crest, b.crest), crestSpeed: L(a.crestSpeed, b.crestSpeed), look: L(a.look, b.look), eye: e };
+}
+
+let crestPhase = 0, lastT = now(), lookX = 0, lookY = 0;
+function frame() {
+  const t = now(), dt = Math.min(0.05, t - lastT); lastT = t;
+  let p;
+  if (anim) {
+    const at = t - animAt;
+    p = anim.fn(at);
+    if (at >= anim.dur) { play(null); p = idle(t); }
+  } else p = idle(t);
+  if (blendFrom) { const u = seg(t - blendAt, 0, 0.3); if (u < 1) p = mixPose(blendFrom, p, E.out(u)); else blendFrom = null; }
+  prevPose = p;
+  // tap: a squish and a blink
+  const pk = t - poke; if (pk >= 0 && pk < 0.5) { const w = Math.sin(Math.PI * pk / 0.5) * Math.cos(pk * 18) ; p.sy *= 1 - 0.08 * w; p.sx *= 1 + 0.06 * w; }
+  // blinks
+  if (p.blink && t > nextBlink) { blinkAt = t; nextBlink = t + 2 + Math.random() * 3.2; if (Math.random() < 0.2) nextBlink = t + 0.28; }
+  const bk = (t - blinkAt) / 0.2, blink = bk >= 0 && bk < 1 ? Math.sin(Math.PI * bk) : 0;
+  // follow the pointer (a gentle range)
+  let tx = 0, ty = 0;
+  if (t - pointer.at < 4) { const dx = pointer.x - EYE_X, dy = pointer.y - EYE_Y, l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / 420); tx = (dx / l) * 22 * r; ty = (dy / l) * 18 * r; }
+  const k = 1 - Math.exp(-dt * 9); lookX += (tx - lookX) * k; lookY += (ty - lookY) * k;
+  crestPhase += dt * p.crestSpeed;
+  draw(p, t, blink);
+  requestAnimationFrame(frame);
+}
+
+function draw(p, t, blink) {
+  // the whole figure: lean and squash about his feet, then move
+  rig.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)}) translate(${BASE[0]} ${BASE[1]}) rotate(${f1(p.rot)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-BASE[0]} ${-BASE[1]})`);
+  const lift = clamp(-p.y / 260);
+  shadow.setAttribute('rx', f1(300 * (1 - 0.45 * lift) * p.sx)); shadow.setAttribute('opacity', (1 - 0.6 * lift).toFixed(3)); shadow.setAttribute('cx', f1(585 + p.x));
+  // the head: the crest ripples along its back (a wave running along the lobes)
+  const amp = p.crest, wl = 2 * Math.PI / 30;
+  const head = HEAD.map((q, i) => {
+    const w = CW[i]; if (!w) return q;
+    const v = Math.sin(i * wl - crestPhase * 2.4) * amp * w, s = Math.cos(i * wl * 0.7 - crestPhase * 2.4) * amp * 0.5 * w;
+    return [q[0] + HN[i][0] * v - HN[i][1] * s, q[1] + HN[i][1] * v + HN[i][0] * s];
+  });
+  headP.setAttribute('d', smooth(head));
+  // the jaw drops: more toward the front of the mouth, nothing behind its corner
+  const drop = (x) => p.jaw * Math.pow(clamp((x - JAW_X0) / (JAW_X1 - JAW_X0), 0, 1.25), 1.15);
+  const jaw = JAW.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)]);
+  const jd = smooth(jaw); jawP.setAttribute('d', jd); jawClipP.setAttribute('d', jd);
+  capP.setAttribute('d', smooth(CAP.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)])));
+  tongue.setAttribute('cx', f1(705 - 0.08 * drop(705))); tongue.setAttribute('cy', f1(842 + drop(705) * 0.92));
+  const open = clamp(p.jaw / 10);
+  tongue.setAttribute('opacity', open.toFixed(2));
+  cavity.setAttribute('d', `M${CORNER[0]} ${CORNER[1]}` + DATA.lip.slice().reverse().map(([x, y]) => `L${x} ${y}`).join('') + `Q${f1(790 + 8 * open)} ${f1(830 + drop(797) * 0.5)} ${f1(786 + 4 * open)} ${f1(822 + drop(797) + 16)}L${CORNER[0] + 30} ${f1(860 + p.jaw * 0.3)}Z`);
+  // the eye: looks around, squints, blinks, turns into ^ when he is happy
+  const ey = p.eye, look = p.look;
+  const ex = EYE_X + ey.dx + lookX * look, eyy = EYE_Y + ey.dy + lookY * look;
+  eyeG.setAttribute('transform', `translate(${f1(ex)} ${f1(eyy)}) rotate(3.7) scale(${ey.s.toFixed(3)})`);
+  const happyU = clamp(ey.happy), sy = ey.sy * (1 - 0.92 * blink) * (1 - happyU);
+  eyeE.setAttribute('ry', f1(Math.max(0.5, EYE_RY * sy))); eyeE.setAttribute('cy', f1(EYE_RY * (1 - sy) * 0.25));
+  eyeE.setAttribute('opacity', (1 - sm(seg(happyU, 0.45, 0.85))).toFixed(3));
+  // the top lid: a slanted cut down from the top
+  const ly = -EYE_RY - 4 + 2 * EYE_RY * ey.lid, tl = Math.tan((ey.tilt * Math.PI) / 180) * 80;
+  lidClipP.setAttribute('d', `M-90 ${f1(ly + tl)}L90 ${f1(ly - tl)}L90 120L-90 120Z`);
+  const hs = 0.6 + 0.4 * E.outBack(happyU, 2);
+  eyeArc.setAttribute('d', `M${f1(-40 * hs)} ${f1(18)}Q0 ${f1(18 - 78 * hs)} ${f1(40 * hs)} 18`);
+  eyeArc.setAttribute('opacity', sm(seg(happyU, 0.25, 0.75)).toFixed(3));
+  // the bubble
+  const b = p.bubble;
+  if (b && b.a > 0.001) {
+    bubbleText.textContent = b.text || ' ';
+    const w = Math.max(130, (bubbleText.getComputedTextLength ? bubbleText.getComputedTextLength() : 300) + 92);
+    bubbleBox.setAttribute('width', f1(w));
+    bubble.setAttribute('transform', `translate(${f1(700 + p.x * 0.6)} ${f1(170 + p.y * 0.6)}) scale(${b.a.toFixed(3)}) translate(0 -175)`);
+    bubble.setAttribute('opacity', clamp(b.a * 2).toFixed(3));
+  } else bubble.setAttribute('opacity', 0);
+  // thought dots and the sparkle
+  const DP = [[930, 180, 24], [1010, 90, 34], [1110, -20, 46]];
+  dots.forEach((c, i) => { const d = p.dots && p.dots[i]; const a = d ? d.a : 0; c.setAttribute('r', f1(DP[i][2] * a)); c.setAttribute('cx', DP[i][0]); c.setAttribute('cy', f1(DP[i][1] + (d ? d.bob : 0))); });
+  if (p.spark && p.spark.a > 0.01) { spark.setAttribute('d', starD(95 * p.spark.s)); spark.setAttribute('transform', `translate(1080 0) rotate(${f1(p.spark.rot)})`); spark.setAttribute('opacity', p.spark.a.toFixed(3)); }
+  else spark.setAttribute('opacity', 0);
+  // confetti
+  const cf = p.confetti || 0;
+  confetti.forEach((c, i) => {
+    if (!cf) { c.setAttribute('opacity', 0); return; }
+    const a = (i / confetti.length) * Math.PI * 2 + 0.3, sp = 380 + (i % 4) * 70, u = E.out(cf);
+    const x = 620 + Math.cos(a) * sp * u, y = 560 + Math.sin(a) * sp * u * 0.85 + 260 * cf * cf;
+    c.setAttribute('d', i % 2 ? starD(22) : 'M-13 -7h26v14h-26z');
+    c.setAttribute('transform', `translate(${f1(x)} ${f1(y)}) rotate(${f1(a * 57 + cf * 540)})`);
+    c.setAttribute('opacity', (1 - E.in(cf)).toFixed(3));
+  });
+}
+requestAnimationFrame(frame);
+</script>
+</body>
+</html>
