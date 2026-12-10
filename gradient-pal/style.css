@@ -1,0 +1,220 @@
+:root {
+  --bg: #f8f8fc; /* the reference animation's backdrop */
+  --ink: #0d0d10;
+  --muted: #8a8a93;
+  --lime: #ff9f4a; /* his colour (the warm middle of his gradient) */
+  --lime-soft: rgba(255, 159, 74, .25);
+  --line: #e4e4ea;
+  color-scheme: light;
+}
+* { box-sizing: border-box; }
+html, body { height: 100%; }
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--ink);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, "Segoe UI", sans-serif;
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+  user-select: none;
+}
+
+#stage { position: fixed; inset: 0; width: 100vw; height: 100vh; display: block; cursor: crosshair; touch-action: none; }
+
+.top {
+  position: fixed; top: 0; left: 0; right: 0; z-index: 2; pointer-events: none;
+  display: flex; justify-content: space-between; align-items: center;
+  padding: 18px 22px; font-weight: 600; font-size: 15px;
+}
+.brand { display: inline-flex; align-items: center; gap: 8px; }
+.brand .dot { width: 12px; height: 12px; border-radius: 50%; background: var(--lime); display: inline-block; }
+/* the mini (compact) Buddy that mirrors the big one */
+.brand .mini { width: 32px; height: 32px; overflow: visible; margin: -9px -1px -9px -7px; }
+
+/* speech bubble over his head (status, or what he says): a flat, solid rounded bubble with a little tail and a
+   trail dot under it, like a thought coming out of him. It pops up dot first, then the bubble. */
+.tag { position: fixed; left: 0; top: 0; z-index: 2; pointer-events: none; will-change: transform; }
+.bub {
+  position: absolute; left: 0; bottom: 21px; display: flex; align-items: center; justify-content: center;
+  overflow: hidden; max-width: 240px; width: max-content; padding: 10px 16px; border-radius: 19px;
+  background: var(--lime); color: var(--ink); font-size: 15px; font-weight: 600; line-height: 1.28; text-align: center;
+  transform: translateX(-50%) translateY(8px) scale(.4); transform-origin: 50% 100%; opacity: 0;
+  transition: transform .2s cubic-bezier(.4, 0, 1, 1), opacity .14s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
+}
+.txt { flex: none; display: block; max-width: 196px; width: max-content; }
+.tag-dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; vertical-align: .12em; margin-right: 6px; }
+.tail, .trail { position: absolute; background: var(--lime); transform: scale(0); }
+.tail { left: -7px; bottom: 16px; width: 14px; height: 14px; border-radius: 3px 3px 4px 3px; rotate: 45deg; transition: transform .15s; }
+.trail { left: -5px; bottom: -1px; width: 10px; height: 10px; border-radius: 50%; transition: transform .15s .05s; }
+.tag.on .trail { transform: scale(1); transition: transform .36s cubic-bezier(.3, 1.9, .5, 1); }
+.tag.on .tail { transform: scale(1); transition: transform .3s cubic-bezier(.3, 1.6, .5, 1) .07s; }
+.tag.on .bub {
+  transform: translateX(-50%) scale(1); opacity: 1;
+  transition: transform .48s cubic-bezier(.3, 1.5, .5, 1) .07s, opacity .2s .07s, width .3s cubic-bezier(.3, 1.2, .5, 1), height .3s cubic-bezier(.3, 1.2, .5, 1);
+}
+/* each new word he says rises in */
+.w { display: inline-block; animation: w-in .34s cubic-bezier(.2, 1.3, .4, 1) both; }
+@keyframes w-in { from { opacity: 0; transform: translateY(7px) scale(.85); } to { opacity: 1; transform: none; } }
+.txt.out { animation: t-out .22s ease-in both; }
+@keyframes t-out { to { opacity: 0; transform: translateY(-5px); } }
+.ell { display: inline-flex; gap: 3px; margin-left: 5px; align-items: flex-end; height: 10px; }
+.ell i { width: 3.5px; height: 3.5px; border-radius: 50%; background: currentColor; opacity: .3; animation: ell 1.2s infinite ease-in-out; }
+.ell i:nth-child(2) { animation-delay: .16s; }
+.ell i:nth-child(3) { animation-delay: .32s; }
+@keyframes ell { 0%, 55%, 100% { opacity: .3; transform: none; } 25% { opacity: 1; transform: translateY(-3px); } }
+@media (prefers-reduced-motion: reduce) {
+  .ell i, .w, .txt.out { animation: none; } .ell i { opacity: .7; }
+  .bub, .tag.on .bub, .tail, .trail, .tag.on .tail, .tag.on .trail { transition: opacity .2s; }
+}
+.status {
+  display: inline-flex; align-items: center; gap: 8px; font-weight: 500; font-size: 13px;
+  padding: 7px 12px 7px 10px; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+}
+.status i { width: 8px; height: 8px; border-radius: 50%; background: #c4c4cc; transition: background .3s; }
+.status.live i { background: var(--lime); box-shadow: 0 0 0 3px var(--lime-soft); }
+.status.help i { background: #ff8a1f; box-shadow: 0 0 0 3px rgba(255, 138, 31, .2); }
+.status b { font-weight: 500; }
+
+.hint {
+  position: fixed; left: 50%; bottom: 128px; transform: translateX(-50%); margin: 0; z-index: 1;
+  color: var(--muted); font-size: 13px; pointer-events: none; transition: opacity .6s;
+}
+.hint.gone { opacity: 0; }
+
+.cap {
+  position: fixed; left: 0; right: 0; top: 23vh; margin: 0; z-index: 1; text-align: center; pointer-events: none;
+  font-size: 21px; font-weight: 600; line-height: 1.35; letter-spacing: -.015em; color: var(--ink);
+  opacity: 0; visibility: hidden; transform: translateY(8px); transition: opacity .6s, transform .6s, visibility 0s .6s;
+}
+.cap span { display: block; transition: opacity .25s, transform .25s; }
+.cap .k { color: var(--muted); font-weight: 500; font-size: 17px; }
+.cap.swap span { opacity: 0; transform: translateY(-5px); }
+.cap.pop .m { animation: cappop .5s cubic-bezier(.3, 1.8, .5, 1); }
+@keyframes cappop { 0% { transform: scale(.7); } 100% { transform: scale(1); } }
+body.big .cap { opacity: 1; visibility: visible; transform: none; transition: opacity .6s, transform .6s; }
+body.big .cap.hide { opacity: 0; transform: translateY(-6px); }
+body.big .hint { display: none; }
+/* the spin screen is its own state: just him, the caption and a way back */
+body.big .dock { opacity: 0; pointer-events: none; transform: translate(-50%, 24px); }
+.dock { transition: opacity .35s, transform .35s; }
+body.big .status { opacity: 0; }
+.status { transition: opacity .3s; }
+#fx { position: fixed; inset: 0; width: 100vw; height: 100vh; pointer-events: none; overflow: visible; }
+
+.right { display: inline-flex; align-items: center; gap: 8px; }
+/* his colour: his own gradient or blue. Everything that wears his colour follows --lime */
+body.theme-blue { --lime: #4d9bff; --lime-soft: rgba(77, 155, 255, .25); }
+.colorsw {
+  pointer-events: auto; position: relative; flex: none; width: 50px; height: 28px; padding: 0; border: 0; border-radius: 999px;
+  background: #e9e9f0; box-shadow: inset 0 1px 2px rgba(0, 0, 0, .08); cursor: pointer;
+}
+.colorsw i { position: absolute; top: 10px; width: 8px; height: 8px; border-radius: 50%; }
+.colorsw .a { left: 10px; background: linear-gradient(150deg, #feca23, #fc699f 50%, #63cdfc); }
+.colorsw .b { right: 10px; background: #4d9bff; }
+.colorsw b {
+  position: absolute; top: 3px; left: 3px; width: 22px; height: 22px; border-radius: 50%;
+  background: var(--lime); border: 2.5px solid #fff; box-shadow: 0 1px 3px rgba(0, 0, 0, .22);
+  transition: transform .28s cubic-bezier(.3, 1.5, .55, 1), background .25s;
+}
+.colorsw[aria-checked="true"] b { transform: translateX(22px); }
+.colorsw:focus-visible { outline: 2px solid var(--ink); outline-offset: 2px; }
+.spinbtn { white-space: nowrap; }
+/* narrow screens: the mini Buddy in the header already shows his state, so the status pill steps aside */
+@media (max-width: 460px) { .top .status { display: none; } }
+.spinbtn {
+  pointer-events: auto; font: inherit; font-size: 13px; font-weight: 600; color: var(--ink); cursor: pointer;
+  display: inline-flex; align-items: center; gap: 7px; padding: 7px 13px 7px 10px; border-radius: 999px;
+  background: var(--lime); border: 0; box-shadow: 0 2px 0 rgba(0, 0, 0, .08);
+  transition: transform .15s, background .2s;
+}
+.spinbtn:hover { transform: translateY(-1px); }
+.spinbtn:active { transform: scale(.96); }
+.spinbtn svg { width: 16px; height: 16px; fill: none; stroke: currentColor; stroke-width: 2.2; stroke-linecap: round; stroke-linejoin: round; transition: transform .5s cubic-bezier(.3, 1.4, .5, 1); }
+.spinbtn:hover svg { transform: rotate(200deg); }
+body.big .spinbtn { background: #fff; border: 1px solid var(--line); box-shadow: none; }
+body.big .status, body.big .status * { pointer-events: none; }
+
+.dock {
+  position: fixed; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); transform: translateX(-50%); z-index: 3;
+  width: min(760px, calc(100vw - 24px));
+  background: rgba(255, 255, 255, .96);
+  border: 1px solid var(--line); border-radius: 20px; padding: 8px;
+  box-shadow: 0 10px 40px rgba(20, 20, 40, .08);
+}
+.tabs { display: flex; gap: 2px; padding: 0 2px 8px; }
+.tab {
+  font: inherit; font-size: 13px; font-weight: 500; color: var(--muted);
+  background: none; border: 0; padding: 6px 12px; border-radius: 999px; cursor: pointer;
+}
+.tab.on { color: var(--ink); background: #f0f0f4; }
+.row {
+  display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding: 0 2px 2px;
+  mask-image: linear-gradient(90deg, #000 calc(100% - 24px), transparent);
+}
+.row::-webkit-scrollbar { display: none; }
+.row[hidden] { display: none; }
+.chip {
+  flex: none; font: inherit; font-size: 13px; font-weight: 500; color: var(--ink);
+  display: inline-flex; align-items: center; gap: 7px;
+  background: #fff; border: 1px solid var(--line); border-radius: 12px; padding: 8px 12px; cursor: pointer;
+  transition: border-color .15s, background .15s, transform .1s;
+}
+.chip:hover { border-color: #c9c9d1; }
+.chip:active { transform: scale(.97); }
+.chip.on { background: var(--ink); border-color: var(--ink); color: #fff; }
+.chip kbd {
+  font: inherit; font-size: 11px; color: var(--muted); border: 1px solid var(--line); border-radius: 5px; padding: 0 5px;
+}
+.chip.on kbd { color: #bbb; border-color: #444; }
+.chip svg { width: 22px; height: 22px; margin: -4px -2px -4px -4px; overflow: visible; }
+
+@media (max-width: 560px) {
+  .hint { bottom: 120px; }
+  .chip { padding: 8px 10px; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .chip { transition: none; }
+}
+
+/* Summon: the page dims, he rises giant from the bottom edge, then flies up and away at the top */
+.sumdim { position: fixed; inset: 0; z-index: 20; background: #070b16; opacity: 0; pointer-events: none; }
+body.summoning .sumdim { pointer-events: auto; }
+body.summoning #stage { z-index: 21; pointer-events: none; }
+body.summoning .tag { visibility: hidden; }
+
+/* tucked away: a dark pill at the top centre with him tiny inside; it opens into a small workspace */
+.notch {
+  position: fixed; top: 12px; left: 50%; z-index: 3; width: 66px; height: 38px; border-radius: 19px;
+  background: #0d0d10; color: #fff; overflow: hidden; cursor: pointer; outline: none;
+  transform: translateX(-50%) scale(.5); opacity: 0; pointer-events: none;
+  transition: transform .35s cubic-bezier(.3, 1.4, .5, 1), opacity .2s, width .42s cubic-bezier(.3, 1.15, .5, 1), height .42s cubic-bezier(.3, 1.15, .5, 1), border-radius .42s;
+}
+.notch.on { transform: translateX(-50%); opacity: 1; pointer-events: auto; }
+.notch .nmini { position: absolute; left: 16px; top: 2px; width: 34px; height: 34px; overflow: visible; opacity: 0; transition: opacity .15s, left .42s cubic-bezier(.3, 1.15, .5, 1), top .42s cubic-bezier(.3, 1.15, .5, 1), width .42s cubic-bezier(.3, 1.15, .5, 1), height .42s cubic-bezier(.3, 1.15, .5, 1); }
+.notch.has .nmini { opacity: 1; }
+.notch.open { width: min(320px, calc(100vw - 24px)); height: 124px; border-radius: 26px; cursor: default; }
+.notch.open .nmini { left: 14px; top: 14px; width: 54px; height: 54px; }
+.ws { position: absolute; left: 82px; right: 16px; top: 14px; opacity: 0; transform: translateY(-6px); transition: opacity .15s, transform .25s; pointer-events: none; }
+.notch.open .ws { opacity: 1; transform: none; transition: opacity .25s .15s, transform .35s cubic-bezier(.3, 1.4, .5, 1) .12s; pointer-events: auto; }
+.ws-h { display: flex; justify-content: space-between; align-items: baseline; font-size: 14px; }
+.ws-time { font-size: 12px; color: #9c9ca6; font-variant-numeric: tabular-nums; }
+.ws-status { margin: 4px 0 12px; font-size: 13px; color: #d9d9e0; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.ws-b { display: flex; gap: 6px; }
+.ws-b button { font: inherit; font-size: 12px; font-weight: 500; color: #fff; background: #26262c; border: 0; border-radius: 999px; padding: 6px 12px; cursor: pointer; }
+.ws-b button:hover { background: #34343c; }
+.ws-b button[data-ws="pause"] { background: var(--lime); color: var(--ink); }
+body.theme-blue .ws-b button[data-ws="pause"] { background: #4aa8ff; }
+/* hover label: what he's doing right now, in a small pill under him */
+.hoverlbl, .nametag {
+  position: fixed; left: 0; top: 0; z-index: 2; white-space: nowrap; will-change: transform;
+  font-size: 12.5px; font-weight: 500; border-radius: 999px; background: #fff; border: 1px solid var(--line);
+  box-shadow: 0 2px 10px rgba(13, 13, 16, .06);
+}
+.hoverlbl { padding: 5px 11px; pointer-events: none; opacity: 0; translate: -50% 4px; transition: opacity .16s, translate .22s; }
+.hoverlbl.on { opacity: 1; translate: -50% 0; }
+.nametag { display: none; padding: 4px 11px 5px; translate: -50% 0; cursor: text; user-select: text; }
+.nametag.on { display: inline-flex; gap: 6px; align-items: baseline; }
+.nametag .nm { font-weight: 600; outline: none; }
+.nametag .tt { color: var(--muted); outline: none; }
+.nametag .tt::before { content: "\2013"; margin-right: 6px; color: #c4c4cc; }
+.nametag [contenteditable="true"] { background: var(--lime-soft); border-radius: 4px; padding: 0 2px; }
