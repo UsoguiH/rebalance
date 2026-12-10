@@ -16,15 +16,16 @@ Only the drawing is different. `geometry.js` holds it:
   dots, gears, the lock, the bulb...) wear the same stops across their own box.
 - **mouth**: the drawing's darker crescent, riding on his body (clipped to it). It shows only on
   his own shape and hides while he is morphed into something else.
-- **eyes**: Grok-style pills: two plain upright capsules, 0.43 as wide as tall, in the drawing's
-  dark ink. They sit on the face sphere like Usogui's eyes (`restGaze` solved with
-  `buddy/tools/fit.py`), so they look around, follow the pointer, blink and roll with spins. Every
-  expression (^ ^, > <, X X, lids, wink...) is Usogui's, scaled to the pill size.
+- **eye**: for now, **one round eye**, where his drawing has its eye (`oneEye: true`; both eye slots
+  sit on that spot and only one is drawn). It sits on the face sphere like Usogui's eyes
+  (`restGaze` solved for that spot), so it looks around, follows the pointer, blinks and rolls with
+  spins. Every expression (^, >, X, lids, sleepy...) is Usogui's, its marks drawn 1.55x bigger to
+  fill the round eye. The earlier Grok-style pair of pills is in this folder's git history.
 
 The colour switch at the top right swaps his gradient for the blue theme, as on Usogui.
 
 Changes to the copied `rig.js` (all small, nothing about motion):
-`EYE_HALF` and the eye glyph scale come from the geometry; the body is filled with the gradient;
+`EYE_HALF` and the eye glyph scale come from the geometry; the one-eye mode; the body is filled with the gradient;
 the mouth decal; props and dots in his colour use the gradient; the lime theme reads
 `G.theme`. `app.js`, `index.html` and `style.css` only change his name (Pal) and the accent colour.
 

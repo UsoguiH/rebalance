@@ -282,6 +282,10 @@
   // every eye glyph (lids, bar, ^, >, X) is drawn at Buddy's eye size (half height 38.1 body units)
   // and the whole eye is then scaled by FK, so expressions keep their proportions on smaller eyes
   const FK = ((EYE_HALF / G.radius) * 100) / 38.1;
+  // one eye: both eyes sit on one spot (no split) and only the first is drawn
+  const ONE_EYE = !!G.oneEye;
+  // a round eye is twice as wide as Buddy's: its ^ > X marks are drawn bigger to fill it
+  const GK = G.glyphScale || (ONE_EYE ? 1.55 : 1);
   const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, lidLow: 0, chev: 0, chevDir: -1, arch: 0, cross: 0, bend: 0, lean: 0, leanAmt: 0 };
   // bend: the eye curves like jelly, its middle pushed sideways (+ = middle to the left, a "("), as a
   // fraction of its length; lean / leanAmt: tip the eye to lean degrees from upright on screen
@@ -2030,12 +2034,13 @@
         const clipPath = el('path', { d: lidClip(0, 0) }, clip);
         const gs = el('g', { transform: `scale(${FK.toFixed(5)})` }, g);
         const shape = el('g', {}, gs);
+        const gm = el('g', { transform: `scale(${GK})` }, gs);
         const cut = el('g', { 'clip-path': `url(#${this.id}lid${i})` }, shape);
         const shapeEl = el('path', { d, fill: this.colors.eye, transform: `scale(${k / FK}) translate(${-pv.x} ${-pv.y})` }, cut);
         const bar = el('rect', { x: -21, y: -2.6, width: 42, height: 5.2, rx: 2.6, fill: this.colors.eye, opacity: 0 }, shape);
-        const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, gs);
-        const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, gs);
-        const cross = el('path', { d: CROSS, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, gs);
+        const chev = el('path', { d: CHEVRON, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', 'stroke-linejoin': 'round', opacity: 0 }, gm);
+        const arch = el('path', { d: ARCH, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, gm);
+        const cross = el('path', { d: CROSS, fill: 'none', stroke: this.colors.eye, 'stroke-width': 12.5, 'stroke-linecap': 'round', opacity: 0 }, gm);
         g._p = { shape, clipPath, bar, chev, arch, cross, lidKey: '', shapeEl, src: d, toks: d.match(/[MCZ]|-?[0-9.]+/g), pv, bendKey: 0 };
         return g;
       });
@@ -2319,11 +2324,11 @@
       this.slashOn = !!sl;
 
       // eyes
-      const frames = gazeFrames(gaze, p.split, this.spin ? quatToMat(this.spin) : null);
+      const frames = gazeFrames(gaze, ONE_EYE ? 0 : p.split, this.spin ? quatToMat(this.spin) : null);
       const kAvg = sil.k;
       const fd = p.face2d;
       for (let i = 0; i < 2; i++) {
-        const fe = fd && fd.eyes[i], fel = this.face2dEls[i];
+        const fe = fd && fd.eyes[i] && !(ONE_EYE && i === 1) ? fd.eyes[i] : null, fel = this.face2dEls[i];
         if (!fe || fe.hl < 0.002) { if (fel._on) { setA(fel, 'd', ''); fel._on = false; } continue; }
         // each point of the outline: squashed across, bent along an arc (sag 3.4 x the clip's measure,
         // which averages over thirds), sized, turned to the clip's axis and put where the clip had it
@@ -2344,6 +2349,7 @@
       }
       for (let i = 0; i < 2; i++) {
         const f = frames[i], e = p.eyes[i], node = this.eyeEls[i];
+        if (ONE_EYE && i === 1) { setA(node, 'opacity', 0); this.eyeM[i] = null; continue; }
         if (fd && (fd.alpha ?? 1) >= 0.999) { setA(node, 'opacity', 0); this.eyeM[i] = null; continue; }
         const alpha = p.eyeAlpha * clamp(f.depth / 0.12);
         if (alpha <= 0.01) { setA(node, 'opacity', 0); this.eyeM[i] = null; continue; }
@@ -2423,7 +2429,7 @@
       // spin trails: each copy is the live eye moved to where it was a moment ago (use = T * eye)
       const gh = this.spin && this.spinGhosts;
       for (let j = 0; j < 3; j++) {
-        const g = gh && gh[j], fr = g && g.o > 0.01 ? gazeFrames(gaze, p.split, quatToMat(g.q)) : null;
+        const g = gh && gh[j], fr = g && g.o > 0.01 ? gazeFrames(gaze, ONE_EYE ? 0 : p.split, quatToMat(g.q)) : null;
         for (let i = 0; i < 2; i++) {
           const use = this.ghostEls[j][i], M = this.eyeM[i];
           if (!fr || !M || M.alpha < 0.05) { setA(use, 'opacity', 0); continue; }
