@@ -561,7 +561,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       lens: o.lens || null,
       // pause: two bars cut out of him where his eyes were (0..1); tint: fade his colour toward another
       pause: o.pause || 0,
-      // slash: a line cut through him ({ d: path in body units x 100, w: width, dash: 0..1 drawn })
+      // slash: a line cut through him and his props ({ d: path in body units x 100, w: width of the
+      // gap, bar: width of the bar drawn in it (0: none), dash: 0..1 drawn })
       slash: o.slash || null,
       tint: { amt: 0, color: '#000000', ...(o.tint || {}) },
     };
@@ -1249,7 +1250,9 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // head (his own eyes stay on it), the holder swings up around him, the stand and base drop in
   // under it, then a slash cuts right through him like a mute sign. Now and then he peeks down at
   // the slash and gives a tiny shake, "still muted".
-  const MIC_CY = -0.2, MIC_SLASH = 'M-96 -18L66 144'; // passes under his eyes
+  // the slash: a 45 degree bar from above the holder's left tip down past its right side, under
+  // his eyes, with an even gap cut round it through his head and the holder (classic mic-off sign)
+  const MIC_CY = -0.2, MIC_SLASH = 'M-92 -58L70 104', MIC_BAR = 14, MIC_GAP = 8;
   function mutedPose(t) {
     const hold = Ease.outBack(seg(t, 0.18, 0.5), 1.6), stem = Ease.outBack(seg(t, 0.3, 0.58), 2), base = Ease.outBack(seg(t, 0.38, 0.66), 2.2);
     const cut = Ease.inOutCubic(seg(t, 0.62, 0.9));
@@ -1261,15 +1264,14 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const yH = MIC_CY + 0.2; // the holder hugs the lower half of the head
     return pose({
       sil: { shape: 'mic', k: 1 + br, tail: 0, cy: MIC_CY },
-      gaze: { yaw: REST.yaw - 11 - 4 * peek, pitch: REST.pitch + 15 - 18 * peek, roll: 0 },
+      gaze: { yaw: REST.yaw - 11 - 4 * peek, pitch: REST.pitch + 19 - 7 * peek, roll: 0 },
       eyes: SMALL_EYES(0.8),
       props: [
         { id: 'micHold', d: 'M-84 -36V0A84 84 0 0 0 84 0V-36', stroke: 'body', sw: 15, cap: 'round', back: true, y: yH, s: hold, ax: 0, ay: 0.84 },
         { id: 'micStem', d: 'M0 0V30', stroke: 'body', sw: 15, cap: 'round', y: yH + 0.84, s: stem, ax: 0, ay: 0 },
         { id: 'micBase', d: 'M-46 0H46', stroke: 'body', sw: 15, cap: 'round', y: yH + 1.18, s: base, ax: 0, ay: 0 },
-        { id: 'micSlash', d: MIC_SLASH, stroke: 'body', sw: 13, cap: 'round', dash: cut, y: MIC_CY },
       ],
-      slash: { d: 'M-96 ' + f2(-18 + MIC_CY * U) + 'L66 ' + f2(144 + MIC_CY * U), w: 34, dash: cut },
+      slash: { d: MIC_SLASH, w: MIC_BAR + 2 * MIC_GAP, bar: MIC_BAR, dash: cut },
       xf: { rot: 2.5 * shake + 2 * hit, sy: 1 - 0.03 * hit, sx: 1 + 0.02 * hit, py: 1.3 },
     });
   }
@@ -1689,6 +1691,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       this.keyholeEl = el('path', { d: KEYHOLE, fill: '#000', opacity: 0 }, this.mask);
       this.pauseEls = [0, 1].map(() => el('rect', { width: 0, height: 0, fill: '#000' }, this.mask));
       this.slashEl = el('path', { d: '', fill: 'none', stroke: '#000', 'stroke-linecap': 'round', pathLength: 1 }, this.mask);
+      // the same slash gap, cut through his props too (the mic's holder) while a slash is on
+      this.propMask = el('mask', { id: this.id + 'pm', maskUnits: 'userSpaceOnUse', x: -400, y: -400, width: 800, height: 800 }, defs);
+      el('rect', { x: -400, y: -400, width: 800, height: 800, fill: '#fff' }, this.propMask);
+      this.propSlashEl = el('path', { d: '', fill: 'none', stroke: '#000', 'stroke-linecap': 'round', pathLength: 1 }, this.propMask);
       this.gradDefs = defs;
       this.motionG = el('g', {}, this.root);
       // soft light for the bulb
@@ -1743,6 +1749,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       });
       this.frontArcs = el('g', {}, this.motionG);
       this.propsFront = el('g', {}, this.motionG);
+      // the slash bar itself sits over everything, in the gap it cuts
+      this.slashBar = el('path', { d: '', fill: 'none', stroke: this.colors.body, 'stroke-linecap': 'round', pathLength: 1 }, this.motionG);
       this.propPool = new Map();
       this.arcPool = new Map();
       this.dotPool = [];
@@ -1971,10 +1979,16 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       // slash: a line cut through him (a mute sign)
       const sl = p.slash && p.slash.dash > 0.005 ? p.slash : null;
       if (sl) {
-        setA(this.slashEl, 'd', sl.d); setA(this.slashEl, 'stroke-width', sl.w);
-        setA(this.slashEl, 'stroke-dasharray', `${sl.dash.toFixed(4)} 2`);
-        setA(this.slashEl, 'transform', `translate(${r2(ox * U)} ${r2(oy * U)})`);
-      } else if (this.slashOn) setA(this.slashEl, 'd', '');
+        const tr = `translate(${r2(ox * U)} ${r2(oy * U)})`, da = `${sl.dash.toFixed(4)} 2`;
+        for (const [e, w] of [[this.slashEl, sl.w], [this.propSlashEl, sl.w], [this.slashBar, sl.bar || 0]]) {
+          setA(e, 'd', w ? sl.d : ''); setA(e, 'stroke-width', w); setA(e, 'stroke-dasharray', da); setA(e, 'transform', tr);
+        }
+        setA(this.slashBar, 'stroke', this.colors.body);
+        if (!this.slashOn) for (const g of [this.propsBack, this.propsFront]) setA(g, 'mask', `url(#${this.id}pm)`);
+      } else if (this.slashOn) {
+        for (const e of [this.slashEl, this.propSlashEl, this.slashBar]) setA(e, 'd', '');
+        for (const g of [this.propsBack, this.propsFront]) remA(g, 'mask');
+      }
       this.slashOn = !!sl;
 
       // eyes

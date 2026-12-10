@@ -147,7 +147,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     "mm-hm" nod now and then. No symbols around him.
   - **Muted**: your mic is off, and he becomes the microphone. His body stretches up into the
     mic's head (his own eyes stay on it), the holder swings up round him, the stand and base drop
-    in under it, then a slash cuts right through him like a mute sign, with a little jolt. Now and
+    in under it, then a slash draws across like the classic mic-off sign, with a little jolt: one
+    clean bar from top left to bottom right, under his eyes, sitting in an even gap it cuts through
+    his head and the holder. Now and
     then he peeks down at the slash and gives a tiny shake. Turning the microphone off while he
     listens switches him to Muted.
   - **Interrupted**: you talk over him while he speaks. He stops mid-word, his last ripple
