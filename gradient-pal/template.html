@@ -7,7 +7,7 @@
 <style>
   :root { --ink: #1d1530; --muted: #8a8399; --line: #ebe8f1; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #fbfafd; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fbfafd; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 20px 16px 28px; gap: 14px; }
   h1 { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
   .sub { font-size: 13px; color: var(--muted); margin: -8px 0 0; text-align: center; }
@@ -28,6 +28,7 @@
   <div id="stage"></div>
   <div class="state" id="state">Idle</div>
   <div class="bar" id="bar">
+    <button data-anim="enter"><span class="dot" style="background:#86a9fb"></span>Jumping entry</button>
     <button data-anim="talk"><span class="dot" style="background:#fdaa30"></span>Talking</button>
     <button data-anim="think"><span class="dot" style="background:#c066f8"></span>Thinking</button>
     <button data-anim="happy"><span class="dot" style="background:#f364c4"></span>Happy</button>
@@ -97,9 +98,11 @@ const lidClip = el('clipPath', { id: 'lidclip' }, defs), lidClipP = el('path', {
 
 const shadow = el('ellipse', { cx: 585, cy: 1052, rx: 300, ry: 34, fill: 'url(#shadow)' }, svg);
 const fxBack = el('g', {}, svg);
-const rig = el('g', {}, svg);
-const cavity = el('path', { fill: '#3b0b5e' }, rig);
-const tongue = el('ellipse', { fill: '#ef5f9e', rx: 78, ry: 30 }, rig);
+const mover = el('g', {}, svg); // the jumping entry moves / scales him as a whole
+const rig = el('g', {}, mover);
+const mouthG = el('g', {}, rig);
+const cavity = el('path', { fill: '#3b0b5e' }, mouthG);
+const tongue = el('ellipse', { fill: '#ef5f9e', rx: 78, ry: 30 }, mouthG);
 const jawP = el('path', { fill: 'url(#body)' }, rig);
 const capP = el('path', { fill: 'url(#lip)', 'clip-path': 'url(#jawclip)' }, rig);
 const headP = el('path', { fill: 'url(#body)' }, rig);
@@ -240,6 +243,67 @@ function happy(t) {
 const ANIMS = { talk: { fn: talk, dur: TALK_T, label: 'Talking' }, think: { fn: think, dur: THINK_T, label: 'Thinking' }, happy: { fn: happy, dur: HAPPY_T, label: 'Happy' } };
 
 // ---------------------------------------------------------------------------------------------
+// The jumping entry: the very same captured arrival Buddy uses for his entrance, sample for sample
+// (where he is, in body radii from where he lands; how big; how far he is stretched along his
+// travel and in which direction; how his face rolls). He swoops in from off-screen at the top
+// right, dips across, hovers, drops stretched and lands with a little bounce.
+// ---------------------------------------------------------------------------------------------
+const ARRIVE = __ARRIVE__;
+const AF = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, q: 7, open: 11 };
+const ARR_DUR = ARRIVE[ARRIVE.length - 1][0], ARR_T48 = (48 - 44) / 60;
+const BODY_R = 400, CENTER = [626, 640]; // his body radius and middle, in drawing units
+function sampleArrive(t) {
+  const S = ARRIVE, n = S.length;
+  if (t <= S[0][0]) t = S[0][0];
+  if (t >= S[n - 1][0]) t = S[n - 1][0];
+  let i = 0; while (i < n - 2 && S[i + 1][0] <= t) i++;
+  const p0 = S[Math.max(0, i - 1)], p1 = S[i], p2 = S[i + 1], p3 = S[Math.min(n - 1, i + 2)], u = clamp((t - p1[0]) / (p2[0] - p1[0] || 1));
+  const cr = (k) => { const a = p0[k], b = p1[k], c = p2[k], d = p3[k]; return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a))); };
+  let q1 = p1.slice(7, 11), q2 = p2.slice(7, 11);
+  if (q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3] < 0) q2 = q2.map((v) => -v);
+  const q = q1.map((v, k) => lerp(v, q2[k], u)), ql = Math.hypot(...q);
+  return { x: cr(AF.x), y: cr(AF.y), s: cr(AF.s), c: Math.max(0, cr(AF.c)), ang: lerp(p1[AF.ang], p2[AF.ang], u), q: q.map((v) => v / ql) };
+}
+let entry = null, waiting = true; // (hidden until his entrance)
+function startEntry() {
+  const t = now(), m = svg.getScreenCTM(); if (!m) return;
+  const ppu = m.a; // screen px per drawing unit
+  const restX = m.e + CENTER[0] * ppu, rChar = BODY_R * ppu;
+  // one radius of the captured path is one of his radii (the hover, the drop, the bounce, all as
+  // Buddy's), narrowed only where the screen is too small for his swing and his dip to stay on it
+  const restY = m.f + CENTER[1] * ppu;
+  const rx = clamp((restX - 0.3 * rChar) / 4.17, 0.3 * rChar, rChar) / ppu;
+  const ry = clamp((innerHeight - restY - 0.95 * rChar) / 1.96, 0.5 * rChar, rChar) / ppu;
+  // a lead-in from off-screen, straight into the first captured sample, at the captured speed
+  const a = sampleArrive(0), b = sampleArrive(ARR_T48);
+  let dx = (a.x - b.x) * rx, dy = (a.y - b.y) * ry; const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+  const sx = restX + a.x * rx * ppu, sy = restY + a.y * ry * ppu;
+  let k = 0; // (drawing units)
+  while (k < 40 * BODY_R && sx + dx * k * ppu > -2 * rChar && sx + dx * k * ppu < innerWidth + 2 * rChar && sy + dy * k * ppu > -2 * rChar) k += BODY_R / 4;
+  const leadDur = Math.max(0.017, k / (90 * Math.hypot((a.x - b.x) * rx, (a.y - b.y) * ry) / Math.hypot(a.x - b.x, a.y - b.y)));
+  waiting = false;
+  entry = { t0: t + leadDur, rx, ry, lead: { x: dx * k, y: dy * k, dur: leadDur } };
+}
+function entryAt(t) {
+  if (!entry) return null;
+  const lt = t - entry.t0;
+  if (lt >= ARR_DUR) { entry = null; return null; }
+  let f;
+  let lx = 0, ly = 0;
+  if (lt < 0) { f = sampleArrive(0); const u = 1 + lt / entry.lead.dur; lx = entry.lead.x * (1 - u); ly = entry.lead.y * (1 - u); }
+  else f = sampleArrive(lt);
+  return { dx: f.x * entry.rx + lx, dy: f.y * entry.ry + ly, s: f.s, c: f.c, ang: f.ang, q: f.q };
+}
+// stretch: split him across his direction of travel and pull the two halves apart (as Buddy does)
+const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
+function stretcher(en) {
+  if (!en || en.c < 1e-4) return null;
+  const a = (en.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), w = en.c * BODY_R;
+  const at = (x, y) => { const d = ((x - CENTER[0]) * ux + (y - CENTER[1]) * uy) / BODY_R, k = smoothSign(d / 0.07) * w; return [ux * k, uy * k]; };
+  return { at, pts: (P) => P.map(([x, y]) => { const o = at(x, y); return [x + o[0], y + o[1]]; }) };
+}
+
+// ---------------------------------------------------------------------------------------------
 // runtime
 // ---------------------------------------------------------------------------------------------
 let anim = null, animAt = 0, prevPose = null, blendFrom = null, blendAt = -10;
@@ -249,6 +313,7 @@ const now = () => performance.now() / 1000;
 const stateEl = document.getElementById('state');
 function play(id) {
   const t = now();
+  if (id === 'enter') { anim = null; startEntry(); document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === 'enter')); stateEl.innerHTML = '<b>Jumping entry</b>'; return; }
   blendFrom = prevPose; blendAt = t;
   anim = id ? { id, ...ANIMS[id] } : null; animAt = t;
   document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === id));
@@ -268,7 +333,7 @@ function mixPose(a, b, u) {
   return { ...b, x: L(a.x, b.x), y: L(a.y, b.y), sx: L(a.sx, b.sx), sy: L(a.sy, b.sy), rot: L(a.rot, b.rot), jaw: L(a.jaw, b.jaw), crest: L(a.crest, b.crest), crestSpeed: L(a.crestSpeed, b.crestSpeed), look: L(a.look, b.look), eye: e };
 }
 
-let crestPhase = 0, lastT = now(), lookX = 0, lookY = 0;
+let wasEntering = false, crestPhase = 0, lastT = now(), lookX = 0, lookY = 0;
 function frame() {
   const t = now(), dt = Math.min(0.05, t - lastT); lastT = t;
   let p;
@@ -289,14 +354,22 @@ function frame() {
   if (t - pointer.at < 4) { const dx = pointer.x - EYE_X, dy = pointer.y - EYE_Y, l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / 420); tx = (dx / l) * 22 * r; ty = (dy / l) * 18 * r; }
   const k = 1 - Math.exp(-dt * 9); lookX += (tx - lookX) * k; lookY += (ty - lookY) * k;
   crestPhase += dt * p.crestSpeed;
-  draw(p, t, blink);
+  const en = entryAt(t);
+  if (!en && wasEntering) { wasEntering = false; if (!anim) play(null); }
+  if (en) wasEntering = true;
+  draw(p, t, blink, en);
   requestAnimationFrame(frame);
 }
 
-function draw(p, t, blink) {
+function draw(p, t, blink, en) {
+  // the entry: where he is along the captured path, how big; and the stretch along his travel
+  if (en) mover.setAttribute('transform', `translate(${f1(en.dx)} ${f1(en.dy)}) translate(${CENTER[0]} ${CENTER[1]}) scale(${en.s.toFixed(4)}) translate(${-CENTER[0]} ${-CENTER[1]})`);
+  else mover.removeAttribute('transform');
+  const st = stretcher(en), S = st ? st.pts : (P) => P, at = st ? st.at : () => [0, 0];
+  mover.setAttribute('opacity', waiting ? 0 : 1);
   // the whole figure: lean and squash about his feet, then move
   rig.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)}) translate(${BASE[0]} ${BASE[1]}) rotate(${f1(p.rot)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-BASE[0]} ${-BASE[1]})`);
-  const lift = clamp(-p.y / 260);
+  const lift = clamp(-(p.y + (en ? Math.min(0, en.dy) : 0)) / 260) * (en && Math.abs(en.dx) > 1400 ? 1 : 1);
   shadow.setAttribute('rx', f1(300 * (1 - 0.45 * lift) * p.sx)); shadow.setAttribute('opacity', (1 - 0.6 * lift).toFixed(3)); shadow.setAttribute('cx', f1(585 + p.x));
   // the head: the crest ripples along its back (a wave running along the lobes)
   const amp = p.crest, wl = 2 * Math.PI / 30;
@@ -305,19 +378,30 @@ function draw(p, t, blink) {
     const v = Math.sin(i * wl - crestPhase * 2.4) * amp * w, s = Math.cos(i * wl * 0.7 - crestPhase * 2.4) * amp * 0.5 * w;
     return [q[0] + HN[i][0] * v - HN[i][1] * s, q[1] + HN[i][1] * v + HN[i][0] * s];
   });
-  headP.setAttribute('d', smooth(head));
+  headP.setAttribute('d', smooth(S(head)));
   // the jaw drops: more toward the front of the mouth, nothing behind its corner
   const drop = (x) => p.jaw * Math.pow(clamp((x - JAW_X0) / (JAW_X1 - JAW_X0), 0, 1.25), 1.15);
   const jaw = JAW.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)]);
-  const jd = smooth(jaw); jawP.setAttribute('d', jd); jawClipP.setAttribute('d', jd);
-  capP.setAttribute('d', smooth(CAP.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)])));
+  const jd = smooth(S(jaw)); jawP.setAttribute('d', jd); jawClipP.setAttribute('d', jd);
+  capP.setAttribute('d', smooth(S(CAP.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)]))));
+  { const o = at(700, 850); mouthG.setAttribute('transform', `translate(${f1(o[0])} ${f1(o[1])})`); }
   tongue.setAttribute('cx', f1(705 - 0.08 * drop(705))); tongue.setAttribute('cy', f1(842 + drop(705) * 0.92));
   const open = clamp(p.jaw / 10);
   tongue.setAttribute('opacity', open.toFixed(2));
   cavity.setAttribute('d', `M${CORNER[0]} ${CORNER[1]}` + DATA.lip.slice().reverse().map(([x, y]) => `L${x} ${y}`).join('') + `Q${f1(790 + 8 * open)} ${f1(830 + drop(797) * 0.5)} ${f1(786 + 4 * open)} ${f1(822 + drop(797) + 16)}L${CORNER[0] + 30} ${f1(860 + p.jaw * 0.3)}Z`);
   // the eye: looks around, squints, blinks, turns into ^ when he is happy
   const ey = p.eye, look = p.look;
-  const ex = EYE_X + ey.dx + lookX * look, eyy = EYE_Y + ey.dy + lookY * look;
+  let ex = EYE_X + ey.dx + lookX * look, eyy = EYE_Y + ey.dy + lookY * look, eyeShow = 1;
+  { const o = at(ex, eyy); ex += o[0]; eyy += o[1]; }
+  // (while he swoops in, his face rolls round him like Buddy's: his eye slides with it, and hides
+  // while it is round the back)
+  if (en) {
+    const [qx, qy, qz, qw] = en.q, vx = (EYE_X - CENTER[0]) / BODY_R, vy = -(EYE_Y - CENTER[1]) / BODY_R, vz = Math.sqrt(Math.max(0, 1 - vx * vx - vy * vy));
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+    const rx = vx + qw * tx + (qy * tz - qz * ty), ry = vy + qw * ty + (qz * tx - qx * tz), rz = vz + qw * tz + (qx * ty - qy * tx);
+    ex += (rx - vx) * BODY_R * 0.55; eyy -= (ry - vy) * BODY_R * 0.55; eyeShow = clamp(rz * 4 + 0.2);
+  }
+  eyeG.setAttribute('opacity', eyeShow.toFixed(3));
   eyeG.setAttribute('transform', `translate(${f1(ex)} ${f1(eyy)}) rotate(3.7) scale(${ey.s.toFixed(3)})`);
   const happyU = clamp(ey.happy), sy = ey.sy * (1 - 0.92 * blink) * (1 - happyU);
   eyeE.setAttribute('ry', f1(Math.max(0.5, EYE_RY * sy))); eyeE.setAttribute('cy', f1(EYE_RY * (1 - sy) * 0.25));
@@ -353,6 +437,8 @@ function draw(p, t, blink) {
     c.setAttribute('opacity', (1 - E.in(cf)).toFixed(3));
   });
 }
+// he comes in with his jumping entry once the page has settled
+setTimeout(() => { if (waiting) play('enter'); }, 350);
 requestAnimationFrame(frame);
 </script>
 </body>

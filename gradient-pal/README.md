@@ -8,6 +8,13 @@ the jaw (the round chin, its top edge the lip line), the inner lip (the darker c
 eye. The rig moves those parts; it does not redraw them. One gradient (sampled from the drawing)
 fills both head and jaw, so they stay seamless.
 
+- **Jumping entry** (plays when the page opens, and from its button): Buddy's own entrance, the
+  same captured arrival sample for sample (`arrive.json`, exported from `buddy/motion.js`). He
+  swoops in from off-screen at the top right, big and stretched along his direction of travel
+  (split across it and the halves pulled apart, as Buddy stretches), dips across, hovers, drops
+  stretched and lands with a little bounce, his eye rolling round with him like Buddy's face. One
+  radius of the path is one of his radii, narrowed only where a small screen has no room for
+  the swing or the dip.
 - **Idle**: breathing, a slow sway, the crest stirring, blinks; his eye follows your pointer. Tap
   him for a squish and a blink.
 - **Talking**: a speech bubble types his words one sentence at a time while his jaw drops with
@@ -19,4 +26,5 @@ fills both head and jaw, so they stay seamless.
 - **Happy**: crouch, a big jump with a ^ eye and wide-open mouth, crest flapping, confetti; a
   squashy landing and a happy wiggle.
 
-Edit `template.html` and run `python3 build.py` to rebuild `index.html`.
+Edit `template.html` and run `python3 build.py` to rebuild `index.html` (it inlines `parts.json` and
+`arrive.json`).

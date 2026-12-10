@@ -7,7 +7,7 @@
 <style>
   :root { --ink: #1d1530; --muted: #8a8399; --line: #ebe8f1; }
   * { box-sizing: border-box; }
-  html, body { margin: 0; height: 100%; background: #fbfafd; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
+  html, body { margin: 0; height: 100%; overflow: hidden; background: #fbfafd; color: var(--ink); font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; }
   body { display: flex; flex-direction: column; align-items: center; justify-content: center; min-height: 100%; padding: 20px 16px 28px; gap: 14px; }
   h1 { font-size: 17px; font-weight: 650; margin: 0; letter-spacing: -0.01em; }
   .sub { font-size: 13px; color: var(--muted); margin: -8px 0 0; text-align: center; }
@@ -28,6 +28,7 @@
   <div id="stage"></div>
   <div class="state" id="state">Idle</div>
   <div class="bar" id="bar">
+    <button data-anim="enter"><span class="dot" style="background:#86a9fb"></span>Jumping entry</button>
     <button data-anim="talk"><span class="dot" style="background:#fdaa30"></span>Talking</button>
     <button data-anim="think"><span class="dot" style="background:#c066f8"></span>Thinking</button>
     <button data-anim="happy"><span class="dot" style="background:#f364c4"></span>Happy</button>
@@ -97,9 +98,11 @@ const lidClip = el('clipPath', { id: 'lidclip' }, defs), lidClipP = el('path', {
 
 const shadow = el('ellipse', { cx: 585, cy: 1052, rx: 300, ry: 34, fill: 'url(#shadow)' }, svg);
 const fxBack = el('g', {}, svg);
-const rig = el('g', {}, svg);
-const cavity = el('path', { fill: '#3b0b5e' }, rig);
-const tongue = el('ellipse', { fill: '#ef5f9e', rx: 78, ry: 30 }, rig);
+const mover = el('g', {}, svg); // the jumping entry moves / scales him as a whole
+const rig = el('g', {}, mover);
+const mouthG = el('g', {}, rig);
+const cavity = el('path', { fill: '#3b0b5e' }, mouthG);
+const tongue = el('ellipse', { fill: '#ef5f9e', rx: 78, ry: 30 }, mouthG);
 const jawP = el('path', { fill: 'url(#body)' }, rig);
 const capP = el('path', { fill: 'url(#lip)', 'clip-path': 'url(#jawclip)' }, rig);
 const headP = el('path', { fill: 'url(#body)' }, rig);
@@ -240,6 +243,67 @@ function happy(t) {
 const ANIMS = { talk: { fn: talk, dur: TALK_T, label: 'Talking' }, think: { fn: think, dur: THINK_T, label: 'Thinking' }, happy: { fn: happy, dur: HAPPY_T, label: 'Happy' } };
 
 // ---------------------------------------------------------------------------------------------
+// The jumping entry: the very same captured arrival Buddy uses for his entrance, sample for sample
+// (where he is, in body radii from where he lands; how big; how far he is stretched along his
+// travel and in which direction; how his face rolls). He swoops in from off-screen at the top
+// right, dips across, hovers, drops stretched and lands with a little bounce.
+// ---------------------------------------------------------------------------------------------
+const ARRIVE = [[0,8.67,-5.3104,1.4543,0.9335,-13.11,-0.6713,-0.0754,0.085,0.8897,-0.4422,1],[0.0167,8.6701,-5.3101,0.8872,1.3499,0.22,-0.4521,-0.0712,0.0875,0.8908,-0.4401,1],[0.0333,6.2014,-5.1717,1.4543,0.9335,-13.11,-0.688,-0.0636,0.0909,0.8945,-0.4331,1],[0.05,6.2015,-5.1729,1.1268,1.344,-2.66,-0.5222,-0.0513,0.094,0.9033,-0.4154,1],[0.0667,2.7143,-4.8593,1.4543,0.9335,-13.11,-0.8086,-0.0331,0.0955,0.9204,-0.3778,1],[0.0833,2.7146,-4.8579,1.4495,0.9384,-13.12,-0.8252,-0.0081,0.0945,0.9456,-0.3112,1],[0.1,-0.7638,-3.2943,1.1962,0.7752,-31.58,-0.971,0.0238,0.0917,0.9731,-0.2098,1],[0.1167,-0.7647,-3.2942,1.1963,0.7724,-31.55,-0.9039,0.0607,0.0898,0.9913,-0.0744,1],[0.1333,-3.1025,-1.3324,0.9128,0.5626,-51.53,-1,0.0974,0.0928,0.9874,0.0837,1],[0.15,-3.1043,-1.3311,0.9127,0.5627,-51.46,-0.968,0.127,0.1013,0.9572,0.2395,1],[0.1667,-4.1703,0.5254,0.8009,0.3953,-68.5,-1,0.147,0.11,0.9154,0.3582,1],[0.1833,-4.1708,0.5276,0.801,0.3952,-68.56,-0.9462,0.1603,0.1103,0.8901,0.4121,1],[0.2,-4.1714,0.5275,0.801,0.3951,-68.5,-0.7027,0.1698,0.0965,0.9002,0.3891,1],[0.2167,-3.9867,1.6049,0.8076,0.2399,-144.18,-0.7161,0.1735,0.0688,0.9379,0.2925,1],[0.25,-3.9863,1.6043,0.8065,0.241,-144.3,-0.2566,0.1669,0.0336,0.9749,0.1433,1],[0.2667,-2.8546,1.9563,0.8449,0.3001,-176.64,0.1278,0.1492,0.0009,0.9887,-0.0171,1],[0.3,-1.4601,1.6353,0.9238,0.341,-208.98,0.3281,0.1261,-0.0222,0.9827,-0.1341,1],[0.3167,-1.4593,1.6364,0.9224,0.344,-209.22,0.4242,0.1065,-0.0355,0.9795,-0.1675,1],[0.3333,-0.4824,0.6287,0.9583,0.2714,-241.16,0.5101,0.0973,-0.0426,0.9883,-0.1092,1],[0.35,-0.4858,0.6269,0.954,0.2757,-241.24,0.36,0.1017,-0.0451,0.9937,0.0165,1],[0.3667,-0.1436,-0.2682,0.9708,0.1634,-256.78,0.281,0.1175,-0.041,0.9776,0.1695,1],[0.3833,-0.1449,-0.2667,0.9728,0.1597,-256.46,-0.0241,0.1394,-0.0291,0.9379,0.3162,1],[0.4,-0.0446,-0.8219,0.9854,0.0906,-262.72,-0.4255,0.1618,-0.0112,0.8824,0.4416,1],[0.4167,-0.0446,-0.8211,0.9854,0.0913,-262.86,-0.6037,0.1813,0.0092,0.8189,0.5444,1],[0.4333,-0.011,-1.1617,0.9924,0.0547,-266.77,-1,0.1965,0.0283,0.7522,0.6283,1],[0.45,-0.0115,-1.1617,0.9922,0.0551,-266.58,-0.9114,0.2081,0.0439,0.6839,0.6979,1],[0.4667,-0.0015,-1.3693,0.9953,0.0336,-269.14,-1,0.2167,0.055,0.6144,0.7567,1],[0.4833,-0.0018,-1.369,0.9967,0.0329,-268.48,-0.8676,0.2235,0.0618,0.5438,0.8065,1],[0.5,0.0049,-1.4944,1.0026,0.0133,-271.21,-1,0.2291,0.065,0.4728,0.8484,1],[0.5167,0.0053,-1.4946,1.0015,0.0137,-270.72,-0.8257,0.2339,0.0651,0.4036,0.8821,1],[0.5333,0.0008,-1.556,1.0115,0.0017,-290.55,-1,0.2381,0.0629,0.3384,0.9082,1],[0.55,0,-1.5826,1.0069,0.0035,-340.56,-0.8403,0.2418,0.0587,0.28,0.9272,1],[0.5667,0.0001,-1.5824,1.0067,0.0038,-340.93,-0.3374,0.2447,0.0531,0.2298,0.9405,1],[0.5833,0.0008,-1.5828,1.0017,0.0106,-347.92,-0.0446,0.2468,0.0468,0.1882,0.9495,1],[0.6,0,-1.5828,1.0058,0.0067,-345.87,-0.0003,0.2476,0.0402,0.1539,0.9557,1],[0.6167,0.0049,-1.584,1.0025,0.0093,-353.35,0.0759,0.2468,0.034,0.1251,0.9604,1],[0.6333,0.0051,-1.5842,1.001,0.0086,-355.39,0.2969,0.2439,0.0284,0.0996,0.9643,1],[0.6667,0.0079,-1.5875,1.0067,0.0039,-354.66,1,0.2383,0.0237,0.0763,0.9679,1],[0.7,0.0138,-1.5656,1.0112,0.0035,-299.62,1,0.2293,0.0195,0.055,0.9716,1],[0.7167,0.0126,-1.5639,1.0108,0.0041,-290.38,1,0.2162,0.0153,0.0363,0.9755,1],[0.7333,0.0235,-1.4531,1.0078,0.0455,-274.05,1,0.1988,0.0109,0.0209,0.9798,1],[0.75,0.0197,-1.0708,1.001,0.1315,-269.77,0.505,0.1778,0.0062,0.009,0.984,1],[0.7667,0.0199,-1.0708,1.0012,0.1314,-269.7,0.6258,0.1555,0.0018,-0.0002,0.9878,1],[0.7833,0.0197,-1.0708,1.0008,0.1316,-269.8,0.6825,0.1346,-0.0021,-0.0078,0.9909,1],[0.8,0.0074,-0.336,1.004,0.1433,-268.87,0.6059,0.1173,-0.005,-0.0146,0.993,1],[0.8167,0.0076,-0.336,1.0044,0.1432,-268.72,0.519,0.1045,-0.0071,-0.0207,0.9943,1],[0.8333,0.004,-0.0486,0.9977,0.0108,-353.72,1,0.0955,-0.0085,-0.0251,0.9951,1],[0.85,0.004,-0.0521,0.9997,0.0075,-354.79,1,0.089,-0.0097,-0.0265,0.9956,1],[0.8667,0.0046,0.1522,0.9974,0.0069,-357.66,1,0.0839,-0.0111,-0.0245,0.9961,1],[0.8833,0.0021,0.1535,1.0009,0.0069,-353.08,1,0.079,-0.0128,-0.0191,0.9966,1],[0.9,0.0014,0.2757,1.0015,0.0058,-350.98,0.8485,0.0736,-0.0149,-0.0114,0.9971,1],[0.9167,0.0015,0.2753,1.0021,0.0053,-351.14,0.3515,0.0672,-0.0173,-0.0027,0.9976,1],[0.9333,0.0033,0.3158,1.0004,0.0069,-354.59,0.0856,0.0594,-0.0198,0.0055,0.998,1],[0.95,0.0011,0.3142,0.9999,0.0058,-349.1,0.0236,0.0496,-0.0224,0.0123,0.9984,1],[0.9667,0.0032,0.2862,1.0008,0.0069,-353.88,0,0.038,-0.0249,0.0168,0.9988,1],[0.9833,0.0037,0.2875,0.9997,0.0069,-355.69,0,0.0246,-0.0271,0.0186,0.9992,1],[1,0.001,0.2053,1.0026,0.004,-349.92,0,0.0099,-0.0289,0.0176,0.9994,1],[1.0167,0.0033,0.2061,1.0013,0.0057,-355.13,0,-0.0052,-0.0304,0.0138,0.9994,1],[1.0333,0.0019,0.101,1.004,0,-364.33,0,-0.02,-0.0314,0.0071,0.9993,1],[1.05,0.0047,0.0961,0.9952,0.0061,-360.99,0,-0.0338,-0.032,-0.0023,0.9989,1],[1.0667,0.0014,-0.0031,1.0026,0.0044,-350.24,0,-0.0459,-0.0321,-0.0143,0.9983,1],[1.0833,0.0017,-0.0043,1.0037,0.0035,-350.69,0,-0.056,-0.0317,-0.0284,0.9975,1],[1.1,0,-0.0897,1.0026,0.0017,-345.44,0,-0.0638,-0.0307,-0.0436,0.9965,1],[1.1167,0.0014,-0.0913,1.0025,0.0028,-348.8,0,-0.0691,-0.0289,-0.0587,0.9955,1],[1.1333,0.0039,-0.1521,1.0005,0.0058,-355.37,0,-0.0719,-0.0264,-0.0722,0.9944,1],[1.15,0.0028,-0.1797,1.001,0.006,-352.87,0,-0.0723,-0.0231,-0.0826,0.9937,1],[1.1667,0.0024,-0.1796,1.0009,0.0057,-351.67,0,-0.0705,-0.019,-0.0888,0.9934,1],[1.1833,0.0043,-0.1807,0.999,0.0065,-356.37,0,-0.0666,-0.0145,-0.0905,0.9936,1],[1.2167,0.0025,-0.1597,1.0028,0.0049,-351.73,0,-0.061,-0.0098,-0.0878,0.9942,1],[1.2333,0.0015,-0.1606,1.0026,0.0032,-349.13,0,-0.054,-0.0055,-0.0813,0.9952,1],[1.25,0.0003,-0.1593,1.0026,0.0018,-346.44,0,-0.046,-0.0017,-0.0716,0.9964,1],[1.2667,-0.0004,-0.1268,1,0.004,-343.39,0,-0.0375,0.0012,-0.0593,0.9975,1],[1.2833,-0.0007,-0.0847,1.0001,0.0017,-355.21,0,-0.0291,0.0031,-0.0459,0.9985,1],[1.3,-0.0004,-0.0846,1.0009,0.0025,-353.13,0,-0.0213,0.004,-0.0328,0.9992,1],[1.3167,-0.0011,-0.049,0.9969,0.0069,-368.15,0,-0.0145,0.0039,-0.0215,0.9997,1],[1.3333,-0.0008,-0.0478,0.9979,0.0058,-369.12,0,-0.0091,0.003,-0.0122,0.9999,1],[1.35,-0.001,-0.0482,0.9976,0.006,-367.3,0,-0.0051,0.0017,-0.0051,1,1],[1.3667,-0.0011,-0.0208,0.9991,0.0037,-365.83,0,-0.0024,0,0.0003,1,1],[1.4,-0.0008,-0.0036,0.9999,0.0028,-365.81,0,-0.0009,-0.0018,0.004,1,1],[1.4167,-0.0008,-0.0033,0.9997,0.0026,-365.25,0,-0.0002,-0.0035,0.0063,1,1],[1.4333,-0.0001,0.0003,0.9991,0.0046,-367.57,0,0,-0.0049,0.0073,1,1],[1.45,0,0,0.999,0.0047,-368.83,0,-0.0002,-0.0061,0.0077,1,1]];
+const AF = { t: 0, x: 1, y: 2, s: 3, c: 4, ang: 5, side: 6, q: 7, open: 11 };
+const ARR_DUR = ARRIVE[ARRIVE.length - 1][0], ARR_T48 = (48 - 44) / 60;
+const BODY_R = 400, CENTER = [626, 640]; // his body radius and middle, in drawing units
+function sampleArrive(t) {
+  const S = ARRIVE, n = S.length;
+  if (t <= S[0][0]) t = S[0][0];
+  if (t >= S[n - 1][0]) t = S[n - 1][0];
+  let i = 0; while (i < n - 2 && S[i + 1][0] <= t) i++;
+  const p0 = S[Math.max(0, i - 1)], p1 = S[i], p2 = S[i + 1], p3 = S[Math.min(n - 1, i + 2)], u = clamp((t - p1[0]) / (p2[0] - p1[0] || 1));
+  const cr = (k) => { const a = p0[k], b = p1[k], c = p2[k], d = p3[k]; return b + 0.5 * u * (c - a + u * (2 * a - 5 * b + 4 * c - d + u * (3 * (b - c) + d - a))); };
+  let q1 = p1.slice(7, 11), q2 = p2.slice(7, 11);
+  if (q1[0] * q2[0] + q1[1] * q2[1] + q1[2] * q2[2] + q1[3] * q2[3] < 0) q2 = q2.map((v) => -v);
+  const q = q1.map((v, k) => lerp(v, q2[k], u)), ql = Math.hypot(...q);
+  return { x: cr(AF.x), y: cr(AF.y), s: cr(AF.s), c: Math.max(0, cr(AF.c)), ang: lerp(p1[AF.ang], p2[AF.ang], u), q: q.map((v) => v / ql) };
+}
+let entry = null, waiting = true; // (hidden until his entrance)
+function startEntry() {
+  const t = now(), m = svg.getScreenCTM(); if (!m) return;
+  const ppu = m.a; // screen px per drawing unit
+  const restX = m.e + CENTER[0] * ppu, rChar = BODY_R * ppu;
+  // one radius of the captured path is one of his radii (the hover, the drop, the bounce, all as
+  // Buddy's), narrowed only where the screen is too small for his swing and his dip to stay on it
+  const restY = m.f + CENTER[1] * ppu;
+  const rx = clamp((restX - 0.3 * rChar) / 4.17, 0.3 * rChar, rChar) / ppu;
+  const ry = clamp((innerHeight - restY - 0.95 * rChar) / 1.96, 0.5 * rChar, rChar) / ppu;
+  // a lead-in from off-screen, straight into the first captured sample, at the captured speed
+  const a = sampleArrive(0), b = sampleArrive(ARR_T48);
+  let dx = (a.x - b.x) * rx, dy = (a.y - b.y) * ry; const L = Math.hypot(dx, dy); dx /= L; dy /= L;
+  const sx = restX + a.x * rx * ppu, sy = restY + a.y * ry * ppu;
+  let k = 0; // (drawing units)
+  while (k < 40 * BODY_R && sx + dx * k * ppu > -2 * rChar && sx + dx * k * ppu < innerWidth + 2 * rChar && sy + dy * k * ppu > -2 * rChar) k += BODY_R / 4;
+  const leadDur = Math.max(0.017, k / (90 * Math.hypot((a.x - b.x) * rx, (a.y - b.y) * ry) / Math.hypot(a.x - b.x, a.y - b.y)));
+  waiting = false;
+  entry = { t0: t + leadDur, rx, ry, lead: { x: dx * k, y: dy * k, dur: leadDur } };
+}
+function entryAt(t) {
+  if (!entry) return null;
+  const lt = t - entry.t0;
+  if (lt >= ARR_DUR) { entry = null; return null; }
+  let f;
+  let lx = 0, ly = 0;
+  if (lt < 0) { f = sampleArrive(0); const u = 1 + lt / entry.lead.dur; lx = entry.lead.x * (1 - u); ly = entry.lead.y * (1 - u); }
+  else f = sampleArrive(lt);
+  return { dx: f.x * entry.rx + lx, dy: f.y * entry.ry + ly, s: f.s, c: f.c, ang: f.ang, q: f.q };
+}
+// stretch: split him across his direction of travel and pull the two halves apart (as Buddy does)
+const smoothSign = (v) => (v <= -1 ? -1 : v >= 1 ? 1 : v * (1.5 - 0.5 * v * v));
+function stretcher(en) {
+  if (!en || en.c < 1e-4) return null;
+  const a = (en.ang * Math.PI) / 180, ux = Math.cos(a), uy = Math.sin(a), w = en.c * BODY_R;
+  const at = (x, y) => { const d = ((x - CENTER[0]) * ux + (y - CENTER[1]) * uy) / BODY_R, k = smoothSign(d / 0.07) * w; return [ux * k, uy * k]; };
+  return { at, pts: (P) => P.map(([x, y]) => { const o = at(x, y); return [x + o[0], y + o[1]]; }) };
+}
+
+// ---------------------------------------------------------------------------------------------
 // runtime
 // ---------------------------------------------------------------------------------------------
 let anim = null, animAt = 0, prevPose = null, blendFrom = null, blendAt = -10;
@@ -249,6 +313,7 @@ const now = () => performance.now() / 1000;
 const stateEl = document.getElementById('state');
 function play(id) {
   const t = now();
+  if (id === 'enter') { anim = null; startEntry(); document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === 'enter')); stateEl.innerHTML = '<b>Jumping entry</b>'; return; }
   blendFrom = prevPose; blendAt = t;
   anim = id ? { id, ...ANIMS[id] } : null; animAt = t;
   document.querySelectorAll('#bar button').forEach((b) => b.classList.toggle('on', b.dataset.anim === id));
@@ -268,7 +333,7 @@ function mixPose(a, b, u) {
   return { ...b, x: L(a.x, b.x), y: L(a.y, b.y), sx: L(a.sx, b.sx), sy: L(a.sy, b.sy), rot: L(a.rot, b.rot), jaw: L(a.jaw, b.jaw), crest: L(a.crest, b.crest), crestSpeed: L(a.crestSpeed, b.crestSpeed), look: L(a.look, b.look), eye: e };
 }
 
-let crestPhase = 0, lastT = now(), lookX = 0, lookY = 0;
+let wasEntering = false, crestPhase = 0, lastT = now(), lookX = 0, lookY = 0;
 function frame() {
   const t = now(), dt = Math.min(0.05, t - lastT); lastT = t;
   let p;
@@ -289,14 +354,22 @@ function frame() {
   if (t - pointer.at < 4) { const dx = pointer.x - EYE_X, dy = pointer.y - EYE_Y, l = Math.hypot(dx, dy) || 1, r = Math.min(1, l / 420); tx = (dx / l) * 22 * r; ty = (dy / l) * 18 * r; }
   const k = 1 - Math.exp(-dt * 9); lookX += (tx - lookX) * k; lookY += (ty - lookY) * k;
   crestPhase += dt * p.crestSpeed;
-  draw(p, t, blink);
+  const en = entryAt(t);
+  if (!en && wasEntering) { wasEntering = false; if (!anim) play(null); }
+  if (en) wasEntering = true;
+  draw(p, t, blink, en);
   requestAnimationFrame(frame);
 }
 
-function draw(p, t, blink) {
+function draw(p, t, blink, en) {
+  // the entry: where he is along the captured path, how big; and the stretch along his travel
+  if (en) mover.setAttribute('transform', `translate(${f1(en.dx)} ${f1(en.dy)}) translate(${CENTER[0]} ${CENTER[1]}) scale(${en.s.toFixed(4)}) translate(${-CENTER[0]} ${-CENTER[1]})`);
+  else mover.removeAttribute('transform');
+  const st = stretcher(en), S = st ? st.pts : (P) => P, at = st ? st.at : () => [0, 0];
+  mover.setAttribute('opacity', waiting ? 0 : 1);
   // the whole figure: lean and squash about his feet, then move
   rig.setAttribute('transform', `translate(${f1(p.x)} ${f1(p.y)}) translate(${BASE[0]} ${BASE[1]}) rotate(${f1(p.rot)}) scale(${p.sx.toFixed(4)} ${p.sy.toFixed(4)}) translate(${-BASE[0]} ${-BASE[1]})`);
-  const lift = clamp(-p.y / 260);
+  const lift = clamp(-(p.y + (en ? Math.min(0, en.dy) : 0)) / 260) * (en && Math.abs(en.dx) > 1400 ? 1 : 1);
   shadow.setAttribute('rx', f1(300 * (1 - 0.45 * lift) * p.sx)); shadow.setAttribute('opacity', (1 - 0.6 * lift).toFixed(3)); shadow.setAttribute('cx', f1(585 + p.x));
   // the head: the crest ripples along its back (a wave running along the lobes)
   const amp = p.crest, wl = 2 * Math.PI / 30;
@@ -305,19 +378,30 @@ function draw(p, t, blink) {
     const v = Math.sin(i * wl - crestPhase * 2.4) * amp * w, s = Math.cos(i * wl * 0.7 - crestPhase * 2.4) * amp * 0.5 * w;
     return [q[0] + HN[i][0] * v - HN[i][1] * s, q[1] + HN[i][1] * v + HN[i][0] * s];
   });
-  headP.setAttribute('d', smooth(head));
+  headP.setAttribute('d', smooth(S(head)));
   // the jaw drops: more toward the front of the mouth, nothing behind its corner
   const drop = (x) => p.jaw * Math.pow(clamp((x - JAW_X0) / (JAW_X1 - JAW_X0), 0, 1.25), 1.15);
   const jaw = JAW.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)]);
-  const jd = smooth(jaw); jawP.setAttribute('d', jd); jawClipP.setAttribute('d', jd);
-  capP.setAttribute('d', smooth(CAP.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)])));
+  const jd = smooth(S(jaw)); jawP.setAttribute('d', jd); jawClipP.setAttribute('d', jd);
+  capP.setAttribute('d', smooth(S(CAP.map(([x, y]) => [x - 0.08 * drop(x), y + drop(x)]))));
+  { const o = at(700, 850); mouthG.setAttribute('transform', `translate(${f1(o[0])} ${f1(o[1])})`); }
   tongue.setAttribute('cx', f1(705 - 0.08 * drop(705))); tongue.setAttribute('cy', f1(842 + drop(705) * 0.92));
   const open = clamp(p.jaw / 10);
   tongue.setAttribute('opacity', open.toFixed(2));
   cavity.setAttribute('d', `M${CORNER[0]} ${CORNER[1]}` + DATA.lip.slice().reverse().map(([x, y]) => `L${x} ${y}`).join('') + `Q${f1(790 + 8 * open)} ${f1(830 + drop(797) * 0.5)} ${f1(786 + 4 * open)} ${f1(822 + drop(797) + 16)}L${CORNER[0] + 30} ${f1(860 + p.jaw * 0.3)}Z`);
   // the eye: looks around, squints, blinks, turns into ^ when he is happy
   const ey = p.eye, look = p.look;
-  const ex = EYE_X + ey.dx + lookX * look, eyy = EYE_Y + ey.dy + lookY * look;
+  let ex = EYE_X + ey.dx + lookX * look, eyy = EYE_Y + ey.dy + lookY * look, eyeShow = 1;
+  { const o = at(ex, eyy); ex += o[0]; eyy += o[1]; }
+  // (while he swoops in, his face rolls round him like Buddy's: his eye slides with it, and hides
+  // while it is round the back)
+  if (en) {
+    const [qx, qy, qz, qw] = en.q, vx = (EYE_X - CENTER[0]) / BODY_R, vy = -(EYE_Y - CENTER[1]) / BODY_R, vz = Math.sqrt(Math.max(0, 1 - vx * vx - vy * vy));
+    const tx = 2 * (qy * vz - qz * vy), ty = 2 * (qz * vx - qx * vz), tz = 2 * (qx * vy - qy * vx);
+    const rx = vx + qw * tx + (qy * tz - qz * ty), ry = vy + qw * ty + (qz * tx - qx * tz), rz = vz + qw * tz + (qx * ty - qy * tx);
+    ex += (rx - vx) * BODY_R * 0.55; eyy -= (ry - vy) * BODY_R * 0.55; eyeShow = clamp(rz * 4 + 0.2);
+  }
+  eyeG.setAttribute('opacity', eyeShow.toFixed(3));
   eyeG.setAttribute('transform', `translate(${f1(ex)} ${f1(eyy)}) rotate(3.7) scale(${ey.s.toFixed(3)})`);
   const happyU = clamp(ey.happy), sy = ey.sy * (1 - 0.92 * blink) * (1 - happyU);
   eyeE.setAttribute('ry', f1(Math.max(0.5, EYE_RY * sy))); eyeE.setAttribute('cy', f1(EYE_RY * (1 - sy) * 0.25));
@@ -353,6 +437,8 @@ function draw(p, t, blink) {
     c.setAttribute('opacity', (1 - E.in(cf)).toFixed(3));
   });
 }
+// he comes in with his jumping entry once the page has settled
+setTimeout(() => { if (waiting) play('enter'); }, 350);
 requestAnimationFrame(frame);
 </script>
 </body>
