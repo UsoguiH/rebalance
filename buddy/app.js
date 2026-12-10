@@ -270,7 +270,8 @@
     { id: 'catch', label: 'Catch', key: 'c', run: () => mascot.catchIt() },
     { id: 'spin', label: 'Spin', key: 'g', run: () => react(() => mascot.spin(Math.random() < 0.5 ? -1 : 1)) },
     { id: 'nod', label: 'Nod', key: 'k', run: () => react(() => mascot.nod()) },
-    { id: 'summon', label: 'Summon', key: null, run: () => summon() },
+    { id: 'summon', label: 'Summon', key: null, run: () => summon('his') },
+    { id: 'summonClip', label: 'Summon · clip eyes', key: null, run: () => summon('clip') },
     { id: 'surprise', label: 'Surprise', key: 'h', run: () => react(surprise) },
     { id: 'spit', label: 'Spit', key: 'u', run: () => react(() => mascot.spit()) },
     { id: 'wave', label: 'Wave', key: null, run: () => { clearSmallMove(); react((t) => waveHi(t, 'Hi there!')); } },
@@ -794,8 +795,9 @@
   // bottom edge as a giant dome as wide as the screen and over half its height, looks right, then
   // left, then at you and winks; the dome sinks a little, then collapses up into him in the middle of
   // the screen while his eyes roll over his top and come back round; his hands come out and drift
-  // round him; he bobs toward you, crouches, and flies up into a pill at the top, which then opens a
-  // little and shows his face. After a moment he pops back out to his place.
+  // round him; he bobs toward you, crouches, and flies up to the top of the screen, shrinking away to
+  // nothing as the page brightens, then pops back in at his place. His eyes are replayed off the clip
+  // frame by frame (rig: SUMMON_FACE), drawn as his own eyes ('summon') or as the clip's ('summonClip').
   const SUM = {
     rise: [[205, 0], [207, 0.237], [210, 0.56], [213, 0.706], [216, 0.817], [219, 0.891], [222, 0.944], [225, 0.97], [228, 0.99], [234, 1]],
     sink: [[255, 1], [258, 0.957], [261, 0.92], [264, 0.891], [267, 0.87], [270, 0.855], [273, 0.851], [276, 0.855]],
@@ -803,10 +805,10 @@
     coll: [[305, 0, 0], [307, 0.027, 0.024], [309, 0.225, 0.417], [311, 0.418, 0.622], [313, 0.548, 0.772], [315, 0.682, 0.866], [317, 0.79, 0.921], [319, 0.864, 0.961], [321, 0.911, 0.976], [323, 0.948, 0.984], [325, 0.966, 0.992], [327, 0.981, 1], [329, 0.989, 1], [331, 0.992, 1], [335, 1, 1]],
     // [f, radius / ball radius, dx, dy (ball radii)]: a slow drift, the bob toward you, the crouch
     ball: [[335, 1, 0, 0], [347, 1, 0, 0], [355, 1.008, 0.008, 0.024], [363, 1.016, 0, 0.056], [371, 1.024, 0, 0.087], [379, 1.04, 0.008, 0.127], [387, 1.056, 0.008, 0.143], [395, 1.063, 0.008, 0.151], [403, 1.071, 0.008, 0.127], [411, 1.079, -0.04, 0.087], [415, 1.079, -0.071, 0.071], [417, 1.198, -0.063, 0.008], [419, 1.397, -0.04, -0.206], [421, 1.421, -0.04, -0.278], [423, 1.333, -0.04, -0.183], [425, 1.183, -0.048, -0.024], [427, 1.04, -0.056, 0.127], [429, 0.96, -0.056, 0.198], [431, 0.937, -0.056, 0.222], [433, 0.968, -0.048, 0.19], [435, 1.032, -0.04, 0.135], [437, 1.087, -0.032, 0.167], [439, 1.127, 0, 0.167], [441, 1.103, 0, 0.048]],
-    // [f, path (ball -> pill), size (log, ball -> pill; past 1 he shrinks into it)]
+    // [f, path (ball -> top), size (log, ball -> a dot; past 1 he shrinks away to nothing)]
     fly: [[441, 0, 0], [443, 0.13, 0.068], [446, 0.42, 0.2], [448, 0.57, 0.345], [450, 0.71, 0.455], [452, 0.81, 0.574], [454, 0.91, 0.68], [456, 0.95, 0.81], [458, 0.99, 0.9], [460, 1, 1], [462, 1, 1.64]],
     dim: [[190, 0], [192, 0.29], [194, 0.45], [196, 0.58], [198, 0.64], [200, 0.67], [202, 0.68], [438, 0.68], [440, 0.6], [442, 0.45], [444, 0.3], [446, 0.18], [448, 0.08], [450, 0]],
-    END: 486, HOLD: 2.2,
+    END: 482, HOLD: 0,
   };
   const tab = (rows, f, j = 1) => {
     if (f <= rows[0][0]) return rows[0][j];
@@ -814,13 +816,9 @@
     return rows[rows.length - 1][j];
   };
   const sumDim = document.createElement('div'); sumDim.className = 'sumdim'; document.body.appendChild(sumDim);
-  const sumPill = document.createElement('div'); sumPill.className = 'sumpill'; sumPill.setAttribute('aria-hidden', 'true');
-  sumPill.innerHTML = '<span class="lbl"><i></i>Buddy</span>'; document.body.appendChild(sumPill);
-  const pillSvg = document.createElementNS('http://www.w3.org/2000/svg', 'svg'); pillSvg.setAttribute('viewBox', '-150 -150 300 300');
-  sumPill.appendChild(pillSvg);
-  let pillBuddy = null;
   const SUMMON = { on: false, t0: 0 };
-  function summon() {
+  // shape: 'his' (his own eyes) or 'clip' (the clip's plain rounded eyes)
+  function summon(shape = 'his') {
     if (SUMMON.on || reduced) return;
     if (big) { setBig(false); chips.move.get('big').classList.remove('on'); }
     if (agent.id !== 'idle') setAgentState('idle');
@@ -830,17 +828,15 @@
     SUMMON.on = true; SUMMON.t0 = t; SUMMON.home = home();
     mascot.act = { kind: 'summon', t0: t, dur: 1e9, ax: mascot.x, ay: mascot.y };
     mascot.sway = 0; mascot.breath = 0;
-    B.setExpression('neutral', t); B.setState('summon', t);
+    B.setExpression('neutral', t); B.setState(shape === 'clip' ? 'summonClip' : 'summon', t);
     document.body.classList.add('summoning');
-    if (!pillBuddy) { pillBuddy = new window.Buddy(pillSvg, { compact: true, wander: 0.3, float: false }); }
-    pillBuddy.setTheme && pillBuddy.setTheme(B.theme);
     T.until = -1; T.say = null;
   }
   window.buddySummon = summon;
   function endSummon() {
     SUMMON.on = false;
     document.body.classList.remove('summoning');
-    sumDim.style.opacity = 0; sumPill.style.opacity = 0;
+    sumDim.style.opacity = 0;
     mascot.layer.style.opacity = '';
     mascot.act = null; mascot.radius = radiusNow();
     const p = home(); mascot.set(p.x, p.y);
@@ -850,17 +846,14 @@
   function runSummon(t, dt) {
     const f = 190 + (t - SUMMON.t0) * 60, W = innerWidth, H = innerHeight;
     sumDim.style.opacity = tab(SUM.dim, f).toFixed(3);
-    // the dome: a circle through the screen's bottom corners, its top about two thirds of the way up
-    // (the clip's is 58%; his eyes are bigger than its figure's, so his dome stands a little taller to hold them)
+    // the dome: a circle through the screen's bottom corners, its top 58% of the way up, as in the clip
     // (on a narrow screen the dome is wider than the screen, so it still stands half its height and
     // the notch under his tail stays below the edge)
-    const hMax = Math.min(H * 0.68, W), cw = Math.max(W, hMax * 1.6), Rd = (cw * cw) / 4 / (2 * hMax) + hMax / 2;
+    const hMax = Math.min(H * 0.58, W), cw = Math.max(W, hMax * 1.6), Rd = (cw * cw) / 4 / (2 * hMax) + hMax / 2;
     const Rb = Math.min(H * 0.1326, W * 0.17), bx = W / 2, by = H * 0.509;
-    // the pill: top centre, in line with the header
-    const pw = clamp(W * 0.146, 150, 280), ph = Math.max(26, H * 0.034), pcx = W / 2, pcy = W < 640 ? 82 : 32; // (under the header on a phone)
-    const open = f < 476 ? 0 : window.BuddyRig.Ease.outCubic(clamp((f - 476) / 12));
-    const pw2 = pw * (1 + 0.6 * open), ph2 = ph * (1 + 0.9 * open);
-    const lx = pcx - pw * 0.42, ly = pcy; // where he lands in it
+    // where he flies to: the top, a little left of the middle as in the clip (under the header on a phone)
+    const pw = clamp(W * 0.146, 150, 280), ph = Math.max(26, H * 0.034);
+    const lx = W / 2 - pw * 0.42, ly = W < 640 ? 82 : 32;
     let x = bx, y, R;
     if (f < 305) {
       const h = hMax * tab(SUM.rise, f) * (f > 255 ? tab(SUM.sink, f) : 1);
@@ -884,25 +877,10 @@
       x = x0 + (lx - x0) * u; y = y0 + (ly - y0) * u;
       R = R0 * Math.pow(R1 / R0, v);
     }
-    const inPill = f >= 462;
-    mascot.layer.style.opacity = inPill ? 0 : '';
+    const gone = f >= 462;
+    mascot.layer.style.opacity = gone ? 0 : '';
     mascot.x = x; mascot.y = y; mascot.radius = Math.max(R, 0.5);
     mascot.act.ax = x; mascot.act.ay = y;
-    // the pill slides in as the page brightens, opens once he is inside, and shows his face
-    const pa = clamp((f - 432) / 10);
-    sumPill.style.opacity = pa.toFixed(3);
-    sumPill.style.width = pw2.toFixed(1) + 'px'; sumPill.style.height = ph2.toFixed(1) + 'px';
-    sumPill.style.transform = `translate(${(pcx - pw2 / 2).toFixed(1)}px, ${(pcy - ph2 / 2 - 8 * (1 - pa)).toFixed(1)}px)`;
-    sumPill.querySelector('.lbl').style.opacity = (1 - open).toFixed(3);
-    const fr = 0.24 * ph2;
-    pillSvg.style.display = inPill ? '' : 'none';
-    if (inPill && pillBuddy) {
-      const fx = lx - (pcx - pw2 / 2), k = window.BuddyRig.Ease.outBack(clamp((f - 478) / 10), 2.2);
-      pillSvg.style.left = (fx - fr * 1.5).toFixed(1) + 'px'; pillSvg.style.top = (ph2 / 2 - fr * 1.5).toFixed(1) + 'px';
-      pillSvg.style.width = pillSvg.style.height = (fr * 3).toFixed(1) + 'px';
-      pillSvg.style.transform = `scale(${k.toFixed(3)})`;
-      pillBuddy.update(t, dt);
-    }
     if (f >= SUM.END + SUM.HOLD * 60) endSummon();
   }
 

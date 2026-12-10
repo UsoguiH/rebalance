@@ -166,20 +166,22 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - looks up and over with a nod;
   - double blink, wink, a little hop, or spits a dot.
 - **Motion** (keys in brackets): Enter (E), Walk (W), Blink (B), Catch (C), Spin (G), Nod (K),
-  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Pop in (I), Spin screen (L), Compact (V), Roam (R),
+  Surprise (H), Spit (U), Wave, Shake head, Leave, Summon, Summon · clip eyes, Pop in (I), Spin screen (L), Compact (V), Roam (R),
   Eyes follow cursor (F), Use microphone.
-  - **Summon**: recreated frame by frame from the reference clip (frames 190 to 486 at 60 fps,
-    about 5 s; the dome, ball, eyes and hands were tracked in every frame). The page dims. He rises
-    from the bottom edge as a giant dome as wide as the screen and about two thirds of its height
-    (the clip's is 58%; his eyes are bigger than its figure's, so his dome stands a little taller to
-    hold them). He looks right, then left, then at you, and winks. His eyes jiggle like jelly as
-    they swing, as in the clip: they lean into the turn, bend into "((" as they whip left, then
-    spring back through "))" and settle upright (the lean and bend were measured in every frame). The dome sinks a little, then
-    collapses up into him in the middle of the screen while his eyes roll over his top and come
-    back round. His hands come out and drift slowly round him, he bobs toward you, crouches, and
-    flies up into a dark pill at the top as the page brightens. The pill opens a little and shows
-    his face, and after a moment he pops back out to his place. On a narrow screen the dome is wider
-    than the screen, so it still stands half its height. `buddySummon()` plays it.
+  - **Summon** and **Summon · clip eyes**: recreated frame by frame from the reference clip (frames
+    190 to 486 at 60 fps, about 5 s; the dome, ball, eyes and hands were tracked in every frame). The
+    page dims. He rises from the bottom edge as a giant dome as wide as the screen and 58% of its
+    height, as in the clip. He looks right, then left, then at you, and winks. The dome sinks a
+    little, then collapses up into him in the middle of the screen while his eyes roll over his top,
+    round the back, and peek back over. His hands come out and drift slowly round him, he bobs
+    toward you, crouches, and flies up to the top as the page brightens, shrinking away to nothing,
+    then pops back in at his place. His eyes are replayed straight off the clip, every frame
+    (`SUMMON_FACE` in rig.js): where each eye sits, its size, its squash, its lean and its jelly
+    bend (the "((" as they whip left, the spring back through "))"), the wink that squashes to a
+    dash, and the roll over his top. **Summon** draws them as his own eyes, notch and all;
+    **Summon · clip eyes** draws them as the clip's plain rounded eyes, with no notch. On a narrow
+    screen the dome is wider than the screen, so it still stands half its height.
+    `buddySummon()` plays it (`buddySummon('clip')` for the clip's eyes).
   - **Wave**: recreated frame by frame from the second (clear) reference clip, all 195 frames
     tracked at 60 fps, played a little tighter (2.7 s: one of the three big bobs is skipped and
     the last settle is quicker, see `WAVE_MAP`). He dips and looks down, two round hands of his own colour pop out
