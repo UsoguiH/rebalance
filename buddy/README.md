@@ -79,11 +79,12 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
     it dials, then it rings out (rings from both sides, a little shake) while he waits, hopeful.
   - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
   - **Taking notes** (a morph; "In a meeting · taking notes", the status counts up): his body flows
-    into a spiral notepad page (rings along the top, a folded corner, ruled lines drawing
-    themselves across), his eyes up top. A pen flies in with a spin and writes on him in joined-up
+    into a notepad, softly rounded all round: a darker header band with the spiral rings on it, a
+    red margin line and ruled lines drawing themselves across, the edges of the pages under it
+    peeking out below, his eyes up top. A pen flies in with a spin and writes on him in joined-up
     handwriting, line by line, lifting between words and jumping back for each new line, while his
     eyes follow its tip. When the page is full he gives it a pleased nod (^ ^), the page folds up
-    over the rings taking the writing with it, he blinks at the fresh page and the pen starts again.
+    under the header band taking the writing with it, he blinks at the fresh page and the pen starts again.
   Hover over him (with a mouse) and a small label under him says what he is doing right now.
   Agentic work states (his own body, with a few parts beside him):
   - **Searching** (A): he becomes the magnifying glass from the symbol sheet. His body turns

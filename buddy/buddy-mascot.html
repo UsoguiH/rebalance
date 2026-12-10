@@ -573,8 +573,8 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       folder: sample(radialOf(roundedRect(1.02, 0.66, 0.16))),
       bulb: sample(radialOf(twoCircles(0, -0.1, 0.86, 0, 0.6, 0.3))),
       mic: sample(radialOf(roundedRect(0.7, 0.9, 0.7, 24))), // the mic's head: a capsule (wide enough for his own eyes)
-      phone: sample(radialOf(roundedRect(0.64, 1.06, 0.26, 16))),
-      note: sample(radialOf([[-0.8, -1], [0.8, -1], [0.8, 0.76], [0.56, 1], [-0.8, 1]])), // a notepad page, its bottom-right corner folded // a smartphone standing up (his eyes on its face)
+      phone: sample(radialOf(roundedRect(0.64, 1.06, 0.26, 16))), // a smartphone standing up (his eyes on its face)
+      note: sample(radialOf(roundedRect(0.8, 1.0, 0.24, 16))), // a notepad, softly rounded all round
     };
     return lib;
   }
@@ -1875,8 +1875,13 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   // back for each new line) while his eyes follow its tip. When the page is full he gives it a
   // little satisfied nod; the page flips up over the rings, taking the writing with it, and the pen
   // starts on the fresh page.
-  const NOTE = { cy: 0.12, hw: 0.8, hh: 1.0, ch: 0.24, lines: [0.38, 0.62, 0.86], x0: -0.58, x1: 0.52 };
-  NOTE.top = NOTE.cy - NOTE.hh;
+  const NOTE = { cy: 0.12, hw: 0.8, hh: 1.0, r: 0.24, band: 0.27, lines: [0.38, 0.62, 0.86], x0: -0.5, x1: 0.56 };
+  NOTE.top = NOTE.cy - NOTE.hh; NOTE.bot = NOTE.cy + NOTE.hh; NOTE.hinge = NOTE.top + NOTE.band;
+  // a box with rounded top corners (rt) and rounded bottom corners (rb), in body units
+  const boxD = (x0, y0, x1, y1, rt, rb) => {
+    const q = (v) => f2(v * U), A = (r, x, y) => (r > 0 ? `A${q(r)} ${q(r)} 0 0 1 ${q(x)} ${q(y)}` : '');
+    return `M${q(x0)} ${q(y0 + rt)}${A(rt, x0 + rt, y0)}H${q(x1 - rt)}${A(rt, x1, y0 + rt)}V${q(y1 - rb)}${A(rb, x1 - rb, y1)}H${q(x0 + rb)}${A(rb, x0, y1 - rb)}Z`;
+  };
   // handwriting for one line: words of looped strokes (a trochoid: each turn is a letter), letters of
   // varying height and now and then a tall one; returns the pen's path: [x, y, down] points
   const HAND_STEP = 0.0078;
@@ -1920,26 +1925,33 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   function notesPose(t) {
     const k = Ease.inOutCubic(seg(t, 0, 0.5)), props = [], top = NOTE.top;
     // the page: rim, rings, folded corner, ruled lines
-    props.push({ id: 'ntRim', d: P([[-NOTE.hw - 0.04, top - 0.04], [NOTE.hw + 0.04, top - 0.04], [NOTE.hw + 0.04, NOTE.cy + NOTE.hh - NOTE.ch + 0.02], [NOTE.hw - NOTE.ch + 0.02, NOTE.cy + NOTE.hh + 0.04], [-NOTE.hw - 0.04, NOTE.cy + NOTE.hh + 0.04]]), fill: 'deep', back: true, opacity: clamp(k * 1.6 - 0.4) });
-    const ex = NOTE.hw, ey = NOTE.cy + NOTE.hh, fold = Ease.outBack(seg(t, 0.35, 0.65), 2);
-    props.push({ id: 'ntFold', d: PR([[ex, ey - NOTE.ch], [ex - NOTE.ch, ey], [ex - NOTE.ch, ey - NOTE.ch]], 0.03), fill: 'deep', s: fold, ax: ex - NOTE.ch, ay: ey - NOTE.ch });
+    const hw = NOTE.hw, R0 = NOTE.r, rim = clamp(k * 1.6 - 0.4), grow = Ease.outBack(seg(t, 0.3, 0.6), 1.8);
+    // the pages under it (two soft edges peeking out below), a soft rim, the header band with the
+    // rings on it, and the margin line
+    props.push({ id: 'ntUnder2', d: boxD(-hw + 0.1, top + 0.2, hw - 0.1, NOTE.bot + 0.13, R0, R0), fill: 'deep', back: true, opacity: 0.45 * rim, s: grow, ax: 0, ay: NOTE.bot });
+    props.push({ id: 'ntUnder1', d: boxD(-hw + 0.05, top + 0.1, hw - 0.05, NOTE.bot + 0.07, R0, R0), fill: 'soft', stroke: 'deep', sw: 3, back: true, opacity: rim, s: grow, ax: 0, ay: NOTE.bot });
+    props.push({ id: 'ntRim', d: boxD(-hw - 0.035, top - 0.035, hw + 0.035, NOTE.bot + 0.035, R0 + 0.035, R0 + 0.035), fill: 'deep', back: true, opacity: rim });
+    const band = Ease.outCubic(seg(t, 0.25, 0.55));
+    props.push({ id: 'ntBand', d: boxD(-hw, top, hw, NOTE.hinge, R0, 0), fill: 'deep', opacity: band });
+    props.push({ id: 'ntMargin', d: `M${f2((NOTE.x0 - 0.1) * U)} ${f2((NOTE.hinge + 0.1) * U)}V${f2((NOTE.bot - 0.12) * U)}`, stroke: '#ff7b6b', sw: 3, cap: 'round', dash: Ease.outCubic(seg(t, 0.45, 0.85)), opacity: 0.7 });
     // the page cycle (after the pen arrives): three lines written, a nod, the flip
     const lt = t - 0.95, cyc = lt < 0 ? -1 : lt % PAGE_T, page = lt < 0 ? 0 : Math.floor(lt / PAGE_T);
     const flipU = seg(cyc, 3 * LINE_T + 0.5, 3 * LINE_T + 0.98), flipping = cyc >= 0 && flipU > 0 && flipU < 1;
     const lineA = clamp(seg(t, 0.4, 0.9) * 1.2);
     for (let j = 0; j < 3; j++) {
       const L = Ease.outCubic(clamp(lineA * 3 - j * 0.6));
-      props.push({ id: 'ntL' + j, d: `M${f2((NOTE.x0 - 0.06) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.14 - (j === 2 ? NOTE.ch * 0.7 : 0)) * U)}`, stroke: 'deep', sw: 3.5, cap: 'round', dash: L, opacity: L > 0.01 ? 1 : 0 });
+      props.push({ id: 'ntL' + j, d: `M${f2((-NOTE.hw + 0.12) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.12) * U)}`, stroke: 'deep', sw: 3, cap: 'round', dash: L, opacity: L > 0.01 ? 0.75 : 0 });
     }
     // the ink so far (or the full page, riding the sheet as it flips)
     // (it folds up toward the rings; past upright it is behind the pad, out of sight)
     const sy = flipping ? Math.cos(Math.PI * Ease.inCubic(flipU)) : 1, over = sy < 0;
-    const sheet = flipping ? { sy: Math.max(0.02, Math.abs(sy)), ax: 0, ay: top } : {};
+    const sheet = flipping ? { sy: Math.max(0.02, Math.abs(sy)), ax: 0, ay: NOTE.hinge } : {};
     if (flipping) {
-      if (!over) props.push({ id: 'ntSheet', d: P([[-NOTE.hw, top], [NOTE.hw, top], [NOTE.hw, NOTE.cy + NOTE.hh], [-NOTE.hw, NOTE.cy + NOTE.hh]]), fill: 'body', stroke: 'deep', sw: 3, ...sheet });
+      if (!over) props.push({ id: 'ntSheet', d: boxD(-NOTE.hw, NOTE.hinge, NOTE.hw, NOTE.bot, 0, NOTE.r), fill: 'body', stroke: 'deep', sw: 3, ...sheet });
       // a soft shadow line under the lifting edge
-      if (!over) props.push({ id: 'ntShade', d: `M${f2(-NOTE.hw * U)} 0H${f2(NOTE.hw * U)}`, stroke: 'deep', sw: 6, cap: 'round', y: top + (NOTE.hh * 2) * sheet.sy, opacity: 0.6 * (1 - sheet.sy) });
-      if (!over) for (let j = 0; j < 3; j++) props.push({ id: 'ntSL' + j, d: `M${f2((NOTE.x0 - 0.06) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.14) * U)}`, stroke: 'deep', sw: 3.5, cap: 'round', ...sheet });
+      if (!over) props.push({ id: 'ntShade', d: `M${f2((-NOTE.hw + 0.1) * U)} 0H${f2((NOTE.hw - 0.1) * U)}`, stroke: 'deep', sw: 6, cap: 'round', y: NOTE.hinge + (NOTE.bot - NOTE.hinge) * sheet.sy, opacity: 0.6 * (1 - sheet.sy) });
+      if (!over) for (let j = 0; j < 3; j++) props.push({ id: 'ntSL' + j, d: `M${f2((-NOTE.hw + 0.12) * U)} ${f2(NOTE.lines[j] * U)}H${f2((NOTE.hw - 0.12) * U)}`, stroke: 'deep', sw: 3, cap: 'round', opacity: 0.75, ...sheet });
+      if (!over) props.push({ id: 'ntSM', d: `M${f2((NOTE.x0 - 0.1) * U)} ${f2((NOTE.hinge + 0.1) * U)}V${f2((NOTE.bot - 0.12) * U)}`, stroke: '#ff7b6b', sw: 3, cap: 'round', opacity: 0.7, ...sheet });
     }
     let pen = null;
     if (cyc >= 0) {
@@ -1976,10 +1988,10 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
       { id: 'pnNib', d: circ(0.018), fill: '#2b2d33', ...pat },
     );
     // the rings over the top edge, drawn last so they sit over the flipping sheet
-    for (let i = 0; i < 6; i++) {
-      const x = -0.55 + i * 0.22, rs = Ease.outBack(seg(t, 0.3 + i * 0.04, 0.55 + i * 0.04), 2.4);
-      props.push({ id: 'ntHole' + i, d: circ(0.032), fill: 'deep', x, y: top + 0.09, s: rs });
-      props.push({ id: 'ntRing' + i, d: rr(-0.032, -0.11, 0.064, 0.2, 0.032), stroke: 'eye', sw: 4.6, x, y: top + 0.0, s: rs });
+    for (let i = 0; i < 5; i++) {
+      const x = -0.48 + i * 0.24, rs = Ease.outBack(seg(t, 0.3 + i * 0.05, 0.55 + i * 0.05), 2.4);
+      props.push({ id: 'ntHole' + i, d: circ(0.038), fill: 'body', x, y: top + 0.135, s: rs });
+      props.push({ id: 'ntRing' + i, d: rr(-0.04, -0.14, 0.08, 0.25, 0.04), stroke: 'eye', sw: 5, x, y: top + 0.03, s: rs });
     }
     // his eyes: up top, following the pen; a nod when the page is full, a blink as it flips
     const look = pen ? 1 : 0, nod = cyc < 0 ? 0 : Math.sin(Math.PI * seg(cyc, 3 * LINE_T - 0.05, 3 * LINE_T + 0.45));
