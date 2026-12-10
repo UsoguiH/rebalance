@@ -1771,6 +1771,7 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
   //     (rings from both sides, a little shake) while he waits, hopeful.
   const PHONE_CY = -0.04, PHONE_HW = 0.64, PHONE_HH = 1.06;
   const CALL_GLYPH = 'M-10.5 -12.5C-14 -9 -13.5 -2 -6.5 5.5C1 13 8.5 14 12 10.5L13 8.5L6.5 3L2.5 5.5C0 4 -2.5 1.5 -4 -1L-1.5 -5L-6.5 -12Z';
+  const CALL_GLYPH_S = CALL_GLYPH.replace(/-?[0-9.]+/g, (v) => f2(+v * 0.6)); // (sized for the call pill's button)
   function phoneParts(t, k) {
     const top = PHONE_CY - PHONE_HH, bot = PHONE_CY + PHONE_HH, g = Ease.outBack(seg(t, 0.2, 0.5), 2), g2 = Ease.outBack(seg(t, 0.28, 0.58), 2);
     return [
@@ -1796,16 +1797,22 @@ window.BUDDY_MOTION = {"fps":60,"restRadiusPx":72.0,"videoSplitDeg":17.179,"fiel
     const shake = ringing ? Math.sin(t * 60) * 5.5 * Math.sin(Math.PI * rq) : 0;
     if (ringing) props.push(...sideRings(rq, 1));
     const ans = t - ANSWER, hop = ans > 0 && ans < 0.45 ? Math.sin(Math.PI * ans / 0.45) : 0;
-    const b = Ease.outBack(seg(ans, 0.1, 0.4), 2.6);
-    if (ans > 0) props.push(
-      { id: 'phB', d: circ(0.25), fill: '#34c759', stroke: '#ffffff', sw: 7, x: PHONE_HW - 0.02, y: PHONE_CY - PHONE_HH + 0.06, s: b },
-      { id: 'phBG', d: CALL_GLYPH, fill: '#ffffff', x: PHONE_HW - 0.02, y: PHONE_CY - PHONE_HH + 0.06, s: b * 0.95 },
-    );
     // talking: who speaks swaps every few seconds; his words push waves out of the speaker
     const tt = Math.max(0, ans - 0.6), mine = Math.floor(tt / 2.6) % 2 === 1, lv = tt > 0 ? clamp(0.5 + 0.5 * Math.sin(t * 7.3) * Math.sin(t * 2.3 + 1)) : 0;
-    if (ans > 0.4) for (let i = 0; i < 3; i++) {
-      const q = (t * 1.25 + i / 3) % 1;
-      props.push({ id: 'phW' + i, d: arcD(0.22 + 0.4 * q, rad(-145), rad(-35)), stroke: 'body', sw: 8, cap: 'round', y: PHONE_CY - PHONE_HH + 0.02, opacity: Math.sin(Math.PI * q) * (mine ? 0.5 + 0.5 * lv : 0.45) * clamp((ans - 0.4) * 3) });
+    // he answers: a live call pill pops up over the phone (a dark capsule, a green call button with
+    // the handset on the left, then green voice bars dancing to whoever is talking: taller and
+    // busier while he talks, calmer while he listens)
+    if (ans > 0) {
+      const pv = Ease.outBack(seg(ans, 0.05, 0.4), 2.2), py = PHONE_CY - PHONE_HH - 0.38, at = { y: py, s: pv, ax: 0, ay: 0.19 };
+      props.push({ id: 'phPill', d: rr(-0.56, -0.19, 1.12, 0.38, 0.19), fill: '#1d1d22', ...at });
+      props.push({ id: 'phCall', d: circ(0.14), fill: '#34c759', x: -0.37, ...at, ax: 0.37 });
+      props.push({ id: 'phCallG', d: CALL_GLYPH_S, fill: '#ffffff', x: -0.37, ...at, ax: 0.37 });
+      const on = clamp((ans - 0.35) * 3);
+      for (let i = 0; i < 7; i++) {
+        const w = Math.abs(Math.sin(t * (8.5 + i * 1.9) + i * 1.3) * (0.55 + 0.45 * Math.sin(t * 2.9 + i * 0.8)));
+        const h = 0.045 + (mine ? 0.22 * (0.35 + 0.65 * lv) : 0.11) * w * on;
+        props.push({ id: 'phV' + i, d: rr(-0.022, -h / 2, 0.044, h, 0.022), fill: '#34c759', x: -0.15 + i * 0.085, ...at, ax: 0.15 - i * 0.085 });
+      }
     }
     const wide = ringing ? 1 : 1 - seg(ans, 0, 0.3), happy = ans > 0.05 && ans < 0.85;
     const nod = Math.sin(Math.PI * seg(tt % 2.6, 1.7, 2.2)) * (mine ? 0 : 1);

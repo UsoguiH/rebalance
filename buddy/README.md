@@ -72,9 +72,9 @@ single file you can open anywhere or drop into a project. Rebuild it with `pytho
   - **On a call** (a morph): his body flows into a smartphone standing up, his eyes on its face (a
     deeper rim, side buttons, a speaker slit and a home bar grow out of him). It rings first:
     shakes in bursts, rings flash out of both sides, his eyes go wide. He answers with a hop and
-    ^ ^, a green call badge pops on its corner, then he talks: sound waves roll out of the speaker
-    in the rhythm of the talk, his body pulsing with his own words and still while he listens,
-    a nod now and then. The status counts up ("On a call · 1:05").
+    ^ ^, and a live call pill pops up over the phone: a dark capsule with a green call button and
+    green voice bars dancing to whoever is talking (taller and busier while he talks, his body
+    pulsing with his words; calmer while he listens, with a nod now and then). The status counts up ("On a call · 1:05").
   - **Calling for you** (a morph): the same phone; three dots light up in turn under his eyes as
     it dials, then it rings out (rings from both sides, a little shake) while he waits, hopeful.
   - **Voice memo**: a red record light pulses on his shoulder and a waveform scrolls out beside him.
