@@ -1,0 +1,419 @@
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+
+// One visual language for every piece of chrome:
+// white pills and circles that float on soft shadows, dark rounded popovers with grey
+// glyphs, and soft grey status pills. Motion is springy with a short blur on the way in.
+
+export const FONT =
+  "Inter, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif";
+export const spring = {
+  type: "spring" as const,
+  stiffness: 500,
+  damping: 32,
+  mass: 0.9,
+};
+export const pop = {
+  initial: { opacity: 0, scale: 0.92, filter: "blur(6px)" },
+  animate: { opacity: 1, scale: 1, filter: "blur(0px)" },
+  exit: { opacity: 0, scale: 0.94, filter: "blur(6px)" },
+  transition: { ...spring, opacity: { duration: 0.18 } },
+};
+
+export const ink = {
+  dark: "#2c2c2e",
+  darkHover: "#3a3a3c",
+  mute: "#a1a1a6",
+  soft: "#f2f2f3",
+  line: "rgba(0,0,0,0.06)",
+  green: "#4cc95e",
+};
+
+export const whitePill: CSSProperties = {
+  background: "rgba(255,255,255,0.92)",
+  backdropFilter: "blur(24px) saturate(180%)",
+  WebkitBackdropFilter: "blur(24px) saturate(180%)",
+  border: "1px solid rgba(0,0,0,0.04)",
+  boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)",
+};
+
+// ---------- glyphs (24px, stroke) ----------
+const G: Record<string, string> = {
+  back: "M15 5l-7 7 7 7",
+  more: "M5 12h.01M12 12h.01M19 12h.01",
+  search: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4",
+  plus: "M12 5v14M5 12h14",
+  copy: "M9 9h10v10H9zM5 15V5h10",
+  claude:
+    "M12 3v4M12 17v4M3 12h4M17 12h4M5.6 5.6l2.8 2.8M15.6 15.6l2.8 2.8M5.6 18.4l2.8-2.8M15.6 8.4l2.8-2.8",
+  star: "M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8-4.3-4.1 5.9-.9z",
+  expand: "M14 4h6v6M10 20H4v-6M20 4l-7 7M4 20l7-7",
+  trash: "M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3",
+  box: "M21 8l-9-5-9 5v8l9 5 9-5zM3 8l9 5 9-5M12 13v8",
+  enter: "M5 12h14M13 6l6 6-6 6",
+  arrowUpRight: "M7 17L17 7M8 7h9v9",
+  check: "M5 12.5l4.5 4.5L19 7",
+  card: "M3 6h18v12H3zM7 10h4M7 14h7",
+  layers: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  close: "M6 6l12 12M18 6L6 18",
+  alert:
+    "M12 8v5M12 16.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",
+  phone:
+    "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
+  monitor: "M3 5h18v11H3zM9 20h6M12 16v4",
+};
+
+export function Glyph({
+  name,
+  size = 20,
+  stroke = 2,
+  style,
+}: {
+  name: keyof typeof G | string;
+  size?: number;
+  stroke?: number;
+  style?: CSSProperties;
+}) {
+  return (
+    <svg
+      width={size}
+      height={size}
+      viewBox="0 0 24 24"
+      fill="none"
+      stroke="currentColor"
+      strokeWidth={stroke}
+      strokeLinecap="round"
+      strokeLinejoin="round"
+      style={style}
+      aria-hidden
+    >
+      <path d={G[name] ?? G.box} />
+    </svg>
+  );
+}
+
+// ---------- buttons ----------
+export function Circle({
+  children,
+  onClick,
+  label,
+  active,
+  size = 48,
+  style,
+}: {
+  children: ReactNode;
+  onClick: () => void;
+  label: string;
+  active?: boolean;
+  size?: number;
+  style?: CSSProperties;
+}) {
+  return (
+    <motion.button
+      onClick={onClick}
+      aria-label={label}
+      title={label}
+      whileHover={{ scale: 1.04 }}
+      whileTap={{ scale: 0.92 }}
+      transition={spring}
+      style={{
+        ...whitePill,
+        width: size,
+        height: size,
+        borderRadius: 999,
+        display: "grid",
+        placeItems: "center",
+        color: "#111",
+        flex: "none",
+        background: active ? "#fff" : whitePill.background,
+        ...style,
+      }}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+export function GreenButton({
+  children,
+  onClick,
+  disabled,
+  type = "button",
+}: {
+  children: ReactNode;
+  onClick?: () => void;
+  disabled?: boolean;
+  type?: "button" | "submit";
+}) {
+  return (
+    <motion.button
+      type={type}
+      onClick={onClick}
+      disabled={disabled}
+      whileTap={disabled ? undefined : { scale: 0.97 }}
+      animate={{ opacity: disabled ? 0.45 : 1 }}
+      style={{
+        width: "100%",
+        height: 58,
+        borderRadius: 999,
+        border: "none",
+        background: ink.green,
+        color: "#fff",
+        fontSize: 18,
+        fontWeight: 600,
+        fontFamily: FONT,
+        cursor: disabled ? "default" : "pointer",
+      }}
+    >
+      {children}
+    </motion.button>
+  );
+}
+
+// ---------- dark popover menu ----------
+export type MenuItem = {
+  label: string;
+  icon: string;
+  run: () => void;
+  danger?: boolean;
+};
+
+export function DarkMenu({
+  open,
+  items,
+  onClose,
+  style,
+  origin = "bottom center",
+}: {
+  open: boolean;
+  items: MenuItem[];
+  onClose: () => void;
+  style?: CSSProperties;
+  origin?: string;
+}) {
+  const ref = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    if (!open) return;
+    const k = (e: KeyboardEvent) =>
+      e.key === "Escape" && (e.stopPropagation(), onClose());
+    const c = (e: PointerEvent) =>
+      !ref.current?.contains(e.target as Node) && onClose();
+    window.addEventListener("keydown", k, true);
+    const t = setTimeout(() => window.addEventListener("pointerdown", c), 0);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("keydown", k, true);
+      window.removeEventListener("pointerdown", c);
+    };
+  }, [open, onClose]);
+  return (
+    <AnimatePresence>
+      {open && (
+        <motion.div
+          ref={ref}
+          {...pop}
+          style={{
+            position: "absolute",
+            zIndex: 200,
+            minWidth: 236,
+            padding: 8,
+            borderRadius: 28,
+            background: "rgba(44,44,46,0.97)",
+            boxShadow: "0 20px 50px rgba(0,0,0,0.28)",
+            transformOrigin: origin,
+            fontFamily: FONT,
+            ...style,
+          }}
+        >
+          {items.map((it, i) => (
+            <motion.button
+              key={it.label}
+              initial={{ opacity: 0, y: 4 }}
+              animate={{ opacity: 1, y: 0 }}
+              transition={{ delay: 0.025 * i, ...spring }}
+              whileHover={{ backgroundColor: ink.darkHover }}
+              whileTap={{ scale: 0.97 }}
+              onClick={() => {
+                onClose();
+                it.run();
+              }}
+              style={{
+                display: "flex",
+                width: "100%",
+                alignItems: "center",
+                gap: 14,
+                height: 52,
+                padding: "0 16px",
+                borderRadius: 20,
+                border: "none",
+                background: "transparent",
+                color: it.danger ? "#ff6961" : "#fff",
+                fontSize: 16,
+                fontWeight: 500,
+                fontFamily: FONT,
+                cursor: "pointer",
+                textAlign: "left",
+              }}
+            >
+              <span
+                style={{
+                  color: it.danger ? "#ff6961" : ink.mute,
+                  display: "grid",
+                }}
+              >
+                <Glyph name={it.icon} size={21} />
+              </span>
+              {it.label}
+            </motion.button>
+          ))}
+        </motion.div>
+      )}
+    </AnimatePresence>
+  );
+}
+
+// ---------- dark tooltip with a tail ----------
+export function Tip({
+  icon = "card",
+  children,
+  tail = "bottom",
+  style,
+}: {
+  icon?: string;
+  children: ReactNode;
+  tail?: "bottom" | "top" | "none";
+  style?: CSSProperties;
+}) {
+  return (
+    <motion.div
+      {...pop}
+      style={{
+        position: "relative",
+        display: "flex",
+        alignItems: "center",
+        gap: 14,
+        padding: "14px 20px 14px 16px",
+        borderRadius: 24,
+        background: ink.dark,
+        color: "#c7c7cc",
+        fontSize: 15,
+        lineHeight: 1.35,
+        fontFamily: FONT,
+        boxShadow: "0 14px 34px rgba(0,0,0,0.22)",
+        ...style,
+      }}
+    >
+      <span
+        style={{
+          flex: "none",
+          width: 38,
+          height: 30,
+          borderRadius: 8,
+          background: "#fff",
+          color: ink.dark,
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <Glyph name={icon} size={19} stroke={2.2} />
+      </span>
+      <span style={{ minWidth: 0 }}>{children}</span>
+      {tail !== "none" && (
+        <span
+          style={{
+            position: "absolute",
+            right: 72,
+            [tail === "bottom" ? "bottom" : "top"]: -7,
+            width: 16,
+            height: 16,
+            background: ink.dark,
+            transform: "rotate(45deg)",
+            borderRadius: 3,
+          }}
+        />
+      )}
+    </motion.div>
+  );
+}
+
+/** Bold words inside a tip read white, the rest stays grey. */
+export const B = ({ children }: { children: ReactNode }) => (
+  <b style={{ color: "#fff", fontWeight: 600 }}>{children}</b>
+);
+
+// ---------- soft grey status pill ----------
+export function StatusPill({
+  icon,
+  tone,
+  children,
+  action,
+}: {
+  icon: string;
+  tone: string;
+  children: ReactNode;
+  action?: { label: string; run: () => void };
+}) {
+  return (
+    <div
+      style={{
+        display: "flex",
+        alignItems: "center",
+        gap: 12,
+        height: 54,
+        padding: action ? "0 8px 0 22px" : "0 26px 0 22px",
+        borderRadius: 999,
+        background: ink.soft,
+        boxShadow: "0 10px 30px rgba(0,0,0,0.08)",
+        fontFamily: FONT,
+      }}
+    >
+      <span
+        style={{
+          flex: "none",
+          width: 24,
+          height: 24,
+          borderRadius: 999,
+          background: tone,
+          color: "#fff",
+          display: "grid",
+          placeItems: "center",
+        }}
+      >
+        <Glyph name={icon} size={14} stroke={2.6} />
+      </span>
+      <span
+        style={{
+          fontSize: 16,
+          fontWeight: 600,
+          color: "#111",
+          whiteSpace: "nowrap",
+          overflow: "hidden",
+          textOverflow: "ellipsis",
+          maxWidth: "62vw",
+        }}
+      >
+        {children}
+      </span>
+      {action && (
+        <motion.button
+          whileTap={{ scale: 0.95 }}
+          onClick={action.run}
+          style={{
+            height: 38,
+            padding: "0 16px",
+            borderRadius: 999,
+            border: "none",
+            background: "#111",
+            color: "#fff",
+            fontSize: 14,
+            fontWeight: 600,
+            fontFamily: FONT,
+            cursor: "pointer",
+          }}
+        >
+          {action.label}
+        </motion.button>
+      )}
+    </div>
+  );
+}

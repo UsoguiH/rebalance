@@ -1,93 +1,123 @@
-import { useEffect, useMemo, useState } from "react";
+import { useEffect } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
-import { allRooms, boot, useStore } from "./lib/store";
-import { backToMap, getUi, overlayOpen, setUi, useUi } from "./lib/ui";
+import { addItems, boot, toast, useStore } from "./lib/store";
+import { getUi, openAdd, openSearch, overlayOpen, setUi, useUi } from "./lib/ui";
 import { starterPack, stressPack } from "./seed";
-import { World } from "./world/World";
-import { WorldHud } from "./world/WorldHud";
-import { RoomView } from "./components/RoomView";
-import { Finder } from "./finder/Finder";
-import { LOBBY_ID } from "./rooms";
-import { Inspector } from "./components/Inspector";
-import { CommandPalette } from "./components/CommandPalette";
-import { AddDialog } from "./components/AddDialog";
-import { HelpDialog, RoomDialog, SettingsDialog } from "./components/Dialogs";
-import { Hud, Toasts } from "./components/Hud";
-import { Icon } from "./components/Icon";
+import { Home } from "./screens/Home";
+import { Room } from "./screens/Room";
+import { TopBar } from "./ui/TopBar";
+import { Search } from "./ui/Search";
+import { Sheets } from "./ui/Sheets";
+import { FullView } from "./ui/FullView";
+import { Toasts } from "./ui/Toasts";
+import { stageUp, SwitchFx, UP } from "./ui/Switcher";
+import { FONT } from "./ui/kit";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
-// so the map, the rooms and search all have real weight from minute one.
+// so the shelves and search have real weight from minute one.
 const firstLaunch = async () => [...(await starterPack()), ...stressPack(1200)];
 
 export default function App() {
-  const ready = useStore((s) => s.ready);
+  // the shelves wait for the first-launch starter pack, so they build once, full
+  const ready = useStore((s) => s.ready && (s.seeded || s.items.length > 0));
   const screen = useUi((u) => u.screen);
   const roomId = useUi((u) => u.roomId);
+  const focusId = useUi((u) => u.focusId);
+  const switching = useUi((u) => u.switching);
 
   useEffect(() => {
     boot(firstLaunch);
   }, []);
 
-  // Global shortcuts
+  // ⌘K or / searches, N adds
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "k") {
         e.preventDefault();
-        setUi((u) => ({ palette: !u.palette, paletteQuery: "" }));
+        setUi((u) => ({ search: !u.search }));
         return;
       }
       if (overlayOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
       if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable]")) return;
-      if (e.key === "?") setUi({ help: true });
-      else if ((e.key === "n" || e.key === "N") && getUi().screen === "map") {
-        e.preventDefault(); // don't let the keystroke land in the editor that opens
-        setUi({ add: {} });
+      if (e.key === "/") {
+        e.preventDefault();
+        openSearch();
+      } else if (e.key === "n" || e.key === "N") {
+        e.preventDefault();
+        const u = getUi();
+        openAdd(u.screen === "room" ? (u.roomId ?? undefined) : undefined);
       }
-      else if (e.key === "m" && getUi().screen === "room") backToMap();
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, []);
 
-  // Paste code anywhere → straight into the add dialog.
+  // paste code anywhere: straight into the add form
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (overlayOpen()) return;
-      if ((e.target as HTMLElement)?.closest("input,textarea,[contenteditable]")) return;
+      if (overlayOpen() || (e.target as HTMLElement)?.closest("input,textarea,[contenteditable]")) return;
       const text = e.clipboardData?.getData("text") ?? "";
-      if (text.length > 40 && /[<>{}]/.test(text)) setUi({ add: { code: text, room: getUi().screen === "room" ? getUi().roomId ?? undefined : undefined } });
+      if (text.length > 40 && /[<>{}]/.test(text)) {
+        const u = getUi();
+        openAdd(u.screen === "room" ? (u.roomId ?? undefined) : undefined, text);
+      }
     };
     window.addEventListener("paste", onPaste);
     return () => window.removeEventListener("paste", onPaste);
   }, []);
 
+  // drop files: each one becomes a component
+  useEffect(() => {
+    const over = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files") && e.preventDefault();
+    const drop = async (e: DragEvent) => {
+      const files = [...(e.dataTransfer?.files ?? [])];
+      if (!files.length) return;
+      e.preventDefault();
+      const u = getUi();
+      const room = u.screen === "room" ? (u.roomId ?? undefined) : undefined;
+      const parts = await Promise.all(files.map(async (f) => ({ code: await f.text(), name: f.name.replace(/\.\w+$/, ""), room })));
+      const { added, duplicates } = addItems(parts);
+      toast(added.length ? `${added.length} component${added.length > 1 ? "s" : ""} added` : duplicates ? "Already stored" : "Nothing to add", undefined, added.length ? "ok" : "warn");
+    };
+    window.addEventListener("dragover", over);
+    window.addEventListener("drop", drop);
+    return () => {
+      window.removeEventListener("dragover", over);
+      window.removeEventListener("drop", drop);
+    };
+  }, []);
+
   return (
     <MotionConfig reducedMotion="user">
-      <div className="relative h-full w-full overflow-hidden">
-        <AnimatePresence mode="wait">{!ready && <Boot key="boot" />}</AnimatePresence>
+      <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#f0f0f0", fontFamily: FONT }}>
+        <AnimatePresence>{!ready && <Boot key="boot" />}</AnimatePresence>
         {ready && (
           <>
-            {/* The 3D world stays mounted (paused) while you're inside a room, so you come back out at the same door. */}
-            <World active={screen === "map"} />
-            {screen === "map" && <WorldHud />}
-            <AnimatePresence>
-              {screen === "room" && (
-                <motion.div key="room-shell" className="absolute inset-0 z-20 bg-ink-950" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <RoomShell key={"room-" + roomId} />
-                </motion.div>
-              )}
-            </AnimatePresence>
-            <Hud />
+            <motion.div
+              style={{ position: "absolute", inset: 0, transformOrigin: "50% 55%" }}
+              animate={switching ? stageUp : { scale: 1, y: 0, filter: "grayscale(0) blur(0px)" }}
+              transition={switching ? { duration: UP.duration, times: UP.times, ease: "circOut" } : { duration: 0 }}
+            >
+              <AnimatePresence mode="wait">
+                {screen === "home" ? (
+                  <motion.div key="home" style={{ position: "absolute", inset: 0 }} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.08, filter: "blur(6px)" }} transition={{ duration: 0.32, ease: [0.3, 0, 0.2, 1] }}>
+                    <Home />
+                  </motion.div>
+                ) : (
+                  <motion.div key={"room-" + roomId} style={{ position: "absolute", inset: 0 }} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.94, filter: "blur(6px)" }} transition={{ duration: 0.32, ease: [0.3, 0, 0.2, 1] }}>
+                    <Room roomId={roomId!} focusId={focusId} />
+                  </motion.div>
+                )}
+              </AnimatePresence>
+            </motion.div>
+            <TopBar />
+            <SwitchFx />
+            <Search />
+            <FullView />
+            <Sheets />
+            <Toasts />
           </>
         )}
-        <Inspector />
-        <CommandPalette />
-        <AddDialog />
-        <RoomDialog />
-        <SettingsDialog />
-        <HelpDialog />
-        <DropZone />
-        <Toasts />
       </div>
     </MotionConfig>
   );
@@ -95,132 +125,11 @@ export default function App() {
 
 function Boot() {
   return (
-    <motion.div className="absolute inset-0 z-50 grid place-items-center bg-ink-950" exit={{ opacity: 0, transition: { duration: 0.4 } }}>
-      <div className="flex flex-col items-center">
-        <motion.div
-          animate={{ rotate: 360 }}
-          transition={{ repeat: Infinity, duration: 2.4, ease: "linear" }}
-          className="grid h-16 w-16 place-items-center rounded-2xl bg-fg shadow-[0_0_60px_-5px] shadow-hot"
-        >
-          <svg viewBox="0 0 24 24" className="h-8 w-8 fill-hot">
-            <path d="M12 2 4 20l8-4 8 4z" />
-          </svg>
-        </motion.div>
-        <p className="mt-6 font-display text-sm uppercase tracking-[0.3em] text-ink-300">Loading the world</p>
+    <motion.div exit={{ opacity: 0, transition: { duration: 0.3 } }} style={{ position: "absolute", inset: 0, zIndex: 500, display: "grid", placeItems: "center", background: "#f0f0f0" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, height: 54, padding: "0 24px 0 20px", borderRadius: 999, background: "#f2f2f3", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
+        <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 20, height: 20, borderRadius: 999, border: "2.5px solid #d1d1d6", borderTopColor: "#111" }} />
+        <span style={{ fontSize: 16, fontWeight: 600, color: "#111" }}>Opening your warehouses</span>
       </div>
     </motion.div>
   );
-}
-
-function DropZone() {
-  const [over, setOver] = useState(false);
-  useEffect(() => {
-    let depth = 0;
-    const hasFiles = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files");
-    const enter = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      depth++;
-      setOver(true);
-    };
-    const leave = () => {
-      depth = Math.max(0, depth - 1);
-      if (!depth) setOver(false);
-    };
-    const overFn = (e: DragEvent) => hasFiles(e) && e.preventDefault();
-    const drop = (e: DragEvent) => {
-      if (!hasFiles(e)) return;
-      e.preventDefault();
-      depth = 0;
-      setOver(false);
-      const files = [...(e.dataTransfer?.files ?? [])];
-      if (files.length) setUi({ add: { files } });
-    };
-    window.addEventListener("dragenter", enter);
-    window.addEventListener("dragleave", leave);
-    window.addEventListener("dragover", overFn);
-    window.addEventListener("drop", drop);
-    return () => {
-      window.removeEventListener("dragenter", enter);
-      window.removeEventListener("dragleave", leave);
-      window.removeEventListener("dragover", overFn);
-      window.removeEventListener("drop", drop);
-    };
-  }, []);
-  return (
-    <AnimatePresence>
-      {over && (
-        <motion.div initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="pointer-events-none fixed inset-0 z-[70] grid place-items-center bg-paper/70 backdrop-blur-sm">
-          <motion.div initial={{ scale: 0.9 }} animate={{ scale: 1 }} className="flex flex-col items-center rounded-[32px] border-2 border-dashed border-hot/60 px-16 py-12 text-center">
-            <motion.span animate={{ y: [0, -10, 0] }} transition={{ repeat: Infinity, duration: 1.2 }} className="text-hot">
-              <Icon name="upload" size={44} />
-            </motion.span>
-            <p className="mt-4 font-display text-2xl font-semibold">Drop to store</p>
-            <p className="mt-1 text-sm text-hot">.jsx · .tsx · .html · or a backup .json. Each file is sorted into a room automatically.</p>
-          </motion.div>
-        </motion.div>
-      )}
-    </AnimatePresence>
-  );
-}
-
-/** Inside a warehouse: the monitor hall by default, the plain grid one key away (G). */
-// localStorage can throw inside sandboxed frames; a remembered view is only a nicety
-const ls = {
-  get: (k: string) => {
-    try {
-      return localStorage.getItem(k);
-    } catch {
-      return null;
-    }
-  },
-  set: (k: string, v: string) => {
-    try {
-      localStorage.setItem(k, v);
-    } catch {
-      /* ignore */
-    }
-  },
-};
-
-function RoomShell() {
-  const roomId = useUi((u) => u.roomId) ?? LOBBY_ID;
-  const items = useStore((s) => s.items);
-  const customRooms = useStore((s) => s.customRooms);
-  const room = useMemo(() => allRooms().map.get(roomId), [roomId, customRooms]); // eslint-disable-line react-hooks/exhaustive-deps
-  const inRoom = useMemo(() => items.filter((i) => i.room === roomId), [items, roomId]);
-  const [list, setList] = useState(() => ls.get("atlas.view") === "list");
-  const set = (v: boolean) => {
-    ls.set("atlas.view", v ? "list" : "shelves");
-    setList(v);
-  };
-  useEffect(() => {
-    const on = (e: KeyboardEvent) => {
-      if (e.key !== "l" || overlayOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement)?.closest("input,textarea")) return;
-      setList((v) => {
-        ls.set("atlas.view", v ? "shelves" : "list");
-        return !v;
-      });
-    };
-    const flip = () => set(!list);
-    window.addEventListener("keydown", on);
-    window.addEventListener("atlas:view", flip);
-    return () => {
-      window.removeEventListener("keydown", on);
-      window.removeEventListener("atlas:view", flip);
-    };
-  }); // eslint-disable-line react-hooks/exhaustive-deps
-  // the lobby holds everything: too many for shelves, so it stays a searchable list
-  if (roomId === LOBBY_ID || !room || !inRoom.length || list) {
-    return (
-      <>
-        <RoomView />
-        {roomId !== LOBBY_ID && inRoom.length > 0 && (
-          <button onClick={() => set(false)} className="fixed bottom-6 left-1/2 z-30 h-11 -translate-x-1/2 rounded-full bg-black px-6 text-sm font-semibold text-white" title="L">
-            Shelves
-          </button>
-        )}
-      </>
-    );
-  }
-  return <Finder key={roomId} items={inRoom} roomName={room.name} />;
 }

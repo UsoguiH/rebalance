@@ -119,7 +119,7 @@ export async function boot(seed: () => Promise<Partial<Item>[]>) {
     }
   } catch (e) {
     console.error(e);
-    set({ ready: true });
+    set({ ready: true, seeded: true });
     toast("Storage unavailable", "Your browser blocked IndexedDB, so nothing will be saved.", "warn");
   }
 }

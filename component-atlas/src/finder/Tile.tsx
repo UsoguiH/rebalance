@@ -1,10 +1,10 @@
-import { useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useFrame, type ThreeEvent } from "@react-three/fiber";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
+import { useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
 import { Html, Text } from "@react-three/drei";
 import * as THREE from "three";
 import { easing } from "maath";
 import fontUrl from "@fontsource/space-grotesk/files/space-grotesk-latin-500-normal.woff?url";
-import { CONFIG } from "./config";
+import { CONFIG, DEFAULT_CONFIG } from "./config";
 import { rigState, type Tile as TileData } from "./state";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import type { PreviewBg } from "../lib/preview";
@@ -49,6 +49,52 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
   const isSleep = useRef(false);
   const wasDimmedByFocus = useRef(false);
   const dims = useRef<{ w: number; h: number } | null>(null);
+
+  // the name pill is a plain DOM node over the canvas, placed from the card's projected position
+  const labelGroup = useRef<THREE.Group>(null);
+  const labelRef = useRef<HTMLDivElement | null>(null);
+  const gl = useThree((st) => st.gl);
+  useEffect(() => {
+    if (!data.label) return;
+    const host = gl.domElement.parentElement;
+    if (!host) return;
+    if (!host.style.position) host.style.position = "relative";
+    const el = document.createElement("div");
+    el.className = "shelf-label";
+    el.style.cssText = "position:absolute;left:0;top:0;opacity:0;pointer-events:none;z-index:10;will-change:transform";
+    const b = document.createElement("b");
+    b.textContent = data.name;
+    el.appendChild(b);
+    if (data.caption) {
+      const sp = document.createElement("span");
+      sp.textContent = data.caption;
+      el.appendChild(sp);
+    }
+    host.appendChild(el);
+    labelRef.current = el;
+    return () => {
+      el.remove();
+      labelRef.current = null;
+    };
+  }, [gl, data.label, data.name, data.caption]);
+  const wp = useMemo(() => new THREE.Vector3(), []);
+  useFrame(({ camera, size }) => {
+    const el = labelRef.current;
+    if (!el || !labelGroup.current) return;
+    const vis = !!ref.current?.visible && !isSleep.current;
+    // the focused card's live preview sits a little proud of the poster, so its pill steps down
+    if (dims.current) labelGroup.current.position.y = -dims.current.h / 2 - (rigState.activeId === index ? 0.3 : 0.12);
+    labelGroup.current.getWorldPosition(wp).project(camera);
+    const on = vis && wp.z < 1;
+    el.style.opacity = on ? String(Math.min(1, mat()?.uOpacity ?? 1)) : "0";
+    if (!on) return;
+    el.style.transform = `translate(${((wp.x + 1) / 2) * size.width}px, ${((1 - wp.y) / 2) * size.height}px) translateX(-50%)`;
+    // never wider than the slot it sits under
+    const z = Math.max(1, rigState.camZ - (ref.current?.position.z ?? 0));
+    const px = (size.height / (2 * Math.tan((45 * Math.PI) / 360) * z)) * (CONFIG.itemSize + CONFIG.gap) * (ref.current?.scale.x ?? 1);
+    el.style.maxWidth = Math.max(64, px - 10) + "px";
+    el.classList.toggle("tight", px < 140);
+  });
 
   const mat = () => (imageRef.current?.material as any) ?? null; // eslint-disable-line @typescript-eslint/no-explicit-any
 
@@ -154,13 +200,16 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
     const smoothRatio = easing.cubic.inOut(zoomRatio);
     const distSq = x * x + y * y;
     const dist = Math.sqrt(distSq);
-    const targetCurveZ = -distSq * CONFIG.curvatureStrength * smoothRatio;
+    // a shelf seen from closer up curves less, so neighbours don't crowd each other
+    // a tall phone shelf bends less, or its top rows fold into each other
+    const curve = CONFIG.curvatureStrength * Math.min(1, CONFIG.zoomOut / DEFAULT_CONFIG.zoomOut) ** 2 * Math.min(1, (state.size.width / state.size.height) ** 2 * 1.5);
+    const targetCurveZ = -distSq * curve * smoothRatio;
     let rotX = 0;
     let rotY = 0;
     if (targetTransitionOpacity > 0.1) {
       const rotationIntensity = Math.min(dist * 0.4, 2.0) * smoothRatio;
-      rotX = y * CONFIG.curvatureStrength * CONFIG.rotationStrength * rotationIntensity;
-      rotY = -x * CONFIG.curvatureStrength * CONFIG.rotationStrength * rotationIntensity;
+      rotX = y * curve * CONFIG.rotationStrength * rotationIntensity;
+      rotY = -x * curve * CONFIG.rotationStrength * rotationIntensity;
     }
 
     // --- 6. Interaction ---
@@ -247,7 +296,7 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
   };
 
   const isActive = rigState.activeId === index;
-  const tags = data.tags.filter((t) => t !== "framer-motion").slice(0, 3);
+  const caption = data.caption ?? data.tags.filter((t) => t !== "framer-motion").slice(0, 3).map((t) => "#" + t).join("  ");
   return (
     <group ref={ref}>
       <mesh ref={hitRef} onPointerOver={() => setHovered(true)} onPointerOut={() => setHovered(false)} onClick={handleClick}>
@@ -258,14 +307,15 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
         <planeGeometry args={[1, 1, 16, 16]} />
         <holoCardMaterial transparent depthWrite={false} />
       </mesh>
-      {gridVisible && (
+      {data.label && <group ref={labelGroup} />}
+      {gridVisible && !data.label && (
         <>
           <Text ref={titleRef} font={fontUrl} position={[0, -1.3, 0.01]} fontSize={0.1} color="#000" anchorY="top" anchorX="center" maxWidth={2.5} fillOpacity={0}>
             {data.name}
           </Text>
-          {tags.length > 0 && (
+          {caption && (
             <Text ref={subRef} font={fontUrl} position={[0, -1.52, 0.01]} fontSize={0.09} color="#555" anchorY="top" anchorX="center" fillOpacity={0}>
-              {tags.map((t) => "#" + t).join("  ")}
+              {caption}
             </Text>
           )}
         </>

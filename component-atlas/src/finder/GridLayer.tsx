@@ -1,15 +1,15 @@
-import { useMemo, useState } from "react";
+import { useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CONFIG } from "./config";
-import { calculateGridDimensions, matchesFilter, type Tile as TileData } from "./state";
+import { calculateGridDimensions, matchesFilter, type Card, type Tile as TileData } from "./state";
 import { Tile } from "./Tile";
-import type { Item } from "../types";
 import type { PreviewBg } from "../lib/preview";
 
 /** One collection laid out as a grid. Mounts a few tiles per frame so switching never stutters. */
-export function GridLayer({ items, gridVisible, transitionStartTime, interactive, filter = "all", bg }: { items: Item[]; gridVisible: boolean; transitionStartTime: number; interactive: boolean; filter?: string; bg: PreviewBg }) {
+export function GridLayer({ items, gridVisible, transitionStartTime, interactive, filter = "all", bg }: { items: Card[]; gridVisible: boolean; transitionStartTime: number; interactive: boolean; filter?: string; bg: PreviewBg }) {
   const { mappedItems, filteredGridDims } = useMemo(() => {
     const spacing = CONFIG.itemSize + CONFIG.gap;
+    const rowSp = spacing + CONFIG.rowGap;
     const filteredCount = items.filter((it) => matchesFilter(it, filter)).length;
     const filteredDims = calculateGridDimensions(filteredCount);
     const originalDims = calculateGridDimensions(items.length);
@@ -21,12 +21,12 @@ export function GridLayer({ items, gridVisible, transitionStartTime, interactive
       if (matches) {
         const col = filteredIdx % CONFIG.gridCols;
         const row = Math.floor(filteredIdx / CONFIG.gridCols);
-        basePos = { x: col * spacing - filteredDims.width / 2 + spacing / 2, y: -(row * spacing) + filteredDims.height / 2 - spacing / 2 };
+        basePos = { x: col * spacing - filteredDims.width / 2 + spacing / 2, y: -(row * rowSp) + filteredDims.height / 2 - rowSp / 2 };
         filteredIdx++;
       } else {
         const col = i % CONFIG.gridCols;
         const row = Math.floor(i / CONFIG.gridCols);
-        basePos = { x: col * spacing - originalDims.width / 2 + spacing / 2, y: -(row * spacing) + originalDims.height / 2 - spacing / 2 };
+        basePos = { x: col * spacing - originalDims.width / 2 + spacing / 2, y: -(row * rowSp) + originalDims.height / 2 - rowSp / 2 };
       }
       return { ...it, index: i, randomDelay: Math.random() * maxDelay, basePos, matchesFilter: matches };
     });
@@ -34,6 +34,8 @@ export function GridLayer({ items, gridVisible, transitionStartTime, interactive
   }, [items, filter, gridVisible]);
 
   const [mountedCount, setMountedCount] = useState(gridVisible ? 0 : items.length);
+  // a tile that has been shown stays mounted even if the list grows in front of it
+  const shown = useRef(new Set<string>());
   useFrame(() => {
     if (mountedCount < mappedItems.length) setMountedCount((prev) => Math.min(prev + 5, mappedItems.length));
   });
@@ -41,7 +43,7 @@ export function GridLayer({ items, gridVisible, transitionStartTime, interactive
   return (
     <>
       {mappedItems.map((t, i) =>
-        i > mountedCount ? null : (
+        i > mountedCount && !shown.current.has(t.id) ? null : (shown.current.add(t.id), (
           <Tile
             key={t.id}
             data={t}
@@ -54,7 +56,7 @@ export function GridLayer({ items, gridVisible, transitionStartTime, interactive
             gridHeight={filteredGridDims.height}
             bg={bg}
           />
-        ),
+        )),
       )}
     </>
   );

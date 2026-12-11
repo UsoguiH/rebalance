@@ -1,35 +1,22 @@
 import { useSyncExternalStore } from "react";
 
-export type Screen = "map" | "room";
+export type Screen = "home" | "room";
+export type Sheet = null | { kind: "build" } | { kind: "add"; room?: string; code?: string };
 
 export interface Ui {
   screen: Screen;
   roomId: string | null;
-  /** Room tile selected on the map (where the explorer stands). */
-  mapFocus: string;
-  inspectId: string | null;
-  inspectList: string[];
-  palette: boolean;
-  paletteQuery: string;
-  add: null | { files?: File[]; code?: string; room?: string };
-  roomDialog: null | { editId?: string };
-  settings: boolean;
-  help: boolean;
+  /** Component to fly to once a warehouse opens (from search, or after adding). */
+  focusId: string | null;
+  search: boolean;
+  sheet: Sheet;
+  /** The character-switch camera move is playing. */
+  switching: boolean;
+  /** A component is open full screen. */
+  fullId: string | null;
 }
 
-let ui: Ui = {
-  screen: "map",
-  roomId: null,
-  mapFocus: "lobby",
-  inspectId: null,
-  inspectList: [],
-  palette: false,
-  paletteQuery: "",
-  add: null,
-  roomDialog: null,
-  settings: false,
-  help: false,
-};
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, switching: false, fullId: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -47,11 +34,10 @@ export function useUi<T>(sel: (u: Ui) => T): T {
   );
 }
 
-export const enterRoom = (roomId: string) => setUi({ screen: "room", roomId, mapFocus: roomId });
-export const backToMap = () => setUi({ screen: "map", inspectId: null });
-export const inspect = (id: string, list?: string[]) => setUi((u) => ({ inspectId: id, inspectList: list ?? (u.inspectList.includes(id) ? u.inspectList : [id]) }));
-export const closeInspector = () => setUi({ inspectId: null });
-export const openPalette = (q = "") => setUi({ palette: true, paletteQuery: q });
+export const enterRoom = (roomId: string, focusId: string | null = null) => setUi({ screen: "room", roomId, focusId, search: false, sheet: null });
+export const goHome = () => setUi({ screen: "home", focusId: null, fullId: null });
+export const openSearch = () => setUi({ search: true });
+export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code } });
 
-/** True while any overlay owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.inspectId || u.palette || u.add || u.roomDialog || u.settings || u.help);
+/** True while something above the shelves owns the keyboard. */
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.switching || u.fullId);

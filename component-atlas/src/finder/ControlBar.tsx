@@ -1,10 +1,11 @@
-import type { CSSProperties, ReactNode } from "react";
+import { useState, type CSSProperties, type ReactNode } from "react";
+import { DarkMenu, FONT as UI_FONT, Glyph, whitePill, type MenuItem } from "../ui/kit";
 import { AnimatePresence, motion } from "framer-motion";
 
 // The demo's "island" control bar: one glass pill that morphs between three states —
 // browsing (zoom + collections + filters), zoomed in (just −), and a selection (one action).
 const islandTransition = { type: "spring" as const, stiffness: 500, damping: 30, mass: 1 };
-const FONT = "'Helvetica Neue', Helvetica, Arial, sans-serif";
+const FONT = UI_FONT;
 
 export type Choice = { id: string; label: string };
 
@@ -21,6 +22,7 @@ export function ControlBar({
   onFilter,
   action,
   secondary,
+  menu,
 }: {
   collections: Choice[];
   current: string;
@@ -34,8 +36,10 @@ export function ControlBar({
   onFilter: (id: string) => void;
   action: { label: string; run: () => void };
   secondary?: { label: string; run: () => void };
+  menu?: MenuItem[];
 }) {
   const showFilters = filters.length > 1;
+  const [menuOpen, setMenuOpen] = useState(false);
   return (
     <div className="control-bar-container" style={{ position: "fixed", bottom: 40, left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 100, pointerEvents: "none", fontFamily: FONT }}>
       <motion.div
@@ -43,12 +47,8 @@ export function ControlBar({
         layout
         transition={islandTransition}
         style={{
-          background: "linear-gradient(135deg, rgba(255, 240, 235, 0.4) 0%, rgba(255, 255, 255, 0.3) 50%, rgba(245, 235, 255, 0.4) 100%)",
-          backdropFilter: "blur(40px) saturate(200%)",
-          WebkitBackdropFilter: "blur(40px) saturate(200%)",
+          ...whitePill,
           borderRadius: 32,
-          border: "1px solid rgba(255, 255, 255, 0.3)",
-          boxShadow: "0 8px 32px rgba(0, 0, 0, 0.1), inset 0 1px 0 rgba(255, 255, 255, 0.5)",
           padding: 6,
           display: "flex",
           alignItems: "center",
@@ -67,6 +67,18 @@ export function ControlBar({
               transition={{ ...islandTransition, opacity: { duration: 0.2 } }}
               style={{ display: "flex", alignItems: "center", gap: 4 }}
             >
+              {menu && menu.length > 0 && (
+                <motion.button
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="control-button"
+                  aria-label="More"
+                  whileHover={{ backgroundColor: "rgba(0,0,0,0.05)" }}
+                  whileTap={{ scale: 0.9 }}
+                  style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: menuOpen ? "rgba(0,0,0,0.06)" : "transparent", color: "#111", display: "grid", placeItems: "center", cursor: "pointer" }}
+                >
+                  <Glyph name="more" size={22} stroke={3} />
+                </motion.button>
+              )}
               {secondary && (
                 <motion.button
                   onClick={secondary.run}
@@ -149,6 +161,13 @@ export function ControlBar({
         </AnimatePresence>
       </motion.div>
 
+      <DarkMenu
+        open={menuOpen && hasActiveSelection && !!menu}
+        items={menu ?? []}
+        onClose={() => setMenuOpen(false)}
+        style={{ bottom: 66, left: "50%", marginLeft: -118, pointerEvents: "auto" }}
+      />
+
       {/* phones: filters ride above the bar */}
       <AnimatePresence>
         {showFilters && !isZoomedIn && !hasActiveSelection && (
@@ -164,12 +183,8 @@ export function ControlBar({
               style={{
                 display: "flex",
                 justifyContent: "center",
-                background: "rgba(255, 255, 255, 0.85)",
-                backdropFilter: "blur(40px) saturate(200%)",
-                WebkitBackdropFilter: "blur(40px) saturate(200%)",
+                ...whitePill,
                 borderRadius: 20,
-                border: "1px solid rgba(255, 255, 255, 0.3)",
-                boxShadow: "0 4px 20px rgba(0, 0, 0, 0.08)",
                 padding: "6px 8px",
                 gap: 4,
                 pointerEvents: "auto",
@@ -267,12 +282,8 @@ export function TabButton({ children, isActive, onClick, layoutId = "activeTabIn
           style={{
             position: "absolute",
             inset: 0,
-            background: "rgba(255, 255, 255, 0.6)",
-            backdropFilter: "blur(20px)",
-            WebkitBackdropFilter: "blur(20px)",
+            background: "#f0f0f1",
             borderRadius: 20,
-            border: "1px solid rgba(255, 255, 255, 0.4)",
-            boxShadow: "0 2px 8px rgba(0,0,0,0.06), inset 0 1px 0 rgba(255, 255, 255, 0.6)",
             zIndex: -1,
           }}
         />

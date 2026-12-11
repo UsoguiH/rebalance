@@ -26,13 +26,25 @@ export function resetRig() {
 export const calculateGridDimensions = (count: number) => {
   const rows = Math.ceil(count / CONFIG.gridCols);
   const spacing = CONFIG.itemSize + CONFIG.gap;
-  return { width: CONFIG.gridCols * spacing, height: rows * spacing };
+  return { width: CONFIG.gridCols * spacing, height: rows * (spacing + CONFIG.rowGap) };
+};
+
+/** What a shelf holds: a component, or something dressed as one (a warehouse, the "new" tile). */
+export type Card = Item & {
+  /** Second caption line under the picture; defaults to the tags. */
+  caption?: string;
+  /** Shown whatever chip is picked. */
+  always?: boolean;
+  /** Name pill always visible under the picture (warehouses), not only when focused. */
+  label?: boolean;
+  /** A warehouse tile on the home shelf points at its warehouse. */
+  roomRef?: string;
 };
 
 /** "all" or a tag: the chip filter inside a collection. */
-export const matchesFilter = (item: Item, filter: string) => filter === "all" || item.tags.includes(filter);
+export const matchesFilter = (item: Card, filter: string) => filter === "all" || !!item.always || item.tags.includes(filter);
 
-export type Tile = Item & {
+export type Tile = Card & {
   index: number;
   randomDelay: number;
   basePos: { x: number; y: number };
