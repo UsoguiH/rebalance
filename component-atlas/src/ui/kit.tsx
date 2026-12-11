@@ -67,14 +67,14 @@ export function useWide() {
 
 /** The sidebar's dark palette (one family with the menus). */
 export const night = {
-  panel: "#161617",
-  raised: "#232325",
-  hover: "#2a2a2d",
-  active: "#323236",
-  line: "rgba(255,255,255,0.07)",
+  panel: "#262628",
+  raised: "#2f2f31",
+  hover: "#353537",
+  active: "#3c3c3f",
+  line: "transparent",
   text: "#f5f5f7",
-  sub: "#9a9aa0",
-  faint: "#6c6c72",
+  sub: "#848486",
+  faint: "#6c6c6f",
 };
 
 // ---------- glyphs (24px, stroke) ----------
@@ -274,9 +274,8 @@ export function DarkMenu({
             zIndex: 200,
             minWidth: 236,
             padding: 8,
-            borderRadius: 26,
-            background: "rgba(38,38,40,0.98)",
-            border: "1px solid rgba(255,255,255,0.06)",
+            borderRadius: 28,
+            background: night.panel,
             boxShadow: "0 24px 60px rgba(0,0,0,0.32)",
             transformOrigin: origin,
             fontFamily: FONT,
@@ -289,7 +288,7 @@ export function DarkMenu({
               initial={{ opacity: 0, y: 4 }}
               animate={{ opacity: 1, y: 0 }}
               transition={{ delay: 0.025 * i, ...spring }}
-              whileHover={{ backgroundColor: ink.darkHover }}
+              whileHover={{ backgroundColor: night.hover }}
               whileTap={{ scale: 0.97 }}
               onClick={() => {
                 onClose();
@@ -301,8 +300,8 @@ export function DarkMenu({
                 alignItems: "center",
                 gap: 14,
                 height: 52,
-                padding: "0 16px",
-                borderRadius: 20,
+                padding: "0 18px",
+                borderRadius: 999,
                 border: "none",
                 background: "transparent",
                 color: it.danger ? "#ff6961" : "#fff",
@@ -315,7 +314,7 @@ export function DarkMenu({
             >
               <span
                 style={{
-                  color: it.danger ? "#ff6961" : ink.mute,
+                  color: it.danger ? "#ff6961" : night.sub,
                   display: "grid",
                 }}
               >

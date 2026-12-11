@@ -76,22 +76,22 @@ function Row({
         alignItems: "center",
         gap: 12,
         width: "100%",
-        height: sub ? 34 : 40,
-        padding: sub ? "0 12px 0 44px" : "0 12px",
+        height: sub ? 40 : 48,
+        padding: sub ? "0 16px 0 48px" : "0 16px",
         border: "none",
-        borderRadius: 12,
+        borderRadius: 999,
         background: "transparent",
-        color: active ? night.text : sub ? night.sub : "#d6d6db",
+        color: active || !sub ? night.text : night.sub,
         fontFamily: FONT,
-        fontSize: sub ? 13.5 : 14.5,
+        fontSize: sub ? 14 : 15.5,
         fontWeight: active ? 600 : 500,
         textAlign: "left",
         cursor: "pointer",
       }}
     >
-      {active && <motion.span layoutId={"nav-" + group} transition={spring} style={{ position: "absolute", inset: 0, borderRadius: 12, background: sub ? night.hover : night.active, zIndex: 0 }} />}
+      {active && <motion.span layoutId={"nav-" + group} transition={spring} style={{ position: "absolute", inset: 0, borderRadius: 999, background: sub ? night.hover : night.active, zIndex: 0 }} />}
       {icon && <span style={{ position: "relative", display: "grid", flex: "none", width: 20, placeItems: "center", color: active ? night.text : night.sub }}>{icon}</span>}
-      {sub && <span style={{ position: "absolute", left: 30, top: "50%", width: 5, height: 5, marginTop: -2.5, borderRadius: 9, background: active ? night.text : night.faint }} />}
+      {sub && <span style={{ position: "absolute", left: 34, top: "50%", width: 5, height: 5, marginTop: -2.5, borderRadius: 9, background: active ? night.text : night.faint }} />}
       <span style={{ position: "relative", flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
       {count !== undefined && (
         <span style={{ position: "relative", flex: "none", fontSize: 12.5, fontWeight: 500, color: active ? night.sub : night.faint, fontVariantNumeric: "tabular-nums" }}>{count.toLocaleString()}</span>
@@ -103,7 +103,7 @@ function Row({
 function ViewSwitch() {
   const view = useUi((u) => u.view);
   return (
-    <div role="radiogroup" aria-label="View" style={{ display: "flex", padding: 3, borderRadius: 12, background: night.raised, gap: 2 }}>
+    <div role="radiogroup" aria-label="View" style={{ display: "flex", padding: 4, borderRadius: 999, background: night.raised, gap: 2 }}>
       {(["grid", "slider"] as const).map((v) => {
         const on = view === v;
         return (
@@ -112,9 +112,9 @@ function ViewSwitch() {
             role="radio"
             aria-checked={on}
             onClick={() => setView(v)}
-            style={{ position: "relative", flex: 1, height: 32, border: "none", borderRadius: 9, background: "transparent", color: on ? night.text : night.sub, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
+            style={{ position: "relative", flex: 1, height: 38, border: "none", borderRadius: 999, background: "transparent", color: on ? night.text : night.sub, fontFamily: FONT, fontSize: 13, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 6 }}
           >
-            {on && <motion.span layoutId="nav-view" transition={spring} style={{ position: "absolute", inset: 0, borderRadius: 9, background: night.active }} />}
+            {on && <motion.span layoutId="nav-view" transition={spring} style={{ position: "absolute", inset: 0, borderRadius: 999, background: night.hover }} />}
             <span style={{ position: "relative", display: "grid" }}>
               <Glyph name={v === "grid" ? "grid" : "stack"} size={15} stroke={2.1} />
             </span>
@@ -140,7 +140,7 @@ function Panel({ onClose }: { onClose?: () => void }) {
   return (
     <div style={{ display: "flex", flexDirection: "column", height: "100%", minHeight: 0, color: night.text, fontFamily: FONT }}>
       {/* who/where */}
-      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "4px 6px 14px" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "6px 8px 14px" }}>
         <span style={{ width: 30, height: 30, borderRadius: 9, background: "#fff", display: "grid", placeItems: "center", flex: "none" }}>
           <Mark size={18} />
         </span>
@@ -162,11 +162,11 @@ function Panel({ onClose }: { onClose?: () => void }) {
           openSearch();
         }}
         whileTap={{ scale: 0.98 }}
-        style={{ display: "flex", alignItems: "center", gap: 10, height: 40, padding: "0 10px 0 12px", marginBottom: 10, border: `1px solid ${night.line}`, borderRadius: 12, background: night.raised, color: night.sub, fontFamily: FONT, fontSize: 14, cursor: "text", textAlign: "left" }}
+        style={{ display: "flex", alignItems: "center", gap: 12, height: 48, padding: "0 12px 0 16px", marginBottom: 10, border: "none", borderRadius: 999, background: night.raised, color: night.sub, fontFamily: FONT, fontSize: 15, cursor: "text", textAlign: "left" }}
       >
         <Glyph name="search" size={17} stroke={2.2} />
-        <span style={{ flex: 1 }}>Search everything</span>
-        <kbd style={{ fontFamily: FONT, fontSize: 11.5, color: night.faint, padding: "2px 6px", borderRadius: 6, background: night.panel, border: `1px solid ${night.line}` }}>{isMac ? "⌘K" : "Ctrl K"}</kbd>
+        <span style={{ flex: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>Search</span>
+        <kbd style={{ fontFamily: FONT, fontSize: 11.5, color: night.faint, padding: "3px 8px", borderRadius: 999, background: night.hover }}>{isMac ? "⌘K" : "Ctrl K"}</kbd>
       </motion.button>
 
       {/* places */}
@@ -177,7 +177,7 @@ function Panel({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* warehouses */}
-      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 6px 6px 12px" }}>
+      <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", padding: "18px 6px 6px 16px" }}>
         <span style={{ fontSize: 12.5, fontWeight: 600, color: night.faint, display: "flex", alignItems: "center", gap: 4 }}>
           Warehouses <Glyph name="chevron" size={12} stroke={2.6} />
         </span>
@@ -190,12 +190,12 @@ function Panel({ onClose }: { onClose?: () => void }) {
           title="New warehouse"
           whileHover={{ backgroundColor: night.hover, color: night.text }}
           whileTap={{ scale: 0.9 }}
-          style={{ width: 28, height: 28, borderRadius: 8, border: "none", background: "transparent", color: night.sub, display: "grid", placeItems: "center", cursor: "pointer" }}
+          style={{ width: 34, height: 34, borderRadius: 999, border: "none", background: "transparent", color: night.sub, display: "grid", placeItems: "center", cursor: "pointer" }}
         >
           <Glyph name="plus" size={17} stroke={2.4} />
         </motion.button>
       </div>
-      <div className="nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", margin: "0 -6px", padding: "0 6px 8px" }}>
+      <div className="nav-scroll" style={{ flex: 1, minHeight: 0, overflowY: "auto", margin: "0 -6px", padding: "0 6px 16px", maskImage: "linear-gradient(#000 calc(100% - 28px), transparent)", WebkitMaskImage: "linear-gradient(#000 calc(100% - 28px), transparent)" }}>
         <div style={{ display: "grid", gap: 2 }}>
           {rows.map((r) => {
             const on = inRoom && r.id === roomId;
@@ -221,7 +221,7 @@ function Panel({ onClose }: { onClose?: () => void }) {
       </div>
 
       {/* one way to add, labelled with where it goes */}
-      <div style={{ display: "grid", gap: 10, paddingTop: 12, borderTop: `1px solid ${night.line}` }}>
+      <div style={{ display: "grid", gap: 8, paddingTop: 10 }}>
         <ViewSwitch />
         <motion.button
           onClick={() => {
@@ -230,7 +230,7 @@ function Panel({ onClose }: { onClose?: () => void }) {
           }}
           whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
-          style={{ height: 44, borderRadius: 12, border: "none", background: "#fff", color: "#111", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontFamily: FONT, fontSize: 14.5, fontWeight: 600, cursor: "pointer", minWidth: 0 }}
+          style={{ height: 50, borderRadius: 999, border: "none", background: "#fff", color: "#111", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontFamily: FONT, fontSize: 15.5, fontWeight: 600, cursor: "pointer", minWidth: 0 }}
         >
           <J name="upload" size={18} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room ? `Add to ${room.name}` : "Add component"}</span>
@@ -263,10 +263,10 @@ function Sidebar() {
             top: SIDE_GAP,
             bottom: SIDE_GAP,
             width: SIDE_PANEL,
-            padding: 12,
-            borderRadius: 22,
+            padding: 10,
+            borderRadius: 28,
             background: night.panel,
-            boxShadow: "0 1px 0 rgba(255,255,255,0.04) inset, 0 20px 50px rgba(0,0,0,0.18)",
+            boxShadow: "0 20px 50px rgba(0,0,0,0.18)",
           }}
         >
           <Panel />
@@ -410,7 +410,7 @@ function Drawer() {
             dragConstraints={{ left: 0, right: 0 }}
             dragElastic={{ left: 0.6, right: 0 }}
             onDragEnd={(_, i) => (i.offset.x < -70 || i.velocity.x < -400) && close()}
-            style={{ position: "fixed", zIndex: 330, left: 8, top: 8, bottom: 8, width: "min(320px, calc(100vw - 48px))", padding: 12, borderRadius: 22, background: night.panel, boxShadow: "0 24px 60px rgba(0,0,0,0.35)", touchAction: "pan-y" }}
+            style={{ position: "fixed", zIndex: 330, left: 8, top: 8, bottom: 8, width: "min(320px, calc(100vw - 48px))", padding: 10, borderRadius: 28, background: night.panel, boxShadow: "0 24px 60px rgba(0,0,0,0.35)", touchAction: "pan-y" }}
           >
             <Panel onClose={close} />
           </motion.nav>
