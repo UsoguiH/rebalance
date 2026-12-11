@@ -3,7 +3,7 @@ import { useFrame, useThree } from "@react-three/fiber";
 import * as THREE from "three";
 import { easing } from "maath";
 import { CONFIG } from "./config";
-import { rigState } from "./state";
+import { REST_Y, rigState } from "./state";
 import { holdPosters } from "../lib/posters";
 
 /** How far you can zoom: closer than the focus stop, and further back than the overview. */
@@ -111,7 +111,7 @@ export function Rig({ gridW, gridH }: { gridW: number; gridH: number }) {
       // all the way out it settles in the middle (the demo's snap); anywhere closer you can pan
       const isZoomedOut = rigState.zoom >= CONFIG.zoomOut - 1;
       const snapX = isZoomedOut ? 0 : Math.max(-bx, Math.min(bx, rigState.target.x));
-      const snapY = isZoomedOut ? 2 : Math.max(-by, Math.min(by, rigState.target.y));
+      const snapY = isZoomedOut ? REST_Y : Math.max(-by, Math.min(by, rigState.target.y));
       rigState.target.set(snapX, snapY, 0);
     };
     // zoom toward a point on screen (NDC), keeping what's under it in place
@@ -122,7 +122,7 @@ export function Rig({ gridW, gridH }: { gridW: number; gridH: number }) {
       const dz = next - rigState.zoom;
       rigState.zoom = next;
       if (next >= CONFIG.zoomOut - 1) {
-        rigState.target.set(0, 2, 0);
+        rigState.target.set(0, REST_Y, 0);
       } else {
         const { x: bx, y: by } = getBounds();
         rigState.target.set(

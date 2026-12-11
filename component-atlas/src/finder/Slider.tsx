@@ -480,7 +480,7 @@ export function SliderStage({
   }, [m]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
-    <div ref={box} style={{ position: "absolute", inset: 0, cursor: "grab", touchAction: "none" }}>
+    <div ref={box} className="slider-stage" style={{ position: "absolute", inset: 0, cursor: "grab", touchAction: "none" }}>
       <Canvas camera={{ position: [0, 0, 5], fov: 45, near: 0.1, far: 100 }} dpr={[1, 2]} gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}>
         <color attach="background" args={[background]} />
         <Scene

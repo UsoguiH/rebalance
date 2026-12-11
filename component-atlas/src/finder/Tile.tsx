@@ -43,6 +43,8 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
   const rotationX = useRef(0);
   const rotationY = useRef(0);
   const curveZ = useRef(0);
+  const bend = useRef(0);
+  const hidden = useRef(false);
   const transitionZ = useRef(0);
   const transitionY = useRef(0);
   const breathScale = useRef(1);
@@ -155,17 +157,23 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
     const maxZoom = CONFIG.zoomOut || 50;
     const zoomRatio = isZoomedIn ? 0 : THREE.MathUtils.clamp((rigState.zoom - CONFIG.zoomIn) / (maxZoom - CONFIG.zoomIn), 0, 1);
     const smoothRatio = easing.cubic.inOut(zoomRatio);
-    const distSq = x * x + y * y;
-    const dist = Math.sqrt(distSq);
-    const curve = CONFIG.curvatureStrength;
-    const targetCurveZ = -distSq * curve * smoothRatio;
+    // The shelf wraps onto a globe: flat positions are laid over a sphere centred on the
+    // middle of the screen, so the edges curl away and round off into a circle. Tiles turn
+    // with the surface and fade as they slip round the back. Zooming in unrolls it flat.
+    const dist = Math.hypot(x, y);
+    const R = CONFIG.globeR;
+    const th = Math.min(dist / R, 2.4);
+    const sk = dist > 1e-4 ? (R * Math.sin(th)) / dist : 1;
+    const targetCurveZ = -R * (1 - Math.cos(th)) * smoothRatio;
+    const targetBend = smoothRatio;
     let rotX = 0;
     let rotY = 0;
-    if (targetTransitionOpacity > 0.1) {
-      const rotationIntensity = Math.min(dist * 0.4, 2.0) * smoothRatio;
-      rotX = y * curve * CONFIG.rotationStrength * rotationIntensity;
-      rotY = -x * curve * CONFIG.rotationStrength * rotationIntensity;
+    if (targetTransitionOpacity > 0.1 && dist > 1e-4) {
+      rotY = Math.asin((Math.sin(th) * x) / dist) * CONFIG.globeTurn * smoothRatio;
+      rotX = -Math.asin((Math.sin(th) * y) / dist) * CONFIG.globeTurn * smoothRatio;
     }
+    const behind = THREE.MathUtils.smoothstep(th, 1.5, 1.85) * smoothRatio;
+    hidden.current = behind > 0.5;
 
     // --- 6. Interaction ---
     const isFocusMode = rigState.activeId !== null;
@@ -191,7 +199,7 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
       interactionScale = isHovered && !rigState.isDragging ? 1.05 : 1.0;
       targetFocusZ = isHovered && !rigState.isDragging ? 0.5 : 0;
     }
-    const finalOpacity = interactionOpacity * targetTransitionOpacity * filterOpacity.current;
+    const finalOpacity = interactionOpacity * targetTransitionOpacity * filterOpacity.current * (1 - behind);
     const combinedScale = interactionScale * filterScale.current;
 
     // --- 7. Apply ---
@@ -199,9 +207,11 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
     easing.damp(ref.current.scale, "y", combinedScale, 0.15, delta);
     easing.damp(focusZ, "current", targetFocusZ, 0.2, delta);
     easing.damp(curveZ, "current", targetCurveZ, 0.2, delta);
+    easing.damp(bend, "current", targetBend, 0.2, delta);
     easing.damp(transitionZ, "current", targetTransitionZ, CONFIG.transitionZDamp, delta);
     easing.damp(transitionY, "current", targetTransitionY, CONFIG.transitionYDamp, delta);
-    ref.current.position.set(x, y + transitionY.current, curveZ.current + focusZ.current + transitionZ.current);
+    const k = bend.current;
+    ref.current.position.set(x + (x * sk - x) * k, y + (y * sk - y) * k + transitionY.current, curveZ.current + focusZ.current + transitionZ.current);
     easing.damp(rotationX, "current", rotX, 0.2, delta);
     easing.damp(rotationY, "current", rotY, 0.2, delta);
     ref.current.rotation.set(rotationX.current, rotationY.current, 0);
@@ -239,7 +249,7 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
   const handleClick = (e: ThreeEvent<MouseEvent>) => {
     if (!interactive) return;
     e.stopPropagation();
-    if (rigState.isDragging) return;
+    if (rigState.isDragging || hidden.current) return;
     if (rigState.activeId === index) {
       rigState.activeId = null;
     } else {

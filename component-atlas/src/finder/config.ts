@@ -24,6 +24,10 @@ export const DEFAULT_CONFIG = {
   // 3D curvature: the grid bends away from you into a dome
   curvatureStrength: 0.06,
   rotationStrength: 0,
+  /** How far tiles turn with the globe's surface (0 = stay facing you, 1 = fully tangent). */
+  globeTurn: 0.72,
+  /** Globe radius for the current shelf (Finder sets it from the shelf's size). */
+  globeR: 11,
 
   // Culling
   cullDistance: 14,

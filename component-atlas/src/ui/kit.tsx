@@ -37,6 +37,16 @@ export const whitePill: CSSProperties = {
   boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)",
 };
 
+/** The header's flat style: white, a hairline ring, no float. */
+export const outlinePill: CSSProperties = {
+  background: "#fff",
+  border: "1.5px solid #e7e7ea",
+  boxShadow: "none",
+};
+/** Height of the solid header; shelves start under it so nothing overlaps. */
+export const STAGE_TOP = 72;
+export const BLUE = "#2f6bff";
+
 // ---------- glyphs (24px, stroke) ----------
 const G: Record<string, string> = {
   back: "M15 5l-7 7 7 7",
@@ -55,6 +65,7 @@ const G: Record<string, string> = {
   check: "M5 12.5l4.5 4.5L19 7",
   card: "M3 6h18v12H3zM7 10h4M7 14h7",
   layers: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  menu: "M4 7h16M4 12h16M4 17h16",
   grid: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
   stack: "M7 3.5h10v4H7zM4 10h16v4.5H4zM7 17h10v3.5H7z",
   close: "M6 6l12 12M18 6L6 18",

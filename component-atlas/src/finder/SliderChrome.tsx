@@ -70,11 +70,12 @@ export function SliderChrome({
             <li key={f.id} style={{ position: "relative" }}>
               <motion.button
                 onClick={() => onFilter(f.id)}
+                data-on={on ? 1 : 0}
                 whileHover={{ x: 3, color: "#111" }}
                 transition={spring}
                 style={{ pointerEvents: "auto", border: "none", background: "none", padding: "1px 0 1px 12px", font: "inherit", letterSpacing: "inherit", textTransform: "inherit", color: on ? "#111" : "#b4b4b9", fontWeight: on ? 700 : 500, cursor: "pointer", textAlign: "left" }}
               >
-                {on && <motion.span layoutId="slider-list-dot" transition={spring} style={{ position: "absolute", left: 0, top: "50%", width: 5, height: 5, marginTop: -2.5, borderRadius: 9, background: "#111" }} />}
+                {on && <motion.span className="slider-dot" layoutId="slider-list-dot" transition={spring} style={{ position: "absolute", left: 0, top: "50%", width: 5, height: 5, marginTop: -2.5, borderRadius: 9, background: "#111" }} />}
                 {f.label}
               </motion.button>
             </li>
@@ -95,7 +96,7 @@ export function SliderChrome({
           <span style={{ margin: "0 0.12em" }}>/</span>
           {pad(total)}
         </div>
-        <div style={{ marginTop: 10, height: 34, position: "relative", overflow: "hidden" }}>
+        <div className="slider-meta" style={{ marginTop: 10, height: 34, position: "relative", overflow: "hidden" }}>
           <AnimatePresence mode="popLayout" initial={false}>
             <motion.div
               key={title + index}
@@ -113,11 +114,17 @@ export function SliderChrome({
 
       <style>{`
         @media (max-width: 760px) {
-          .slider-list { left: 16px !important; right: 16px !important; top: 76px !important; transform: none !important; display: flex; flex-wrap: wrap; gap: 2px 10px; }
-          .slider-list { right: 120px !important; }
-          .slider-count { right: 16px !important; top: 72px !important; transform: none !important; }
+          /* phones: filters become a chip row with the counter beside it, in a band above the stack */
+          .slider-list { left: 12px !important; right: 104px !important; top: 6px !important; transform: none !important; display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; padding-bottom: 4px !important; mask-image: linear-gradient(90deg, #000 85%, transparent); }
+          .slider-list::-webkit-scrollbar { display: none; }
+          .slider-list li { flex: none; }
+          .slider-list button { pointer-events: auto; font: 600 14px/1 Inter, system-ui, sans-serif !important; letter-spacing: 0 !important; text-transform: none !important; padding: 10px 14px !important; border-radius: 999px !important; background: #f2f2f3 !important; color: #3a3a3c !important; }
+          .slider-list button[data-on="1"] { background: #111 !important; color: #fff !important; }
+          .slider-list .slider-dot { display: none; }
+          .slider-count { right: 14px !important; top: 2px !important; transform: none !important; }
           .slider-num { font-size: 34px !important; }
-          .slider-title { max-width: 40vw !important; font-size: 12px !important; }
+          .slider-meta { display: none; }
+          .slider-stage { top: 54px !important; }
         }
       `}</style>
     </div>

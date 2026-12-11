@@ -2,9 +2,12 @@ import * as THREE from "three";
 import { CONFIG } from "./config";
 import type { Item } from "../types";
 
+/** Where the shelf rests when zoomed out (the demo used 2; the globe sits centred). */
+export const REST_Y = 0.6;
+
 export const rigState = {
-  target: new THREE.Vector3(0, 2, 0),
-  current: new THREE.Vector3(0, 2, 0),
+  target: new THREE.Vector3(0, REST_Y, 0),
+  current: new THREE.Vector3(0, REST_Y, 0),
   velocity: new THREE.Vector3(0, 0, 0),
   zoom: CONFIG.zoomOut,
   isDragging: false,
@@ -17,18 +20,21 @@ export const rigState = {
 };
 
 export function resetRig() {
-  rigState.target.set(0, 2, 0);
-  rigState.current.set(0, 2, 0);
+  rigState.target.set(0, REST_Y, 0);
+  rigState.current.set(0, REST_Y, 0);
   rigState.velocity.set(0, 0, 0);
   rigState.zoom = CONFIG.zoomOut;
   rigState.isDragging = false;
   rigState.activeId = null;
 }
 
-export const calculateGridDimensions = (count: number) => {
-  const rows = Math.ceil(count / CONFIG.gridCols);
+/** Columns for a shelf: big shelves use the demo's 8; small ones go squarer so the globe reads as a circle. */
+export const colsFor = (n: number) => Math.max(3, Math.min(CONFIG.gridCols, Math.round(Math.sqrt(n * 1.35))));
+
+export const calculateGridDimensions = (count: number, cols = colsFor(count)) => {
+  const rows = Math.ceil(count / cols);
   const spacing = CONFIG.itemSize + CONFIG.gap;
-  return { width: CONFIG.gridCols * spacing, height: rows * spacing };
+  return { width: cols * spacing, height: rows * spacing };
 };
 
 /** What a shelf holds: a component, or something dressed as one (a warehouse, the "new" tile). */

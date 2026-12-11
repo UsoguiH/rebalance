@@ -1,7 +1,7 @@
 import { memo, useMemo, useRef, useState } from "react";
 import { useFrame } from "@react-three/fiber";
 import { CONFIG } from "./config";
-import { calculateGridDimensions, matchesFilter, type Card, type Tile as TileData } from "./state";
+import { calculateGridDimensions, colsFor, matchesFilter, type Card, type Tile as TileData } from "./state";
 import { Tile } from "./Tile";
 import type { PreviewBg } from "../lib/preview";
 
@@ -11,21 +11,22 @@ export const GridLayer = memo(function GridLayer({ items, gridVisible, transitio
   const { mappedItems, filteredGridDims } = useMemo(() => {
     const spacing = CONFIG.itemSize + CONFIG.gap;
     const filteredCount = items.filter((it) => matchesFilter(it, filter)).length;
-    const filteredDims = calculateGridDimensions(filteredCount);
-    const originalDims = calculateGridDimensions(items.length);
+    const cols = colsFor(items.length);
+    const filteredDims = calculateGridDimensions(filteredCount, cols);
+    const originalDims = calculateGridDimensions(items.length, cols);
     const maxDelay = gridVisible ? CONFIG.enterStaggerDelay : CONFIG.exitStaggerDelay;
     let filteredIdx = 0;
     const mapped: TileData[] = items.map((it, i) => {
       const matches = matchesFilter(it, filter);
       let basePos;
       if (matches) {
-        const col = filteredIdx % CONFIG.gridCols;
-        const row = Math.floor(filteredIdx / CONFIG.gridCols);
+        const col = filteredIdx % cols;
+        const row = Math.floor(filteredIdx / cols);
         basePos = { x: col * spacing - filteredDims.width / 2 + spacing / 2, y: -(row * spacing) + filteredDims.height / 2 - spacing / 2 };
         filteredIdx++;
       } else {
-        const col = i % CONFIG.gridCols;
-        const row = Math.floor(i / CONFIG.gridCols);
+        const col = i % cols;
+        const row = Math.floor(i / cols);
         basePos = { x: col * spacing - originalDims.width / 2 + spacing / 2, y: -(row * spacing) + originalDims.height / 2 - spacing / 2 };
       }
       return { ...it, index: i, randomDelay: Math.random() * maxDelay, basePos, matchesFilter: matches };

@@ -12,8 +12,10 @@ import * as THREE from "three";
 import { CONFIG, DEFAULT_CONFIG } from "./config";
 import {
   calculateGridDimensions,
+  colsFor,
   matchesFilter,
   resetRig,
+  REST_Y,
   rigState,
   type Card,
 } from "./state";
@@ -81,9 +83,10 @@ function reconcile(prev: Card[], next: Card[]) {
 
 function gridPos(index: number, count: number) {
   const spacing = CONFIG.itemSize + CONFIG.gap;
-  const dims = calculateGridDimensions(count);
-  const col = index % CONFIG.gridCols;
-  const row = Math.floor(index / CONFIG.gridCols);
+  const cols = colsFor(count);
+  const dims = calculateGridDimensions(count, cols);
+  const col = index % cols;
+  const row = Math.floor(index / cols);
   return {
     x: col * spacing - dims.width / 2 + spacing / 2,
     y: -(row * spacing) + dims.height / 2 - spacing / 2,
@@ -200,7 +203,7 @@ export function Finder({
     ]);
     setCollection(id);
     setFilter("all");
-    rigState.target.set(0, 2, 0);
+    rigState.target.set(0, REST_Y, 0);
     rigState.activeId = null;
     setTimeout(
       () => setLayers((prev) => prev.filter((l) => l.mode === "enter")),
@@ -234,7 +237,7 @@ export function Finder({
   useEffect(() => {
     if (zoomTarget === "OUT") {
       rigState.zoom = CONFIG.zoomOut;
-      rigState.target.set(0, 2, 0);
+      rigState.target.set(0, REST_Y, 0);
       rigState.activeId = null;
     } else if (typeof zoomTarget === "number") {
       rigState.zoom = zoomTarget;
@@ -246,12 +249,27 @@ export function Finder({
     () => active.items.filter((i) => matchesFilter(i, filter)).length,
     [active.items, filter],
   );
-  const dims = calculateGridDimensions(filteredCount);
+  const shelfCols = colsFor(active.items.length);
+  const dims = calculateGridDimensions(filteredCount, shelfCols);
 
+  // The globe: sized so the shelf's corners wrap a quarter of the way round, and the
+  // overview stands back just far enough to see the whole ball (never further than the demo).
+  const globeR = THREE.MathUtils.clamp(Math.hypot(dims.width / 2, dims.height / 2) * 0.64, 4.6, 13);
+  CONFIG.globeR = globeR;
+  const overview = () => {
+    const aspect = window.innerWidth / Math.max(1, window.innerHeight - 72);
+    const fit = globeR / (0.82 * Math.tan(Math.PI / 8) * Math.min(1, aspect));
+    return Math.min(demoZoomOut(), Math.max(CONFIG.zoomIn + 9, fit));
+  };
+  useEffect(() => {
+    const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
+    CONFIG.zoomOut = overview();
+    if (wasOut) rigState.zoom = CONFIG.zoomOut;
+  }, [globeR]); // eslint-disable-line react-hooks/exhaustive-deps
   // the demo's responsive overview distance
   useEffect(() => {
     const update = () => {
-      const out = demoZoomOut();
+      const out = overview();
       const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
       CONFIG.zoomOut = out;
       if (wasOut) rigState.zoom = out;
@@ -412,6 +430,7 @@ export function Finder({
           <MiniMap
             gridDims={dims}
             totalItems={filteredCount}
+            cols={shelfCols}
             isZoomedIn={isZoomedIn}
           />
           </motion.div>

@@ -3,7 +3,7 @@ import { CONFIG } from "./config";
 import { rigState } from "./state";
 
 /** Dots for every tile and a frame for what you can see; shows while you drag or focus. */
-export function MiniMap({ gridDims, totalItems, isZoomedIn }: { gridDims: { width: number; height: number }; totalItems: number; isZoomedIn: boolean }) {
+export function MiniMap({ gridDims, totalItems, isZoomedIn, cols: colsProp }: { gridDims: { width: number; height: number }; totalItems: number; isZoomedIn: boolean; cols: number }) {
   const containerRef = useRef<HTMLDivElement>(null);
   const canvasRef = useRef<HTMLCanvasElement>(null);
   const zoomRef = useRef(1);
@@ -26,7 +26,7 @@ export function MiniMap({ gridDims, totalItems, isZoomedIn }: { gridDims: { widt
     return () => window.removeEventListener("resize", update);
   }, [aspectRatio]);
 
-  const cols = CONFIG.gridCols;
+  const cols = colsProp;
   const rows = Math.max(1, Math.ceil(totalItems / cols));
 
   useEffect(() => {

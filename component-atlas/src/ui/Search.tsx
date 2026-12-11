@@ -91,7 +91,7 @@ function Panel() {
       <div
         style={{
           position: "absolute",
-          top: 14,
+          top: 12,
           left: 0,
           right: 0,
           display: "flex",
