@@ -1,0 +1,142 @@
+@import "tailwindcss";
+
+@theme {
+  --font-sans: "Inter", ui-sans-serif, system-ui, sans-serif;
+  --font-display: "Space Grotesk", "Inter", ui-sans-serif, sans-serif;
+  --font-mono: "JetBrains Mono", ui-monospace, monospace;
+  /* Light theme: "ink" is the surface scale (page → panels), "fg" the ink you draw with. */
+  --color-ink-950: #eef0f5;
+  --color-ink-900: #ffffff;
+  --color-ink-850: #ffffff;
+  --color-ink-800: #f1f2f6;
+  --color-ink-700: #e3e6ee;
+  --color-ink-600: #d0d4df;
+  --color-ink-400: #8a8fa3;
+  --color-ink-300: #5e6377;
+  --color-ink-200: #363a4a;
+  --color-fg: #0d0d14;
+  --color-paper: #ffffff;
+  --color-hot: #ff2a3d;
+}
+
+:root {
+  color-scheme: light;
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--color-ink-950);
+  color: var(--color-fg);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+  overflow: hidden;
+}
+
+::selection {
+  background: #ff2a3d33;
+}
+
+/* Thin, quiet scrollbars */
+* {
+  scrollbar-width: thin;
+  scrollbar-color: #c9cdd8 transparent;
+}
+
+kbd {
+  font-family: var(--font-mono);
+  font-size: 10.5px;
+  line-height: 1;
+  padding: 3px 5px;
+  border-radius: 5px;
+  background: #ffffff;
+  border: 1px solid #0d0d1420;
+  border-bottom-width: 2px;
+  color: #363a4a;
+}
+
+/* sugar-high token colours */
+.sh {
+  --sh-class: #0369a1;
+  --sh-identifier: #1e2130;
+  --sh-sign: #7a8098;
+  --sh-property: #6d28d9;
+  --sh-entity: #0e7490;
+  --sh-jsxliterals: #a21caf;
+  --sh-string: #15803d;
+  --sh-keyword: #e11d48;
+  --sh-comment: #9aa0b4;
+}
+
+.code-editor textarea {
+  outline: none !important;
+}
+
+.world-grid {
+  background-image:
+    radial-gradient(circle at center, #ffffff14 1px, transparent 1.5px);
+  background-size: 28px 28px;
+}
+
+.noise::after {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  opacity: 0.035;
+  background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='160' height='160'%3E%3Cfilter id='n'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='.8' numOctaves='3'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23n)'/%3E%3C/svg%3E");
+}
+
+@keyframes dash {
+  to {
+    stroke-dashoffset: -40;
+  }
+}
+.corridor-flow {
+  animation: dash 1.6s linear infinite;
+}
+@media (prefers-reduced-motion: reduce) {
+  .corridor-flow {
+    animation: none;
+  }
+}
+
+/* Big chopped titles: the arrival flash in the 3D world */
+.glitch-word {
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  text-transform: uppercase;
+  letter-spacing: -0.04em;
+  line-height: 0.9;
+  color: #ffffff;
+  text-shadow: 0 0 1px #0d0d14, 6px 6px 0 #0d0d1422;
+}
+.glitch-word::before,
+.glitch-word::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+}
+.glitch-word::before {
+  color: #ff2a3d;
+  clip-path: inset(0 0 58% 0);
+  transform: translate(-6px, -2px);
+  animation: chop 0.35s steps(2) infinite;
+}
+.glitch-word::after {
+  color: #0d0d14;
+  clip-path: inset(62% 0 0 0);
+  transform: translate(5px, 2px);
+  animation: chop 0.28s steps(2) infinite reverse;
+}
+@keyframes chop {
+  0% { clip-path: inset(0 0 58% 0); }
+  50% { clip-path: inset(20% 0 40% 0); }
+  100% { clip-path: inset(46% 0 20% 0); }
+}
