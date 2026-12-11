@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@fontsource/space-grotesk": "^5.3.1",
+    "@material/web": "^2.5.0",
     "@react-three/drei": "^10.7.9",
     "@react-three/fiber": "^9.8.2",
     "@tanstack/react-virtual": "^3.14.34",

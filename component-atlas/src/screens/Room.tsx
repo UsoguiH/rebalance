@@ -141,17 +141,17 @@ function EmptyRoom({ name, onAdd }: { name: string; onAdd: () => void }) {
         initial={{ opacity: 0, y: 24, scale: 0.96 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 380, damping: 32 }}
-        style={{ width: "min(440px, 100%)", padding: "34px 24px 24px", borderRadius: 36, background: "#353535", color: "#fff", textAlign: "center", boxShadow: "0 30px 70px rgba(0,0,0,0.18)" }}
+        style={{ width: "min(440px, 100%)", padding: "34px 24px 24px", borderRadius: 36, background: "#fff", color: "#111", textAlign: "center", boxShadow: "0 30px 70px rgba(0,0,0,0.1)" }}
       >
-        <span style={{ width: 64, height: 64, borderRadius: 999, background: "#454547", display: "inline-grid", placeItems: "center" }}>
+        <span style={{ width: 64, height: 64, borderRadius: 999, background: "#f2f2f3", display: "inline-grid", placeItems: "center" }}>
           <J name="cube" size={32} />
         </span>
         <h2 style={{ margin: "16px 0 0", fontSize: 24, fontWeight: 700 }}>{name} is empty</h2>
-        <p style={{ margin: "12px 0 0", fontSize: 17, lineHeight: 1.45, color: "#aeaeae" }}>Add your first component and it will appear here.</p>
+        <p style={{ margin: "12px 0 0", fontSize: 17, lineHeight: 1.45, color: "#8e8e93" }}>Add your first component and it will appear here.</p>
         <motion.button
           onClick={onAdd}
           whileTap={{ scale: 0.97 }}
-          style={{ marginTop: 24, width: "100%", height: 60, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
+          style={{ marginTop: 24, width: "100%", height: 60, borderRadius: 999, border: "none", background: "#4cc95e", color: "#fff", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
         >
           Add a component
         </motion.button>

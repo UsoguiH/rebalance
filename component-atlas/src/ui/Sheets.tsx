@@ -5,7 +5,8 @@ import { compileReact } from "../lib/preview";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
-import { FONT, Glyph, spring } from "./kit";
+import { FONT, Glyph } from "./kit";
+import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
 import type { Viewport } from "../types";
 
@@ -13,14 +14,14 @@ import type { Viewport } from "../types";
 // a plain title, a line of help, and one white button. Large type, large targets, and
 // "Cancel" always written out, so nobody has to guess how to get out.
 
+// the app's own light look: white sheet, soft grey fields, green go button
 const C = {
-  sheet: "#353535",
-  field: "#454547",
-  fieldOn: "#505053",
-  handle: "#5a5a5a",
-  text: "#ffffff",
-  sub: "#aeaeae",
-  red: "#e1594d",
+  sheet: "#ffffff",
+  field: "#f2f2f3",
+  handle: "#d1d1d6",
+  text: "#111111",
+  sub: "#8e8e93",
+  red: "#d93025",
   green: "#4cc95e",
 };
 const touch = typeof window !== "undefined" && matchMedia("(pointer: coarse)").matches;
@@ -39,7 +40,7 @@ export function BottomSheet({
   title: string;
   text?: ReactNode;
   children?: ReactNode;
-  primary: { label: string; run: () => void; type?: "submit" | "button" };
+  primary: { label: string; run: () => void; type?: "submit" | "button"; tone?: "go" | "dark" | "danger" };
   onClose: () => void;
   z?: number;
 }) {
@@ -56,7 +57,7 @@ export function BottomSheet({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.5)" }}
+        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.32)" }}
       />
       <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: z + 1, display: "flex", justifyContent: "center", padding: 10, pointerEvents: "none" }}>
         <motion.form
@@ -87,7 +88,7 @@ export function BottomSheet({
             borderRadius: 36,
             color: C.text,
             fontFamily: FONT,
-            boxShadow: "0 30px 80px rgba(0,0,0,0.35)",
+            boxShadow: "0 30px 80px rgba(0,0,0,0.25)",
           }}
         >
           {/* handle: grab it to pull the sheet down */}
@@ -105,7 +106,7 @@ export function BottomSheet({
               type={primary.type ?? "submit"}
               onClick={primary.type === "button" ? primary.run : undefined}
               whileTap={{ scale: 0.97 }}
-              style={{ height: 60, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
+              style={{ height: 60, borderRadius: 999, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
             >
               {primary.label}
             </motion.button>
@@ -121,7 +122,7 @@ export function BottomSheet({
 
 /** The big icon at the top of a sheet. */
 const Badge = ({ children, tone }: { children: ReactNode; tone?: "red" | "green" }) => (
-  <span style={{ width: 64, height: 64, borderRadius: 999, display: "grid", placeItems: "center", background: tone === "red" ? "rgba(225,89,77,0.14)" : tone === "green" ? "rgba(76,201,94,0.16)" : C.field, color: tone === "red" ? C.red : tone === "green" ? C.green : "#fff" }}>
+  <span style={{ width: 64, height: 64, borderRadius: 999, display: "grid", placeItems: "center", background: tone === "red" ? "rgba(217,48,37,0.1)" : tone === "green" ? "rgba(76,201,94,0.14)" : C.field, color: tone === "red" ? C.red : tone === "green" ? C.green : C.text }}>
     {children}
   </span>
 );
@@ -130,16 +131,6 @@ const Label = ({ children }: { children: ReactNode }) => (
   <div style={{ margin: "22px 0 8px 6px", fontSize: 16, fontWeight: 600, color: C.sub }}>{children}</div>
 );
 
-const field = {
-  width: "100%",
-  border: "none",
-  outline: "none",
-  background: C.field,
-  borderRadius: 20,
-  color: "#fff",
-  fontFamily: FONT,
-  boxSizing: "border-box",
-} as const;
 
 /** A big tappable row: one choice in a list. */
 function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; label: string; onClick: () => void }) {
@@ -149,7 +140,7 @@ function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; la
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
       aria-pressed={on}
-      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 58, padding: "0 20px", borderRadius: 999, border: "none", background: on ? "#fff" : C.field, color: on ? "#111" : "#fff", fontSize: 18, fontWeight: 600, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
+      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 58, padding: "0 20px", borderRadius: 999, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: 600, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
     >
       <span style={{ display: "grid", flex: "none" }}>{icon}</span>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
@@ -169,15 +160,19 @@ function codeProblem(code: string): string | null {
 
 const close = () => setUi({ sheet: null });
 const oops = (title: string, text: string) => showAlert({ tone: "error", title, text });
+const gap = <div style={{ height: 14 }} />;
 
 // ---------- new warehouse ----------
 function BuildSheet() {
   const [name, setName] = useState("");
   const [viewport, setViewport] = useState<Viewport>("mobile");
+  const [tried, setTried] = useState(false);
+  const clean = name.trim();
+  const taken = allRooms().all.some((r) => r.name.toLowerCase() === clean.toLowerCase());
+  const nameError = taken ? `You already have ${clean}. Try another name.` : tried && clean.length < 2 ? "Type a short name, like Checkout or Profile." : null;
   const submit = () => {
-    const clean = name.trim();
-    if (clean.length < 2) return oops("Give it a name", "Type a short name, like Checkout or Profile.");
-    if (allRooms().all.some((r) => r.name.toLowerCase() === clean.toLowerCase())) return oops("That name is taken", `You already have ${clean}. Try another name.`);
+    setTried(true);
+    if (clean.length < 2 || taken) return;
     const r = addRoom({ name: clean, icon: "box", color: ROOM_COLORS[allRooms().all.length % ROOM_COLORS.length], keywords: [clean.toLowerCase()], viewport });
     toast(`${r.name} is ready`, undefined, "ok");
     enterRoom(r.id);
@@ -190,8 +185,8 @@ function BuildSheet() {
       primary={{ label: "Create warehouse", run: submit }}
       onClose={close}
     >
-      <Label>Name</Label>
-      <input autoFocus={!touch} value={name} onChange={(e) => setName(e.target.value)} placeholder="For example: Checkout" enterKeyHint="done" style={{ ...field, height: 60, padding: "0 22px", fontSize: 19 }} />
+      <div style={{ height: 22 }} />
+      <MdField label="Warehouse name" value={name} onChange={setName} error={nameError} autoFocus={!touch} />
       <Label>What will you keep in it?</Label>
       <div style={{ display: "grid", gap: 8 }}>
         <Choice on={viewport === "mobile"} icon={<Glyph name="phone" size={22} />} label="Phone screens" onClick={() => setViewport("mobile")} />
@@ -209,33 +204,39 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const [name, setName] = useState("");
   const [picked, setPicked] = useState<string | null>(preset ?? null);
   const [choosing, setChoosing] = useState(false);
-  const box = useRef<HTMLTextAreaElement>(null);
+  const [tried, setTried] = useState(false);
+  const [dupe, setDupe] = useState<string | null>(null);
+  const box = useRef<MdTextField | null>(null);
   const guess = useMemo(() => (code.trim() ? prepareItem({ code }) : null), [code]);
   const room = picked ?? guess?.room ?? rooms[0]?.id;
   const roomInfo = rooms.find((r) => r.id === room);
+  const codeError = dupe
+    ? `This one is already saved in ${dupe}.`
+    : tried && !code.trim()
+      ? "Paste the code here first, then press Add."
+      : tried
+        ? codeProblem(code)
+        : null;
 
   const paste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text.trim()) setCode(text);
-      else oops("Nothing copied yet", "Copy the code first, then press Paste again.");
+      if (text.trim()) {
+        setCode(text);
+        setDupe(null);
+      } else oops("Nothing copied yet", "Copy the code first, then press Paste again.");
     } catch {
       box.current?.focus();
-      oops("Paste it by hand", "Press and hold the big box, then choose Paste.");
+      oops("Paste it by hand", "Press and hold the Code box, then choose Paste.");
     }
   };
 
   const submit = () => {
-    if (!code.trim()) return oops("No code yet", "Paste the code into the big box first, then press Add.");
-    const problem = codeProblem(code);
-    if (problem) return oops("This code has a problem", problem);
-    if (!room) return;
+    setTried(true);
+    if (!code.trim() || codeProblem(code) || !room) return;
     const { added, duplicates } = addItems([{ code, name: name.trim() || undefined, room }]);
     if (!added.length) {
-      if (duplicates) {
-        const twin = findDuplicate(code);
-        return oops("Already saved", `This one is already in ${allRooms().map.get(twin?.room ?? "")?.name ?? "another warehouse"}.`);
-      }
+      if (duplicates) setDupe(allRooms().map.get(findDuplicate(code)?.room ?? "")?.name ?? "another warehouse");
       return;
     }
     toast(`${added[0].name} added`, undefined, "ok");
@@ -250,22 +251,26 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
       primary={{ label: roomInfo ? `Add to ${roomInfo.name}` : "Add", run: submit }}
       onClose={close}
     >
-      <Label>Code</Label>
-      <textarea
-        ref={box}
-        autoFocus={!touch && !presetCode}
+      <div style={{ height: 22 }} />
+      <MdField
+        label="Code"
         value={code}
-        onChange={(e) => setCode(e.target.value)}
-        placeholder="Paste the code here"
-        spellCheck={false}
-        style={{ ...field, display: "block", minHeight: 130, maxHeight: 220, padding: 18, fontSize: 14, lineHeight: 1.5, fontFamily: "'JetBrains Mono', ui-monospace, monospace", resize: "vertical" }}
+        onChange={(v) => {
+          setCode(v);
+          setDupe(null);
+        }}
+        error={codeError}
+        multiline
+        rows={5}
+        mono
+        autoFocus={!touch && !presetCode}
+        inputRef={box}
       />
-      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 54, borderRadius: 999, border: "none", background: C.field, color: "#fff", fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 54, borderRadius: 999, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
         <Glyph name="copy" size={20} stroke={2.2} /> Paste what I copied
       </motion.button>
-
-      <Label>Name (you can leave this empty)</Label>
-      <input value={name} onChange={(e) => setName(e.target.value)} placeholder={guess?.name ?? "We'll pick one"} style={{ ...field, height: 58, padding: "0 22px", fontSize: 18 }} />
+      {gap}
+      <MdField label="Name" value={name} onChange={setName} hint={guess?.name ? `Leave empty to use “${guess.name}”` : "You can leave this empty"} />
 
       <Label>Goes into</Label>
       {!choosing ? (
@@ -317,6 +322,7 @@ function AlertSheet() {
           text={a.text}
           primary={{
             label: a.confirm?.label ?? "Got it",
+            tone: a.tone === "danger" ? "danger" : a.confirm ? "go" : "dark",
             run: () => {
               closeAlert();
               a.confirm?.run();
