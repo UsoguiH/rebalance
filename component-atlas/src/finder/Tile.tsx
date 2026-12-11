@@ -8,7 +8,7 @@ import { CONFIG } from "./config";
 import { rigState, type Tile as TileData } from "./state";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import type { PreviewBg } from "../lib/preview";
-import { useCoverTexture, usePosterTexture } from "./usePosterTexture";
+import { useCoverTexture, useNameCard, usePosterTexture } from "./usePosterTexture";
 import "./HoloCardMaterial";
 
 type Props = {
@@ -36,8 +36,11 @@ export function Tile({ data, index, basePos, gridVisible, transitionStartTime, i
   const poster = usePoster(data, bg, priority);
   const picture = usePosterTexture(data.label ? null : poster.url);
   // a warehouse is a box cover: its best component with the name printed under it
-  const cover = useCoverTexture(data.label ? poster.url : null, data.name, data.caption ?? "", poster.failed);
-  const texture = data.label ? cover : picture;
+  const cover = useCoverTexture(data.label ? poster.url : null, data.name, data.caption ?? "", poster.failed, !!data.label);
+  // until the picture exists (or if it can't be shot), the card shows its name
+  const vp = POSTER_DIMS[data.viewport];
+  const nameCard = useNameCard(data.name, data.tags.filter((t) => t !== "framer-motion").slice(0, 2).join(" · "), vp.w / vp.h, !data.label && !picture);
+  const texture = data.label ? cover : (picture ?? nameCard);
 
   const focusZ = useRef(0);
   const rotationX = useRef(0);

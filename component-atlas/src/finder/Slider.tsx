@@ -112,7 +112,7 @@ function SlideMesh({ slide, bg, register }: { slide: Slide; bg: PreviewBg; regis
   const { card } = slide;
   const poster = usePoster(card, bg, 6);
   const picture = usePosterTexture(card.label ? null : poster.url);
-  const cover = useCoverTexture(card.label ? poster.url : null, card.name, card.caption ?? "", poster.failed);
+  const cover = useCoverTexture(card.label ? poster.url : null, card.name, card.caption ?? "", poster.failed, !!card.label);
   const tex = card.label ? cover : picture;
   const material = useMemo(
     () =>

@@ -6,7 +6,7 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Canvas } from "@react-three/fiber";
+import { Canvas, useFrame } from "@react-three/fiber";
 import { AnimatePresence, motion } from "framer-motion";
 import * as THREE from "three";
 import { CONFIG, DEFAULT_CONFIG } from "./config";
@@ -53,6 +53,17 @@ const demoZoomOut = () => {
   const w = stageSize().w;
   return w < 480 ? 48 : w < 768 ? 38 : DEFAULT_CONFIG.zoomOut;
 };
+
+/** Fog starts at the front of the globe, so the cards facing you stay crisp at any zoom. */
+function CamFog() {
+  useFrame(({ scene, camera }) => {
+    const f = scene.fog as THREE.Fog | null;
+    if (!f) return;
+    f.near = camera.position.z + 1.5;
+    f.far = camera.position.z + 2.5 * CONFIG.globeR + 30;
+  });
+  return null;
+}
 
 export type Collection = { id: string; label: string; items: Card[] };
 type Layer = {
@@ -276,8 +287,10 @@ export function Finder({
   const overview = () => {
     const st = stageSize();
     const aspect = st.w / st.h;
-    const fit = globeR / (0.82 * Math.tan(Math.PI / 8) * Math.min(1, aspect));
-    return Math.min(demoZoomOut(), Math.max(CONFIG.zoomIn + 9, fit));
+    // stand back just far enough for the ball to fill the stage (a little closer than the
+    // ball's radius suggests: its rim curls away, so it reads smaller than R)
+    const fit = globeR / (1.12 * Math.tan(Math.PI / 8) * Math.min(1, aspect));
+    return Math.min(demoZoomOut(), Math.max(CONFIG.zoomIn + 3, fit));
   };
   useEffect(() => {
     const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
@@ -429,6 +442,7 @@ export function Finder({
               lineThickness={CONFIG.bgLineThickness}
             />
             <fog attach="fog" args={["#f0f0f0", CONFIG.fogNear, CONFIG.fogFar]} />
+            <CamFog />
             <Suspense fallback={null}>
               {layers.map((l) => (
                 <GridLayer
