@@ -21,7 +21,6 @@ export function WorldHud() {
       {mode === "walk" && !switching && <DPad />}
       <ArrivalFlash />
       <SwitchFx />
-      <HoverCard />
     </>
   );
 }
@@ -254,40 +253,6 @@ function SwitchFx() {
         </motion.div>
       )}
     </AnimatePresence>
-  );
-}
-
-/** Map view: hover a disc to peek at the component. */
-function HoverCard() {
-  const hover = useWorld((w) => w.hover);
-  const item = useStore((s) => (hover ? s.items.find((i) => i.id === hover.id) : undefined));
-  const [shown, setShown] = useState<string | null>(null);
-  useEffect(() => {
-    const t = setTimeout(() => setShown(hover?.id ?? null), 160);
-    return () => clearTimeout(t);
-  }, [hover?.id]);
-  if (!hover || !item) return null;
-  const room = allRooms().map.get(item.room);
-  const left = Math.min(hover.x + 18, window.innerWidth - 260);
-  const top = Math.max(12, Math.min(hover.y - 90, window.innerHeight - 260));
-  return (
-    <motion.div
-      initial={{ opacity: 0, scale: 0.94 }}
-      animate={{ opacity: 1, scale: 1 }}
-      className="pointer-events-none fixed z-40 w-60 overflow-hidden rounded-2xl bg-white shadow-[0_20px_50px_-15px_rgba(20,22,40,.5)] ring-1 ring-black/5"
-      style={{ left, top }}
-    >
-      <div className="relative h-36 bg-ink-800">
-        {shown === item.id && <LivePreview item={item} viewport={item.viewport === "mobile" ? "mobile" : "desktop"} thumb className="h-full w-full" />}
-      </div>
-      <div className="p-3">
-        <p className="truncate text-sm font-semibold">{item.name}</p>
-        <p className="mt-0.5 flex items-center gap-1.5 text-xs text-ink-400">
-          <span className="h-1.5 w-1.5 rounded-full" style={{ background: room?.color ?? "#999" }} />
-          {room?.name ?? "Unsorted"} · click to open
-        </p>
-      </div>
-    </motion.div>
   );
 }
 

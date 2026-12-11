@@ -6,6 +6,7 @@ import { starterPack, stressPack } from "./seed";
 import { World } from "./world/World";
 import { WorldHud } from "./world/WorldHud";
 import { RoomView } from "./components/RoomView";
+import { MonitorHall } from "./components/MonitorHall";
 import { Inspector } from "./components/Inspector";
 import { CommandPalette } from "./components/CommandPalette";
 import { AddDialog } from "./components/AddDialog";
@@ -71,7 +72,7 @@ export default function App() {
             <AnimatePresence>
               {screen === "room" && (
                 <motion.div key="room-shell" className="absolute inset-0 z-20 bg-ink-950" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }}>
-                  <RoomView key={"room-" + roomId} />
+                  <RoomShell key={"room-" + roomId} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -158,5 +159,36 @@ function DropZone() {
         </motion.div>
       )}
     </AnimatePresence>
+  );
+}
+
+/** Inside a warehouse: the monitor hall by default, the plain grid one key away (G). */
+function RoomShell() {
+  const [view, setView] = useState<"hall" | "grid">(() => (localStorage.getItem("atlas.view") === "grid" ? "grid" : "hall"));
+  const set = (v: "hall" | "grid") => {
+    localStorage.setItem("atlas.view", v);
+    setView(v);
+  };
+  useEffect(() => {
+    if (view !== "grid") return;
+    const on = (e: KeyboardEvent) => {
+      if (e.key !== "g" || overlayOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement)?.closest("input,textarea")) return;
+      set("hall");
+    };
+    window.addEventListener("keydown", on);
+    return () => window.removeEventListener("keydown", on);
+  }, [view]);
+  if (view === "hall") return <MonitorHall onGrid={() => set("grid")} />;
+  return (
+    <>
+      <RoomView />
+      <button
+        onClick={() => set("hall")}
+        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 bg-fg px-4 py-2.5 text-[12px] font-semibold uppercase tracking-wider text-paper shadow-lg hover:bg-hot"
+        title="Monitor hall (G)"
+      >
+        Monitor hall <kbd className="ml-1">G</kbd>
+      </button>
+    </>
   );
 }

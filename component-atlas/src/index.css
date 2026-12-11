@@ -140,3 +140,72 @@ kbd {
   50% { clip-path: inset(20% 0 40% 0); }
   100% { clip-path: inset(46% 0 20% 0); }
 }
+
+/* ---------- Roof titles: chopped italic headlines with glitch bursts ---------- */
+.roof-title {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 8px;
+  cursor: pointer;
+  background: none;
+  border: 0;
+  padding: 0;
+}
+.glitch-title {
+  position: relative;
+  display: block;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  text-transform: uppercase;
+  font-size: 64px;
+  line-height: 0.88;
+  letter-spacing: -0.045em;
+  color: #0d0d14;
+  text-shadow: 5px 5px 0 rgba(255, 42, 61, 0.22);
+  transition: transform 0.15s;
+}
+.glitch-title::before,
+.glitch-title::after {
+  content: attr(data-text);
+  position: absolute;
+  inset: 0;
+  text-shadow: none;
+  clip-path: inset(100% 0 0 0);
+  animation: glitch-burst 3.4s steps(1) infinite;
+  animation-delay: var(--d, 0s);
+}
+.glitch-title::before { color: #ff2a3d; }
+.glitch-title::after { color: #ffffff; -webkit-text-stroke: 1.5px #0d0d14; animation-name: glitch-burst-b; }
+.roof-title:hover .glitch-title { transform: skewX(-6deg) scale(1.04); }
+.roof-title:hover .glitch-title::before,
+.roof-title:hover .glitch-title::after { animation-duration: 0.45s; }
+.roof-title.is-hit .glitch-title { color: #ff2a3d; text-shadow: 5px 5px 0 rgba(13, 13, 20, 0.18); }
+.roof-title.is-hit .glitch-title::before { color: #0d0d14; }
+.roof-title.is-here .glitch-title { text-decoration: underline; text-decoration-color: #ff2a3d; text-decoration-thickness: 6px; text-underline-offset: 8px; }
+.roof-count {
+  font-family: var(--font-mono, ui-monospace, monospace);
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.22em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #0d0d14;
+  padding: 4px 10px;
+  transform: skewX(-12deg);
+}
+.roof-title.is-hit .roof-count { background: #ff2a3d; }
+@keyframes glitch-burst {
+  0%, 84%, 100% { clip-path: inset(100% 0 0 0); transform: translate(0); }
+  86% { clip-path: inset(8% 0 58% 0); transform: translate(-9px, -2px); }
+  89% { clip-path: inset(52% 0 14% 0); transform: translate(8px, 1px); }
+  92% { clip-path: inset(28% 0 44% 0); transform: translate(-5px, 0); }
+  95% { clip-path: inset(70% 0 4% 0); transform: translate(6px, 2px); }
+}
+@keyframes glitch-burst-b {
+  0%, 85%, 100% { clip-path: inset(100% 0 0 0); transform: translate(0); }
+  87% { clip-path: inset(40% 0 38% 0); transform: translate(10px, 0); }
+  90% { clip-path: inset(0 0 80% 0); transform: translate(-7px, -1px); }
+  94% { clip-path: inset(62% 0 20% 0); transform: translate(4px, 1px); }
+}

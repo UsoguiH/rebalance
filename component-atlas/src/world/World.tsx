@@ -1,17 +1,15 @@
 import { useEffect, useMemo, useRef } from "react";
-import { Canvas, useFrame, useThree, type ThreeEvent } from "@react-three/fiber";
+import { Canvas, useFrame, useThree } from "@react-three/fiber";
 import { Edges, Html, OrbitControls, Text } from "@react-three/drei";
 import * as THREE from "three";
 import type { OrbitControls as OrbitControlsImpl } from "three-stdlib";
 import fontUrl from "@fontsource/space-grotesk/files/space-grotesk-latin-700-normal.woff?url";
 import { allRooms, getState, useStore } from "../lib/store";
-import { enterRoom, inspect, setUi } from "../lib/ui";
+import { enterRoom, setUi } from "../lib/ui";
 import { LOBBY_ID } from "../rooms";
-import type { Item } from "../types";
 import * as sfx from "../lib/sfx";
 import { BUILD_ID, buildLots, EYE, junctionCount, movesFrom, poseOf, SPACING, WH_D, WH_H, WH_W, type FpPose, type Lot, type Node } from "./layout";
 import { flash, getWorld, registerCommands, setWorld, useWorld, world, type Dir } from "./state";
-import { swatch } from "./swatch";
 
 // ---------------------------------------------------------------------------
 // World time: things only really move while you move (time crawls when you stand still).
@@ -47,7 +45,7 @@ export function World({ active }: { active: boolean }) {
         ))}
         <Shards length={junctionCount(lots) * SPACING} />
         <GroundArrows lots={lots} />
-        <Clusters lots={lots} />
+        <RoofTitles lots={lots} />
         <Director lots={lots} />
       </Canvas>
       {/* white-out while stepping through a door */}
@@ -476,15 +474,11 @@ function ShadowBlobs({ lots }: { lots: Lot[] }) {
 
 function Warehouse({ lot }: { lot: Lot }) {
   const group = useRef<THREE.Group>(null);
-  const crystal = useRef<THREE.Mesh>(null);
   const frame = useRef<THREE.Group>(null);
   const count = useStore((s) => (lot.id === LOBBY_ID ? s.items.length : s.items.reduce((n, i) => n + (i.room === lot.id ? 1 : 0), 0)));
   const here = useWorld((w) => w.node.kind === "door" && w.node.id === lot.id);
   const hidden = useWorld((w) => w.pending === lot.id);
   const rising = useWorld((w) => w.rising === lot.id);
-  const hitRooms = useWorld((w) => w.hitRooms);
-  const q = hitRooms !== null;
-  const lit = !hitRooms || (hitRooms.get(lot.id) ?? 0) > 0 || (lot.id === LOBBY_ID && hitRooms.size > 0);
   const rise = useRef(hidden ? 0 : 1);
   const lobby = lot.id === LOBBY_ID;
   const s = lot.side;
@@ -498,13 +492,6 @@ function Warehouse({ lot }: { lot: Lot }) {
       group.current.scale.y = Math.max(0.0001, k);
       group.current.position.y = rising && rise.current < 1 ? (Math.random() - 0.5) * 0.08 : 0;
     }
-    if (crystal.current) {
-      crystal.current.rotation.y = clock.t * 0.8 + lot.z;
-      crystal.current.rotation.x = clock.t * 0.35;
-      crystal.current.position.y = WH_H + 2.4 + Math.sin(clock.t * 1.4 + lot.z) * 0.25;
-      const target = q ? (lit ? 1.25 : 0.55) : 1;
-      crystal.current.scale.setScalar(THREE.MathUtils.lerp(crystal.current.scale.x, target, 0.1));
-    }
     if (frame.current) frame.current.visible = here;
   });
 
@@ -512,7 +499,6 @@ function Warehouse({ lot }: { lot: Lot }) {
 
   const body = lobby ? "#17181f" : "#fbfbfc";
   const ink = lobby ? "#ffffff" : "#0d0d14";
-  const size = 0.55 + Math.min(1, count / 120) * 0.55;
 
   return (
     <group ref={group} position={[lot.x, 0, lot.z]}>
@@ -553,11 +539,6 @@ function Warehouse({ lot }: { lot: Lot }) {
           {`${count.toLocaleString()} ${lobby ? "IN EVERY WAREHOUSE" : count === 1 ? "COMPONENT" : "COMPONENTS"}`}
         </Text>
       </group>
-      {/* the red crystal: bigger the fuller the room */}
-      <mesh ref={crystal} position={[0, WH_H + 2.4, 0]} scale={1}>
-        <icosahedronGeometry args={[size, 0]} />
-        <meshStandardMaterial color={lit ? HOT : "#d9dbe2"} emissive={lit ? HOT : "#000"} emissiveIntensity={0.25} roughness={0.25} flatShading transparent opacity={0.92} />
-      </mesh>
     </group>
   );
 }
@@ -703,169 +684,53 @@ function GroundArrows({ lots }: { lots: Lot[] }) {
 }
 
 // ---------------------------------------------------------------------------
-// Map view: every component as a disc, stacked in a block above its warehouse.
+// Roof titles: every warehouse wears its name as a chopped, glitching headline.
+// Search lights up the warehouses that hold matches and fades the rest.
 
-const COLS = 6;
-const ROWS = 4;
-const GAP = 1.38;
-
-let discTex: THREE.Texture | null = null;
-function discTexture() {
-  if (discTex) return discTex;
-  const c = document.createElement("canvas");
-  c.width = c.height = 128;
-  const g = c.getContext("2d")!;
-  const grd = g.createRadialGradient(46, 40, 6, 64, 64, 64);
-  grd.addColorStop(0, "#ffffff");
-  grd.addColorStop(0.45, "#c8c8c8");
-  grd.addColorStop(1, "#6a6a6a");
-  g.fillStyle = grd;
-  g.beginPath();
-  g.arc(64, 64, 62, 0, Math.PI * 2);
-  g.fill();
-  discTex = new THREE.CanvasTexture(c);
-  discTex.colorSpace = THREE.SRGBColorSpace;
-  return discTex;
-}
-
-function Clusters({ lots }: { lots: Lot[] }) {
+function RoofTitles({ lots }: { lots: Lot[] }) {
   const items = useStore((s) => s.items);
   const mode = useWorld((w) => w.mode);
-  const switching = useWorld((w) => w.switching);
-  const hits = useWorld((w) => w.hitIds);
-  const { camera } = useThree();
-  const inner = useRef<THREE.InstancedMesh>(null);
-  const ring = useRef<THREE.InstancedMesh>(null);
-  const show = useRef(0);
-  const visible = mode === "orbit" || switching;
+  const hitRooms = useWorld((w) => w.hitRooms);
+  const pending = useWorld((w) => w.pending);
+  const node = useWorld((w) => w.node);
 
-  // group items by room, in lot order
-  const layout = useMemo(() => {
-    const byRoom = new Map<string, Item[]>();
-    for (const it of items) {
-      const arr = byRoom.get(it.room);
-      if (arr) arr.push(it);
-      else byRoom.set(it.room, [it]);
-    }
-    const placed: { item: Item; pos: THREE.Vector3 }[] = [];
-    const labels: { lot: Lot; count: number; top: THREE.Vector3 }[] = [];
-    for (const lot of lots) {
-      const list = lot.id === LOBBY_ID ? byRoom.get(LOBBY_ID) ?? [] : byRoom.get(lot.id) ?? [];
-      if (!list.length && lot.id === LOBBY_ID) continue;
-      if (lot.id === BUILD_ID) continue;
-      const per = COLS * ROWS;
-      const layers = Math.max(1, Math.ceil(list.length / per));
-      list.forEach((item, i) => {
-        const layer = Math.floor(i / per);
-        const r = Math.floor((i % per) / COLS);
-        const c = i % COLS;
-        placed.push({
-          item,
-          pos: new THREE.Vector3(lot.x + lot.side * (layer * 0.9 - (layers * 0.9) / 2 + 0.4), WH_H + 2.2 + r * GAP, lot.z + (c - (COLS - 1) / 2) * GAP),
-        });
-      });
-      labels.push({ lot, count: list.length, top: new THREE.Vector3(lot.x, WH_H + 2.4 + Math.min(list.length / COLS, ROWS) * GAP + 0.6, lot.z) });
-    }
-    return { placed, labels };
-  }, [items, lots]);
-
-  // colours
-  useEffect(() => {
-    const im = inner.current;
-    const rm = ring.current;
-    if (!im || !rm) return;
-    const col = new THREE.Color();
-    const wash = new THREE.Color("#dfe2ea");
-    layout.placed.forEach(({ item }, i) => {
-      const [accent, base] = swatch(item.code);
-      col.set(accent).lerp(new THREE.Color(base), 0.25);
-      if (hits && !hits.has(item.id)) col.lerp(wash, 0.85);
-      im.setColorAt(i, col);
-      rm.setColorAt(i, new THREE.Color(hits?.has(item.id) ? HOT : "#ffffff"));
-    });
-    if (im.instanceColor) im.instanceColor.needsUpdate = true;
-    if (rm.instanceColor) rm.instanceColor.needsUpdate = true;
-  }, [layout, hits]);
-
-  const m = useMemo(() => new THREE.Object3D(), []);
-  useFrame((_, d) => {
-    show.current = THREE.MathUtils.lerp(show.current, visible ? 1 : 0, 1 - Math.pow(0.002, d));
-    const im = inner.current;
-    const rm = ring.current;
-    if (!im || !rm) return;
-    im.visible = rm.visible = show.current > 0.01;
-    if (!im.visible) return;
-    layout.placed.forEach(({ item, pos }, i) => {
-      const hit = hits?.has(item.id);
-      const s = show.current * (hit ? 1.25 : hits ? 0.8 : 1);
-      m.position.copy(pos);
-      m.position.y += (1 - show.current) * -4;
-      m.quaternion.copy(camera.quaternion);
-      m.scale.setScalar(Math.max(0.0001, s));
-      m.updateMatrix();
-      im.setMatrixAt(i, m.matrix);
-      m.scale.multiplyScalar(1.16);
-      m.position.addScaledVector(new THREE.Vector3(0, 0, -1).applyQuaternion(camera.quaternion), 0.02);
-      m.updateMatrix();
-      rm.setMatrixAt(i, m.matrix);
-    });
-    im.instanceMatrix.needsUpdate = true;
-    rm.instanceMatrix.needsUpdate = true;
-  });
-
-  const n = Math.max(1, layout.placed.length);
-  const tex = useMemo(discTexture, []);
-
-  const pick = (e: ThreeEvent<PointerEvent | MouseEvent>) => (e.instanceId !== undefined ? layout.placed[e.instanceId]?.item : undefined);
+  const counts = useMemo(() => {
+    const m = new Map<string, number>();
+    for (const it of items) m.set(it.room, (m.get(it.room) ?? 0) + 1);
+    return m;
+  }, [items]);
 
   return (
     <group>
-      <instancedMesh key={"r" + n} ref={ring} args={[undefined, undefined, n]} frustumCulled={false}>
-        <circleGeometry args={[0.62, 32]} />
-        <meshBasicMaterial toneMapped={false} />
-      </instancedMesh>
-      <instancedMesh
-        key={"i" + n}
-        ref={inner}
-        args={[undefined, undefined, n]}
-        frustumCulled={false}
-        onPointerMove={(e) => {
-          if (getWorld().mode !== "orbit") return;
-          e.stopPropagation();
-          const it = pick(e);
-          if (it) setWorld({ hover: { id: it.id, x: e.nativeEvent.clientX, y: e.nativeEvent.clientY } });
-          document.body.style.cursor = "pointer";
-        }}
-        onPointerOut={() => {
-          setWorld({ hover: null });
-          document.body.style.cursor = "";
-        }}
-        onClick={(e) => {
-          if (getWorld().mode !== "orbit" || e.delta > 5) return;
-          e.stopPropagation();
-          const it = pick(e);
-          if (!it) return;
-          const ids = layout.placed.filter((p) => p.item.room === it.room).map((p) => p.item.id);
-          inspect(it.id, ids);
-        }}
-      >
-        <circleGeometry args={[0.54, 32]} />
-        <meshBasicMaterial map={tex} toneMapped={false} />
-      </instancedMesh>
-      {visible &&
-        mode === "orbit" &&
-        layout.labels.map(({ lot, count, top }) => (
-          <Html key={lot.id} position={top} center zIndexRange={[20, 0]}>
+      {lots.map((lot) => {
+        if (lot.id === pending) return null;
+        const build = lot.id === BUILD_ID;
+        const lobby = lot.id === LOBBY_ID;
+        const name = build ? "Build" : lobby ? "Lobby" : lot.room.name;
+        const count = lobby ? items.length : counts.get(lot.id) ?? 0;
+        const hits = hitRooms?.get(lot.id) ?? 0;
+        const dim = !!hitRooms && !hits && !lobby;
+        const here = node.kind === "door" && node.id === lot.id;
+        // From the street only the nearest titles matter; from the sky all of them.
+        if (mode === "walk" && Math.abs(lot.junction - (node.kind === "junction" ? node.j : lotIndexJunction(lots, node.id))) > 1) return null;
+        return (
+          <Html key={lot.id} position={[lot.x, WH_H + 3.2, lot.z]} center distanceFactor={mode === "orbit" ? 46 : 17} zIndexRange={[20, 0]}>
             <button
-              onClick={() => world.dive(lot.id)}
-              className="flex items-center gap-2 whitespace-nowrap rounded-full bg-white/95 px-3 py-1.5 text-[12px] font-semibold text-[#0d0d14] shadow-[0_6px_20px_-8px_rgba(20,22,40,.45)] ring-1 ring-black/5 transition-transform hover:scale-105"
+              onClick={() => (build ? setUi({ roomDialog: {} }) : world.dive(lot.id))}
+              className={"roof-title select-none whitespace-nowrap transition-opacity duration-300 " + (dim ? "opacity-15" : "") + (hits ? " is-hit" : "") + (here ? " is-here" : "")}
             >
-              <span className="h-2 w-2 rounded-full" style={{ background: lot.id === LOBBY_ID ? "#0d0d14" : lot.room.color }} />
-              {lot.id === LOBBY_ID ? "Unsorted" : lot.room.name}
-              <span className="font-medium text-[#8a8fa3]">{count}</span>
+              <span className="glitch-title" data-text={name} style={{ ["--d" as string]: `${((lot.junction * 1.3 + (lot.side > 0 ? 0.7 : 0)) % 3.4).toFixed(2)}s` }}>
+                {name}
+              </span>
+              <span className="roof-count">{hits ? `${hits} / ${count} match` : build ? "+ new warehouse" : `${count} components`}</span>
             </button>
           </Html>
-        ))}
+        );
+      })}
     </group>
   );
+}
+
+function lotIndexJunction(lots: Lot[], id: string) {
+  return lots.find((l) => l.id === id)?.junction ?? 0;
 }
