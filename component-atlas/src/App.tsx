@@ -1,12 +1,13 @@
-import { useEffect, useState } from "react";
+import { useEffect, useMemo, useState } from "react";
 import { AnimatePresence, motion, MotionConfig } from "framer-motion";
-import { boot, useStore } from "./lib/store";
+import { allRooms, boot, useStore } from "./lib/store";
 import { backToMap, getUi, overlayOpen, setUi, useUi } from "./lib/ui";
 import { starterPack, stressPack } from "./seed";
 import { World } from "./world/World";
 import { WorldHud } from "./world/WorldHud";
 import { RoomView } from "./components/RoomView";
-import { MonitorHall } from "./components/MonitorHall";
+import { Finder } from "./finder/Finder";
+import { LOBBY_ID } from "./rooms";
 import { Inspector } from "./components/Inspector";
 import { CommandPalette } from "./components/CommandPalette";
 import { AddDialog } from "./components/AddDialog";
@@ -164,31 +165,44 @@ function DropZone() {
 
 /** Inside a warehouse: the monitor hall by default, the plain grid one key away (G). */
 function RoomShell() {
-  const [view, setView] = useState<"hall" | "grid">(() => (localStorage.getItem("atlas.view") === "grid" ? "grid" : "hall"));
-  const set = (v: "hall" | "grid") => {
-    localStorage.setItem("atlas.view", v);
-    setView(v);
+  const roomId = useUi((u) => u.roomId) ?? LOBBY_ID;
+  const items = useStore((s) => s.items);
+  const customRooms = useStore((s) => s.customRooms);
+  const room = useMemo(() => allRooms().map.get(roomId), [roomId, customRooms]); // eslint-disable-line react-hooks/exhaustive-deps
+  const inRoom = useMemo(() => items.filter((i) => i.room === roomId), [items, roomId]);
+  const [list, setList] = useState(() => localStorage.getItem("atlas.view") === "list");
+  const set = (v: boolean) => {
+    localStorage.setItem("atlas.view", v ? "list" : "shelves");
+    setList(v);
   };
   useEffect(() => {
-    if (view !== "grid") return;
     const on = (e: KeyboardEvent) => {
-      if (e.key !== "g" || overlayOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement)?.closest("input,textarea")) return;
-      set("hall");
+      if (e.key !== "l" || overlayOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement)?.closest("input,textarea")) return;
+      setList((v) => {
+        localStorage.setItem("atlas.view", v ? "shelves" : "list");
+        return !v;
+      });
     };
+    const flip = () => set(!list);
     window.addEventListener("keydown", on);
-    return () => window.removeEventListener("keydown", on);
-  }, [view]);
-  if (view === "hall") return <MonitorHall onGrid={() => set("grid")} />;
-  return (
-    <>
-      <RoomView />
-      <button
-        onClick={() => set("hall")}
-        className="fixed bottom-5 right-5 z-30 flex items-center gap-2 bg-fg px-4 py-2.5 text-[12px] font-semibold uppercase tracking-wider text-paper shadow-lg hover:bg-hot"
-        title="Monitor hall (G)"
-      >
-        Monitor hall <kbd className="ml-1">G</kbd>
-      </button>
-    </>
-  );
+    window.addEventListener("atlas:view", flip);
+    return () => {
+      window.removeEventListener("keydown", on);
+      window.removeEventListener("atlas:view", flip);
+    };
+  }); // eslint-disable-line react-hooks/exhaustive-deps
+  // the lobby holds everything: too many for shelves, so it stays a searchable list
+  if (roomId === LOBBY_ID || !room || !inRoom.length || list) {
+    return (
+      <>
+        <RoomView />
+        {roomId !== LOBBY_ID && inRoom.length > 0 && (
+          <button onClick={() => set(false)} className="fixed bottom-6 left-1/2 z-30 h-11 -translate-x-1/2 rounded-full bg-black px-6 text-sm font-semibold text-white" title="L">
+            Shelves
+          </button>
+        )}
+      </>
+    );
+  }
+  return <Finder key={roomId} items={inRoom} roomName={room.name} />;
 }

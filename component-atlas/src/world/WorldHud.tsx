@@ -1,12 +1,13 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, getState, useStore } from "../lib/store";
-import { enterRoom, openPalette, overlayOpen } from "../lib/ui";
+import { openPalette, overlayOpen } from "../lib/ui";
 import { search } from "../lib/search";
 import { LOBBY_ID } from "../rooms";
 import { Icon } from "../components/Icon";
 import { LivePreview } from "../components/LivePreview";
 import { buildLots, movesFrom } from "./layout";
+import { FONT, islandStyle, islandTransition } from "../finder/ControlBar";
 import { getWorld, setWorld, useWorld, world, type Dir } from "./state";
 
 /** Everything drawn over the 3D world: bottom search sheet, hints, arrows, titles. */
@@ -16,27 +17,11 @@ export function WorldHud() {
   useWorldKeys();
   return (
     <>
-      <OrganizeButton />
       <AnimatePresence>{!switching && <BottomSheet key="sheet" />}</AnimatePresence>
       {mode === "walk" && !switching && <DPad />}
       <ArrivalFlash />
       <SwitchFx />
     </>
-  );
-}
-
-function OrganizeButton() {
-  return (
-    <motion.button
-      initial={{ opacity: 0, y: -8 }}
-      animate={{ opacity: 1, y: 0 }}
-      whileHover={{ scale: 1.04 }}
-      whileTap={{ scale: 0.96 }}
-      onClick={() => enterRoom(LOBBY_ID)}
-      className="fixed right-5 top-[84px] z-30 flex items-center gap-2 rounded-full bg-white px-4 py-2.5 text-sm font-semibold text-fg shadow-[0_8px_24px_-10px_rgba(20,22,40,.35)] ring-1 ring-black/5"
-    >
-      <Icon name="grid" size={16} /> Organize
-    </motion.button>
   );
 }
 
@@ -92,78 +77,76 @@ function BottomSheet() {
         ? `${hitIds.size.toLocaleString()} matches in ${hitRooms!.size} warehouse${hitRooms!.size === 1 ? "" : "s"}${mode === "orbit" ? " · lit in red" : ""}`
         : "No matches. Try fewer words.";
 
+  const hint = mode === "orbit" ? "drag to turn · scroll to zoom · click a name" : "↑ walk · ← → doors · ↵ enter · M map";
   return (
     <motion.div
-      initial={{ y: 40, opacity: 0 }}
+      initial={{ y: 30, opacity: 0 }}
       animate={{ y: 0, opacity: 1 }}
-      exit={{ y: 40, opacity: 0 }}
-      transition={{ type: "spring", stiffness: 300, damping: 30 }}
-      className="fixed inset-x-0 bottom-4 z-30 mx-auto w-[min(640px,calc(100%-24px))]"
+      exit={{ y: 30, opacity: 0 }}
+      transition={{ type: "spring", stiffness: 500, damping: 34 }}
+      className="fixed inset-x-0 bottom-6 z-30 mx-auto flex w-[min(560px,calc(100%-24px))] flex-col items-center"
+      style={{ fontFamily: FONT }}
     >
-      <div className="mb-2 hidden justify-end sm:flex">
-        <span className="rounded-full bg-white/80 px-3 py-1.5 text-[11.5px] text-ink-400 shadow-sm ring-1 ring-black/5 backdrop-blur">
-          {mode === "orbit" ? "Drag to orbit · Scroll or pinch to zoom · Click a label to jump" : "Drag to look · ↑ walk · ← → turn · ↵ enter"}
+      <div className="mb-2 flex w-full items-center justify-center gap-3 px-2" style={{ fontSize: 11, letterSpacing: "0.05em", color: "rgba(0,0,0,0.45)" }}>
+        <span className="truncate">{query ? status : hint}</span>
+        {query && best && (
+          <button onClick={() => world.dive(best)} className="shrink-0" style={{ color: "#000", fontWeight: 600 }}>
+            Go to {best === LOBBY_ID ? "unsorted" : allRooms().map.get(best)?.name} →
+          </button>
+        )}
+      </div>
+      <motion.form
+        layout
+        transition={islandTransition}
+        onSubmit={(e) => {
+          e.preventDefault();
+          input.current?.blur();
+          openPalette(query);
+        }}
+        className="flex w-full items-center"
+        style={{ ...islandStyle, padding: 6, height: 56 }}
+      >
+        <span className="grid h-11 w-11 shrink-0 place-items-center" style={{ color: "#111" }}>
+          {searching ? (
+            <motion.span className="h-2 w-2 rounded-full bg-black" animate={{ opacity: [1, 0.2, 1] }} transition={{ repeat: Infinity, duration: 0.6 }} />
+          ) : (
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round">
+              <circle cx="11" cy="11" r="7" />
+              <line x1="16.5" y1="16.5" x2="21" y2="21" />
+            </svg>
+          )}
         </span>
-      </div>
-      <div className="rounded-[26px] bg-white/95 p-2 shadow-[0_18px_50px_-18px_rgba(20,22,40,.4)] ring-1 ring-black/5 backdrop-blur-xl">
-        <div className="flex items-center justify-between px-3 pb-2 pt-1.5 text-[12.5px]">
-          <span className="flex items-center gap-2 text-ink-300">
-            <motion.span
-              className="h-2 w-2 rounded-full bg-hot"
-              animate={searching ? { scale: [1, 1.6, 1], opacity: [1, 0.4, 1] } : { scale: 1, opacity: 1 }}
-              transition={{ repeat: searching ? Infinity : 0, duration: 0.8 }}
-            />
-            {status}
-          </span>
-          <AnimatePresence>
-            {query && (
-              <motion.span initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} className="flex items-center gap-3">
-                {best && (
-                  <button onClick={() => world.dive(best)} className="font-semibold text-fg hover:underline">
-                    Go to {best === LOBBY_ID ? "Unsorted" : allRooms().map.get(best)?.name} →
-                  </button>
-                )}
-                <button onClick={() => setWorld({ query: "" })} className="font-semibold text-hot">
-                  Reset
-                </button>
-              </motion.span>
-            )}
-          </AnimatePresence>
-        </div>
-        <form
-          onSubmit={(e) => {
-            e.preventDefault();
-            input.current?.blur();
-            openPalette(query);
+        <input
+          ref={input}
+          value={query}
+          onChange={(e) => setWorld({ query: e.target.value })}
+          onKeyDown={(e) => {
+            if (e.key === "Escape") {
+              if (query) setWorld({ query: "" });
+              else input.current?.blur();
+            }
           }}
-          className="flex items-center gap-2 rounded-[20px] bg-ink-950 py-1.5 pl-4 pr-1.5"
-        >
-          <Icon name="search" size={17} className="text-ink-400" />
-          <input
-            ref={input}
-            value={query}
-            onChange={(e) => setWorld({ query: e.target.value })}
-            onKeyDown={(e) => {
-              if (e.key === "Escape") {
-                if (query) setWorld({ query: "" });
-                else input.current?.blur();
-              }
-            }}
-            placeholder="dark onboarding with swipe… or #loop in:loaders"
-            className="h-10 flex-1 bg-transparent text-[15px] outline-none placeholder:text-ink-400"
-            spellCheck={false}
-          />
-          <motion.button
-            whileHover={{ scale: 1.06 }}
-            whileTap={{ scale: 0.92 }}
-            type="submit"
-            className="grid h-11 w-11 place-items-center rounded-full bg-fg text-paper"
-            title="Open results with previews (↵)"
-          >
-            <Icon name="chevronRight" size={18} strokeWidth={2.4} />
-          </motion.button>
-        </form>
-      </div>
+          placeholder={`Search ${items.length.toLocaleString()} components`}
+          className="h-11 min-w-0 flex-1 bg-transparent px-1 outline-none placeholder:text-[#888]"
+          style={{ fontSize: 14, fontWeight: 500, color: "#111" }}
+          spellCheck={false}
+        />
+        <AnimatePresence>
+          {query && (
+            <motion.button
+              type="submit"
+              initial={{ opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+              animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+              whileTap={{ scale: 0.95 }}
+              className="h-11 shrink-0 rounded-full bg-black px-5 text-white"
+              style={{ fontSize: 14, fontWeight: 600 }}
+            >
+              Show all
+            </motion.button>
+          )}
+        </AnimatePresence>
+      </motion.form>
     </motion.div>
   );
 }
@@ -175,24 +158,32 @@ function DPad() {
   const lots = useMemo(() => buildLots(allRooms().all), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const moves = movesFrom(node, lots);
   const btn = (d: Dir, icon: string, cls: string, label: string) => (
-    <motion.button
-      whileTap={{ scale: 0.88 }}
-      disabled={!moves[d] || moving}
-      onClick={() => world.move(d)}
-      title={label}
-      className={"absolute grid h-12 w-12 place-items-center rounded-full bg-white text-hot shadow-[0_8px_20px_-8px_rgba(20,22,40,.4)] ring-1 ring-black/5 disabled:opacity-25 " + cls}
-    >
-      <Icon name={icon} size={20} strokeWidth={2.6} />
-    </motion.button>
+    // Only the moves you can make right now are shown.
+    <AnimatePresence key={d}>
+      {moves[d] && (
+        <motion.button
+          initial={{ scale: 0.4, opacity: 0 }}
+          animate={{ scale: 1, opacity: moving ? 0.35 : 1 }}
+          exit={{ scale: 0.4, opacity: 0, transition: { duration: 0.08 } }}
+          transition={{ type: "spring", stiffness: 700, damping: 30 }}
+          disabled={moving}
+          onClick={() => world.move(d)}
+          title={label}
+          className={"absolute grid h-12 w-12 place-items-center rounded-full text-[#111] " + cls}
+          style={{ ...islandStyle, borderRadius: 999 }}
+        >
+          <Icon name={icon} size={20} strokeWidth={2.5} />
+        </motion.button>
+      )}
+    </AnimatePresence>
   );
   const atDoor = node.kind === "door";
   return (
-    <div className="fixed bottom-36 right-3 z-30 h-[150px] w-[150px] origin-bottom-right scale-[.78] sm:right-6 sm:scale-100 md:bottom-8">
+    <div className="fixed bottom-32 right-3 z-30 h-[156px] w-[156px] origin-bottom-right scale-[.8] sm:right-6 sm:scale-100 md:bottom-8">
       {btn("up", atDoor ? "arrowLeft" : "chevronRight", "left-1/2 top-0 -translate-x-1/2 [&_svg]:-rotate-90", atDoor ? "Go inside (↑)" : "Walk forward (↑)")}
       {btn("left", "chevronLeft", "left-0 top-1/2 -translate-y-1/2", "Left (←)")}
       {btn("right", "chevronRight", "right-0 top-1/2 -translate-y-1/2", "Right (→)")}
       {btn("down", "chevronRight", "bottom-0 left-1/2 -translate-x-1/2 [&_svg]:rotate-90", "Back (↓)")}
-      <span className="absolute left-1/2 top-1/2 h-2 w-2 -translate-x-1/2 -translate-y-1/2 rounded-full bg-hot/40" />
     </div>
   );
 }
@@ -247,8 +238,8 @@ function SwitchFx() {
             animate={{ backgroundPositionY: ["0px", "40px"] }}
             transition={{ repeat: Infinity, duration: 0.25, ease: "linear" }}
           />
-          <div className="absolute left-6 top-24 flex items-center gap-2 rounded-full bg-fg px-3 py-1.5 text-[11px] font-semibold uppercase tracking-[0.2em] text-paper">
-            <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-hot" /> switching
+          <div className="hud-label absolute left-6 top-6 flex items-center gap-2 bg-fg px-3 py-1.5 text-paper">
+            <span className="h-2 w-2 animate-pulse bg-hot" /> switching
           </div>
         </motion.div>
       )}

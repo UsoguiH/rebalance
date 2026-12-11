@@ -53,7 +53,7 @@ kbd {
   font-size: 10.5px;
   line-height: 1;
   padding: 3px 5px;
-  border-radius: 5px;
+  border-radius: 6px;
   background: #ffffff;
   border: 1px solid #0d0d1420;
   border-bottom-width: 2px;
@@ -208,4 +208,105 @@ kbd {
   87% { clip-path: inset(40% 0 38% 0); transform: translate(10px, 0); }
   90% { clip-path: inset(0 0 80% 0); transform: translate(-7px, -1px); }
   94% { clip-path: inset(62% 0 20% 0); transform: translate(4px, 1px); }
+}
+
+/* ---------- Buttons: flat black blocks, italic caps, a red wipe on hover ---------- */
+.cut {
+  position: relative;
+  isolation: isolate;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  height: 38px;
+  padding: 0 14px;
+  overflow: hidden;
+  border: 0;
+  cursor: pointer;
+  white-space: nowrap;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  font-size: 15px;
+  letter-spacing: -0.01em;
+  text-transform: uppercase;
+  color: #fff;
+  background: #0d0d14;
+  transition: transform 0.08s steps(2), color 0.1s;
+}
+.cut::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  z-index: -1;
+  background: #ff2a3d;
+  transform: translateX(-101%);
+  transition: transform 0.14s cubic-bezier(0.7, 0, 0.2, 1);
+}
+.cut:hover::before,
+.cut:focus-visible::before,
+.cut[aria-pressed="true"]::before { transform: translateX(0); }
+.cut:active { transform: translate(2px, 2px); }
+.cut:disabled { opacity: 0.18; pointer-events: none; }
+.cut:focus-visible { outline: 2px solid #ff2a3d; outline-offset: 2px; }
+.cut-hot { background: #ff2a3d; }
+.cut-hot::before { background: #0d0d14; }
+.cut-ghost { background: transparent; color: #0d0d14; }
+.cut-ghost::before { background: #0d0d14; }
+.cut-ghost:hover,
+.cut-ghost[aria-pressed="true"] { color: #fff; }
+.cut-sq { width: 38px; padding: 0; }
+.cut-lg { height: 48px; font-size: 18px; }
+.cut-lg.cut-sq { width: 48px; }
+.cut kbd { background: transparent; border: 1px solid currentColor; color: inherit; opacity: 0.55; font-style: normal; padding: 2px 4px; }
+.menu-row {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  justify-content: space-between;
+  gap: 24px;
+  padding: 10px 14px;
+  font-family: var(--font-display);
+  font-weight: 700;
+  font-style: italic;
+  font-size: 16px;
+  text-transform: uppercase;
+  text-align: left;
+  color: #0d0d14;
+  transition: background 0.06s, color 0.06s;
+}
+.menu-row:hover,
+.menu-row:focus-visible { background: #0d0d14; color: #fff; outline: none; }
+.menu-row kbd { font-style: normal; }
+.hud-label {
+  font-family: var(--font-mono);
+  font-size: 11px;
+  letter-spacing: 0.18em;
+  text-transform: uppercase;
+}
+
+/* ── finder (warehouse shelves) ─────────────────────────────── */
+.finder-close {
+  width: 32px;
+  height: 32px;
+  border: 1px solid #000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  background: transparent;
+  cursor: pointer;
+  transition: opacity 0.2s ease;
+}
+.finder-close:hover {
+  opacity: 0.8 !important;
+}
+@keyframes finder-breathe {
+  0%,
+  100% {
+    transform: scale(1);
+  }
+  50% {
+    transform: scale(1.015);
+  }
 }
