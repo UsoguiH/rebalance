@@ -1,0 +1,50 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Onboarding flows</title>
+<meta name="claude:search" content="Two phone onboarding flows shown side by side in device frames, each playing on its own. The light one is a journaling companion app with cute mascots, and the dark one is a habit app with a spinning rose-gold key and coin rewards. Each phone can be tapped through by hand or replayed.">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link href="https://fonts.googleapis.com/css2?family=Manrope:wght@500;600;700&display=swap" rel="stylesheet">
+<style>
+*{box-sizing:border-box;margin:0}
+html,body{min-height:100%}
+body{font:500 14px/1.4 Manrope,system-ui,sans-serif;color:#2a2a2c;background:linear-gradient(90deg,#f7f6f9 50%,#e7e7e9 50%);min-height:100vh}
+main{display:flex;justify-content:center;align-items:flex-start;min-height:100vh}
+section{flex:1 1 50%;display:flex;flex-direction:column;align-items:center;padding:28px 16px 24px}
+.dev{position:relative;width:419px;height:878px;border-radius:68px;padding:13px;background:#0d0d0e;box-shadow:0 0 0 2.5px #c9c9cd,0 0 0 4.5px #8e8e93,0 0 0 6px #d8d8dc,0 40px 70px -20px rgba(0,0,0,.28);zoom:var(--s,1)}
+.dev::before,.dev::after{content:"";position:absolute;width:5px;border-radius:2px;background:#a9a9ae}
+.dev::before{left:-10px;top:200px;height:64px;box-shadow:0 84px 0 #a9a9ae}
+.dev::after{right:-10px;top:250px;height:100px}
+.dev iframe{display:block;width:393px;height:852px;border:0;border-radius:56px;background:#000}
+.bar{display:flex;gap:10px;align-items:center;margin-top:20px}
+.bar b{font-weight:700}
+.bar span{color:#8a8a90}
+.bar button{font:600 13px Manrope,sans-serif;height:44px;padding:0 18px;border-radius:22px;border:0;background:#2a2a2c;color:#fff;cursor:pointer}
+.bar button:focus-visible{outline:2px solid #857be6;outline-offset:2px}
+section+section .bar button{background:#fff;color:#1c1c1e}
+@media (max-width:760px){body{background:#efeff1}main{flex-direction:column;align-items:center}section{padding:20px 0}section+section{background:#e3e3e5}}
+</style>
+</head>
+<body>
+<main>
+  <section>
+    <div class="dev"><iframe id="f1" src="milo.html" title="Milo onboarding"></iframe></div>
+    <div class="bar"><b>milo</b><span>light, 5 screens</span><button data-f="f1">Replay</button></div>
+  </section>
+  <section>
+    <div class="dev"><iframe id="f2" src="vault.html" title="Vault onboarding"></iframe></div>
+    <div class="bar"><b>Vault</b><span>dark, intro + 3 screens</span><button data-f="f2">Replay</button></div>
+  </section>
+</main>
+<script>
+{
+const fit=()=>{const narrow=innerWidth<=760;const w=narrow?innerWidth-32:innerWidth/2-32;const h=narrow?innerHeight*0.9:innerHeight-110;const s=Math.max(.3,Math.min(1,w/432,h/892));document.querySelectorAll('.dev').forEach(d=>d.style.setProperty('--s',s))};
+addEventListener('resize',fit);fit();
+document.querySelectorAll('[data-f]').forEach(b=>b.addEventListener('click',()=>{const f=document.getElementById(b.dataset.f);try{f.contentWindow.postMessage('replay','*')}catch(e){f.src=f.src}}));
+}
+</script>
+</body>
+</html>

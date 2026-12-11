@@ -107,3 +107,14 @@ Open `tools/viewer.html` (served over http) to play each animation.
 | `tools/bake.js`, `tools/bake.html` | Bakes the sprite sheets to `assets/` |
 
 Progress saves automatically to `localStorage`.
+
+## Onboarding recreations
+
+`onboarding/` holds two standalone phone onboarding flows, each rebuilt from a screen recording.
+They are plain HTML, CSS and SVG with no build step:
+
+- `onboarding/index.html`: both flows side by side in device frames, each with a Replay button
+- `onboarding/milo.html`: the light companion flow (welcome notes, topic picker, mascot carousel, minutes dial, first thought)
+- `onboarding/vault.html`: the dark key-and-vault flow (sparkle burst into a 3D key, missions that pay coins, streak chain)
+
+Each flow plays a demo on its own and stops as soon as you tap or press a key, so you can click through it by hand.
