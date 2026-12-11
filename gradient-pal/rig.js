@@ -284,6 +284,14 @@
   const FK = ((EYE_HALF / G.radius) * 100) / 38.1;
   // one eye: both eyes sit on one spot (no split) and only the first is drawn
   const ONE_EYE = !!G.oneEye;
+  // one eye stays put: wherever Usogui's gaze, your pointer, a spin or a nod would take an eye, it only
+  // goes EYE_MOVE of the way from its own spot (and turns that little), always facing you; and it does
+  // not slide onto the leading half when he stretches
+  const EYE_MOVE = G.eyeMove ?? (ONE_EYE ? 0.12 : 1);
+  const calmFrames = (fr) => (EYE_MOVE >= 1 ? fr : fr.map((f, i) => {
+    const r = REST_FRAMES[i], m = (k) => lerp(r[k], f[k], EYE_MOVE);
+    return { x: m('x'), y: m('y'), a: m('a'), b: m('b'), c: m('c'), d: m('d'), depth: r.depth };
+  }));
   // a round eye is twice as wide as Buddy's: its ^ > X marks are drawn bigger to fill it
   const GK = G.glyphScale || (ONE_EYE ? 1.55 : 1);
   const NEUTRAL_EYE = { sx: 1, sy: 1, tilt: 0, open: 1, lid: 0, lidAngle: 0, lidBar: 0, lidLow: 0, chev: 0, chevDir: -1, arch: 0, cross: 0, bend: 0, lean: 0, leanAmt: 0 };
@@ -2324,7 +2332,7 @@
       this.slashOn = !!sl;
 
       // eyes
-      const frames = gazeFrames(gaze, ONE_EYE ? 0 : p.split, this.spin ? quatToMat(this.spin) : null);
+      const frames = calmFrames(gazeFrames(gaze, ONE_EYE ? 0 : p.split, this.spin ? quatToMat(this.spin) : null));
       const kAvg = sil.k;
       const fd = p.face2d;
       for (let i = 0; i < 2; i++) {
@@ -2372,7 +2380,7 @@
         // eyes ride on the cap they face; the ride is eased a little (~45 ms) so a cap flip or a smear
         // that starts or stops at once slides the face instead of popping it
         let offX = 0, offY = 0;
-        if (sm > 1e-4) {
+        if (sm > 1e-4 && !ONE_EYE) {
           const side = d.capSide == null ? smoothSign((f.x * ux + f.y * uy) / 0.12) : d.capSide;
           offX = ux * side * sm * U; offY = uy * side * sm * U;
         }
@@ -2429,7 +2437,7 @@
       // spin trails: each copy is the live eye moved to where it was a moment ago (use = T * eye)
       const gh = this.spin && this.spinGhosts;
       for (let j = 0; j < 3; j++) {
-        const g = gh && gh[j], fr = g && g.o > 0.01 ? gazeFrames(gaze, ONE_EYE ? 0 : p.split, quatToMat(g.q)) : null;
+        const g = gh && gh[j], fr = g && g.o > 0.01 && !ONE_EYE ? gazeFrames(gaze, p.split, quatToMat(g.q)) : null;
         for (let i = 0; i < 2; i++) {
           const use = this.ghostEls[j][i], M = this.eyeM[i];
           if (!fr || !M || M.alpha < 0.05) { setA(use, 'opacity', 0); continue; }
