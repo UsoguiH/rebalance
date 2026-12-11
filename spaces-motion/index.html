@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Spaces — motion recreation</title>
-<meta name="claude:search" content="A frame-matched recreation of a phone app motion clip, shown on a phone mockup. Colourful marble cards bend into a spinning 3D ring and collapse into glossy orbs. Then a grid of saved-item discs folds into a 3D column. A player bar lets you pause, scrub frame by frame and slow it down.">
+<meta name="claude:search" content="An interactive phone app prototype on a phone mockup. Scroll or drag on the screen and a carousel of marble cards bends into a spinning 3D ring and collapses into a row of glowing, cloudy animated orbs, similar to a voice assistant orb. Tap an orb or card to switch space, swipe the carousel, tick off tasks, and press play to make the orb pulse.">
 <link rel="stylesheet" href="style.css">
 </head>
 <body>
@@ -21,67 +21,37 @@
       <div class="btn b-action"></div><div class="btn b-volup"></div><div class="btn b-voldn"></div><div class="btn b-power"></div>
       <div class="frame"></div>
       <div id="screen">
-
-        <!-- ============ SCENE A : SPACES ============ -->
         <section id="sceneA">
-          <div id="spacesHdr">
-            <div class="title">Spaces</div>
-            <div class="plus"><svg viewBox="0 0 20 20"><path d="M10 3.5v13M3.5 10h13" stroke="#1c1c1e" stroke-width="1.9" stroke-linecap="round"/></svg></div>
-          </div>
-
           <div id="content">
-            <h1 class="heading">Studio</h1>
-            <div class="segs"><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
-            <div class="done">2 of 5 done</div>
+            <h1 class="heading" id="hTitle">Studio</h1>
+            <div class="segs" id="segs"></div>
+            <div class="done" id="hDone">2 of 5 done</div>
             <div class="next">
-              <div class="play orbTex" data-tex="blue"><svg viewBox="0 0 24 24"><path d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l9.6-6.2c.6-.4.6-1.3 0-1.7l-9.6-6.2c-.7-.5-1.6 0-1.6.8z" fill="#fff"/></svg></div>
+              <button class="play" id="play" aria-label="Play">
+                <canvas class="orbc" id="playOrb"></canvas>
+                <svg class="ic-play" viewBox="0 0 24 24"><path d="M8.5 5.8v12.4c0 .8.9 1.3 1.6.9l9.6-6.2c.6-.4.6-1.3 0-1.7l-9.6-6.2c-.7-.5-1.6 0-1.6.8z" fill="#fff"/></svg>
+                <svg class="ic-pause" viewBox="0 0 24 24"><rect x="6.5" y="5.5" width="4" height="13" rx="1.4" fill="#fff"/><rect x="13.5" y="5.5" width="4" height="13" rx="1.4" fill="#fff"/></svg>
+              </button>
               <div class="ntxt">
-                <div class="n1">Next · 11:00</div>
-                <div class="n2">Northwind brand call</div>
-                <div class="n3">30 min focus</div>
+                <div class="n1" id="n1"></div>
+                <div class="n2" id="n2"></div>
+                <div class="n3" id="n3"></div>
               </div>
               <div class="ndot"></div>
             </div>
-            <div class="today">Today</div>
-            <div class="row done-row" style="top:430px"><span class="chk orbTex" data-tex="blue"><svg viewBox="0 0 20 20"><path d="M5.6 10.4l2.9 2.9 5.9-6.4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="t">Inbox to zero</span><span class="tm">08:30</span></div>
-            <div class="row done-row" style="top:484.5px"><span class="chk orbTex" data-tex="blue"><svg viewBox="0 0 20 20"><path d="M5.6 10.4l2.9 2.9 5.9-6.4" fill="none" stroke="#fff" stroke-width="2.1" stroke-linecap="round" stroke-linejoin="round"/></svg></span><span class="t">Review logo round 2</span><span class="tm">09:00</span></div>
-            <div class="row" style="top:539px"><span class="chk"></span><span class="t">Export the icon set</span><span class="tm">14:00</span></div>
-            <div class="row" style="top:593.5px"><span class="chk"></span><span class="t">Send invoice 214</span><span class="tm">16:30</span></div>
-            <div class="row" style="top:648px"><span class="chk"></span><span class="t">Moodboard for Halden</span><span class="tm">17:15</span></div>
-            <div class="row" style="top:702.5px"><span class="chk"></span><span class="t">Plan next week</span><span class="tm">18:00</span></div>
+            <div id="list"></div>
           </div>
 
+          <div id="topCover"></div>
+          <div id="spacesHdr">
+            <div class="title">Spaces</div>
+            <button class="plus" id="plus" aria-label="New space"><svg viewBox="0 0 20 20"><path d="M10 3.5v13M3.5 10h13" stroke="#1c1c1e" stroke-width="1.9" stroke-linecap="round"/></svg></button>
+          </div>
           <div id="ring3d"></div>
           <div id="orbs"></div>
-          <div id="touch"><div class="trail"></div><div class="dot"></div></div>
+          <div id="touch"><div class="dot"></div></div>
         </section>
 
-        <!-- ============ SCENE B : YOUR WORLD ============ -->
-        <section id="sceneB">
-          <div id="others"></div>
-          <div id="focus"></div>
-          <div id="worldBlur"></div>
-          <div id="worldHdr">
-            <div class="w1">Your world</div>
-            <div class="w2">12,480 saves</div>
-          </div>
-          <div id="tabbar">
-            <div class="sel"></div>
-            <div class="tab t-grid">
-              <svg class="dots" viewBox="0 0 24 24"><g fill="#1c1c1e"><circle cx="6" cy="6" r="1.55"/><circle cx="12" cy="6" r="1.55"/><circle cx="18" cy="6" r="1.55"/><circle cx="6" cy="12" r="1.55"/><circle cx="12" cy="12" r="1.55"/><circle cx="18" cy="12" r="1.55"/><circle cx="6" cy="18" r="1.55"/><circle cx="12" cy="18" r="1.55"/><circle cx="18" cy="18" r="1.55"/></g></svg>
-              <svg class="waves" viewBox="0 0 24 24"><g fill="none" stroke="#8e8e93" stroke-width="1.3" stroke-linecap="round"><path d="M6 3.5c1.2 1.4-1.2 2.8 0 4.2s-1.2 2.8 0 4.2-1.2 2.8 0 4.2-1.2 2.8 0 4.2"/><path d="M12 3.5c1.2 1.4-1.2 2.8 0 4.2s-1.2 2.8 0 4.2-1.2 2.8 0 4.2-1.2 2.8 0 4.2"/><path d="M18 3.5c1.2 1.4-1.2 2.8 0 4.2s-1.2 2.8 0 4.2-1.2 2.8 0 4.2-1.2 2.8 0 4.2"/></g></svg>
-            </div>
-            <div class="tab t-3d">
-              <div class="ghost"></div>
-              <svg class="cube" viewBox="0 0 24 24"><g stroke="#6e6e73" stroke-width="1.4" stroke-linejoin="round"><path d="M12 3.2l7.4 4.2v8.6L12 20.6l-7.4-4.6V7.4z" fill="#d9d9de"/><path d="M4.6 7.4L12 11.8l7.4-4.4M12 11.8v8.8" fill="none"/><path d="M12 3.2l7.4 4.2L12 11.8 4.6 7.4z" fill="#f2f2f5"/></g></svg>
-            </div>
-            <div class="tab t-list">
-              <svg viewBox="0 0 24 24"><g fill="none" stroke="#3a3a3c" stroke-width="1.5" stroke-linecap="round"><circle cx="5.5" cy="7" r="2"/><circle cx="5.5" cy="14.5" r="2"/><path d="M10.5 6h10M10.5 9.5h10M10.5 13.5h10M10.5 17h10M10.5 20.5h10" /></g></svg>
-            </div>
-          </div>
-        </section>
-
-        <!-- status bar + island (shared) -->
         <div id="status">
           <span class="clock">9:41</span>
           <svg class="sig" viewBox="0 0 18 12"><g fill="#000"><rect x="0" y="8" width="3.2" height="4" rx="1"/><rect x="4.8" y="5.5" width="3.2" height="6.5" rx="1"/><rect x="9.6" y="3" width="3.2" height="9" rx="1"/><rect x="14.4" y="0" width="3.2" height="12" rx="1"/></g></svg>
@@ -92,21 +62,9 @@
         <div id="homeInd"></div>
       </div>
     </div>
+    <p id="hint">Scroll or drag up on the screen · swipe the cards · tap an orb</p>
     <div id="shade"></div>
   </div>
-</div>
-
-<div id="controls">
-  <button id="bPlay" title="Play / pause (space)">❚❚</button>
-  <button id="bRestart" title="Restart (R)">↺</button>
-  <input id="scrub" type="range" min="1" max="245" step="0.01" value="1">
-  <span id="fr">f 1</span>
-  <select id="speed" title="Playback speed">
-    <option value="1" selected>1×</option>
-    <option value="0.5">0.5×</option>
-    <option value="0.25">0.25×</option>
-    <option value="0.1">0.1×</option>
-  </select>
 </div>
 
 <script src="app.js"></script>
