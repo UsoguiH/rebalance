@@ -164,22 +164,40 @@ function DropZone() {
 }
 
 /** Inside a warehouse: the monitor hall by default, the plain grid one key away (G). */
+// localStorage can throw inside sandboxed frames; a remembered view is only a nicety
+const ls = {
+  get: (k: string) => {
+    try {
+      return localStorage.getItem(k);
+    } catch {
+      return null;
+    }
+  },
+  set: (k: string, v: string) => {
+    try {
+      localStorage.setItem(k, v);
+    } catch {
+      /* ignore */
+    }
+  },
+};
+
 function RoomShell() {
   const roomId = useUi((u) => u.roomId) ?? LOBBY_ID;
   const items = useStore((s) => s.items);
   const customRooms = useStore((s) => s.customRooms);
   const room = useMemo(() => allRooms().map.get(roomId), [roomId, customRooms]); // eslint-disable-line react-hooks/exhaustive-deps
   const inRoom = useMemo(() => items.filter((i) => i.room === roomId), [items, roomId]);
-  const [list, setList] = useState(() => localStorage.getItem("atlas.view") === "list");
+  const [list, setList] = useState(() => ls.get("atlas.view") === "list");
   const set = (v: boolean) => {
-    localStorage.setItem("atlas.view", v ? "list" : "shelves");
+    ls.set("atlas.view", v ? "list" : "shelves");
     setList(v);
   };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (e.key !== "l" || overlayOpen() || e.metaKey || e.ctrlKey || (e.target as HTMLElement)?.closest("input,textarea")) return;
       setList((v) => {
-        localStorage.setItem("atlas.view", v ? "shelves" : "list");
+        ls.set("atlas.view", v ? "shelves" : "list");
         return !v;
       });
     };

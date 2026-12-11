@@ -7,7 +7,7 @@ import { tailwindFor } from "./tailwind";
 // React components are compiled here with Sucrase; their imports are resolved
 // in the frame through an import map that points at esm.sh.
 
-const ESM = "https://esm.sh";
+const ESM = "https://cdn.jsdelivr.net/npm";
 
 // React, ReactDOM and Framer Motion come from the app's own prebuilt runtime
 // (scripts/build-runtime.mjs → public/runtime), so every frame shares one cached copy.
@@ -43,11 +43,11 @@ const BG: Record<PreviewBg, string> = {
   grid: "background-color:#0e111b;color:#e5e7eb;background-image:linear-gradient(#ffffff0a 1px,transparent 1px),linear-gradient(90deg,#ffffff0a 1px,transparent 1px);background-size:24px 24px;",
 };
 
-/** Turn a bare package specifier into an esm.sh URL that shares the frame's single React. */
+/** Turn a bare package specifier into a jsDelivr ESM URL that shares the frame's single React. */
 function resolveBare(spec: string): string | null {
   if (spec in IMPORT_MAP.imports) return null; // import map handles it
   if (spec.startsWith("http")) return null;
-  return `${ESM}/${spec}?bundle&external=react,react-dom`;
+  return `${ESM}/${spec}/+esm`;
 }
 
 const STUB_HELPER = `
@@ -149,6 +149,34 @@ export function compileReact(source: string): CompiledReact {
   return result;
 }
 
+/**
+ * The compiled module runs as an inline <script type="module"> (no blob: URL), so it also
+ * works where a page's security policy only allows inline scripts. Its exports become plain
+ * declarations and the default export is remembered as the entry to mount.
+ */
+function toInline(js: string): { code: string; entry: string } {
+  let entry = "";
+  let code = js.replace(/\bexport\s+default\s+((?:async\s+)?function\b\s*\*?\s*|class\s+)([A-Za-z_$][\w$]*)/, (_m, kw: string, name: string) => {
+    entry = name;
+    return kw + name;
+  });
+  if (!entry)
+    code = code.replace(/\bexport\s+default\s+/, () => {
+      entry = "__AtlasEntry";
+      return "const __AtlasEntry = ";
+    });
+  code = code.replace(/\bexport\s*\{([^}]*)\}\s*;?/g, (_m, list: string) => {
+    const d = list
+      .split(",")
+      .map((x) => x.trim())
+      .find((x) => /\bas\s+default$/.test(x));
+    if (d && !entry) entry = d.split(/\s+as\s+/)[0];
+    return "";
+  });
+  code = code.replace(/\bexport\s+(?=(?:async\s+)?function\b|class\b|const\b|let\b|var\b)/g, "");
+  return { code, entry: entry || "undefined" };
+}
+
 const escapeScript = (s: string) => s.replace(/<\/script/gi, "<\\/script");
 
 function bridge(token: string) {
@@ -194,6 +222,7 @@ export function buildSrcDoc(item: Pick<Item, "code" | "kind" | "layout">, opts: 
   }
 
   const compiled = compileReact(item.code);
+  const inline = toInline(compiled.js);
   if (compiled.error) {
     return `<!doctype html><html><head>${bridge(token)}<style>${BASE_CSS(bg, layout, thumb)}</style></head><body><pre class="__atlas_err">Compile error\n\n${compiled.error.replace(/</g, "&lt;")}</pre><script>window.__atlasSend("error", ${JSON.stringify(compiled.error)})</script></body></html>`;
   }
@@ -205,27 +234,25 @@ ${tailwind}
 <style>${BASE_CSS(bg, layout, thumb)}</style>
 </head><body><div id="root"></div>
 <script type="module">
-const source = ${JSON.stringify(escapeScript(compiled.js))};
-const url = URL.createObjectURL(new Blob([source], { type: "text/javascript" }));
-const showError = (msg) => {
-  const pre = document.createElement("pre"); pre.className = "__atlas_err"; pre.textContent = msg; document.body.appendChild(pre);
-  window.__atlasSend("error", msg);
-};
-try {
-  const [{ createElement, Component }, { createRoot }, mod] = await Promise.all([import("react"), import("react-dom/client"), import(url)]);
-  class Boundary extends Component {
+import { createElement as __ce, Component as __Cmp } from "react";
+import { createRoot as __cr } from "react-dom/client";
+${escapeScript(inline.code)}
+;{
+  class __Boundary extends __Cmp {
     constructor(p){ super(p); this.state = { error: null }; }
     static getDerivedStateFromError(error){ return { error }; }
     componentDidCatch(error){ window.__atlasSend("error", error && error.message); }
-    render(){ return this.state.error ? createElement("pre", { className: "__atlas_err" }, String(this.state.error && this.state.error.stack || this.state.error)) : this.props.children; }
+    render(){ return this.state.error ? __ce("pre", { className: "__atlas_err" }, String(this.state.error && this.state.error.stack || this.state.error)) : this.props.children; }
   }
-  const Entry = mod.default;
-  if (typeof Entry !== "function" && !(Entry && Entry.$$typeof)) throw new Error("No component found. Add \`export default\` to the component you want to preview.");
-  createRoot(document.getElementById("root")).render(createElement(Boundary, null, createElement(Entry)));
-  // Not rAF: browsers may pause animation frames in frames that are still invisible.
-  setTimeout(() => window.__atlasSend("ready"), 30);
-} catch (e) {
-  showError((e && e.message) || String(e));
+  const __E = ${inline.entry};
+  if (typeof __E !== "function" && !(__E && __E.$$typeof)) {
+    const pre = document.createElement("pre"); pre.className = "__atlas_err"; pre.textContent = "No component found. Add export default to the component you want to preview."; document.body.appendChild(pre);
+    window.__atlasSend("error", pre.textContent);
+  } else {
+    __cr(document.getElementById("root")).render(__ce(__Boundary, null, __ce(__E)));
+    // Not rAF: browsers may pause animation frames in frames that are still invisible.
+    setTimeout(() => window.__atlasSend("ready"), 30);
+  }
 }
 </script></body></html>`;
 }
