@@ -12,7 +12,7 @@ import { enterRoom, openAdd, setUi } from "../lib/ui";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { LOBBY_ID } from "../rooms";
 import { B, Tip, type MenuItem } from "../ui/kit";
-import { startBuild } from "../ui/Switcher";
+import { confirmDanger, startBuild } from "../lib/ui";
 import { NEW_ID, newCard, roomCard } from "./cards";
 import type { Item } from "../types";
 
@@ -111,11 +111,12 @@ export function Home() {
               label: "Delete warehouse",
               icon: "trash",
               danger: true,
-              run: () => {
-                rigState.activeId = null;
-                deleteRoom(room.id);
-                toast(`${room.name} removed`, undefined, "warn");
-              },
+              run: () =>
+                confirmDanger(`Delete ${room.name}?`, `${room.name} and everything inside it will be removed.`, "Delete", () => {
+                  rigState.activeId = null;
+                  deleteRoom(room.id);
+                  toast(`${room.name} removed`, undefined, "warn");
+                }),
             });
           return rows;
         }

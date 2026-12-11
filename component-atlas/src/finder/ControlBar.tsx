@@ -104,7 +104,7 @@ export function ControlBar({
                   transition={{ ...islandTransition, filter: { duration: 0.2 } }}
                   whileTap={{ scale: 0.95 }}
                   className="island-action"
-                  style={{ background: "#000", color: "#fff", border: "none", borderRadius: 24, padding: "0 24px", height: 44, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", whiteSpace: "nowrap", fontFamily: FONT }}
+                  style={{ background: "#000", color: "#fff", border: "none", borderRadius: 24, padding: "0 24px", height: 44, fontSize: 16, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", whiteSpace: "nowrap", fontFamily: FONT }}
                 >
                   {action.label}
                 </motion.button>
@@ -146,7 +146,7 @@ export function ControlBar({
                 onClick={action.run}
                 whileTap={{ scale: 0.95 }}
                 className="island-action"
-                style={{ background: "#000", color: "#fff", border: "none", borderRadius: 24, padding: "0 24px", height: 44, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", whiteSpace: "nowrap", fontFamily: FONT }}
+                style={{ background: "#000", color: "#fff", border: "none", borderRadius: 24, padding: "0 24px", height: 44, fontSize: 16, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", whiteSpace: "nowrap", fontFamily: FONT }}
               >
                 {action.label}
               </motion.button>
@@ -271,10 +271,10 @@ export function ControlBar({
           .control-bar-container { bottom: 16px !important; }
           .control-bar-island { height: 44px !important; }
           .control-button { width: 36px !important; height: 36px !important; }
-          .island-action { height: 36px !important; padding: 0 18px !important; }
+          .island-action { height: 40px !important; padding: 0 20px !important; font-size: 16px !important; }
           .tab-button { padding: 6px 10px !important; font-size: 12px !important; }
           .slider-tabs .tab-button { padding: 6px 8px !important; }
-          .filter-chip { padding: 4px 8px !important; font-size: 11px !important; }
+          .filter-chip { padding: 8px 13px !important; font-size: 14px !important; }
           .mobile-filters { bottom: 60px !important; }
         }
       `}</style>
@@ -350,10 +350,10 @@ export function FilterChip({ children, isActive, onClick, layoutGroup = "default
       whileHover={{ scale: 1.02 }}
       whileTap={{ scale: 0.95 }}
       transition={islandTransition}
-      style={{ position: "relative", border: "none", background: "transparent", color: isActive ? "#fff" : "#555", padding: "6px 12px", borderRadius: 14, fontSize: 12, fontWeight: 500, cursor: "pointer", whiteSpace: "nowrap", zIndex: 1, fontFamily: FONT }}
+      style={{ position: "relative", border: "none", background: "transparent", color: isActive ? "#fff" : "#555", padding: "9px 16px", borderRadius: 999, fontSize: 15, fontWeight: 600, cursor: "pointer", whiteSpace: "nowrap", zIndex: 1, fontFamily: FONT }}
     >
-      {isActive && <motion.div layoutId={`activeFilterIndicator-${layoutGroup}`} transition={islandTransition} style={{ position: "absolute", inset: 0, background: "rgba(0, 0, 0, 0.85)", borderRadius: 14, zIndex: -1 }} />}
-      {!isActive && <div style={{ position: "absolute", inset: 0, background: "rgba(0, 0, 0, 0.05)", borderRadius: 14, zIndex: -1 }} />}
+      {isActive && <motion.div layoutId={`activeFilterIndicator-${layoutGroup}`} transition={islandTransition} style={{ position: "absolute", inset: 0, background: "rgba(0, 0, 0, 0.85)", borderRadius: 999, zIndex: -1 }} />}
+      {!isActive && <div style={{ position: "absolute", inset: 0, background: "rgba(0, 0, 0, 0.05)", borderRadius: 999, zIndex: -1 }} />}
       {children}
     </motion.button>
   );

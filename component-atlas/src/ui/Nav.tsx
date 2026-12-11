@@ -1,11 +1,10 @@
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, useStore } from "../lib/store";
-import { enterRoom, goHome, openAdd, openSearch, setUi, setView, showCollection, useUi } from "../lib/ui";
+import { enterRoom, goHome, openAdd, openSearch, setUi, setView, showCollection, startBuild, useUi } from "../lib/ui";
 import { LOBBY_ID } from "../rooms";
 import { Icon } from "../components/Icon";
 import { BAR_H, DarkMenu, FONT, Glyph, night, SIDE_GAP, SIDE_PANEL, spring, useWide, type MenuItem } from "./kit";
-import { startBuild } from "./Switcher";
 import { J } from "./icons";
 
 // Navigation, built on one rule (Hick's law): every screen shows where you are and the few
@@ -246,7 +245,7 @@ function Panel({ onClose }: { onClose?: () => void }) {
 
 // ---------- wide: docked sidebar ----------
 function Sidebar() {
-  const hidden = useUi((u) => u.switching);
+  const hidden = false;
   return (
     <AnimatePresence>
       {!hidden && (
@@ -320,7 +319,7 @@ function PhoneBar() {
   const view = useUi((u) => u.view);
   const collection = useUi((u) => u.collection);
   const collections = useUi((u) => u.collections);
-  const hidden = useUi((u) => u.switching);
+  const hidden = false;
   const { rows, total } = useRooms();
   const [menu, setMenu] = useState(false);
   const inRoom = screen === "room";

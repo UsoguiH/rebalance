@@ -12,8 +12,6 @@ export interface Ui {
   focusId: string | null;
   search: boolean;
   sheet: Sheet;
-  /** The character-switch camera move is playing. */
-  switching: boolean;
   /** A component is open full screen. */
   fullId: string | null;
   view: View;
@@ -23,7 +21,10 @@ export interface Ui {
   collections: { id: string; label: string; count: number }[];
   /** Phone navigation drawer. */
   drawer: boolean;
+  /** A message in the bottom sheet: something went wrong, or "are you sure?". */
+  alert: Alert | null;
 }
+export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
 
 const savedView = (): View => {
   try {
@@ -33,7 +34,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, switching: false, fullId: null, view: savedView(), collection: null, collections: [], drawer: false };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -67,7 +68,14 @@ export function setView(view: View) {
   }
 }
 export const openSearch = () => setUi({ search: true });
-export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code } });
+export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
+/** New warehouse: straight to its sheet, no fanfare. */
+export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.switching || u.fullId || u.drawer);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert);
+
+export const showAlert = (alert: Alert) => setUi({ alert });
+export const closeAlert = () => setUi({ alert: null });
+/** "Are you sure?" for anything that can't be undone. */
+export const confirmDanger = (title: string, text: string, label: string, run: () => void) => showAlert({ tone: "danger", title, text, confirm: { label, run } });

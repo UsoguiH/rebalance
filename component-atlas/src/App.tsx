@@ -10,7 +10,6 @@ import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { FullView } from "./ui/FullView";
 import { Toasts } from "./ui/Toasts";
-import { stageUp, SwitchFx, UP } from "./ui/Switcher";
 import { FONT, stageInset, useWide } from "./ui/kit";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
@@ -24,7 +23,6 @@ export default function App() {
   const view = useUi((u) => u.view);
   const roomId = useUi((u) => u.roomId);
   const focusId = useUi((u) => u.focusId);
-  const switching = useUi((u) => u.switching);
   const inset = stageInset(useWide());
 
   useEffect(() => {
@@ -95,11 +93,7 @@ export default function App() {
         <AnimatePresence>{!ready && <Boot key="boot" />}</AnimatePresence>
         {ready && (
           <>
-            <motion.div
-              style={{ position: "absolute", left: inset.left, right: 0, bottom: 0, top: inset.top, transformOrigin: "50% 55%" }}
-              animate={switching ? stageUp : { scale: 1, y: 0, filter: "grayscale(0) blur(0px)" }}
-              transition={switching ? { duration: UP.duration, times: UP.times, ease: "circOut" } : { duration: 0 }}
-            >
+            <div style={{ position: "absolute", left: inset.left, right: 0, bottom: 0, top: inset.top }}>
               <AnimatePresence mode="wait">
                 {screen === "home" ? (
                   <motion.div key="home" style={{ position: "absolute", inset: 0 }} initial={{ opacity: 0, scale: 0.94 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 1.08, filter: "blur(6px)" }} transition={{ duration: 0.32, ease: [0.3, 0, 0.2, 1] }}>
@@ -111,9 +105,8 @@ export default function App() {
                   </motion.div>
                 )}
               </AnimatePresence>
-            </motion.div>
+            </div>
             <Nav />
-            <SwitchFx />
             <Search />
             <FullView />
             <Sheets />
