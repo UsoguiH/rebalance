@@ -44,7 +44,7 @@ export function ControlBar({
   const showFilters = filters.length > 1;
   const [menuOpen, setMenuOpen] = useState(false);
   return (
-    <div className="control-bar-container" style={{ position: "fixed", bottom: 40, left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 100, pointerEvents: "none", fontFamily: FONT }}>
+    <div className="control-bar-container" style={{ position: "absolute", bottom: 40, left: 0, right: 0, display: "flex", justifyContent: "center", alignItems: "flex-end", zIndex: 100, pointerEvents: "none", fontFamily: FONT }}>
       <motion.div
         className="control-bar-island"
         layout
@@ -266,8 +266,6 @@ export function ControlBar({
         @media (max-width: 768px) {
           .control-bar-container { bottom: 20px !important; }
           .control-bar-island { height: 48px !important; padding: 4px !important; }
-          .desktop-filters { display: none !important; }
-          .mobile-filters { display: flex !important; }
         }
         @media (max-width: 480px) {
           .control-bar-container { bottom: 16px !important; }
@@ -297,10 +295,8 @@ export function ControlButton({ onClick, icon, label, style }: { onClick: () => 
       aria-label={label}
       title={label}
     >
-      <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.5" strokeLinecap="round" strokeLinejoin="round">
-        {icon === "add" && <line x1="12" y1="5" x2="12" y2="19" />}
-        <line x1="5" y1="12" x2="19" y2="12" />
-      </svg>
+      {/* magnifier, so zoom never reads as "add" */}
+      <Glyph name={icon === "add" ? "zoomIn" : "zoomOut"} size={21} stroke={2.2} />
     </motion.button>
   );
 }

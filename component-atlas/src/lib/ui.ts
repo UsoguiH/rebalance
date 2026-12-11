@@ -17,6 +17,12 @@ export interface Ui {
   /** A component is open full screen. */
   fullId: string | null;
   view: View;
+  /** The shelf being shown in the current screen (Warehouses / Recent / Saved, or a room's All / Newest…). */
+  collection: string | null;
+  /** The current screen's shelves, published by the finder for the sidebar. */
+  collections: { id: string; label: string; count: number }[];
+  /** Phone navigation drawer. */
+  drawer: boolean;
 }
 
 const savedView = (): View => {
@@ -27,7 +33,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, switching: false, fullId: null, view: savedView() };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, switching: false, fullId: null, view: savedView(), collection: null, collections: [], drawer: false };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -45,8 +51,13 @@ export function useUi<T>(sel: (u: Ui) => T): T {
   );
 }
 
-export const enterRoom = (roomId: string, focusId: string | null = null) => setUi({ screen: "room", roomId, focusId, search: false, sheet: null });
-export const goHome = () => setUi({ screen: "home", focusId: null, fullId: null });
+export const enterRoom = (roomId: string, focusId: string | null = null) =>
+  setUi((u) => (u.screen === "room" && u.roomId === roomId && !focusId ? { drawer: false } : { screen: "room", roomId, focusId, search: false, sheet: null, drawer: false, collection: null, collections: [] }));
+/** Back to the warehouses; optionally straight to one of the home shelves (Recent, Saved). */
+export const goHome = (collection: string | null = null) =>
+  setUi((u) => (u.screen === "home" ? { collection: collection ?? "rooms", drawer: false, focusId: null, fullId: null } : { screen: "home", focusId: null, fullId: null, drawer: false, collection, collections: [] }));
+/** Switch the shelf in the current screen. */
+export const showCollection = (id: string) => setUi({ collection: id, drawer: false });
 export function setView(view: View) {
   setUi({ view });
   try {
@@ -59,4 +70,4 @@ export const openSearch = () => setUi({ search: true });
 export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code } });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.switching || u.fullId);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.switching || u.fullId || u.drawer);

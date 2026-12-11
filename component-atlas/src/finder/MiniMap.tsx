@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { CONFIG } from "./config";
 import { rigState } from "./state";
+import { stageSize } from "../ui/kit";
 
 /** Dots for every tile and a frame for what you can see; shows while you drag or focus. */
 export function MiniMap({ gridDims, totalItems, isZoomedIn, cols: colsProp }: { gridDims: { width: number; height: number }; totalItems: number; isZoomedIn: boolean; cols: number }) {
@@ -78,7 +79,8 @@ export function MiniMap({ gridDims, totalItems, isZoomedIn, cols: colsProp }: { 
         const offX = -rigState.current.x / gridDims.width;
         const offY = rigState.current.y / gridDims.height;
         const viewH = 2 * Math.tan((45 * Math.PI) / 360) * 10;
-        const viewW = viewH * (window.innerWidth / window.innerHeight);
+        const st = stageSize();
+        const viewW = viewH * (st.w / st.h);
         const rw = Math.min(viewW / gridDims.width, 1) * w;
         const rh = Math.min(viewH / gridDims.height, 1) * h;
         ctx.strokeStyle = "rgba(255, 255, 255, 0.8)";

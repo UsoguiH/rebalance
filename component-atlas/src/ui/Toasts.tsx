@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 import { dismissToast, useStore } from "../lib/store";
-import { pop, StatusPill } from "./kit";
+import { pop, stageInset, StatusPill, useWide } from "./kit";
 
 const TONE = {
   ok: { color: "#4cc95e", icon: "check" },
@@ -12,12 +12,13 @@ const TONE = {
 /** Status lands as a soft grey pill under the address bar. */
 export function Toasts() {
   const toasts = useStore((s) => s.toasts);
+  const inset = stageInset(useWide());
   return (
     <div
       style={{
         position: "fixed",
-        top: 84,
-        left: 0,
+        top: inset.top + 16,
+        left: inset.left,
         right: 0,
         zIndex: 300,
         display: "flex",

@@ -5,13 +5,13 @@ import { getUi, openAdd, openSearch, overlayOpen, setUi, useUi } from "./lib/ui"
 import { starterPack, stressPack } from "./seed";
 import { Home } from "./screens/Home";
 import { Room } from "./screens/Room";
-import { TopBar } from "./ui/TopBar";
+import { Nav } from "./ui/Nav";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { FullView } from "./ui/FullView";
 import { Toasts } from "./ui/Toasts";
 import { stageUp, SwitchFx, UP } from "./ui/Switcher";
-import { FONT, STAGE_TOP } from "./ui/kit";
+import { FONT, stageInset, useWide } from "./ui/kit";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
 // so the shelves and search have real weight from minute one.
@@ -25,6 +25,7 @@ export default function App() {
   const roomId = useUi((u) => u.roomId);
   const focusId = useUi((u) => u.focusId);
   const switching = useUi((u) => u.switching);
+  const inset = stageInset(useWide());
 
   useEffect(() => {
     boot(firstLaunch);
@@ -95,7 +96,7 @@ export default function App() {
         {ready && (
           <>
             <motion.div
-              style={{ position: "absolute", left: 0, right: 0, bottom: 0, top: STAGE_TOP, transformOrigin: "50% 55%" }}
+              style={{ position: "absolute", left: inset.left, right: 0, bottom: 0, top: inset.top, transformOrigin: "50% 55%" }}
               animate={switching ? stageUp : { scale: 1, y: 0, filter: "grayscale(0) blur(0px)" }}
               transition={switching ? { duration: UP.duration, times: UP.times, ease: "circOut" } : { duration: 0 }}
             >
@@ -111,7 +112,7 @@ export default function App() {
                 )}
               </AnimatePresence>
             </motion.div>
-            <TopBar />
+            <Nav />
             <SwitchFx />
             <Search />
             <FullView />

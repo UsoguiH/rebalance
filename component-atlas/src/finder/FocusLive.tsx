@@ -5,7 +5,7 @@ import { buildSrcDoc, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import type { Item } from "../types";
-import { STAGE_TOP } from "../ui/kit";
+import { stageSize } from "../ui/kit";
 
 /**
  * When a tile is focused and the camera has settled, the real component takes the
@@ -49,7 +49,7 @@ export function FocusLive({ item, bg }: { item: Item | null; bg: PreviewBg }) {
       setSettled((s) => (s === ok ? s : ok));
       if (!el || !item) return;
       const dist = rigState.camZ - 2; // the focused tile floats 2 units forward
-      const pxPerUnit = (window.innerHeight - STAGE_TOP) / (2 * Math.tan((45 * Math.PI) / 360) * dist);
+      const pxPerUnit = stageSize().h / (2 * Math.tan((45 * Math.PI) / 360) * dist);
       const k = CONFIG.focusScale * pxPerUnit * 1.012;
       el.style.width = rigState.activeDims.w * k + "px";
       el.style.height = rigState.activeDims.h * k + "px";
@@ -64,7 +64,7 @@ export function FocusLive({ item, bg }: { item: Item | null; bg: PreviewBg }) {
   const crop = poster.crop ?? { x: 0, y: 0, w: vp.w, h: vp.h };
   const show = settled && ready;
   return (
-    <div className="pointer-events-none fixed inset-x-0 bottom-0 z-[5] grid place-items-center" style={{ top: STAGE_TOP }}>
+    <div className="pointer-events-none absolute inset-0 z-[5] grid place-items-center">
       <div
         ref={box}
         className="relative overflow-hidden"

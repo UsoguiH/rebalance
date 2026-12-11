@@ -28,8 +28,8 @@ import { FocusLive } from "./FocusLive";
 import { SliderStage, type SliderHandle } from "./Slider";
 import { SliderChrome } from "./SliderChrome";
 import { useStore } from "../lib/store";
-import { overlayOpen, useUi } from "../lib/ui";
-import type { MenuItem } from "../ui/kit";
+import { getUi, overlayOpen, setUi, useUi } from "../lib/ui";
+import { stageSize, type MenuItem } from "../ui/kit";
 
 // tutorial tips show once; storage can be refused in sandboxed pages
 const seen = (k: string) => {
@@ -50,7 +50,7 @@ const markSeen = (k: string) => {
 const SLIDER_BG = "#ffffff";
 /** The demo's overview distance: desktop 31, tablet 38, phone 48. */
 const demoZoomOut = () => {
-  const w = window.innerWidth;
+  const w = stageSize().w;
   return w < 480 ? 48 : w < 768 ? 38 : DEFAULT_CONFIG.zoomOut;
 };
 
@@ -154,13 +154,18 @@ export function Finder({
     () => new Map(collections.map((c) => [c.id, c])),
     [collections],
   );
-  const [collection, setCollection] = useState(collections[0]?.id ?? "all");
+  // start on the shelf the sidebar asked for (Recent, Saved…), else the first
+  const [first] = useState(() => {
+    const want = getUi().collection;
+    return collections.find((c) => c.id === want) ?? collections[0];
+  });
+  const [collection, setCollection] = useState(first?.id ?? "all");
   const [filter, setFilter] = useState("all");
   const [layers, setLayers] = useState<Layer[]>(() => [
     {
       id: "init",
-      collection: collections[0]?.id ?? "all",
-      items: collections[0]?.items ?? [],
+      collection: first?.id ?? "all",
+      items: first?.items ?? [],
       mode: "enter",
       startTime: 0,
     },
@@ -213,6 +218,18 @@ export function Finder({
 
   const active = layers[layers.length - 1];
 
+  // the sidebar drives which shelf shows, and lists this screen's shelves
+  const wanted = useUi((u) => u.collection);
+  useEffect(() => {
+    if (wanted && wanted !== collection && byId.has(wanted)) switchTo(wanted);
+  }, [wanted]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => {
+    setUi({
+      collection,
+      collections: collections.map((c) => ({ id: c.id, label: c.label, count: c.items.filter((i) => !i.always).length })),
+    });
+  }, [collection, collections]);
+
   // chips: the two most common tags on the shelf
   const filters: Choice[] = useMemo(() => {
     const count = new Map<string, number>();
@@ -257,7 +274,8 @@ export function Finder({
   const globeR = THREE.MathUtils.clamp(Math.hypot(dims.width / 2, dims.height / 2) * 0.64, 4.6, 13);
   CONFIG.globeR = globeR;
   const overview = () => {
-    const aspect = window.innerWidth / Math.max(1, window.innerHeight - 72);
+    const st = stageSize();
+    const aspect = st.w / st.h;
     const fit = globeR / (0.82 * Math.tan(Math.PI / 8) * Math.min(1, aspect));
     return Math.min(demoZoomOut(), Math.max(CONFIG.zoomIn + 9, fit));
   };
@@ -473,7 +491,7 @@ export function Finder({
             animate={{ opacity: 1, y: 0, transition: { delay: 1.2 } }}
             exit={{ opacity: 0, y: 8 }}
             style={{
-              position: "fixed",
+              position: "absolute",
               left: 0,
               right: 0,
               bottom: 116,
@@ -490,7 +508,7 @@ export function Finder({
       </AnimatePresence>
 
       <ControlBar
-        collections={collections.map(({ id, label }) => ({ id, label }))}
+        collections={[]}
         current={collection}
         onSwitch={switchTo}
         onZoomIn={() => setZoomTarget(CONFIG.zoomIn)}

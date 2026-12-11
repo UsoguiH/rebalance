@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 
 // One visual language for every piece of chrome:
@@ -37,15 +37,45 @@ export const whitePill: CSSProperties = {
   boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)",
 };
 
-/** The header's flat style: white, a hairline ring, no float. */
-export const outlinePill: CSSProperties = {
-  background: "#fff",
-  border: "1.5px solid #e7e7ea",
-  boxShadow: "none",
-};
-/** Height of the solid header; shelves start under it so nothing overlaps. */
-export const STAGE_TOP = 72;
 export const BLUE = "#2f6bff";
+
+// ---------- layout: a dark sidebar on wide screens, a slim bar + drawer on phones ----------
+/** At or above this width the sidebar is docked. */
+export const WIDE = 900;
+/** Sidebar panel width and the gap around it. */
+export const SIDE_PANEL = 256;
+export const SIDE_GAP = 12;
+export const SIDE_W = SIDE_PANEL + SIDE_GAP * 2;
+/** Height of the phone bar; the shelves start under it. */
+export const BAR_H = 64;
+export const isWide = () => typeof window !== "undefined" && window.innerWidth >= WIDE;
+/** Where the shelves sit in the window. */
+export const stageInset = (wide = isWide()) => (wide ? { left: SIDE_W, top: 0 } : { left: 0, top: BAR_H });
+export const stageSize = () => {
+  const i = stageInset();
+  return { w: Math.max(1, window.innerWidth - i.left), h: Math.max(1, window.innerHeight - i.top) };
+};
+export function useWide() {
+  const [wide, setWide] = useState(isWide);
+  useEffect(() => {
+    const on = () => setWide(isWide());
+    window.addEventListener("resize", on);
+    return () => window.removeEventListener("resize", on);
+  }, []);
+  return wide;
+}
+
+/** The sidebar's dark palette (one family with the menus). */
+export const night = {
+  panel: "#161617",
+  raised: "#232325",
+  hover: "#2a2a2d",
+  active: "#323236",
+  line: "rgba(255,255,255,0.07)",
+  text: "#f5f5f7",
+  sub: "#9a9aa0",
+  faint: "#6c6c72",
+};
 
 // ---------- glyphs (24px, stroke) ----------
 const G: Record<string, string> = {
@@ -74,6 +104,13 @@ const G: Record<string, string> = {
   phone:
     "M8 3h8a1 1 0 0 1 1 1v16a1 1 0 0 1-1 1H8a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1zM11 18h2",
   monitor: "M3 5h18v11H3zM9 20h6M12 16v4",
+  home: "M4 10.5 12 4l8 6.5V20h-5.5v-6h-5v6H4z",
+  clock: "M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18zM12 7.5V12l3 2",
+  chevron: "M9 6l6 6-6 6",
+  chevronDown: "M6 9l6 6 6-6",
+  zoomIn: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M11 8v6M8 11h6",
+  zoomOut: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6",
+  sidebar: "M4 5h16v14H4zM9.5 5v14",
 };
 
 export function Glyph({
@@ -230,9 +267,10 @@ export function DarkMenu({
             zIndex: 200,
             minWidth: 236,
             padding: 8,
-            borderRadius: 28,
-            background: "rgba(44,44,46,0.97)",
-            boxShadow: "0 20px 50px rgba(0,0,0,0.28)",
+            borderRadius: 26,
+            background: "rgba(38,38,40,0.98)",
+            border: "1px solid rgba(255,255,255,0.06)",
+            boxShadow: "0 24px 60px rgba(0,0,0,0.32)",
             transformOrigin: origin,
             fontFamily: FONT,
             ...style,
