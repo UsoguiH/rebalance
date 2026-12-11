@@ -4,8 +4,9 @@ import { allRooms, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, openSearch, setUi, setView, showCollection, useUi } from "../lib/ui";
 import { LOBBY_ID } from "../rooms";
 import { Icon } from "../components/Icon";
-import { BAR_H, BLUE, DarkMenu, FONT, Glyph, night, SIDE_GAP, SIDE_PANEL, spring, useWide, type MenuItem } from "./kit";
+import { BAR_H, DarkMenu, FONT, Glyph, night, SIDE_GAP, SIDE_PANEL, spring, useWide, type MenuItem } from "./kit";
 import { startBuild } from "./Switcher";
+import { J } from "./icons";
 
 // Navigation, built on one rule (Hick's law): every screen shows where you are and the few
 // things you can do next, nothing else.
@@ -170,9 +171,9 @@ function Panel({ onClose }: { onClose?: () => void }) {
 
       {/* places */}
       <div style={{ display: "grid", gap: 2 }}>
-        <Row group="top" icon={<Glyph name="home" size={18} />} label="All warehouses" count={rows.length} active={home("rooms")} onClick={() => goHome("rooms")} />
-        {recent > 0 && <Row group="top" icon={<Glyph name="clock" size={18} />} label="Recent" count={recent} active={home("recent")} onClick={() => goHome("recent")} />}
-        {saved > 0 && <Row group="top" icon={<Glyph name="star" size={18} />} label="Saved" count={saved} active={home("saved")} onClick={() => goHome("saved")} />}
+        <Row group="top" icon={<J name="home" size={18} />} label="All warehouses" count={rows.length} active={home("rooms")} onClick={() => goHome("rooms")} />
+        {recent > 0 && <Row group="top" icon={<J name="clock" size={18} />} label="Recent" count={recent} active={home("recent")} onClick={() => goHome("recent")} />}
+        {saved > 0 && <Row group="top" icon={<J name="star" size={18} />} label="Saved" count={saved} active={home("saved")} onClick={() => goHome("saved")} />}
       </div>
 
       {/* warehouses */}
@@ -227,11 +228,11 @@ function Panel({ onClose }: { onClose?: () => void }) {
             onClose?.();
             openAdd(roomId && inRoom ? roomId : undefined);
           }}
-          whileHover={{ filter: "brightness(1.08)" }}
+          whileHover={{ scale: 1.02 }}
           whileTap={{ scale: 0.97 }}
-          style={{ height: 44, borderRadius: 12, border: "none", background: BLUE, color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontFamily: FONT, fontSize: 14.5, fontWeight: 600, cursor: "pointer", minWidth: 0 }}
+          style={{ height: 44, borderRadius: 12, border: "none", background: "#fff", color: "#111", display: "flex", alignItems: "center", justifyContent: "center", gap: 8, fontFamily: FONT, fontSize: 14.5, fontWeight: 600, cursor: "pointer", minWidth: 0 }}
         >
-          <Glyph name="plus" size={17} stroke={2.6} />
+          <J name="upload" size={18} />
           <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{room ? `Add to ${room.name}` : "Add component"}</span>
         </motion.button>
       </div>
@@ -275,19 +276,41 @@ function Sidebar() {
   );
 }
 
-// ---------- phones: slim bar + drawer ----------
-function DarkCircle({ children, label, onClick, bg = night.panel }: { children: ReactNode; label: string; onClick: () => void; bg?: string }) {
+// ---------- phones: two dark circles, like a video player's top bar ----------
+/** The bar's circle: slate, white solid icon, springy press. */
+export const SLATE = "#242d34";
+function DarkCircle({ children, label, onClick, active }: { children: ReactNode; label: string; onClick: () => void; active?: boolean }) {
   return (
     <motion.button
       onClick={onClick}
       aria-label={label}
       title={label}
-      whileTap={{ scale: 0.9 }}
+      whileHover={{ scale: 1.06 }}
+      whileTap={{ scale: 0.86 }}
       transition={spring}
-      style={{ width: 44, height: 44, flex: "none", borderRadius: 999, border: "none", background: bg, color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 46, height: 46, flex: "none", borderRadius: 999, border: "none", background: active ? "#34404a" : SLATE, color: "#fff", display: "grid", placeItems: "center", cursor: "pointer", boxShadow: "0 6px 16px rgba(0,0,0,0.12)" }}
     >
       {children}
     </motion.button>
+  );
+}
+
+/** ⋮ drawn solid; the dots hop one after another when the menu opens. */
+function Kebab({ open }: { open: boolean }) {
+  return (
+    <svg width="22" height="22" viewBox="0 0 24 24" aria-hidden>
+      {[5, 12, 19].map((cy, i) => (
+        <motion.circle
+          key={cy}
+          cx={12}
+          cy={cy}
+          r={2.3}
+          fill="currentColor"
+          animate={open ? { cy: [cy, cy - 2.2, cy], scale: [1, 1.25, 1] } : { cy, scale: 1 }}
+          transition={{ duration: 0.42, delay: open ? i * 0.06 : 0, ease: "easeOut" }}
+        />
+      ))}
+    </svg>
   );
 }
 
@@ -304,11 +327,15 @@ function PhoneBar() {
   const room = inRoom ? rows.find((r) => r.id === roomId) : undefined;
   const shelf = collections.find((c) => c.id === collection);
   const title = room ? room.name : shelf && shelf.id !== "rooms" ? shelf.label : "Warehouses";
-  const sub = room ? `${room.count.toLocaleString()} components` : `${total.toLocaleString()} components`;
+  const count = room ? room.count : total;
 
-  const addChoices: MenuItem[] = [
-    { label: "Add component", icon: "plus", run: () => openAdd() },
-    { label: "New warehouse", icon: "box", run: startBuild },
+  // everything else lives one tap away, in the dark menu
+  const rowsMenu: MenuItem[] = [
+    { label: "Search", icon: "search", run: openSearch },
+    { label: room ? `Add to ${room.name}` : "Add component", icon: "upload", run: () => openAdd(inRoom ? (roomId ?? undefined) : undefined) },
+    { label: "New warehouse", icon: "cube", run: startBuild },
+    ...(inRoom ? [{ label: "Switch warehouse", icon: "folder", run: () => setUi({ drawer: true }) }] : []),
+    { label: view === "grid" ? "Slider view" : "Grid view", icon: "toggle", run: () => setView(view === "grid" ? "slider" : "grid") },
   ];
 
   return (
@@ -319,52 +346,38 @@ function PhoneBar() {
           animate={{ y: 0, opacity: 1 }}
           exit={{ y: -BAR_H, opacity: 0 }}
           transition={spring}
-          style={{ position: "fixed", zIndex: 150, top: 0, left: 0, right: 0, height: BAR_H, display: "flex", alignItems: "center", gap: 8, padding: "0 12px", background: view === "slider" ? "#fff" : "#f0f0f0", transition: "background .4s ease", fontFamily: FONT }}
+          style={{ position: "fixed", zIndex: 150, top: 0, left: 0, right: 0, height: BAR_H, display: "flex", alignItems: "center", gap: 10, padding: "0 14px", background: view === "slider" ? "#fff" : "#f0f0f0", transition: "background .4s ease", fontFamily: FONT }}
         >
+          {/* left: home from inside a warehouse, the warehouse list from home */}
           <AnimatePresence mode="popLayout" initial={false}>
-            {inRoom && (
-              <motion.div key="back" initial={{ scale: 0.4, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.4, opacity: 0 }} transition={spring}>
+            <motion.div key={inRoom ? "home" : "list"} initial={{ scale: 0.5, opacity: 0, rotate: -30 }} animate={{ scale: 1, opacity: 1, rotate: 0 }} exit={{ scale: 0.5, opacity: 0, rotate: 30 }} transition={spring}>
+              {inRoom ? (
                 <DarkCircle label="All warehouses" onClick={() => goHome()}>
-                  <Glyph name="back" size={21} stroke={2.4} />
+                  <J name="home" size={22} />
                 </DarkCircle>
-              </motion.div>
-            )}
+              ) : (
+                <DarkCircle label="Warehouses" onClick={() => setUi({ drawer: true })}>
+                  <J name="folder" size={22} />
+                </DarkCircle>
+              )}
+            </motion.div>
           </AnimatePresence>
 
-          {/* where you are — tap to go anywhere */}
-          <motion.button
-            layout
-            onClick={() => setUi({ drawer: true })}
-            whileTap={{ scale: 0.98 }}
-            transition={spring}
-            aria-label="Open navigation"
-            style={{ flex: 1, minWidth: 0, height: 44, borderRadius: 999, border: "none", background: night.panel, color: night.text, display: "flex", alignItems: "center", gap: 10, padding: "0 14px 0 8px", fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
-          >
-            <span style={{ width: 30, height: 30, borderRadius: 999, background: room ? night.active : "#fff", color: "#fff", display: "grid", placeItems: "center", flex: "none" }}>
-              {room ? <Icon name={room.icon} size={16} strokeWidth={2} /> : <Mark size={17} />}
-            </span>
-            <span style={{ flex: 1, minWidth: 0, lineHeight: 1.15 }}>
-              <AnimatePresence mode="popLayout" initial={false}>
-                <motion.span key={title} initial={{ y: 12, opacity: 0 }} animate={{ y: 0, opacity: 1 }} exit={{ y: -12, opacity: 0 }} transition={spring} style={{ display: "block" }}>
-                  <span style={{ display: "block", fontSize: 15, fontWeight: 600, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
-                  <span style={{ display: "block", fontSize: 11.5, color: night.sub, whiteSpace: "nowrap" }}>{sub}</span>
-                </motion.span>
-              </AnimatePresence>
-            </span>
-            <span style={{ color: night.sub, display: "grid", flex: "none" }}>
-              <Glyph name="chevronDown" size={17} stroke={2.4} />
-            </span>
-          </motion.button>
-
-          <DarkCircle label="Search" onClick={openSearch}>
-            <Glyph name="search" size={19} stroke={2.3} />
-          </DarkCircle>
+          {/* where you are; tap to jump anywhere */}
+          <button onClick={() => setUi({ drawer: true })} aria-label="Open navigation" style={{ flex: 1, minWidth: 0, height: 46, border: "none", background: "none", padding: 0, textAlign: "center", fontFamily: FONT, cursor: "pointer", color: "#111", overflow: "hidden" }}>
+            <AnimatePresence mode="popLayout" initial={false}>
+              <motion.span key={title} initial={{ y: 14, opacity: 0, filter: "blur(4px)" }} animate={{ y: 0, opacity: 1, filter: "blur(0px)" }} exit={{ y: -14, opacity: 0, filter: "blur(4px)" }} transition={{ ...spring, filter: { duration: 0.2 } }} style={{ display: "block", lineHeight: 1.2 }}>
+                <span style={{ display: "block", fontSize: 16, fontWeight: 650, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{title}</span>
+                <span style={{ display: "block", fontSize: 12, color: "#8e8e93", whiteSpace: "nowrap" }}>{count.toLocaleString()} components</span>
+              </motion.span>
+            </AnimatePresence>
+          </button>
 
           <div style={{ position: "relative", flex: "none" }}>
-            <DarkCircle label={inRoom ? `Add to ${room?.name ?? "this warehouse"}` : "Add"} bg={BLUE} onClick={() => (inRoom ? openAdd(roomId ?? undefined) : setMenu((m) => !m))}>
-              <Glyph name="plus" size={21} stroke={2.6} />
+            <DarkCircle label="More" active={menu} onClick={() => setMenu((m) => !m)}>
+              <Kebab open={menu} />
             </DarkCircle>
-            <DarkMenu open={menu} items={addChoices} onClose={() => setMenu(false)} origin="top right" style={{ top: 52, right: 0 }} />
+            <DarkMenu open={menu} items={rowsMenu} onClose={() => setMenu(false)} origin="top right" style={{ top: 56, right: 0 }} />
           </div>
         </motion.header>
       )}

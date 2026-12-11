@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
+import { J, type JName } from "./icons";
 
 // One visual language for every piece of chrome:
 // white pills and circles that float on soft shadows, dark rounded popovers with grey
@@ -37,7 +38,6 @@ export const whitePill: CSSProperties = {
   boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)",
 };
 
-export const BLUE = "#2f6bff";
 
 // ---------- layout: a dark sidebar on wide screens, a slim bar + drawer on phones ----------
 /** At or above this width the sidebar is docked. */
@@ -221,6 +221,13 @@ export function GreenButton({
 }
 
 // ---------- dark popover menu ----------
+/** Menu glyph names that have an animated Jiggicon. */
+const JMAP: Record<string, JName> = { star: "star", box: "cube", plus: "upload", claude: "bot", layers: "folder", expand: "eye", grid: "toggle", stack: "toggle", home: "home", clock: "clock", folder: "folder", cube: "cube", upload: "upload", toggle: "toggle" };
+/** An icon: animated Jiggicon when there is one, else the stroke glyph. */
+export function MIcon({ name, size = 21 }: { name: string; size?: number }) {
+  return JMAP[name] ? <J name={JMAP[name]} size={size} /> : <Glyph name={name} size={size} stroke={2.2} />;
+}
+
 export type MenuItem = {
   label: string;
   icon: string;
@@ -312,7 +319,7 @@ export function DarkMenu({
                   display: "grid",
                 }}
               >
-                <Glyph name={it.icon} size={21} />
+                <MIcon name={it.icon} size={21} />
               </span>
               {it.label}
             </motion.button>
