@@ -3,8 +3,6 @@ export const DEFAULT_CONFIG = {
   gridCols: 8,
   itemSize: 2.5,
   gap: 0.4,
-  /** extra room between rows, for shelves whose cards carry a name pill */
-  rowGap: 0,
 
   // Physics
   dragSpeed: 2.2,

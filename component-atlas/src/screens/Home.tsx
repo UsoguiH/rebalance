@@ -67,8 +67,6 @@ export function Home() {
   return (
     <Finder
       collections={collections}
-      phoneCols={3}
-      rowGap={0.9}
       hint={{
         key: "home",
         node: (

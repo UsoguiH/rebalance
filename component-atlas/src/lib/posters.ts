@@ -81,7 +81,19 @@ export function requestPoster(item: Item, bg: PreviewBg, priority = 0) {
   pump();
 }
 
+// While the user drags, scrolls or zooms, no new shoot starts: the frame budget is theirs.
+let quietAt = 0;
+let wake: ReturnType<typeof setTimeout> | null = null;
+export function holdPosters(ms = 350) {
+  quietAt = Math.max(quietAt, performance.now() + ms);
+}
+
 function pump() {
+  const wait = quietAt - performance.now();
+  if (wait > 0) {
+    if (!wake) wake = setTimeout(() => ((wake = null), pump()), wait + 20);
+    return;
+  }
   while (running < CONCURRENCY && queue.length) {
     queue.sort((a, b) => b.priority - a.priority);
     const job = queue.shift()!;

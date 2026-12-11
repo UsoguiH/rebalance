@@ -96,6 +96,7 @@ export function Room({
           : { label: "Copy code", run: () => copyCode(c) }
       }
       onEnter={(c) => (c.id === ADD_ID ? openAdd(roomId) : copyCode(c))}
+      onPick={(c) => setUi({ fullId: c.id })}
       onFocus={(c) => c.id !== ADD_ID && markOpened(c.id)}
       menuFor={(c) =>
         c.id === ADD_ID

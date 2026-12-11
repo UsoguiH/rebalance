@@ -23,6 +23,7 @@ export function ControlBar({
   action,
   secondary,
   menu,
+  mode = "grid",
 }: {
   collections: Choice[];
   current: string;
@@ -37,6 +38,8 @@ export function ControlBar({
   action: { label: string; run: () => void };
   secondary?: { label: string; run: () => void };
   menu?: MenuItem[];
+  /** The slider always has a card in the middle: tabs and its action share the island. */
+  mode?: "grid" | "slider";
 }) {
   const showFilters = filters.length > 1;
   const [menuOpen, setMenuOpen] = useState(false);
@@ -58,7 +61,56 @@ export function ControlBar({
         }}
       >
         <AnimatePresence mode="popLayout" initial={false}>
-          {hasActiveSelection ? (
+          {mode === "slider" ? (
+            <motion.div
+              key="slider-mode"
+              initial={{ opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+              animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+              exit={{ opacity: 0, scale: 0.9, filter: "blur(4px)" }}
+              transition={{ ...islandTransition, opacity: { duration: 0.2 } }}
+              style={{ display: "flex", alignItems: "center", gap: 4 }}
+            >
+              {collections.length > 1 && (
+                <>
+                  <div className="slider-tabs" style={{ display: "flex", gap: 2 }}>
+                    {collections.map((c) => (
+                      <TabButton key={c.id} isActive={current === c.id} onClick={() => onSwitch(c.id)} layoutId="sliderTab">
+                        {c.label}
+                      </TabButton>
+                    ))}
+                  </div>
+                  <div style={{ width: 1, height: 24, background: "rgba(0,0,0,0.08)", margin: "0 4px" }} />
+                </>
+              )}
+              {menu && menu.length > 0 && (
+                <motion.button
+                  onClick={() => setMenuOpen((o) => !o)}
+                  className="control-button"
+                  aria-label="More"
+                  whileHover={{ backgroundColor: "rgba(0,0,0,0.05)" }}
+                  whileTap={{ scale: 0.9 }}
+                  style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: menuOpen ? "rgba(0,0,0,0.06)" : "transparent", color: "#111", display: "grid", placeItems: "center", cursor: "pointer" }}
+                >
+                  <Glyph name="more" size={22} stroke={3} />
+                </motion.button>
+              )}
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.button
+                  key={action.label}
+                  onClick={action.run}
+                  initial={{ opacity: 0, y: 10, filter: "blur(4px)" }}
+                  animate={{ opacity: 1, y: 0, filter: "blur(0px)" }}
+                  exit={{ opacity: 0, y: -10, filter: "blur(4px)" }}
+                  transition={{ ...islandTransition, filter: { duration: 0.2 } }}
+                  whileTap={{ scale: 0.95 }}
+                  className="island-action"
+                  style={{ background: "#000", color: "#fff", border: "none", borderRadius: 24, padding: "0 24px", height: 44, fontSize: 14, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", whiteSpace: "nowrap", fontFamily: FONT }}
+                >
+                  {action.label}
+                </motion.button>
+              </AnimatePresence>
+            </motion.div>
+          ) : hasActiveSelection ? (
             <motion.div
               key="action-mode"
               initial={{ opacity: 0, scale: 0.9, filter: "blur(4px)" }}
@@ -162,7 +214,7 @@ export function ControlBar({
       </motion.div>
 
       <DarkMenu
-        open={menuOpen && hasActiveSelection && !!menu}
+        open={menuOpen && (hasActiveSelection || mode === "slider") && !!menu}
         items={menu ?? []}
         onClose={() => setMenuOpen(false)}
         style={{ bottom: 66, left: "50%", marginLeft: -118, pointerEvents: "auto" }}
@@ -170,7 +222,7 @@ export function ControlBar({
 
       {/* phones: filters ride above the bar */}
       <AnimatePresence>
-        {showFilters && !isZoomedIn && !hasActiveSelection && (
+        {showFilters && !isZoomedIn && !hasActiveSelection && mode === "grid" && (
           <motion.div
             className="mobile-filters"
             initial={{ opacity: 0, y: 20 }}
@@ -223,6 +275,7 @@ export function ControlBar({
           .control-button { width: 36px !important; height: 36px !important; }
           .island-action { height: 36px !important; padding: 0 18px !important; }
           .tab-button { padding: 6px 10px !important; font-size: 12px !important; }
+          .slider-tabs .tab-button { padding: 6px 8px !important; }
           .filter-chip { padding: 4px 8px !important; font-size: 11px !important; }
           .mobile-filters { bottom: 60px !important; }
         }

@@ -55,6 +55,8 @@ const G: Record<string, string> = {
   check: "M5 12.5l4.5 4.5L19 7",
   card: "M3 6h18v12H3zM7 10h4M7 14h7",
   layers: "M12 3l9 5-9 5-9-5zM3 13l9 5 9-5",
+  grid: "M4 4h6.5v6.5H4zM13.5 4H20v6.5h-6.5zM4 13.5h6.5V20H4zM13.5 13.5H20V20h-6.5z",
+  stack: "M7 3.5h10v4H7zM4 10h16v4.5H4zM7 17h10v3.5H7z",
   close: "M6 6l12 12M18 6L6 18",
   alert:
     "M12 8v5M12 16.5h.01M10.3 3.9 1.8 18a2 2 0 0 0 1.7 3h17a2 2 0 0 0 1.7-3L13.7 3.9a2 2 0 0 0-3.4 0z",

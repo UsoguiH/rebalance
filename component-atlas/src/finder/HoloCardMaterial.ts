@@ -5,10 +5,15 @@ import { extend } from "@react-three/fiber";
 // The demo's "holo card": a light band sweeps across when a tile is selected, and it
 // breathes while active. Added: rounded corners, and a quiet placeholder until the
 // component's picture is ready.
+// A real 1×1 pixel until the picture arrives. (An empty THREE.Texture gets cloned per
+// material, comes out "needsUpdate" with no image, and three warns about it every frame.)
+export const blankTexture = new THREE.DataTexture(new Uint8Array([228, 228, 231, 255]), 1, 1);
+blankTexture.needsUpdate = true;
+
 const HoloCardMaterial = shaderMaterial(
   {
     uTime: 0,
-    uTexture: new THREE.Texture(),
+    uTexture: blankTexture,
     uOpacity: 1,
     uActive: 0,
     uReady: 0,
@@ -43,11 +48,12 @@ float roundedMask(vec2 uv){
 void main(){
   float mask = roundedMask(vUv);
   vec4 texColor = texture2D(uTexture, vUv);
-  vec3 baseColor = mix(vec3(0.89), texColor.rgb, uReady);
+  vec3 baseColor = mix(vec3(0.72), texColor.rgb, uReady);
   float alpha = mix(1.0, texColor.a, uReady) * mask;
 
   if (uActive < 0.01) {
     gl_FragColor = vec4(baseColor, alpha * uOpacity);
+    #include <colorspace_fragment>
     return;
   }
   float diagonal = (vUv.x * 0.8) + vUv.y;
@@ -57,6 +63,7 @@ void main(){
   float sheenFade = 1.0 - smoothstep(0.7, 1.0, uActive);
   vec3 sheen = vec3(0.85, 0.92, 1.0) * intensity * 0.9 * sheenFade;
   gl_FragColor = vec4(baseColor + sheen * alpha, alpha * uOpacity);
+  #include <colorspace_fragment>
 }`,
 );
 extend({ HoloCardMaterial });

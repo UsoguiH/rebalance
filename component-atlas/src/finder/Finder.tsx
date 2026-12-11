@@ -23,8 +23,10 @@ import { TopologyBackground } from "./Topography";
 import { MiniMap } from "./MiniMap";
 import { ControlBar, type Choice } from "./ControlBar";
 import { FocusLive } from "./FocusLive";
+import { SliderStage, type SliderHandle } from "./Slider";
+import { SliderChrome } from "./SliderChrome";
 import { useStore } from "../lib/store";
-import { overlayOpen } from "../lib/ui";
+import { overlayOpen, useUi } from "../lib/ui";
 import type { MenuItem } from "../ui/kit";
 
 // tutorial tips show once; storage can be refused in sandboxed pages
@@ -41,6 +43,13 @@ const markSeen = (k: string) => {
   } catch {
     /* fine: it just shows again next visit */
   }
+};
+
+const SLIDER_BG = "#ffffff";
+/** The demo's overview distance: desktop 31, tablet 38, phone 48. */
+const demoZoomOut = () => {
+  const w = window.innerWidth;
+  return w < 480 ? 48 : w < 768 ? 38 : DEFAULT_CONFIG.zoomOut;
 };
 
 export type Collection = { id: string; label: string; items: Card[] };
@@ -77,7 +86,7 @@ function gridPos(index: number, count: number) {
   const row = Math.floor(index / CONFIG.gridCols);
   return {
     x: col * spacing - dims.width / 2 + spacing / 2,
-    y: -(row * (spacing + CONFIG.rowGap)) + dims.height / 2 - (spacing + CONFIG.rowGap) / 2,
+    y: -(row * spacing) + dims.height / 2 - spacing / 2,
   };
 }
 
@@ -91,43 +100,42 @@ export function Finder({
   secondaryFor,
   menuFor,
   onEnter,
+  onPick,
   onBack,
   focusId,
   hint,
   onFocus,
-  phoneCols = 8,
-  rowGap = 0,
 }: {
   collections: Collection[];
   actionFor: (c: Card) => Action;
   secondaryFor?: (c: Card) => Action | undefined;
   menuFor?: (c: Card) => MenuItem[];
   onEnter?: (c: Card) => void;
+  /** Tapping the middle card of the slider (defaults to onEnter). */
+  onPick?: (c: Card) => void;
   onBack?: () => void;
   focusId?: string | null;
   /** First-visit tutorial tip; shown once per device under this key. */
   hint?: { key: string; node: ReactNode };
-  /** Columns on a phone-width screen (the demo's 8 everywhere else). */
-  phoneCols?: number;
-  /** extra space between rows (world units), e.g. for name pills */
-  rowGap?: number;
   onFocus?: (c: Card) => void;
 }) {
   const bg = useStore((s) => s.settings.bg);
+  const view = useUi((u) => u.view);
   const [initialZoom] = useState(() => {
-    CONFIG.gridCols = window.innerWidth < 600 ? phoneCols : DEFAULT_CONFIG.gridCols;
-    CONFIG.rowGap = rowGap;
+    CONFIG.gridCols = DEFAULT_CONFIG.gridCols;
+    CONFIG.zoomOut = demoZoomOut();
     resetRig();
     return CONFIG.zoomOut;
   });
-  const [currentZoom, setCurrentZoom] = useState(rigState.zoom);
+  // only whether we're at the focus stop: a number here would re-render the shelf every frame
+  const [isZoomedIn, setZoomedIn] = useState(false);
   const [activeIdx, setActiveIdx] = useState<number | null>(null);
   const [zoomTarget, setZoomTarget] = useState<"OUT" | number | null>(null);
   const [touched, setTouched] = useState(() => !hint || seen(hint.key));
 
   useEffect(() => {
     const t = setInterval(() => {
-      setCurrentZoom(rigState.zoom);
+      setZoomedIn(rigState.zoom <= CONFIG.zoomIn + 0.5);
       setActiveIdx(rigState.activeId);
       if (rigState.isDragging || rigState.activeId !== null)
         setTouched(
@@ -136,7 +144,6 @@ export function Finder({
     }, 16);
     return () => clearInterval(t);
   }, []);
-  const isZoomedIn = currentZoom <= CONFIG.zoomIn + 0.5;
   const hintRef = useRef(hint);
   hintRef.current = hint;
 
@@ -227,11 +234,10 @@ export function Finder({
   useEffect(() => {
     if (zoomTarget === "OUT") {
       rigState.zoom = CONFIG.zoomOut;
-      setCurrentZoom(CONFIG.zoomOut);
       rigState.target.set(0, 2, 0);
+      rigState.activeId = null;
     } else if (typeof zoomTarget === "number") {
       rigState.zoom = zoomTarget;
-      setCurrentZoom(zoomTarget);
     }
     if (zoomTarget !== null) setZoomTarget(null);
   }, [zoomTarget]);
@@ -242,33 +248,55 @@ export function Finder({
   );
   const dims = calculateGridDimensions(filteredCount);
 
-  // zoomed out, the whole shelf just fits: a small shelf comes closer, phones step back
+  // the demo's responsive overview distance
   useEffect(() => {
     const update = () => {
-      const w = window.innerWidth;
-      const base = w < 480 ? 48 : w < 768 ? 38 : DEFAULT_CONFIG.zoomOut;
-      const k = 2 * Math.tan((45 * Math.PI) / 360);
-      const need = Math.max(
-        (dims.height + 5) / k,
-        (dims.width + 2) / (k * (w / window.innerHeight)),
-      );
-      CONFIG.zoomOut = Math.max(CONFIG.zoomIn + 8, Math.min(base, need));
-      if (rigState.zoom > CONFIG.zoomIn + 2) {
-        rigState.zoom = CONFIG.zoomOut;
-        setCurrentZoom(CONFIG.zoomOut);
-      }
+      const out = demoZoomOut();
+      const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
+      CONFIG.zoomOut = out;
+      if (wasOut) rigState.zoom = out;
     };
-    update();
     window.addEventListener("resize", update);
     return () => window.removeEventListener("resize", update);
-  }, [dims.width, dims.height]);
-  const selected =
-    activeIdx !== null ? (active.items[activeIdx] ?? null) : null;
+  }, []);
+
+  // --- slider view: the card in the middle is the selection ---
+  const slider = view === "slider";
+  const sliderCards = useMemo(
+    // pinned "new…" tiles stay on the grid; the slider counts only real cards
+    () => active.items.filter((i) => !i.always && matchesFilter(i, filter)),
+    [active.items, filter],
+  );
+  const [centerIdx, setCenterIdx] = useState(0);
+  const sliderHandle = useRef<SliderHandle | null>(null);
+  useEffect(() => {
+    if (slider) rigState.activeId = null;
+  }, [slider]);
+  // tags for the slider's list (more room there than in the island)
+  const listFilters: Choice[] = useMemo(() => {
+    const count = new Map<string, number>();
+    const pool = active.items.filter((i) => !i.always);
+    for (const it of pool)
+      for (const t of it.tags)
+        if (t !== "framer-motion") count.set(t, (count.get(t) ?? 0) + 1);
+    const top = [...count.entries()]
+      .filter(([, n]) => n >= 2 && n < pool.length)
+      .sort((a, b) => b[1] - a[1])
+      .slice(0, 6)
+      .map(([t]) => ({ id: t, label: cap(t) }));
+    return [{ id: "all", label: "All" }, ...top];
+  }, [active.items]);
+
+  const selected = slider
+    ? (sliderCards[centerIdx] ?? null)
+    : activeIdx !== null
+      ? (active.items[activeIdx] ?? null)
+      : null;
 
   const focusRef = useRef(onFocus);
   focusRef.current = onFocus;
   useEffect(() => {
-    if (!selected) return;
+    if (!selected || slider) return;
     const t = setTimeout(() => focusRef.current?.(selected), 900);
     return () => clearTimeout(t);
   }, [selected?.id]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -292,8 +320,8 @@ export function Finder({
   // keys: Enter runs the main action, Esc steps back out
   const sel = useRef(selected);
   sel.current = selected;
-  const props = useRef({ actionFor, onEnter, onBack });
-  props.current = { actionFor, onEnter, onBack };
+  const props = useRef({ actionFor, onEnter, onBack, slider });
+  props.current = { actionFor, onEnter, onBack, slider };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (
@@ -304,11 +332,22 @@ export function Finder({
       )
         return;
       const p = props.current;
+      if (p.slider && (e.key === "ArrowDown" || e.key === "ArrowUp")) {
+        e.preventDefault();
+        sliderHandle.current?.go(e.key === "ArrowDown" ? 1 : -1);
+        return;
+      }
+      if (!p.slider && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_")) {
+        e.preventDefault();
+        rigState.zoomBy(e.key === "-" || e.key === "_" ? 1.25 : 0.8);
+        return;
+      }
       if (e.key === "Enter" && sel.current) {
         e.preventDefault();
         (p.onEnter ?? ((c: Card) => p.actionFor(c).run()))(sel.current);
       } else if (e.key === "Escape") {
-        if (rigState.activeId !== null) rigState.activeId = null;
+        if (p.slider) p.onBack?.();
+        else if (rigState.activeId !== null) rigState.activeId = null;
         else if (rigState.zoom < CONFIG.zoomOut - 1) setZoomTarget("OUT");
         else p.onBack?.();
       }
@@ -327,46 +366,88 @@ export function Finder({
         touchAction: "none",
       }}
     >
-      <Canvas
-        camera={{ position: [0, 0, initialZoom], fov: 45 }}
-        dpr={[1, 2]}
-        gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}
-        style={{ cursor: "grab" }}
-      >
-        <color attach="background" args={["#f0f0f0"]} />
-        <Rig gridW={dims.width} gridH={dims.height} />
-        <TopologyBackground
-          isZoomedIn={isZoomedIn}
-          color={CONFIG.bgColor}
-          opacity={CONFIG.bgOpacity}
-          speed={CONFIG.bgSpeed}
-          scale={CONFIG.bgScale}
-          lineThickness={CONFIG.bgLineThickness}
-        />
-        <fog attach="fog" args={["#f0f0f0", CONFIG.fogNear, CONFIG.fogFar]} />
-        <Suspense fallback={null}>
-          {layers.map((l) => (
-            <GridLayer
-              key={l.id}
-              items={l.items}
-              gridVisible={l.mode === "enter"}
-              transitionStartTime={l.startTime}
-              interactive={l.mode === "enter"}
-              filter={l.mode === "enter" ? filter : "all"}
-              bg={bg}
+      <AnimatePresence initial={false}>
+        {!slider ? (
+          <motion.div
+            key="grid"
+            initial={{ opacity: 0, scale: 1.08, filter: "blur(10px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, scale: 0.94, filter: "blur(10px)" }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            style={{ position: "absolute", inset: 0 }}
+          >
+          <Canvas
+            camera={{ position: [0, 0, initialZoom], fov: 45 }}
+            dpr={[1, 2]}
+            gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}
+            style={{ cursor: "grab" }}
+          >
+            <color attach="background" args={["#f0f0f0"]} />
+            <Rig gridW={dims.width} gridH={dims.height} />
+            <TopologyBackground
+              isZoomedIn={isZoomedIn}
+              color={CONFIG.bgColor}
+              opacity={CONFIG.bgOpacity}
+              speed={CONFIG.bgSpeed}
+              scale={CONFIG.bgScale}
+              lineThickness={CONFIG.bgLineThickness}
             />
-          ))}
-        </Suspense>
-      </Canvas>
-      <FocusLive item={selected} bg={bg} />
-      <MiniMap
-        gridDims={dims}
-        totalItems={filteredCount}
-        isZoomedIn={isZoomedIn}
-      />
+            <fog attach="fog" args={["#f0f0f0", CONFIG.fogNear, CONFIG.fogFar]} />
+            <Suspense fallback={null}>
+              {layers.map((l) => (
+                <GridLayer
+                  key={l.id}
+                  items={l.items}
+                  gridVisible={l.mode === "enter"}
+                  transitionStartTime={l.startTime}
+                  interactive={l.mode === "enter"}
+                  filter={l.mode === "enter" ? filter : "all"}
+                  bg={bg}
+                  activeId={l.mode === "enter" ? activeIdx : null}
+                />
+              ))}
+            </Suspense>
+          </Canvas>
+          <FocusLive item={selected && !selected.label ? selected : null} bg={bg} />
+          <MiniMap
+            gridDims={dims}
+            totalItems={filteredCount}
+            isZoomedIn={isZoomedIn}
+          />
+          </motion.div>
+        ) : (
+          <motion.div
+            key="slider"
+            initial={{ opacity: 0, scale: 0.94, filter: "blur(10px)" }}
+            animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
+            exit={{ opacity: 0, scale: 1.06, filter: "blur(10px)" }}
+            transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
+            style={{ position: "absolute", inset: 0, background: SLIDER_BG }}
+          >
+            <SliderStage
+              cards={sliderCards}
+              bg={bg}
+              background={SLIDER_BG}
+              entry={`${active.id}|${filter}`}
+              onCenter={setCenterIdx}
+              onPick={(c) => (onPick ?? onEnter ?? ((x: Card) => actionFor(x).run()))(c)}
+              handle={sliderHandle}
+            />
+            <SliderChrome
+              filters={listFilters}
+              filter={filter}
+              onFilter={onFilter}
+              index={centerIdx}
+              total={sliderCards.length}
+              title={selected?.name ?? ""}
+              caption={selected?.caption ?? selected?.tags.filter((t) => t !== "framer-motion").slice(0, 2).join(" · ") ?? ""}
+            />
+          </motion.div>
+        )}
+      </AnimatePresence>
 
       <AnimatePresence>
-        {hint && !touched && (
+        {hint && !touched && !slider && (
           <motion.div
             key="hint"
             initial={{ opacity: 0, y: 8 }}
@@ -397,6 +478,7 @@ export function Finder({
         onZoomOut={() => setZoomTarget("OUT")}
         isZoomedIn={isZoomedIn}
         hasActiveSelection={!!selected}
+        mode={slider ? "slider" : "grid"}
         filters={filters}
         filter={filter}
         onFilter={onFilter}

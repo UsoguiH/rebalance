@@ -22,7 +22,7 @@ function representative(items: Item[]) {
 
 export function roomCard(room: Room, items: Item[]): Card {
   const kind = room.viewport === "mobile" ? "phone" : "web";
-  const extra = { name: room.name, caption: String(items.length), tags: [kind], roomRef: room.id, label: true };
+  const extra = { name: room.name, caption: items.length ? `${items.length} component${items.length === 1 ? "" : "s"}` : "Empty", tags: [kind], roomRef: room.id, label: true };
   const rep = representative(items);
   return rep ? { ...rep, ...extra } : fake("empty-" + room.id, EMPTY_CODE, room.viewport, extra);
 }

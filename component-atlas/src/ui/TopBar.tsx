@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, useStore } from "../lib/store";
-import { goHome, openAdd, openSearch, useUi } from "../lib/ui";
+import { goHome, openAdd, openSearch, setView, useUi } from "../lib/ui";
 import { Icon } from "../components/Icon";
 import {
   Circle,
@@ -19,6 +19,7 @@ export function TopBar() {
   const screen = useUi((u) => u.screen);
   const roomId = useUi((u) => u.roomId);
   const search = useUi((u) => u.search);
+  const view = useUi((u) => u.view);
   const hidden = useUi((u) => !!u.sheet || u.switching);
   const items = useStore((s) => s.items);
   const [menu, setMenu] = useState(false);
@@ -98,7 +99,7 @@ export function TopBar() {
                 pointerEvents: "auto",
                 height: 48,
                 borderRadius: 999,
-                width: "min(420px, calc(100vw - 150px))",
+                width: `min(420px, calc(100vw - ${inRoom ? 220 : 162}px))`,
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
@@ -154,9 +155,29 @@ export function TopBar() {
             </motion.button>
           ) : (
             <div
-              style={{ height: 48, width: "min(420px, calc(100vw - 150px))" }}
+              style={{ height: 48, width: `min(420px, calc(100vw - ${inRoom ? 220 : 162}px))` }}
             />
           )}
+
+          <div style={{ pointerEvents: "auto" }}>
+            <Circle
+              label={view === "grid" ? "Slider view" : "Grid view"}
+              onClick={() => setView(view === "grid" ? "slider" : "grid")}
+            >
+              <AnimatePresence mode="popLayout" initial={false}>
+                <motion.span
+                  key={view}
+                  initial={{ rotate: -90, scale: 0.3, opacity: 0 }}
+                  animate={{ rotate: 0, scale: 1, opacity: 1 }}
+                  exit={{ rotate: 90, scale: 0.3, opacity: 0 }}
+                  transition={spring}
+                  style={{ display: "grid" }}
+                >
+                  <Glyph name={view === "grid" ? "stack" : "grid"} size={20} stroke={2.1} />
+                </motion.span>
+              </AnimatePresence>
+            </Circle>
+          </div>
 
           <div style={{ position: "relative", pointerEvents: "auto" }}>
             <Circle

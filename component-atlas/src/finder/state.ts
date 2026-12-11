@@ -12,6 +12,8 @@ export const rigState = {
   // read by the live overlay
   camZ: CONFIG.zoomOut,
   activeDims: { w: 1, h: 1 },
+  /** Zoom by a factor around the middle of the screen (the Rig fills this in). */
+  zoomBy: (_f: number) => {},
 };
 
 export function resetRig() {
@@ -26,7 +28,7 @@ export function resetRig() {
 export const calculateGridDimensions = (count: number) => {
   const rows = Math.ceil(count / CONFIG.gridCols);
   const spacing = CONFIG.itemSize + CONFIG.gap;
-  return { width: CONFIG.gridCols * spacing, height: rows * (spacing + CONFIG.rowGap) };
+  return { width: CONFIG.gridCols * spacing, height: rows * spacing };
 };
 
 /** What a shelf holds: a component, or something dressed as one (a warehouse, the "new" tile). */
