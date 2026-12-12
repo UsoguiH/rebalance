@@ -327,7 +327,7 @@ function Panel({
       <motion.button
         whileTap={{ scale: 0.98 }}
         onClick={() => copyCode(item)}
-        style={{ height: 46, borderRadius: 999, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+        style={{ height: 48, borderRadius: 14, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
       >
         Copy code
         {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: 500, color: "#8e8e93" }}>{item.uses}</span>}

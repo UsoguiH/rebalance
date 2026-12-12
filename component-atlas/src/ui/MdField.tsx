@@ -23,6 +23,8 @@ declare module "react" {
 const look = {
   width: "100%",
   "--md-sys-color-primary": "#1d1b20",
+  // a thin ring on focus, not Material's heavy 3px one
+  "--md-outlined-text-field-focus-outline-width": "1.5px",
   "--md-ref-typeface-plain": "Roboto, system-ui, sans-serif",
   "--md-ref-typeface-brand": "Roboto, system-ui, sans-serif",
 } as React.CSSProperties;

@@ -1445,7 +1445,7 @@ function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
             marginTop: 18,
             height: 42,
             padding: "0 20px",
-            borderRadius: 999,
+            borderRadius: 14,
             border: "none",
             background: "#111",
             color: "#fff",

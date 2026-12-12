@@ -106,7 +106,7 @@ export function BottomSheet({
               type={primary.type ?? "submit"}
               onClick={primary.type === "button" ? primary.run : undefined}
               whileTap={{ scale: 0.97 }}
-              style={{ height: 60, borderRadius: 999, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
+              style={{ height: 54, borderRadius: 16, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
             >
               {primary.label}
             </motion.button>
@@ -140,7 +140,7 @@ function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; la
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
       aria-pressed={on}
-      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 58, padding: "0 20px", borderRadius: 999, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: 600, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
+      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: "0 20px", borderRadius: 16, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: 600, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
     >
       <span style={{ display: "grid", flex: "none" }}>{icon}</span>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
@@ -265,7 +265,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         autoFocus={!touch && !presetCode}
         inputRef={box}
       />
-      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 54, borderRadius: 999, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
         <Glyph name="copy" size={20} stroke={2.2} /> Paste what I copied
       </motion.button>
       {gap}

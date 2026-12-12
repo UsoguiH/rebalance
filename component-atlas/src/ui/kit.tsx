@@ -204,8 +204,8 @@ export function GreenButton({
       animate={{ opacity: disabled ? 0.45 : 1 }}
       style={{
         width: "100%",
-        height: 58,
-        borderRadius: 999,
+        height: 54,
+        borderRadius: 16,
         border: "none",
         background: ink.green,
         color: "#fff",
