@@ -6,9 +6,59 @@
     <title>Component Atlas</title>
     <meta name="claude:search" content="Component Atlas: store and find onboarding screens, splash screens and UI components. A dark sidebar lists warehouses; each opens as a globe-shaped, zoomable grid of covers or an infinite bending slider." />
     <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'><rect width='32' height='32' rx='16' fill='%23111'/><path d='M16 9v14M9 16h14' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/></svg>" />
+    <script>
+      // the right colours from the very first frame: no white flash in dark mode
+      try {
+        var t = localStorage.getItem("atlas.theme");
+        if (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("atlas-dark");
+      } catch (e) {}
+    </script>
+    <style>
+      html { background: #fff; }
+      html.atlas-dark { background: #141414; }
+      /* the start page, drawn before the app arrives: in at once, with a short soft rise */
+      .atlas-shell { position: fixed; inset: 0; z-index: 900; background: var(--bg, #fff); pointer-events: none; animation: atlas-shell-in .18s cubic-bezier(.2,0,0,1) both; }
+      @keyframes atlas-shell-in { from { opacity: 0; transform: translateY(6px); } }
+      .sk-bar { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; max-width: 1360px; margin: 0 auto; box-sizing: border-box; }
+      .sk-search { flex: 1; height: 40px; border-radius: 999px; background: var(--raised, #f1f1f1); }
+      .sk-menu { width: 40px; height: 40px; display: grid; place-items: center; }
+      .sk-add { width: 84px; height: 40px; border-radius: 999px; background: var(--inv, #111); }
+      .sk-body { max-width: 1360px; margin: 0 auto; padding: 28px 16px 0; box-sizing: border-box; }
+      .sk-line { height: 14px; border-radius: 7px; background: var(--raised, #f1f1f1); margin-bottom: 14px; }
+      .sk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 28px; }
+      .sk-card { aspect-ratio: .74; border-radius: 20px; background: var(--well, #f5f5f5); }
+      @media (min-width: 900px) {
+        .sk-bar { height: 72px; padding: 0 40px; gap: 28px; }
+        .sk-search { flex: 0 1 360px; margin: 0 auto; height: 42px; }
+        .sk-body { padding: 36px 40px 0; }
+        .sk-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; }
+        .sk-card { border-radius: 28px; }
+      }
+    </style>
   </head>
   <body>
     <div id="root"></div>
+    <script>
+      // A copy of the start page as you last saw it, kept by the app; a plain outline the very first time.
+      (function () {
+        var root = document.getElementById("root");
+        try {
+          var s = JSON.parse(localStorage.getItem("atlas.shell") || "null");
+          var app = document.querySelector('script[type="module"][src]');
+          if (s && app && s.v === app.getAttribute("src") && s.w === innerWidth) {
+            root.innerHTML = '<div class="atlas-shell" aria-hidden="true">' + s.html + "</div>";
+            document.documentElement.classList.add("atlas-snap");
+            return;
+          }
+        } catch (e) {}
+        var mark = '<svg width="26" height="26" viewBox="0 0 26 26" style="color:var(--ink,#111)"><rect x="2" y="9" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="9.75" y="4" width="6.5" height="11.5" rx="1.6" fill="currentColor"/><rect x="17.5" y="9" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="2" y="18.5" width="22" height="3.5" rx="1.75" fill="currentColor"/></svg>';
+        var menu = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ink,#111)" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
+        root.innerHTML =
+          '<div class="atlas-shell" aria-hidden="true"><div class="sk-bar">' + mark + '<div class="sk-search"></div><div class="sk-menu">' + menu + '</div><div class="sk-add"></div></div>' +
+          '<div class="sk-body"><div class="sk-line" style="width:38%"></div><div class="sk-line" style="width:62%"></div><div class="sk-line" style="width:54%"></div>' +
+          '<div class="sk-grid"><div class="sk-card"></div><div class="sk-card"></div><div class="sk-card"></div><div class="sk-card"></div></div></div></div>';
+      })();
+    </script>
     <script type="module" src="/src/main.tsx"></script>
   </body>
 </html>

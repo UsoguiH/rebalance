@@ -46,7 +46,7 @@ function set(patch: Partial<State>) {
   listeners.forEach((l) => l());
 }
 export const getState = () => state;
-const subscribe = (l: () => void) => {
+export const subscribe = (l: () => void) => {
   listeners.add(l);
   return () => listeners.delete(l);
 };

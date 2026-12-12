@@ -188,6 +188,7 @@ export function Browse() {
   return (
     <div
       ref={scroller}
+      data-atlas-scroll
       onScroll={(e) => {
         setScrolled(e.currentTarget.scrollTop > 4);
         holdPosters(250);

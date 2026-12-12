@@ -11,9 +11,63 @@ import "./index.css";
 import "./lib/theme";
 import "./lib/ripple";
 import App from "./App";
+import { boot, getState, subscribe } from "./lib/store";
+import { keepShell } from "./lib/shell";
 
-createRoot(document.getElementById("root")!).render(
-  <StrictMode>
-    <App />
-  </StrictMode>,
-);
+// First launch only: the starter pack plus ~1,200 generated variants. Loaded on demand,
+// so everyday starts never download it.
+const firstLaunch = async () => {
+  const { starterPack, stressPack } = await import("./seed");
+  return [...(await starterPack()), ...stressPack(1200)];
+};
+
+// Read the library first, then draw. Until then index.html shows the start page as it was,
+// so the app replaces it in a single frame instead of flashing a spinner in between.
+boot(firstLaunch);
+const isReady = () => {
+  const s = getState();
+  return s.ready && (s.seeded || s.items.length > 0);
+};
+let drawn = false;
+function draw() {
+  if (drawn || !isReady()) return;
+  drawn = true;
+  stop();
+  const html = document.documentElement;
+  const host = document.getElementById("root")!;
+  const shell = host.querySelector<HTMLElement>(".atlas-shell");
+  const fromCopy = html.classList.contains("atlas-snap");
+  if (!fromCopy) html.classList.add("atlas-reveal"); // first start: the page rises in once
+  // the app draws underneath the copy, so the two swap without a gap
+  const mount = document.createElement("div");
+  mount.id = "app";
+  host.appendChild(mount);
+  createRoot(mount).render(
+    <StrictMode>
+      <App />
+    </StrictMode>,
+  );
+  if (shell) handOver(shell, fromCopy, mount);
+  setTimeout(() => html.classList.remove("atlas-snap"), 900);
+  keepShell();
+}
+
+/** The copy steps aside once the live page shows the same pictures (or after a short wait). */
+function handOver(shell: HTMLElement, fromCopy: boolean, mount: HTMLElement) {
+  const want = fromCopy ? shell.querySelectorAll("img").length : 0;
+  const start = performance.now();
+  const go = () => {
+    shell.style.transition = "opacity .12s linear";
+    shell.style.opacity = "0";
+    setTimeout(() => shell.remove(), 140);
+  };
+  const check = () => {
+    const shown = [...mount.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth).length;
+    if (!mount.firstElementChild) return requestAnimationFrame(check);
+    if (shown >= want || performance.now() - start > 700) return go();
+    requestAnimationFrame(check);
+  };
+  requestAnimationFrame(check);
+}
+const stop = subscribe(draw);
+draw();
