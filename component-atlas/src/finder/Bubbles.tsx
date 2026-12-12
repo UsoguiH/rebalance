@@ -7,10 +7,10 @@ import { tailwindFor } from "../lib/tailwind";
 import { FONT, useWide } from "../ui/kit";
 
 /**
- * The honeycomb, after the watch's app grid: equal round pictures packed tight; near the
- * stage's edge they shrink and huddle in, so the rim is a ring of tiny dots. Drag, flick or
- * scroll to travel, with momentum and a rubbery edge. Tap one and the grid flies past it
- * while it opens forward as a clear card that plays live.
+ * The bubble cloud: every component is a round picture, packed in rings around the middle.
+ * Whatever sits in the middle swells into the big bubble and its neighbours make room
+ * (like a watch's app cloud). Drag or scroll to travel; let go and the nearest bubble
+ * glides into the middle. Tap a bubble to bring it forward as a clear card that plays live.
  */
 
 type Props = {
@@ -75,9 +75,6 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
   const shown = useMemo(() => items.filter((c) => matchesFilter(c, filter)), [items, filter]);
   const slots = useMemo(() => hexSlots(shown.length), [shown.length]);
   const slotOf = useMemo(() => new Map(shown.map((c, i) => [c.id, slots[i]])), [shown, slots]);
-  useEffect(() => {
-    st.current.blendUntil = performance.now() + 800;
-  }, [slotOf]);
 
   // everything the frame loop reads, kept current without re-subscribing
   const st = useRef({
@@ -95,15 +92,13 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
     items,
     slotOf,
     wide,
-    /** Eased moves (selection, filter, zoom) until then; otherwise bubbles follow the finger exactly. */
-    blendUntil: 0,
-    lo: { x: 0, y: 0 },
-    hi: { x: 0, y: 0 },
+    labelled: false,
   });
   const s = st.current;
   s.items = items;
   s.slotOf = slotOf;
   s.wide = wide;
+  s.labelled = items.filter((c) => c.label).length > items.length / 2;
 
   const [settledSel, setSettledSel] = useState<string | null>(null);
 
@@ -122,20 +117,23 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
   const metrics = () => {
-    const D = Math.min(Math.max(s.w / 4.1, 74), 118) * s.zoom;
-    const gap = Math.max(7, D * 0.11);
-    const top = s.wide ? 16 : 88; // phone bar floats over the top
-    const bottom = s.wide ? 104 : 92; // the island at the bottom
-    const boxW = s.w - (s.wide ? 32 : 8);
-    const boxH = s.h - top - bottom;
-    return { D, gap, sp: D + gap, F: D * 0.85, top, bottom, boxW, boxH, cx: s.w / 2, cy: top + boxH / 2 };
+    const D = Math.min(Math.max(s.w / 5.2, 66), 100) * s.zoom;
+    const gap = 12 * s.zoom;
+    const big = Math.min(Math.max(Math.min(s.w, s.h) * 0.42, 150), 300) * Math.min(s.zoom, 1.25);
+    const top = s.wide ? 24 : 92; // phone bar floats over the top
+    const bottom = s.wide ? 110 : 100; // the island at the bottom
+    const cx = s.w / 2;
+    const cy = top + (s.h - top - bottom) / 2;
+    const sp = D + gap;
+    // names under every bubble need taller rows
+    const ky = s.labelled ? 1 + 40 / (sp * 0.866) : 1;
+    return { D, gap, sp, ky, big, top, bottom, cx, cy, availH: s.h - top - bottom };
   };
-  const at = (slot: Slot, m: { sp: number }) => ({ x: slot.x * m.sp, y: slot.y * m.sp });
+  const at = (slot: Slot, m: { sp: number; ky: number }) => ({ x: slot.x * m.sp, y: slot.y * m.sp * m.ky });
 
   // a new shelf: pop in from the middle
   useEffect(() => {
     s.entryAt = performance.now();
-    s.blendUntil = 0;
     s.target = { x: 0, y: 0 };
     s.pan = { x: 0, y: 0 };
     s.vel = { x: 0, y: 0 };
@@ -145,7 +143,6 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
   useEffect(() => {
     const k = zoom / s.zoom;
     s.zoom = zoom;
-    s.blendUntil = performance.now() + 700;
     s.target = { x: s.target.x * k, y: s.target.y * k };
     s.pan = { x: s.pan.x * k, y: s.pan.y * k };
   }, [zoom]); // eslint-disable-line react-hooks/exhaustive-deps
@@ -153,7 +150,6 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
   // a selection glides to the middle, and plays live once it has landed
   useEffect(() => {
     s.sel = selectedId;
-    s.blendUntil = performance.now() + 900;
     setSettledSel(null);
     if (!selectedId) return;
     const slot = slotOf.get(selectedId);
@@ -167,7 +163,20 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
     return () => clearTimeout(t);
   }, [selectedId, slotOf]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  // the frame loop
+  /** The bubble nearest the middle glides in (only cards that are shown). */
+  const snap = () => {
+    const m = metrics();
+    let best: { x: number; y: number } | null = null;
+    let bd = Infinity;
+    for (const slot of s.slotOf.values()) {
+      const p = at(slot, m);
+      const d = Math.hypot(p.x + s.target.x, p.y + s.target.y);
+      if (d < bd) (bd = d), (best = p);
+    }
+    if (best) s.target = { x: -best.x, y: -best.y };
+  };
+
+  // the frame loop: positions, sizes and fades all ease toward where they belong
   useEffect(() => {
     let raf = 0;
     const tick = (now: number) => {
@@ -176,72 +185,90 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
       s.last = now;
       if (!s.w) return;
       const m = metrics();
-      const { D, F, cx, cy } = m;
+      const { D, sp, big, cx, cy } = m;
 
-      // bounds: any bubble can be brought to the middle; past that the edge is rubbery
-      let minX = 0, maxX = 0, minY = 0, maxY = 0;
-      for (const slot of s.slotOf.values()) {
-        const p = at(slot, m);
-        minX = Math.min(minX, p.x);
-        maxX = Math.max(maxX, p.x);
-        minY = Math.min(minY, p.y);
-        maxY = Math.max(maxY, p.y);
-      }
-      s.lo = { x: -maxX, y: -maxY };
-      s.hi = { x: -minX, y: -minY };
+      // coasting after a flick, then settle on the nearest bubble
       if (s.coasting) {
         s.target.x += s.vel.x;
         s.target.y += s.vel.y;
-        const f = Math.pow(0.935, dt * 60);
+        const f = Math.pow(0.9, dt * 60);
         s.vel.x *= f;
         s.vel.y *= f;
-        if (s.target.x < s.lo.x || s.target.x > s.hi.x) s.vel.x *= 0.55;
-        if (s.target.y < s.lo.y || s.target.y > s.hi.y) s.vel.y *= 0.55;
-        if (Math.hypot(s.vel.x, s.vel.y) < 0.15) s.coasting = false;
+        if (Math.hypot(s.vel.x, s.vel.y) < 0.4) {
+          s.coasting = false;
+          snap();
+        }
       }
-      if (!s.dragging) {
-        const k = 1 - Math.exp(-dt * 11);
-        s.target.x += (Math.min(s.hi.x, Math.max(s.lo.x, s.target.x)) - s.target.x) * k;
-        s.target.y += (Math.min(s.hi.y, Math.max(s.lo.y, s.target.y)) - s.target.y) * k;
+      // keep the cloud on screen (soft edge)
+      let maxR = 0;
+      for (const slot of s.slotOf.values()) {
+        const p = at(slot, m);
+        maxR = Math.max(maxR, Math.hypot(p.x, p.y));
       }
-      const ease = s.dragging || s.coasting ? 1 : 1 - Math.exp(-dt * 10);
+      const lim = maxR;
+      const pr = Math.hypot(s.target.x, s.target.y);
+      if (pr > lim && !s.dragging) {
+        const k = lim / pr;
+        s.target.x *= k;
+        s.target.y *= k;
+      }
+      const ease = s.dragging ? 1 : 1 - Math.exp(-dt * 10);
       s.pan.x += (s.target.x - s.pan.x) * ease;
       s.pan.y += (s.target.y - s.pan.y) * ease;
 
-      // the card in front
+      // the card in front: its shape decides how far the others step back
       const sel = s.sel ? s.items.find((c) => c.id === s.sel) : undefined;
-      let cw = D, ch = D;
+      let cw = big, ch = big;
       if (sel) {
         const a = aspects.current.get(sel.id) ?? POSTER_DIMS[sel.viewport].w / POSTER_DIMS[sel.viewport].h;
         const maxW = s.wide ? Math.min(s.w * 0.62, 760) : s.w * 0.84;
-        const maxH = m.boxH - 70; // room for the name under it
+        const maxH = m.availH - 64; // room for the name under it
         cw = Math.min(maxW, maxH * a);
         ch = cw / a;
       }
-      // the inner box where bubbles are full size; past it they huddle in and shrink
-      const hw = Math.max(0, m.boxW / 2 - F);
-      const hh = Math.max(0, m.boxH / 2 - F);
+      const hole = (ux: number, uy: number) =>
+        sel
+          ? Math.min(cw / 2 / Math.max(Math.abs(ux), 1e-3), (ch + 56) / 2 / Math.max(Math.abs(uy), 1e-3))
+          : big / 2 + Math.max(0, uy) * 50 + (s.labelled ? Math.max(0, -uy) * 30 : 0); // room for names
 
-      const ek = 1 - Math.exp(-dt * 12);
-      const blending = now < s.blendUntil;
+      const ek = 1 - Math.exp(-dt * 14);
       const age = now - s.entryAt;
       s.items.forEach((card) => {
         const el = els.current.get(card.id);
         if (!el) return;
         const slot = s.slotOf.get(card.id);
         let cur = live.current.get(card.id);
-        let tx: number, ty: number, tw: number, th: number, tr: number, to: number, tl: number;
+        let tx: number, ty: number, tw: number, tr: number, to: number, tl: number;
+        let th: number;
         if (!slot) {
           // filtered out: shrink away where it is
           if (!cur) return;
           tx = cur.x;
           ty = cur.y;
-          tw = th = tr = to = tl = 0;
+          tw = th = 0;
+          tr = 0;
+          to = 0;
+          tl = 0;
         } else {
-          const p = at(slot, m);
-          let x = p.x + s.pan.x;
-          let y = p.y + s.pan.y;
-          if (sel && sel.id === card.id) {
+          const sp0 = at(slot, m);
+          const qx = sp0.x + s.pan.x;
+          const qy = sp0.y + s.pan.y;
+          const d = Math.hypot(qx, qy);
+          const ux = d > 0.001 ? qx / d : 0;
+          const uy = d > 0.001 ? qy / d : 1;
+          const isSel = !!sel && sel.id === card.id;
+          const grow = sel ? 0 : 1 - smooth(0, sp, d);
+          const push = (hole(ux, uy) - D / 2) * smooth(0, sp * 1.15, d);
+          let x = qx + ux * push;
+          let y = qy + uy * push;
+          // shrink and gather toward the stage's edge
+          const e = Math.hypot(x / (s.w / 2), y / (m.availH / 2 + m.bottom * 0.35));
+          const edge = 1 - 0.6 * smooth(0.68, 1.15, e);
+          x *= 1 - 0.1 * smooth(0.7, 1.2, e);
+          y *= 1 - 0.1 * smooth(0.7, 1.2, e);
+          // pop in by rings on a new shelf
+          const pop = backOut(Math.min(1, Math.max(0, (age - slot.ring * 55) / 480)));
+          if (isSel) {
             tx = cx + x;
             ty = cy + y;
             tw = cw;
@@ -250,41 +277,27 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
             to = 1;
             tl = 1;
           } else {
-            const ex = Math.sign(x) * Math.max(0, Math.abs(x) - hw);
-            const ey = Math.sign(y) * Math.max(0, Math.abs(y) - hh);
-            const ed = Math.hypot(ex, ey);
-            let scale = 1;
-            if (ed > 0) {
-              const nd = F * (1 - Math.exp(-ed / F)); // the further out, the less it moves
-              x -= (ex / ed) * (ed - nd);
-              y -= (ey / ed) * (ed - nd);
-              // never past the stage's edge: the rim is a ring of ever smaller dots
-              scale = Math.min(1 - smooth(0, F * 2.5, ed), ((2 * F * Math.exp(-ed / F)) / D) * 0.92);
-            }
-            // a new shelf grows out of the middle, ring by ring
-            const pop = Math.max(0, backOut(Math.min(1, Math.max(0, (age - slot.ring * 45) / 520))));
-            const spread = 0.55 + 0.45 * Math.min(1, pop);
-            // something opened: the grid flies past and fades
-            const fly = sel ? 1.9 : 1;
-            tx = cx + x * spread * fly;
-            ty = cy + y * spread * fly;
-            tw = th = D * scale * pop * (sel ? 1.45 : 1);
-            tr = tw / 2;
-            to = sel ? 0 : Math.min(1, pop * 1.5);
-            tl = 0;
+            const size = (D + (big - D) * grow) * edge * Math.max(0, pop) * (sel ? 0.75 : 1);
+            tx = cx + x * (0.4 + 0.6 * Math.min(1, pop));
+            ty = cy + y * (0.4 + 0.6 * Math.min(1, pop));
+            tw = th = size;
+            tr = size / 2;
+            to = Math.min(1, pop * 1.4) * (sel ? 0.3 : 1);
+            // warehouses keep their names while the bubble is big enough to read; components name only the middle one
+            tl = sel ? 0 : card.label ? Math.max(grow, smooth(34, 52, size)) : grow > 0.6 ? 1 : 0;
           }
         }
         if (!cur) {
           cur = { x: tx, y: ty, w: 0, h: 0, r: 0, o: 0, lo: 0 };
           live.current.set(card.id, cur);
         }
-        const k = blending || !slot ? ek : 1; // follow the finger exactly unless something is changing
+        const k = s.dragging && !(sel && sel.id === card.id) ? Math.max(ek, 0.55) : ek;
         cur.x += (tx - cur.x) * k;
         cur.y += (ty - cur.y) * k;
-        cur.w += (tw - cur.w) * k;
-        cur.h += (th - cur.h) * k;
-        cur.r += (tr - cur.r) * k;
-        cur.o += (to - cur.o) * k;
+        cur.w += (tw - cur.w) * ek;
+        cur.h += (th - cur.h) * ek;
+        cur.r += (tr - cur.r) * ek;
+        cur.o += (to - cur.o) * ek;
         cur.lo += (tl - cur.lo) * ek;
 
         // skip what's off stage
@@ -304,7 +317,7 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
         const label = el.lastElementChild as HTMLElement | null;
         if (label && label !== clip) {
           label.style.opacity = cur.lo.toFixed(3);
-          label.style.fontSize = "17px";
+          label.style.fontSize = (sel && sel.id === card.id ? 17 : cur.w > big * 0.7 ? 15 : 11) + "px";
         }
       });
     };
@@ -334,10 +347,8 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
     const now = performance.now();
     const dx = e.clientX - d.px;
     const dy = e.clientY - d.py;
-    // past the edge the grid resists
-    const out = (v: number, lo: number, hi: number) => v < lo || v > hi;
-    s.target.x += out(s.target.x, s.lo.x, s.hi.x) ? dx * 0.35 : dx;
-    s.target.y += out(s.target.y, s.lo.y, s.hi.y) ? dy * 0.35 : dy;
+    s.target.x += dx;
+    s.target.y += dy;
     s.pan.x = s.target.x;
     s.pan.y = s.target.y;
     const dtf = Math.max(1, (now - d.t) / 16.7);
@@ -378,9 +389,8 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
       s.coasting = false;
       s.target.x -= e.deltaX;
       s.target.y -= e.deltaY;
-      s.pan.x = s.target.x;
-      s.pan.y = s.target.y;
       clearTimeout(idle);
+      idle = window.setTimeout(snap, 140);
     };
     el.addEventListener("wheel", on, { passive: false });
     return () => {
@@ -414,9 +424,9 @@ export function Bubbles({ items, filter, bg, selectedId, onSelect, onOpen, zoom,
       onPointerCancel={onUp}
       style={{ position: "absolute", inset: 0, overflow: "hidden", touchAction: "none", cursor: "grab", userSelect: "none", WebkitUserSelect: "none" }}
     >
-      <style>{`@container (max-width: 60px) { .bubble-name, .bubble-tag { display: none !important; } }`}</style>
+      <style>{`@container (max-width: 60px) { .bubble-name { display: none !important; } }`}</style>
       {items.map((c, i) => (
-        <Bubble key={c.id} card={c} bg={bg} priority={Math.max(0, 12 - Math.floor(Math.sqrt(i)))} live={settledSel === c.id && !c.label && !c.always} front={selectedId === c.id} register={register} />
+        <Bubble key={c.id} card={c} bg={bg} priority={Math.max(0, 12 - Math.floor(Math.sqrt(i)))} live={settledSel === c.id && !c.label && !c.always} register={register} />
       ))}
     </div>
   );
@@ -427,15 +437,12 @@ const Bubble = memo(function Bubble({
   bg,
   priority,
   live,
-  front,
   register,
 }: {
   card: Card;
   bg: PreviewBg;
   priority: number;
   live: boolean;
-  /** Opened forward as the card (its name then sits under it). */
-  front: boolean;
   register: { el: (id: string, el: HTMLDivElement | null) => void; aspect: (id: string, a: number) => void };
 }) {
   const poster = usePoster(card, bg, priority);
@@ -454,9 +461,8 @@ const Bubble = memo(function Bubble({
           position: "absolute",
           inset: 0,
           overflow: "hidden",
-          containerType: "size",
           background: poster.url ? "#fff" : "linear-gradient(160deg,#ececef,#d9d9de)", // a soft skeleton until the picture is ready
-          boxShadow: front ? "0 24px 60px rgba(0,0,0,0.22)" : "0 0 0 1px rgba(0,0,0,0.05), 0 4px 12px rgba(0,0,0,0.08)",
+          boxShadow: "0 0 0 1px rgba(0,0,0,0.06), 0 8px 22px rgba(0,0,0,0.12)",
         }}
       >
         {poster.url ? (
@@ -483,35 +489,6 @@ const Bubble = memo(function Bubble({
               </div>
             </div>
           )
-        )}
-        {card.label && (
-          // a warehouse wears its name inside the bubble
-          <div
-            className="bubble-tag"
-            style={{
-              position: "absolute",
-              left: 0,
-              right: 0,
-              bottom: 0,
-              height: "46%",
-              display: "flex",
-              alignItems: "flex-end",
-              justifyContent: "center",
-              padding: "0 14% 13%",
-              background: poster.url ? "linear-gradient(to top, rgba(0,0,0,0.72), rgba(0,0,0,0))" : "none",
-              color: poster.url ? "#fff" : "#3a3a3c",
-              fontFamily: FONT,
-              fontWeight: 700,
-              fontSize: "clamp(9px, 11.5cqw, 15px)",
-              lineHeight: 1.1,
-              textAlign: "center",
-              pointerEvents: "none",
-              opacity: front ? 0 : 1,
-              transition: "opacity .25s",
-            }}
-          >
-            <span style={{ overflow: "hidden", display: "-webkit-box", WebkitLineClamp: 2, WebkitBoxOrient: "vertical" }}>{card.name}</span>
-          </div>
         )}
         {live && <LiveFrame card={card} bg={bg} crop={poster.crop} />}
       </div>
