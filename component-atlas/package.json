@@ -1,0 +1,32 @@
+{
+  "name": "component-atlas",
+  "version": "1.0.0",
+  "description": "A game-like world map for storing, previewing and finding thousands of UI components.",
+  "scripts": {
+    "dev": "node scripts/build-runtime.mjs --if-missing && vite",
+    "build": "node scripts/build-runtime.mjs && vite build",
+    "preview": "vite preview",
+    "typecheck": "tsc --noEmit",
+    "runtime": "node scripts/build-runtime.mjs"
+  },
+  "dependencies": {
+    "@fontsource/figtree": "^5.3.1",
+    "@material/web": "^2.5.0",
+    "framer-motion": "^15.0.2",
+    "jiggicons-react": "^0.1.2",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
+    "sucrase": "^3.35.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/react": "^19.3.3",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.2"
+  },
+  "private": true,
+  "type": "module"
+}

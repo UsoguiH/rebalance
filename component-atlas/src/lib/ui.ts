@@ -1,0 +1,84 @@
+import { useSyncExternalStore } from "react";
+
+export type Screen = "home" | "room";
+/** How a shelf is shown: the curved grid, or the bending vertical slider. */
+export type View = "grid" | "slider";
+export type Sheet = null | { kind: "build" } | { kind: "add"; room?: string; code?: string };
+
+export interface Ui {
+  screen: Screen;
+  roomId: string | null;
+  /** Component to fly to once a warehouse opens (from search, or after adding). */
+  focusId: string | null;
+  search: boolean;
+  sheet: Sheet;
+  /** A component is open full screen. */
+  fullId: string | null;
+  view: View;
+  /** The shelf being shown in the current screen (Warehouses / Recent / Saved, or a room's All / Newest…). */
+  collection: string | null;
+  /** The current screen's shelves, published by the finder for the sidebar. */
+  collections: { id: string; label: string; count: number }[];
+  /** Phone navigation drawer. */
+  drawer: boolean;
+  /** A message in the bottom sheet: something went wrong, or "are you sure?". */
+  alert: Alert | null;
+  /** The ☰ menu sheet, and the library insights sheet. */
+  menu: boolean;
+  insights: boolean;
+}
+export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
+
+const savedView = (): View => {
+  try {
+    return localStorage.getItem("atlas.view") === "slider" ? "slider" : "grid";
+  } catch {
+    return "grid";
+  }
+};
+
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false };
+
+const ls = new Set<() => void>();
+export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
+  ui = { ...ui, ...(typeof patch === "function" ? patch(ui) : patch) };
+  ls.forEach((l) => l());
+}
+export const getUi = () => ui;
+export function useUi<T>(sel: (u: Ui) => T): T {
+  return useSyncExternalStore(
+    (l) => {
+      ls.add(l);
+      return () => ls.delete(l);
+    },
+    () => sel(ui),
+  );
+}
+
+export const enterRoom = (roomId: string, focusId: string | null = null) =>
+  setUi((u) => (u.screen === "room" && u.roomId === roomId && !focusId ? { drawer: false } : { screen: "room", roomId, focusId, search: false, sheet: null, drawer: false, collection: null, collections: [] }));
+/** Back to the warehouses; optionally straight to one of the home shelves (Recent, Saved). */
+export const goHome = (collection: string | null = null) =>
+  setUi((u) => (u.screen === "home" ? { collection: collection ?? "rooms", drawer: false, focusId: null, fullId: null } : { screen: "home", focusId: null, fullId: null, drawer: false, collection, collections: [] }));
+/** Switch the shelf in the current screen. */
+export const showCollection = (id: string) => setUi({ collection: id, drawer: false });
+export function setView(view: View) {
+  setUi({ view });
+  try {
+    localStorage.setItem("atlas.view", view);
+  } catch {
+    /* remembered for this visit only */
+  }
+}
+export const openSearch = () => setUi({ search: true });
+export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
+/** New warehouse: straight to its sheet, no fanfare. */
+export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false, search: false, fullId: null });
+
+/** True while something above the shelves owns the keyboard. */
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights);
+
+export const showAlert = (alert: Alert) => setUi({ alert });
+export const closeAlert = () => setUi({ alert: null });
+/** "Are you sure?" for anything that can't be undone. */
+export const confirmDanger = (title: string, text: string, label: string, run: () => void) => showAlert({ tone: "danger", title, text, confirm: { label, run } });

@@ -1,0 +1,21 @@
+// Animated, solid icons from Jiggicons (the free set: https://jiggicons.com/terms).
+// Each one plays its own spring motion when the button it sits in is hovered, focused or tapped.
+import type { JiggiconComponent } from "jiggicons-react";
+import Home from "jiggicons-react/icons/home";
+import Folder from "jiggicons-react/icons/folder";
+import Clock from "jiggicons-react/icons/clock";
+import Star from "jiggicons-react/icons/star";
+import Cube from "jiggicons-react/icons/cube";
+import Upload from "jiggicons-react/icons/upload";
+import ToggleLeft from "jiggicons-react/icons/toggle-left";
+import Bot from "jiggicons-react/icons/bot";
+import Eye from "jiggicons-react/icons/eye";
+import Rocket from "jiggicons-react/icons/rocket";
+
+export const JI = { home: Home, folder: Folder, clock: Clock, star: Star, cube: Cube, upload: Upload, toggle: ToggleLeft, bot: Bot, eye: Eye, rocket: Rocket } satisfies Record<string, JiggiconComponent>;
+export type JName = keyof typeof JI;
+
+export function J({ name, size = 22 }: { name: JName; size?: number }) {
+  const C = JI[name];
+  return <C variant="solid" size={size} animate="hover" style={{ display: "block", flex: "none" }} />;
+}
