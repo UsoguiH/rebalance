@@ -6,30 +6,15 @@ import {
   useState,
   type ReactNode,
 } from "react";
-import { Canvas, useFrame } from "@react-three/fiber";
 import { AnimatePresence, motion } from "framer-motion";
-import * as THREE from "three";
-import { CONFIG, DEFAULT_CONFIG } from "./config";
-import {
-  calculateGridDimensions,
-  colsFor,
-  matchesFilter,
-  resetRig,
-  REST_Y,
-  rigState,
-  type Card,
-} from "./state";
-import { Rig } from "./Rig";
-import { GridLayer } from "./GridLayer";
-import { TopologyBackground } from "./Topography";
-import { MiniMap } from "./MiniMap";
+import { matchesFilter, type Card } from "./state";
+import { Bubbles } from "./Bubbles";
 import { ControlBar, type Choice } from "./ControlBar";
-import { FocusLive } from "./FocusLive";
 import { SliderStage, type SliderHandle } from "./Slider";
 import { SliderChrome } from "./SliderChrome";
 import { useStore } from "../lib/store";
 import { getUi, openAdd, overlayOpen, setUi, useUi } from "../lib/ui";
-import { stageSize, type MenuItem } from "../ui/kit";
+import { type MenuItem } from "../ui/kit";
 
 // tutorial tips show once; storage can be refused in sandboxed pages
 const seen = (k: string) => {
@@ -48,23 +33,6 @@ const markSeen = (k: string) => {
 };
 
 const SLIDER_BG = "#ffffff";
-/** The demo's overview distance: desktop 31, tablet 38, phone 48. */
-const demoZoomOut = () => {
-  const w = stageSize().w;
-  return w < 480 ? 48 : w < 768 ? 38 : DEFAULT_CONFIG.zoomOut;
-};
-
-/** Fog starts at the front of the globe, so the cards facing you stay crisp at any zoom. */
-function CamFog() {
-  useFrame(({ scene, camera }) => {
-    const f = scene.fog as THREE.Fog | null;
-    if (!f) return;
-    f.near = camera.position.z + 1.5;
-    f.far = camera.position.z + 2.5 * CONFIG.globeR + 30;
-  });
-  return null;
-}
-
 export type Collection = { id: string; label: string; items: Card[] };
 type Layer = {
   id: string;
@@ -92,21 +60,10 @@ function reconcile(prev: Card[], next: Card[]) {
     : out;
 }
 
-function gridPos(index: number, count: number) {
-  const spacing = CONFIG.itemSize + CONFIG.gap;
-  const cols = colsFor(count);
-  const dims = calculateGridDimensions(count, cols);
-  const col = index % cols;
-  const row = Math.floor(index / cols);
-  return {
-    x: col * spacing - dims.width / 2 + spacing / 2,
-    y: -(row * spacing) + dims.height / 2 - spacing / 2,
-  };
-}
-
 /**
- * The curved shelf: drag to look around, click a card to pull it forward, tabs swap the
- * whole shelf, chips filter it in place. Used for the warehouses and for what's inside one.
+ * The shelf: a cloud of round pictures (drag to travel, the middle one swells), tap one to
+ * bring it forward as a clear card; or the bending slider. Chips filter it in place.
+ * Used for the warehouses and for what's inside one.
  */
 export function Finder({
   collections,
@@ -139,29 +96,11 @@ export function Finder({
     const u = getUi();
     openAdd(u.screen === "room" ? (u.roomId ?? undefined) : undefined);
   };
-  const [initialZoom] = useState(() => {
-    CONFIG.gridCols = DEFAULT_CONFIG.gridCols;
-    CONFIG.zoomOut = demoZoomOut();
-    resetRig();
-    return CONFIG.zoomOut;
-  });
-  // only whether we're at the focus stop: a number here would re-render the shelf every frame
-  const [isZoomedIn, setZoomedIn] = useState(false);
-  const [activeIdx, setActiveIdx] = useState<number | null>(null);
-  const [zoomTarget, setZoomTarget] = useState<"OUT" | number | null>(null);
+  const [zoom, setZoom] = useState(1);
+  const isZoomedIn = zoom > 1;
+  const [selId, setSelId] = useState<string | null>(null);
   const [touched, setTouched] = useState(() => !hint || seen(hint.key));
-
-  useEffect(() => {
-    const t = setInterval(() => {
-      setZoomedIn(rigState.zoom <= CONFIG.zoomIn + 0.5);
-      setActiveIdx(rigState.activeId);
-      if (rigState.isDragging || rigState.activeId !== null)
-        setTouched(
-          (t) => t || (hintRef.current && markSeen(hintRef.current.key), true),
-        );
-    }, 16);
-    return () => clearInterval(t);
-  }, []);
+  const touch = () => setTouched((t) => t || (hintRef.current && markSeen(hintRef.current.key), true));
   const hintRef = useRef(hint);
   hintRef.current = hint;
 
@@ -223,12 +162,8 @@ export function Finder({
     ]);
     setCollection(id);
     setFilter("all");
-    rigState.target.set(0, REST_Y, 0);
-    rigState.activeId = null;
-    setTimeout(
-      () => setLayers((prev) => prev.filter((l) => l.mode === "enter")),
-      CONFIG.cleanupTimeout,
-    );
+    setSelId(null);
+    setTimeout(() => setLayers((prev) => prev.filter((l) => l.mode === "enter")), 1200);
   }
 
   const active = layers[layers.length - 1];
@@ -263,55 +198,8 @@ export function Finder({
   const onFilter = (f: string) => {
     if (f === filter) return;
     setFilter(f);
-    rigState.activeId = null;
+    setSelId(null);
   };
-
-  useEffect(() => {
-    if (zoomTarget === "OUT") {
-      rigState.zoom = CONFIG.zoomOut;
-      rigState.target.set(0, REST_Y, 0);
-      rigState.activeId = null;
-    } else if (typeof zoomTarget === "number") {
-      rigState.zoom = zoomTarget;
-    }
-    if (zoomTarget !== null) setZoomTarget(null);
-  }, [zoomTarget]);
-
-  const filteredCount = useMemo(
-    () => active.items.filter((i) => matchesFilter(i, filter)).length,
-    [active.items, filter],
-  );
-  const shelfCols = colsFor(active.items.length);
-  const dims = calculateGridDimensions(filteredCount, shelfCols);
-
-  // The globe: sized so the shelf's corners wrap a quarter of the way round, and the
-  // overview stands back just far enough to see the whole ball (never further than the demo).
-  const globeR = THREE.MathUtils.clamp(Math.hypot(dims.width / 2, dims.height / 2) * 0.64, 4.6, 13);
-  CONFIG.globeR = globeR;
-  const overview = () => {
-    const st = stageSize();
-    const aspect = st.w / st.h;
-    // stand back just far enough for the ball to fill the stage (a little closer than the
-    // ball's radius suggests: its rim curls away, so it reads smaller than R)
-    const fit = globeR / (1.12 * Math.tan(Math.PI / 8) * Math.min(1, aspect));
-    return Math.min(demoZoomOut(), Math.max(CONFIG.zoomIn + 3, fit));
-  };
-  useEffect(() => {
-    const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
-    CONFIG.zoomOut = overview();
-    if (wasOut) rigState.zoom = CONFIG.zoomOut;
-  }, [globeR]); // eslint-disable-line react-hooks/exhaustive-deps
-  // the demo's responsive overview distance
-  useEffect(() => {
-    const update = () => {
-      const out = overview();
-      const wasOut = rigState.zoom >= CONFIG.zoomOut - 1;
-      CONFIG.zoomOut = out;
-      if (wasOut) rigState.zoom = out;
-    };
-    window.addEventListener("resize", update);
-    return () => window.removeEventListener("resize", update);
-  }, []);
 
   // --- slider view: the card in the middle is the selection ---
   const slider = view === "slider";
@@ -323,7 +211,7 @@ export function Finder({
   const [centerIdx, setCenterIdx] = useState(0);
   const sliderHandle = useRef<SliderHandle | null>(null);
   useEffect(() => {
-    if (slider) rigState.activeId = null;
+    if (slider) setSelId(null);
   }, [slider]);
   // tags for the slider's list (more room there than in the island)
   const listFilters: Choice[] = useMemo(() => {
@@ -342,8 +230,8 @@ export function Finder({
 
   const selected = slider
     ? (sliderCards[centerIdx] ?? null)
-    : activeIdx !== null
-      ? (active.items[activeIdx] ?? null)
+    : selId
+      ? (active.items.find((c) => c.id === selId) ?? null)
       : null;
 
   const focusRef = useRef(onFocus);
@@ -358,23 +246,17 @@ export function Finder({
   const flown = useRef<string | null>(null);
   useEffect(() => {
     if (!focusId || flown.current === focusId) return;
-    const idx = active.items.findIndex((c) => c.id === focusId);
-    if (idx < 0) return;
+    if (!active.items.some((c) => c.id === focusId)) return;
     flown.current = focusId;
-    const t = setTimeout(() => {
-      const p = gridPos(idx, active.items.length);
-      rigState.target.set(-p.x, -p.y, 0);
-      rigState.activeId = idx;
-      rigState.zoom = CONFIG.zoomIn;
-    }, 700);
+    const t = setTimeout(() => setSelId(focusId), 500);
     return () => clearTimeout(t);
   }, [focusId, active.items]);
 
   // keys: Enter runs the main action, Esc steps back out
   const sel = useRef(selected);
   sel.current = selected;
-  const props = useRef({ actionFor, onEnter, onBack, slider });
-  props.current = { actionFor, onEnter, onBack, slider };
+  const props = useRef({ actionFor, onEnter, onBack, slider, selId, zoom });
+  props.current = { actionFor, onEnter, onBack, slider, selId, zoom };
   useEffect(() => {
     const on = (e: KeyboardEvent) => {
       if (
@@ -392,7 +274,7 @@ export function Finder({
       }
       if (!p.slider && (e.key === "+" || e.key === "=" || e.key === "-" || e.key === "_")) {
         e.preventDefault();
-        rigState.zoomBy(e.key === "-" || e.key === "_" ? 1.25 : 0.8);
+        setZoom(e.key === "-" || e.key === "_" ? 1 : 1.6);
         return;
       }
       if (e.key === "Enter" && sel.current) {
@@ -400,8 +282,8 @@ export function Finder({
         (p.onEnter ?? ((c: Card) => p.actionFor(c).run()))(sel.current);
       } else if (e.key === "Escape") {
         if (p.slider) p.onBack?.();
-        else if (rigState.activeId !== null) rigState.activeId = null;
-        else if (rigState.zoom < CONFIG.zoomOut - 1) setZoomTarget("OUT");
+        else if (p.selId) setSelId(null);
+        else if (p.zoom > 1) setZoom(1);
         else p.onBack?.();
       }
     };
@@ -429,46 +311,17 @@ export function Finder({
             transition={{ duration: 0.45, ease: [0.22, 1, 0.36, 1] }}
             style={{ position: "absolute", inset: 0 }}
           >
-          <Canvas
-            camera={{ position: [0, 0, initialZoom], fov: 45 }}
-            dpr={[1, 2]}
-            gl={{ antialias: true, toneMapping: THREE.NoToneMapping }}
-            style={{ cursor: "grab" }}
-          >
-            <color attach="background" args={["#f0f0f0"]} />
-            <Rig gridW={dims.width} gridH={dims.height} />
-            <TopologyBackground
-              isZoomedIn={isZoomedIn}
-              color={CONFIG.bgColor}
-              opacity={CONFIG.bgOpacity}
-              speed={CONFIG.bgSpeed}
-              scale={CONFIG.bgScale}
-              lineThickness={CONFIG.bgLineThickness}
+            <Bubbles
+              items={active.items}
+              filter={filter}
+              bg={bg}
+              selectedId={selId}
+              onSelect={setSelId}
+              onOpen={(c) => (onEnter ?? ((x: Card) => actionFor(x).run()))(c)}
+              zoom={zoom}
+              entry={active.id}
+              onInteract={touch}
             />
-            <fog attach="fog" args={["#f0f0f0", CONFIG.fogNear, CONFIG.fogFar]} />
-            <CamFog />
-            <Suspense fallback={null}>
-              {layers.map((l) => (
-                <GridLayer
-                  key={l.id}
-                  items={l.items}
-                  gridVisible={l.mode === "enter"}
-                  transitionStartTime={l.startTime}
-                  interactive={l.mode === "enter"}
-                  filter={l.mode === "enter" ? filter : "all"}
-                  bg={bg}
-                  activeId={l.mode === "enter" ? activeIdx : null}
-                />
-              ))}
-            </Suspense>
-          </Canvas>
-          <FocusLive item={selected && !selected.label ? selected : null} bg={bg} />
-          <MiniMap
-            gridDims={dims}
-            totalItems={filteredCount}
-            cols={shelfCols}
-            isZoomedIn={isZoomedIn}
-          />
           </motion.div>
         ) : (
           <motion.div
@@ -529,8 +382,11 @@ export function Finder({
         collections={[]}
         current={collection}
         onSwitch={switchTo}
-        onZoomIn={() => setZoomTarget(CONFIG.zoomIn)}
-        onZoomOut={() => setZoomTarget("OUT")}
+        onZoomIn={() => setZoom(1.6)}
+        onZoomOut={() => {
+          setZoom(1);
+          setSelId(null);
+        }}
         isZoomedIn={isZoomedIn}
         hasActiveSelection={!!selected}
         mode={slider ? "slider" : "grid"}
