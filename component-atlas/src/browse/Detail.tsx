@@ -12,6 +12,7 @@ import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
 import { J, type JName } from "../ui/icons";
+import { PlayPause } from "../ui/pika";
 
 // One component's page:
 //   a big grey stage with Preview / Code on top and replay · save · open below,
@@ -45,6 +46,8 @@ function Page({ item }: { item: Item }) {
   const [frame, setFrame] = useState(true);
   const [panel, setPanel] = useState(true);
   const [run, setRun] = useState(0); // bump to replay
+  const [paused, setPaused] = useState(false);
+  useEffect(() => setPaused(false), [item.id, run]);
   const src = useSource(item);
   const files = src?.files ?? null;
   useEffect(() => {
@@ -84,7 +87,7 @@ function Page({ item }: { item: Item }) {
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
-                  <Stage item={item} files={files} bg={bg} device={device} size={size} frame={frame} run={run} wide={wide} />
+                  <Stage item={item} files={files} bg={bg} device={device} size={size} frame={frame} run={run} paused={paused} wide={wide} />
                 </motion.div>
               ) : (
                 <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
@@ -108,9 +111,8 @@ function Page({ item }: { item: Item }) {
               <div
                 style={{
                   position: "absolute",
-                  left: "50%",
+                  right: 12,
                   bottom: 12,
-                  transform: "translateX(-50%)",
                   display: "flex",
                   gap: 2,
                   padding: 4,
@@ -122,7 +124,15 @@ function Page({ item }: { item: Item }) {
                   boxShadow: "0 1px 2px rgba(0,0,0,0.05), 0 10px 28px rgba(0,0,0,0.14)",
                 }}
               >
-                <StageBtn label="Replay" onClick={() => setRun((n) => n + 1)} name="rocket" />
+                <motion.button
+                  whileTap={{ scale: 0.88 }}
+                  aria-label={paused ? "Play" : "Pause"}
+                  title={paused ? "Play" : "Pause"}
+                  onClick={() => setPaused((p) => !p)}
+                  style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+                >
+                  <PlayPause playing={!paused} size={24} />
+                </motion.button>
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "saved" : "bookmark"} on={item.favorite} />
                 <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
               </div>
@@ -162,6 +172,7 @@ function Stage({
   size,
   frame,
   run,
+  paused,
   wide,
 }: {
   item: Item;
@@ -171,8 +182,10 @@ function Stage({
   size: number;
   frame: boolean;
   run: number;
+  paused: boolean;
   wide: boolean;
 }) {
+  const frameEl = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 600, h: 600 });
   const [css, setCss] = useState<string | null>(null);
@@ -215,6 +228,10 @@ function Stage({
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
   const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
+  // tell the frame to hold or go on; sent again once it has loaded
+  useEffect(() => {
+    frameEl.current?.contentWindow?.postMessage({ __atlasCtl: 1, paused }, "*");
+  }, [paused, ready, srcDoc]);
   const poster = usePoster(device === item.viewport ? item : undefined, bg, 3);
 
   return (
@@ -237,6 +254,7 @@ function Stage({
         <div style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
           {srcDoc && (
             <iframe
+              ref={frameEl}
               key={token}
               title={item.name}
               sandbox="allow-scripts allow-same-origin allow-popups allow-forms"

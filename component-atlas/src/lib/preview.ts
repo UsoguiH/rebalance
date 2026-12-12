@@ -377,6 +377,23 @@ function bridge(token: string) {
     var T=${JSON.stringify(token)};
     function send(type, message){ try{ parent.postMessage({ __atlas:1, token:T, type:type, message:String(message||"") }, "*"); }catch(e){} }
     window.__atlasSend = send;
+    // Pause and play from the app: animation frames are held, running animations are paused.
+    var raf = window.requestAnimationFrame && window.requestAnimationFrame.bind(window), held = [], paused = false, frozen = [], css = null;
+    if (raf) window.requestAnimationFrame = function(cb){ if (paused) { held.push(cb); return 0; } return raf(cb); };
+    window.addEventListener("message", function(e){
+      var d = e.data; if (!d || d.__atlasCtl !== 1 || !!d.paused === paused) return;
+      paused = !!d.paused;
+      if (paused) {
+        frozen = (document.getAnimations ? document.getAnimations() : []).filter(function(a){ return a.playState === "running"; });
+        frozen.forEach(function(a){ a.pause(); });
+        css = document.createElement("style"); css.textContent = "*,*::before,*::after{animation-play-state:paused!important}";
+        (document.head || document.documentElement).appendChild(css);
+      } else {
+        frozen.forEach(function(a){ try { a.play(); } catch (_) {} }); frozen = [];
+        if (css) { css.remove(); css = null; }
+        var h = held; held = []; h.forEach(function(f){ raf(f); });
+      }
+    });
     window.addEventListener("error", function(e){ send("error", e.message || (e.target && e.target.src ? "Failed to load " + e.target.src : "Error")); }, true);
     window.addEventListener("unhandledrejection", function(e){ send("error", e.reason && e.reason.message || e.reason); });
     var oe = console.error; console.error = function(){ try{ var m=[].slice.call(arguments).join(" "); if(!/Warning:/.test(m)) send("console", m);}catch(_){} return oe.apply(console, arguments); };
