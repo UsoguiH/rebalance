@@ -1,7 +1,7 @@
-// Google's Material Design 3 outlined text field (@material/web, Apache-2.0), wrapped for React.
-// The label sits inside the box and floats up into the outline when you type or focus.
+// Google's Material Design 3 filled text field (@material/web, Apache-2.0), wrapped for React.
+// The label sits inside the box and floats up when you type or focus.
 import { useEffect, useRef } from "react";
-import "@material/web/textfield/outlined-text-field.js";
+import "@material/web/textfield/filled-text-field.js";
 
 type MdTextField = HTMLElement & { value: string; error: boolean; errorText: string; focus(): void };
 
@@ -9,19 +9,31 @@ declare module "react" {
   // eslint-disable-next-line @typescript-eslint/no-namespace
   namespace JSX {
     interface IntrinsicElements {
-      "md-outlined-text-field": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & Record<string, unknown>;
+      "md-filled-text-field": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & Record<string, unknown>;
     }
   }
 }
 
 /**
- * Material 3's outlined text field exactly as Google ships it (its sizes, Roboto type,
- * error red and label motion), with two changes: soft round corners instead of 4px,
- * and a neutral ink in place of the default purple so it sits in our black-and-white UI.
+ * Material 3's filled text field as Google ships it (sizes, Roboto type, label motion,
+ * error state), made borderless: no outline and no underline in any state, soft round
+ * corners, our soft grey fill, and a neutral ink instead of the default purple.
+ * Focus and errors still read from the label and the help line under the field.
  */
 const look = {
   width: "100%",
-  "--md-outlined-text-field-container-shape": "16px",
+  "--md-filled-text-field-container-shape": "16px",
+  "--md-filled-text-field-container-color": "#f2f2f3",
+  "--md-filled-text-field-active-indicator-height": "0px",
+  "--md-filled-text-field-hover-active-indicator-height": "0px",
+  "--md-filled-text-field-focus-active-indicator-height": "0px",
+  "--md-filled-text-field-disabled-active-indicator-height": "0px",
+  "--md-filled-text-field-active-indicator-color": "transparent",
+  "--md-filled-text-field-hover-active-indicator-color": "transparent",
+  "--md-filled-text-field-focus-active-indicator-color": "transparent",
+  "--md-filled-text-field-error-active-indicator-color": "transparent",
+  "--md-filled-text-field-error-hover-active-indicator-color": "transparent",
+  "--md-filled-text-field-error-focus-active-indicator-color": "transparent",
   "--md-sys-color-primary": "#1d1b20",
   "--md-ref-typeface-plain": "Roboto, system-ui, sans-serif",
   "--md-ref-typeface-brand": "Roboto, system-ui, sans-serif",
@@ -79,14 +91,14 @@ export function MdField({
   }, [error]);
 
   return (
-    <md-outlined-text-field
+    <md-filled-text-field
       ref={ref}
       label={label}
       supporting-text={hint ?? ""}
       type={multiline ? "textarea" : "text"}
       rows={multiline ? String(rows) : undefined}
       spellcheck="false"
-      style={{ ...look, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) }}
+      style={{ ...look, ...(mono ? ({ "--md-filled-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-filled-text-field-input-text-size": "14px" } as React.CSSProperties) : null) }}
     />
   );
 }
