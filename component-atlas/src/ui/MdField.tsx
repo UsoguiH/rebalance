@@ -15,28 +15,19 @@ declare module "react" {
 }
 
 /**
- * Material 3's outlined text field as Google ships it (sizes, Roboto type, the label's rise
- * onto the top edge, error state), made borderless: the outline is invisible in every state
- * and the box gets our soft grey fill (painted inside its shadow root, see `fillSheet`).
+ * Material 3's outlined text field exactly as Google ships it: the thin 1px outline, which
+ * darkens on hover and thickens on focus, the label that rises into a notch in the top edge,
+ * Roboto type and the red error state. Only two changes: soft 16px corners (set per field)
+ * and a neutral near-black ink for focus instead of the default purple.
  */
 const look = {
   width: "100%",
-  "--md-outlined-text-field-outline-width": "0px",
-  "--md-outlined-text-field-hover-outline-width": "0px",
-  "--md-outlined-text-field-focus-outline-width": "0px",
-  "--md-outlined-text-field-outline-color": "transparent",
-  "--md-outlined-text-field-hover-outline-color": "transparent",
-  "--md-outlined-text-field-focus-outline-color": "transparent",
-  "--md-outlined-text-field-error-outline-color": "transparent",
-  "--md-outlined-text-field-error-hover-outline-color": "transparent",
-  "--md-outlined-text-field-error-focus-outline-color": "transparent",
-  "--md-outlined-text-field-disabled-outline-color": "transparent",
   "--md-sys-color-primary": "#1d1b20",
   "--md-ref-typeface-plain": "Roboto, system-ui, sans-serif",
   "--md-ref-typeface-brand": "Roboto, system-ui, sans-serif",
 } as React.CSSProperties;
 
-// The outlined field has no fill token; this paints one behind the box (not the help text).
+// The outlined field has no fill token; this paints one behind the box (not the help text) when a field asks for it.
 let fillSheet: CSSStyleSheet | null = null;
 async function paintFill(el: HTMLElement) {
   await (el as unknown as { updateComplete?: Promise<unknown> }).updateComplete;
@@ -45,7 +36,7 @@ async function paintFill(el: HTMLElement) {
   await field.updateComplete;
   if (!fillSheet) {
     fillSheet = new CSSStyleSheet();
-    fillSheet.replaceSync(".container-overflow{background:var(--atlas-field-fill,#f2f2f3)}");
+    fillSheet.replaceSync(".container-overflow{background:var(--atlas-field-fill,transparent)}");
   }
   const root = field.shadowRoot;
   if (!root.adoptedStyleSheets.includes(fillSheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, fillSheet];
@@ -64,7 +55,7 @@ export function MdField({
   inputRef,
   leading,
   onKeyDown,
-  fill = "#f2f2f3",
+  fill,
   shape = 16,
 }: {
   label: string;
@@ -96,7 +87,7 @@ export function MdField({
     if (inputRef) inputRef.current = el;
     const on = () => cb.current(el.value);
     el.addEventListener("input", on);
-    void paintFill(el);
+    if (fill) void paintFill(el);
     if (autoFocus) requestAnimationFrame(() => el.focus());
     return () => el.removeEventListener("input", on);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
@@ -122,7 +113,7 @@ export function MdField({
       rows={multiline ? String(rows) : undefined}
       spellcheck="false"
       onKeyDown={onKeyDown}
-      style={{ ...look, "--atlas-field-fill": fill, "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
+      style={{ ...look, "--atlas-field-fill": fill ?? "transparent", "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
     >
       {leading && <span slot="leading-icon" style={{ display: "grid", color: "#3a3a3c" }}>{leading}</span>}
     </md-outlined-text-field>
