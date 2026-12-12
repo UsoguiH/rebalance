@@ -1,9 +1,8 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { allRooms, getState, setSettings, toast, useStore } from "../lib/store";
+import { allRooms, getState, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
-import { setLite, useLite, weakDevice } from "../lib/perf";
 import { setDark, useDark } from "../lib/theme";
 import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
@@ -11,7 +10,7 @@ import { Ico } from "./icons";
 
 // The ☰ menu: a sheet that floats above the bottom edge (it never touches the screen's sides).
 //   three big tiles:  New warehouse · Saved · Insights
-//   rows:             Today's pick, Dark mode, Fast mode, Dark previews
+//   rows:             Today's pick, Dark mode
 //   one white button: Add a component
 // Insights is its own floating sheet: what's in the library, what you use, what you never opened.
 
@@ -110,9 +109,7 @@ export function MenuSheet() {
 
 function MenuBody() {
   const items = useStore((s) => s.items);
-  const bg = useStore((s) => s.settings.bg);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
-  const lite = useLite();
   const dark = useDark();
   const close = () => setUi({ menu: false });
   const pick = useMemo(() => todaysPick(items), [items]);
@@ -141,8 +138,6 @@ function MenuBody() {
       <div style={{ marginTop: 8 }}>
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
         <Row icon="moon" label="Dark mode" toggle={{ on: dark, set: setDark }} />
-        <Row icon="bolt" label="Fast mode" toggle={{ on: lite, set: setLite }} hint={!lite && weakDevice ? "Recommended" : undefined} />
-        <Row icon="sun" label="Dark previews" toggle={{ on: bg !== "light", set: (v) => setSettings({ bg: v ? "dark" : "light" }) }} />
       </div>
     </FloatSheet>
   );
