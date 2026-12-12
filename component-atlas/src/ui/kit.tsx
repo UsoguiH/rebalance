@@ -27,16 +27,16 @@ export const ink = {
   dark: "#2c2c2e",
   darkHover: "#3a3a3c",
   mute: "#a1a1a6",
-  soft: "#f2f2f3",
+  soft: "var(--raised)",
   line: "rgba(0,0,0,0.06)",
   green: "#4cc95e",
 };
 
 export const whitePill: CSSProperties = {
-  background: "rgba(255,255,255,0.92)",
+  background: "var(--glass)",
   backdropFilter: "blur(24px) saturate(180%)",
   WebkitBackdropFilter: "blur(24px) saturate(180%)",
-  border: "1px solid rgba(0,0,0,0.04)",
+  border: "1px solid var(--glass-border)",
   boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 12px 32px rgba(0,0,0,0.09)",
 };
 
@@ -175,9 +175,9 @@ export function Circle({
         borderRadius: 999,
         display: "grid",
         placeItems: "center",
-        color: "#111",
+        color: "var(--ink)",
         flex: "none",
-        background: active ? "#fff" : whitePill.background,
+        background: active ? "var(--surface)" : whitePill.background,
         ...style,
       }}
     >
@@ -421,7 +421,7 @@ export function StatusPill({
         height: 54,
         padding: action ? "0 8px 0 22px" : "0 26px 0 22px",
         borderRadius: 999,
-        background: ink.soft,
+        background: "var(--toast)",
         boxShadow: "0 10px 30px rgba(0,0,0,0.08)",
         fontFamily: FONT,
       }}
@@ -444,7 +444,7 @@ export function StatusPill({
         style={{
           fontSize: 16,
           fontWeight: W_UI,
-          color: "#111",
+          color: "var(--ink)",
           whiteSpace: "nowrap",
           overflow: "hidden",
           textOverflow: "ellipsis",
@@ -462,8 +462,8 @@ export function StatusPill({
             padding: "0 16px",
             borderRadius: 999,
             border: "none",
-            background: "#111",
-            color: "#fff",
+            background: "var(--inv)",
+            color: "var(--on-inv)",
             fontSize: 14,
             fontWeight: W_UI,
             fontFamily: FONT,

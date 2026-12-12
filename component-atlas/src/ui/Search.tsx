@@ -12,7 +12,7 @@ import { Ico } from "../browse/icons";
 //   empty  → tags to tap (with counts) and the components you opened lately, side by side
 //   typing → matching warehouses as chips, then the best components as rows
 
-const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", soft: "#f3f3f3", line: "#ececec" };
+const C = { ink: "var(--ink)", sub: "var(--sub)", faint: "var(--faint)", soft: "var(--raised)", line: "var(--line)" };
 type Row = { kind: "room"; room: Room; count: number } | { kind: "item"; item: Item };
 
 export function Search() {
@@ -83,7 +83,7 @@ function Panel() {
         exit={{ opacity: 0 }}
         transition={{ duration: 0.12 }}
         onClick={close}
-        style={{ position: "absolute", inset: 0, background: "rgba(20,20,22,0.28)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)" }}
+        style={{ position: "absolute", inset: 0, background: "var(--scrim)", backdropFilter: "blur(10px)", WebkitBackdropFilter: "blur(10px)" }}
       />
       <motion.div
         initial={{ opacity: 0, y: -10 }}
@@ -103,7 +103,7 @@ function Panel() {
             width: "min(620px, 100%)",
             height: 58,
             borderRadius: 999,
-            background: "#fff",
+            background: "var(--surface)",
             boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 10px 30px rgba(0,0,0,0.12)",
             display: "flex",
             alignItems: "center",
@@ -111,7 +111,7 @@ function Panel() {
             padding: "0 10px 0 20px",
           }}
         >
-          <Ico name="search" size={21} color="#55555a" stroke={2} />
+          <Ico name="search" size={21} color="var(--sub)" stroke={2} />
           <input
             ref={input}
             value={q}
@@ -126,11 +126,11 @@ function Panel() {
               else if (e.key === "ArrowDown") (e.preventDefault(), setAt((a) => Math.min(rows.length - 1, a + 1)));
               else if (e.key === "ArrowUp") (e.preventDefault(), setAt((a) => Math.max(0, a - 1)));
             }}
-            style={{ flex: 1, minWidth: 0, height: "100%", border: "none", outline: "none", background: "none", fontFamily: FONT, fontSize: 18, color: C.ink, caretColor: "#111" }}
+            style={{ flex: 1, minWidth: 0, height: "100%", border: "none", outline: "none", background: "none", fontFamily: FONT, fontSize: 18, color: C.ink, caretColor: "var(--ink)" }}
           />
           {q ? (
             <button type="button" aria-label="Clear" onClick={() => (setQ(""), input.current?.focus())} style={roundBtn}>
-              <Ico name="x" size={16} color="#55555a" stroke={2.2} />
+              <Ico name="x" size={16} color="var(--sub)" stroke={2.2} />
             </button>
           ) : (
             <button type="button" aria-label="Close search" onClick={close} style={{ ...roundBtn, background: "none", fontFamily: FONT, fontSize: 14, color: C.sub, width: "auto", padding: "0 10px" }}>
@@ -148,7 +148,7 @@ function Panel() {
             maxHeight: "calc(100dvh - 96px)",
             overflowY: "auto",
             borderRadius: 30,
-            background: "#fff",
+            background: "var(--surface)",
             boxShadow: "0 1px 2px rgba(0,0,0,0.04), 0 16px 44px rgba(0,0,0,0.14)",
             padding: "22px 0 18px",
           }}
@@ -291,7 +291,7 @@ function Tile({ item, onClick }: { item: Item; onClick: () => void }) {
             aspectRatio: mobile ? "390 / 844" : "1280 / 800",
             borderRadius: mobile ? 10 : 6,
             overflow: "hidden",
-            background: poster.url ? "#fff" : "linear-gradient(160deg,#e9e9ec,#dadade)",
+            background: poster.url ? "#fff" : "var(--placeholder)",
             boxShadow: "0 0 0 1px rgba(0,0,0,0.05), 0 6px 16px rgba(0,0,0,0.08)",
           }}
         >
@@ -313,14 +313,14 @@ function ResultRow({ item, room, active, onHover, onClick }: { item: Item; room:
       className="atlas-press"
       style={{ display: "flex", width: "100%", alignItems: "center", gap: 14, padding: "8px 14px", borderRadius: 18, border: "none", background: active ? C.soft : "transparent", color: C.ink, textAlign: "left", cursor: "pointer", fontFamily: FONT }}
     >
-      <span style={{ flex: "none", width: 48, height: 48, borderRadius: 12, overflow: "hidden", background: poster.url ? "#fff" : "#ececef", boxShadow: "0 0 0 1px rgba(0,0,0,0.05)" }}>
+      <span style={{ flex: "none", width: 48, height: 48, borderRadius: 12, overflow: "hidden", background: poster.url ? "#fff" : "var(--raised)", boxShadow: "var(--ring)" }}>
         {poster.url && <img src={poster.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />}
       </span>
       <span style={{ minWidth: 0, flex: 1 }}>
         <span style={{ display: "block", fontSize: 16, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
         <span style={{ display: "block", fontSize: 13, color: C.faint, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{room}</span>
       </span>
-      {active && <Ico name="arrow" size={17} color="#a3a3a8" stroke={2} />}
+      {active && <Ico name="arrow" size={17} color="var(--faint)" stroke={2} />}
     </button>
   );
 }

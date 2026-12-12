@@ -71,8 +71,71 @@ button {
   font-family: inherit;
 }
 
+/* ---------- colour (light, and dark taken from Mobbin's dark theme values) ----------
+   Every screen reads these; html.atlas-dark switches them. Green stays green, no blue. */
 :root {
   color-scheme: light;
+  --bg: #fff; /* page */
+  --surface: #fff; /* panels, sheets, dropdowns, round buttons */
+  --raised: #f1f1f1; /* pills, chips, fields */
+  --raised-2: #e6e6e8; /* tracks, fills */
+  --raised-3: #dcdce0; /* toggle off */
+  --well: #f3f3f3; /* card wells behind posters */
+  --stage: #f2f2f2; /* preview stage */
+  --thumb: #fff; /* selected segment */
+  --knob: #fff;
+  --hover: #f5f5f6;
+  --press: #efeff1;
+  --ink: #111;
+  --sub: #6b6b70;
+  --faint: #a3a3a8;
+  --chip-ink: #3a3a3c;
+  --line: #ececec;
+  --border: #d1d1d6;
+  --inv: #111; /* black buttons */
+  --on-inv: #fff;
+  --glass: rgba(255, 255, 255, 0.92);
+  --glass-border: rgba(0, 0, 0, 0.04);
+  --toast: #f2f2f3;
+  --scrim: rgba(20, 20, 22, 0.28);
+  --ring: 0 0 0 1px rgba(0, 0, 0, 0.04);
+  --poster-ring: 0 0 0 1px rgba(0, 0, 0, 0.05), 0 10px 30px rgba(0, 0, 0, 0.08);
+  --placeholder: linear-gradient(160deg, #e9e9ec, #dadade);
+  --code-ink: #24292f;
+  --code-num: #c2c2c6;
+  --field-outline: #79747e;
+}
+html.atlas-dark {
+  color-scheme: dark;
+  --bg: #141414; /* Mobbin background-primary: hsl(0 0% 8%) */
+  --surface: #1f1f1f; /* background-modal: 12% */
+  --raised: rgba(255, 255, 255, 0.06); /* background-secondary */
+  --raised-2: rgba(255, 255, 255, 0.08); /* background-tertiary */
+  --raised-3: rgba(255, 255, 255, 0.16); /* background-quaternary */
+  --well: rgba(255, 255, 255, 0.06);
+  --stage: rgba(255, 255, 255, 0.06);
+  --thumb: rgba(255, 255, 255, 0.16);
+  --knob: #141414;
+  --hover: rgba(255, 255, 255, 0.06); /* background-primary-hover */
+  --press: rgba(255, 255, 255, 0.1);
+  --ink: #fff; /* text-primary */
+  --sub: #adadad; /* text-secondary: 68% */
+  --faint: #878787; /* text-tertiary: 53% */
+  --chip-ink: #adadad;
+  --line: rgba(255, 255, 255, 0.06); /* divider */
+  --border: rgba(255, 255, 255, 0.16); /* border-tertiary */
+  --inv: #fff; /* background-inverse */
+  --on-inv: #141414; /* text-inverse */
+  --glass: rgba(31, 31, 31, 0.92);
+  --glass-border: rgba(255, 255, 255, 0.08);
+  --toast: #2a2a2a;
+  --scrim: rgba(0, 0, 0, 0.8); /* background-overlay */
+  --ring: inset 0 0 0 0.5px rgba(255, 255, 255, 0.16); /* shadow-image-inset */
+  --poster-ring: 0 0 0 0.5px rgba(255, 255, 255, 0.16);
+  --placeholder: linear-gradient(160deg, #262626, #1c1c1c);
+  --code-ink: #e6e6e6;
+  --code-num: #5c5c5c;
+  --field-outline: rgba(255, 255, 255, 0.24); /* border-tertiary-hover */
 }
 
 html,
@@ -83,8 +146,8 @@ body,
 
 body {
   margin: 0;
-  background: #f0f0f0;
-  color: #111;
+  background: var(--bg);
+  color: var(--ink);
   font-family: var(--font-sans);
   -webkit-font-smoothing: antialiased;
   overflow: hidden;
@@ -96,7 +159,7 @@ body {
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: #d1d1d6 transparent;
+  scrollbar-color: var(--border) transparent;
   -webkit-tap-highlight-color: transparent;
 }
 
@@ -140,10 +203,10 @@ label {
 }
 
 .atlas-row:hover {
-  background: #f6f6f7 !important;
+  background: var(--hover) !important;
 }
 .atlas-row:active {
-  background: #efeff1 !important;
+  background: var(--press) !important;
 }
 
 .atlas-drow:hover,
@@ -158,7 +221,7 @@ label {
   transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1);
 }
 .atlas-opt:hover {
-  background: #f4f4f5 !important;
+  background: var(--hover) !important;
 }
 .atlas-press:active {
   transform: scale(0.97);

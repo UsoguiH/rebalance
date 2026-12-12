@@ -24,7 +24,10 @@ declare module "react" {
  */
 const look = {
   width: "100%",
-  "--md-sys-color-primary": "#1d1b20",
+  "--md-sys-color-primary": "var(--ink)",
+  "--md-sys-color-on-surface": "var(--ink)",
+  "--md-sys-color-on-surface-variant": "var(--sub)",
+  "--md-sys-color-outline": "var(--field-outline)",
   // a thin ring on focus, not Material's heavy 3px one
   "--md-outlined-text-field-focus-outline-width": "1.5px",
   "--md-ref-typeface-plain": "var(--font-sans)",
@@ -119,7 +122,7 @@ export function MdField({
       onKeyDown={onKeyDown}
       style={{ ...look, "--atlas-field-fill": fill ?? "transparent", "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "var(--font-mono)", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
     >
-      {leading && <span slot="leading-icon" style={{ display: "grid", color: "#3a3a3c" }}>{leading}</span>}
+      {leading && <span slot="leading-icon" style={{ display: "grid", color: "var(--chip-ink)" }}>{leading}</span>}
     </md-outlined-text-field>
   );
 }

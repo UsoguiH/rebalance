@@ -16,11 +16,11 @@ import type { Viewport } from "../types";
 
 // the app's own light look: white sheet, soft grey fields, green go button
 const C = {
-  sheet: "#ffffff",
-  field: "#f2f2f3",
-  handle: "#d1d1d6",
-  text: "#111111",
-  sub: "#8e8e93",
+  sheet: "var(--surface)",
+  field: "var(--raised)",
+  handle: "var(--border)",
+  text: "var(--ink)",
+  sub: "var(--sub)",
   red: "#d93025",
   green: "#4cc95e",
 };
@@ -106,7 +106,7 @@ export function BottomSheet({
               type={primary.type ?? "submit"}
               onClick={primary.type === "button" ? primary.run : undefined}
               whileTap={{ scale: 0.97 }}
-              style={{ height: 54, borderRadius: 16, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
+              style={{ height: 50, borderRadius: 999, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "var(--inv)" : C.green, color: primary.tone === "dark" ? "var(--on-inv)" : "#fff", fontSize: 17, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
             >
               {primary.label}
             </motion.button>
@@ -140,7 +140,7 @@ function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; la
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
       aria-pressed={on}
-      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: "0 20px", borderRadius: 16, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
+      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: "0 20px", borderRadius: 16, border: "none", background: on ? "var(--inv)" : C.field, color: on ? "var(--on-inv)" : C.text, fontSize: 18, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
     >
       <span style={{ display: "grid", flex: "none" }}>{icon}</span>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>

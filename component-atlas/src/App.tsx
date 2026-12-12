@@ -85,7 +85,7 @@ export default function App() {
 
   return (
     <MotionConfig reducedMotion={lite ? "always" : "user"}>
-      <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#fff", fontFamily: FONT }}>
+      <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "var(--bg)", fontFamily: FONT }}>
         <AnimatePresence>{!ready && <Boot key="boot" />}</AnimatePresence>
         {ready && (
           <>
@@ -105,10 +105,10 @@ export default function App() {
 
 function Boot() {
   return (
-    <motion.div exit={{ opacity: 0, transition: { duration: 0.3 } }} style={{ position: "absolute", inset: 0, zIndex: 500, display: "grid", placeItems: "center", background: "#f0f0f0" }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 12, height: 54, padding: "0 24px 0 20px", borderRadius: 999, background: "#f2f2f3", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
-        <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 20, height: 20, borderRadius: 999, border: "2.5px solid #d1d1d6", borderTopColor: "#111" }} />
-        <span style={{ fontSize: 16, fontWeight: W_UI, color: "#111" }}>Opening your warehouses</span>
+    <motion.div exit={{ opacity: 0, transition: { duration: 0.3 } }} style={{ position: "absolute", inset: 0, zIndex: 500, display: "grid", placeItems: "center", background: "var(--bg)" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 12, height: 54, padding: "0 24px 0 20px", borderRadius: 999, background: "var(--raised)", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
+        <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 20, height: 20, borderRadius: 999, border: "2.5px solid var(--border)", borderTopColor: "var(--ink)" }} />
+        <span style={{ fontSize: 16, fontWeight: W_UI, color: "var(--ink)" }}>Opening your warehouses</span>
       </div>
     </motion.div>
   );

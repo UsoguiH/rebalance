@@ -60,11 +60,11 @@ export const platformOf = (i: Pick<Item, "viewport">): Platform =>
   i.viewport === "mobile" ? "mobile" : "web";
 
 const C = {
-  ink: "#111",
-  sub: "#6b6b70",
-  faint: "#a3a3a8",
-  card: "#f3f3f3",
-  line: "#ececec",
+  ink: "var(--ink)",
+  sub: "var(--sub)",
+  faint: "var(--faint)",
+  card: "var(--well)",
+  line: "var(--line)",
 };
 
 export function Browse() {
@@ -195,7 +195,7 @@ export function Browse() {
         inset: 0,
         overflowY: "auto",
         overflowX: "hidden",
-        background: "#fff",
+        background: "var(--bg)",
         color: C.ink,
         fontFamily: FONT,
       }}
@@ -330,7 +330,7 @@ function TopBar({
         position: "sticky",
         top: 0,
         zIndex: 20,
-        background: "#fff",
+        background: "var(--bg)",
         borderBottom: `1px solid ${scrolled ? C.line : "transparent"}`,
         transition: "border-color .2s",
       }}
@@ -370,16 +370,17 @@ function TopBar({
           )}
         </button>
 
-        <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
-          {wide ? (
+        <div style={{ flex: 1, minWidth: 0, display: "flex", justifyContent: wide ? "center" : "flex-start" }}>
+          {
             <button
               onClick={openSearch}
+              aria-label="Search"
               style={{
-                width: "min(360px, 100%)",
-                height: 42,
+                width: wide ? "min(360px, 100%)" : "100%",
+                height: wide ? 42 : 40,
                 borderRadius: 999,
                 border: "none",
-                background: "#f1f1f1",
+                background: "var(--raised)",
                 display: "flex",
                 alignItems: "center",
                 gap: 10,
@@ -390,17 +391,18 @@ function TopBar({
                 cursor: "pointer",
               }}
             >
-              <Ico name="search" size={18} color="#111" />
-              <span style={{ flex: 1, textAlign: "left" }}>
-                Search {platform === "mobile" ? "mobile" : "web"} components…
+              <Ico name="search" size={18} color="var(--ink)" />
+              <span style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+                {wide ? `Search ${platform === "mobile" ? "mobile" : "web"} components…` : "Search"}
               </span>
-              <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
-                {isMac ? "⌘K" : "Ctrl K"}
-              </span>
+              {wide && (
+                <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
+                  {isMac ? "⌘K" : "Ctrl K"}
+                </span>
+              )}
             </button>
-          ) : null}
+          }
         </div>
-        {!wide && <IconBtn label="Search" name="search" onClick={openSearch} />}
         <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} />
         <motion.button
           whileTap={{ scale: 0.96 }}
@@ -410,8 +412,8 @@ function TopBar({
             padding: "0 16px 0 12px",
             borderRadius: 999,
             border: "none",
-            background: "#111",
-            color: "#fff",
+            background: "var(--inv)",
+            color: "var(--on-inv)",
             display: "flex",
             alignItems: "center",
             gap: 6,
@@ -421,7 +423,7 @@ function TopBar({
             cursor: "pointer",
           }}
         >
-          <Ico name="plus" size={18} color="#fff" />
+          <Ico name="plus" size={18} color="var(--on-inv)" />
           Add
         </motion.button>
       </div>
@@ -450,13 +452,13 @@ function IconBtn({
         height: 40,
         borderRadius: 999,
         border: "none",
-        background: active ? "#111" : "transparent",
+        background: active ? "var(--inv)" : "transparent",
         display: "grid",
         placeItems: "center",
         cursor: "pointer",
       }}
     >
-      <Ico name={name} size={20} color={active ? "#fff" : "#111"} />
+      <Ico name={name} size={20} color={active ? "var(--on-inv)" : "var(--ink)"} />
     </button>
   );
 }
@@ -509,7 +511,7 @@ function Directory({
             height: 26,
             padding: "0 10px 0 8px",
             borderRadius: 999,
-            background: "#f1f1f1",
+            background: "var(--raised)",
             display: "flex",
             alignItems: "center",
             gap: 3,
@@ -523,7 +525,7 @@ function Directory({
             transition={{ type: "spring", stiffness: 400, damping: 30 }}
             style={{ display: "grid" }}
           >
-            <Ico name="chevronDown" size={14} color="#6b6b70" stroke={2.2} />
+            <Ico name="chevronDown" size={14} color="var(--sub)" stroke={2.2} />
           </motion.span>
           {open ? "Hide" : "Show"}
         </span>
@@ -668,13 +670,13 @@ function PageHead({
             flex: "none",
             borderRadius: 999,
             border: "none",
-            background: "#f1f1f1",
+            background: "var(--raised)",
             display: "grid",
             placeItems: "center",
             cursor: "pointer",
           }}
         >
-          <Ico name="back" size={19} color="#111" stroke={2} />
+          <Ico name="back" size={19} color="var(--ink)" stroke={2} />
         </motion.button>
         <div style={{ fontSize: 13, color: C.sub }}>{kicker}</div>
       </div>
@@ -758,8 +760,8 @@ function RoomHead({
               padding: "0 14px",
               borderRadius: 999,
               border: "none",
-              background: r.id === room.id ? "#111" : "#f1f1f1",
-              color: r.id === room.id ? "#fff" : C.ink,
+              background: r.id === room.id ? "var(--inv)" : "var(--raised)",
+              color: r.id === room.id ? "var(--on-inv)" : C.ink,
               fontFamily: FONT,
               fontSize: 14,
               fontWeight: W_UI,
@@ -834,7 +836,7 @@ function Toolbar({
             display: "flex",
             padding: 3,
             borderRadius: 999,
-            background: "#f1f1f1",
+            background: "var(--raised)",
             flex: "none",
           }}
         >
@@ -864,7 +866,7 @@ function Toolbar({
                     position: "absolute",
                     inset: 0,
                     borderRadius: 999,
-                    background: "#fff",
+                    background: "var(--thumb)",
                     boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
                   }}
                 />
@@ -922,7 +924,7 @@ function Toolbar({
                     bottom: 4,
                     height: 2,
                     borderRadius: 2,
-                    background: "#111",
+                    background: "var(--ink)",
                   }}
                 />
               )}
@@ -937,7 +939,7 @@ function Toolbar({
             padding: "0 12px",
             borderRadius: 999,
             border: "none",
-            background: open || tags.length ? "#f1f1f1" : "none",
+            background: open || tags.length ? "var(--raised)" : "none",
             display: "flex",
             alignItems: "center",
             gap: 6,
@@ -948,7 +950,7 @@ function Toolbar({
             cursor: "pointer",
           }}
         >
-          <Ico name="filter" size={17} color="#111" />
+          <Ico name="filter" size={17} color="var(--ink)" />
           {wide && "Filter"}
           {tags.length > 0 && (
             <span
@@ -956,8 +958,8 @@ function Toolbar({
                 minWidth: 18,
                 height: 18,
                 borderRadius: 9,
-                background: "#111",
-                color: "#fff",
+                background: "var(--inv)",
+                color: "var(--on-inv)",
                 fontSize: 11,
                 display: "grid",
                 placeItems: "center",
@@ -1003,9 +1005,9 @@ function Toolbar({
                       height: 32,
                       padding: "0 13px",
                       borderRadius: 999,
-                      border: `1px solid ${on ? "#111" : C.line}`,
-                      background: on ? "#111" : "#fff",
-                      color: on ? "#fff" : C.ink,
+                      border: `1px solid ${on ? "var(--inv)" : C.line}`,
+                      background: on ? "var(--inv)" : "var(--bg)",
+                      color: on ? "var(--on-inv)" : C.ink,
                       fontFamily: FONT,
                       fontSize: 13,
                       fontWeight: W_UI,
@@ -1157,10 +1159,10 @@ const ScreenCard = memo(function ScreenCard({
             borderRadius: mobile ? (wide ? 26 : 16) : 10,
             overflow: "hidden",
             background: poster.url
-              ? "#fff"
-              : "linear-gradient(160deg,#e9e9ec,#dadade)",
+              ? "var(--well)"
+              : "var(--placeholder)",
             boxShadow:
-              "0 0 0 1px rgba(0,0,0,0.05), 0 10px 30px rgba(0,0,0,0.08)",
+              "var(--poster-ring)",
             position: "relative",
           }}
         >
@@ -1190,7 +1192,7 @@ const ScreenCard = memo(function ScreenCard({
                 textAlign: "center",
                 fontSize: 13,
                 fontWeight: W_UI,
-                color: "#8a8a8f",
+                color: "var(--faint)",
               }}
             >
               {item.name}
@@ -1227,7 +1229,7 @@ const ScreenCard = memo(function ScreenCard({
         </AnimatePresence>
         {item.favorite && !hover && (
           <span style={{ position: "absolute", top: 14, right: 14 }}>
-            <Ico name="bookmarkFill" size={18} color="#111" />
+            <Ico name="bookmarkFill" size={18} color="var(--ink)" />
           </span>
         )}
       </div>
@@ -1346,14 +1348,14 @@ function HoverBtn({
         height: 36,
         borderRadius: 999,
         border: "none",
-        background: "#fff",
+        background: "var(--surface)",
         boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
         display: "grid",
         placeItems: "center",
         cursor: "pointer",
       }}
     >
-      <Ico name={name} size={17} color="#111" />
+      <Ico name={name} size={17} color="var(--ink)" />
     </button>
   );
 }
@@ -1378,8 +1380,8 @@ function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
             padding: "0 20px",
             borderRadius: 14,
             border: "none",
-            background: "#111",
-            color: "#fff",
+            background: "var(--inv)",
+            color: "var(--on-inv)",
             fontFamily: FONT,
             fontSize: 15,
             fontWeight: W_UI,

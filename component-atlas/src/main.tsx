@@ -8,6 +8,7 @@ import "@fontsource/figtree/600.css";
 import "@fontsource/figtree/700.css";
 import "./fonts-licensed.css";
 import "./index.css";
+import "./lib/theme";
 import App from "./App";
 
 createRoot(document.getElementById("root")!).render(

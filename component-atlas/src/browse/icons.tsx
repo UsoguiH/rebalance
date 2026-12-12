@@ -19,6 +19,7 @@ const P: Record<string, string> = {
   menu: "M4 7h16M4 12h16M4 17h16",
   dice: "M5 4h14a1 1 0 0 1 1 1v14a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V5a1 1 0 0 1 1-1zM8.5 8.5h.01M15.5 8.5h.01M12 12h.01M8.5 15.5h.01M15.5 15.5h.01",
   chart: "M4 20V10M10 20V4M16 20v-7M21 20H3",
+  moon: "M20.5 14.2A8.5 8.5 0 0 1 9.8 3.5a8.5 8.5 0 1 0 10.7 10.7z",
   sun: "M12 16a4 4 0 1 0 0-8 4 4 0 0 0 0 8zM12 2v2M12 20v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M2 12h2M20 12h2M4.9 19.1l1.4-1.4M17.7 6.3l1.4-1.4",
   bolt: "M13 2 4 14h7l-1 8 9-12h-7z",
   download: "M12 4v11M7 10l5 5 5-5M5 20h14",
@@ -32,26 +33,26 @@ const P: Record<string, string> = {
 export function Ico({ name, size = 20, color = "currentColor", stroke = 1.8 }: { name: string; size?: number; color?: string; stroke?: number }) {
   if (name === "bookmarkFill")
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <path d={P.bookmark} fill={color} stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ color }}>
+        <path d={P.bookmark} fill="currentColor" stroke="currentColor" strokeWidth={stroke} strokeLinejoin="round" />
       </svg>
     );
   if (name === "more")
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <circle cx="12" cy="5.5" r="1.9" fill={color} />
-        <circle cx="12" cy="12" r="1.9" fill={color} />
-        <circle cx="12" cy="18.5" r="1.9" fill={color} />
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ color }}>
+        <circle cx="12" cy="5.5" r="1.9" fill="currentColor" />
+        <circle cx="12" cy="12" r="1.9" fill="currentColor" />
+        <circle cx="12" cy="18.5" r="1.9" fill="currentColor" />
       </svg>
     );
   if (name === "play")
     return (
-      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <path d="M7 4.8v14.4a1.3 1.3 0 0 0 2 1.1l11.4-7.2a1.3 1.3 0 0 0 0-2.2L9 3.7a1.3 1.3 0 0 0-2 1.1z" fill={color} />
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden style={{ color }}>
+        <path d="M7 4.8v14.4a1.3 1.3 0 0 0 2 1.1l11.4-7.2a1.3 1.3 0 0 0 0-2.2L9 3.7a1.3 1.3 0 0 0-2 1.1z" fill="currentColor" />
       </svg>
     );
   return (
-    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke={color} strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ display: "block", flex: "none" }}>
+    <svg width={size} height={size} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={stroke} strokeLinecap="round" strokeLinejoin="round" aria-hidden style={{ display: "block", flex: "none", color }}>
       <path d={P[name] ?? P.plus} />
     </svg>
   );

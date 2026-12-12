@@ -18,7 +18,7 @@ import { surprise } from "./Menu";
 //   one black Copy code button, and the details underneath.
 
 const MONO = "var(--font-mono)";
-const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", stage: "#f2f2f2", row: "#f4f4f5", line: "#ececec" };
+const C = { ink: "var(--ink)", sub: "var(--sub)", faint: "var(--faint)", stage: "var(--stage)", row: "var(--raised)", line: "var(--line)" };
 type Tab = "preview" | "code";
 
 export function Detail() {
@@ -57,7 +57,7 @@ function Page({ item }: { item: Item }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
       transition={{ duration: 0.12 }}
-      style={{ position: "fixed", inset: 0, zIndex: 380, background: "#fff", overflowY: "auto", fontFamily: FONT, color: C.ink }}
+      style={{ position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}
@@ -228,7 +228,7 @@ function CodeView({ item, wide }: { item: Item; wide: boolean }) {
   const file = (item.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "component") + (item.kind === "html" ? ".html" : ".tsx");
   return (
     <div style={{ position: "absolute", inset: 0, background: C.stage, padding: wide ? "68px 18px 18px" : "60px 8px 8px" }}>
-      <div style={{ height: "100%", borderRadius: wide ? 24 : 18, background: "#fff", boxShadow: "0 0 0 1px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+      <div style={{ height: "100%", borderRadius: wide ? 24 : 18, background: "var(--surface)", boxShadow: "var(--ring)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, height: 50, padding: "0 10px 0 18px", borderBottom: `1px solid ${C.line}`, flex: "none" }}>
           <span style={{ fontFamily: MONO, fontSize: 13, color: C.sub, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file}</span>
           <span style={{ fontSize: 12, color: C.faint }}>{lines.length} lines</span>
@@ -240,10 +240,10 @@ function CodeView({ item, wide }: { item: Item; wide: boolean }) {
           </button>
         </div>
         <div style={{ flex: 1, overflow: "auto", padding: "14px 0" }}>
-          <pre style={{ margin: 0, fontFamily: MONO, fontSize: wide ? 13 : 12, lineHeight: 1.65, color: "#24292f", tabSize: 2 }}>
+          <pre style={{ margin: 0, fontFamily: MONO, fontSize: wide ? 13 : 12, lineHeight: 1.65, color: "var(--code-ink)", tabSize: 2 }}>
             {lines.map((l, i) => (
               <div key={i} style={{ display: "flex", paddingRight: 18 }}>
-                <span style={{ flex: "none", width: 48, paddingRight: 16, textAlign: "right", color: "#c2c2c6", userSelect: "none" }}>{i + 1}</span>
+                <span style={{ flex: "none", width: 48, paddingRight: 16, textAlign: "right", color: "var(--code-num)", userSelect: "none" }}>{i + 1}</span>
                 <span style={{ whiteSpace: "pre" }}>{l.length ? l : " "}</span>
               </div>
             ))}
@@ -308,12 +308,12 @@ function Panel({
   const rooms = useMemo(() => allRooms().all, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomOptions = [...rooms.map((r) => ({ id: r.id, label: r.name })), { id: LOBBY_ID, label: "Unsorted" }];
   return (
-    <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+    <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "var(--surface)", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: W_UI, letterSpacing: -0.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
         {wide && (
           <button aria-label="Hide controls" title="Hide controls" onClick={onHide} style={{ width: 32, height: 32, borderRadius: 999, border: "none", background: "none", display: "grid", placeItems: "center", cursor: "pointer" }}>
-            <Ico name="panel" size={19} color="#111" />
+            <Ico name="panel" size={19} color="var(--ink)" />
           </button>
         )}
       </div>
@@ -329,7 +329,7 @@ function Panel({
       <motion.button
         whileTap={{ scale: 0.98 }}
         onClick={() => copyCode(item)}
-        style={{ height: 48, borderRadius: 14, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+        style={{ height: 48, borderRadius: 14, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 15, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
       >
         Copy code
         {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: W_UI, color: "#8e8e93" }}>{item.uses}</span>}
@@ -374,7 +374,7 @@ function SelectRow({ label, value, options, onChange }: { label: string; value: 
         <span style={{ fontWeight: W_UI, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
           {cur}
           <span style={{ display: "grid", transform: open ? "rotate(180deg)" : "none", transition: "transform .18s cubic-bezier(.2,0,0,1)" }}>
-            <Ico name="chevronDown" size={15} color="#6b6b70" />
+            <Ico name="chevronDown" size={15} color="var(--sub)" />
           </span>
         </span>
       </button>
@@ -396,7 +396,7 @@ function SelectRow({ label, value, options, onChange }: { label: string; value: 
               overflowY: "auto",
               padding: 4,
               borderRadius: 14,
-              background: "#fff",
+              background: "var(--surface)",
               boxShadow: "0 0 0 1px rgba(0,0,0,0.06), 0 12px 32px rgba(0,0,0,0.12)",
               transformOrigin: "top center",
             }}
@@ -414,7 +414,7 @@ function SelectRow({ label, value, options, onChange }: { label: string; value: 
                 style={{ width: "100%", height: 40, padding: "0 12px", border: "none", borderRadius: 10, background: "none", display: "flex", alignItems: "center", fontFamily: FONT, fontSize: 15, color: C.ink, cursor: "pointer", textAlign: "left" }}
               >
                 <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
-                {o.id === value && <Ico name="check" size={17} color="#111" stroke={2.2} />}
+                {o.id === value && <Ico name="check" size={17} color="var(--ink)" stroke={2.2} />}
               </button>
             ))}
           </motion.div>
@@ -428,8 +428,8 @@ function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChan
   return (
     <button role="switch" aria-checked={on} onClick={() => onChange(!on)} style={{ ...rowBox, border: "none", width: "100%", fontFamily: FONT, color: C.ink, cursor: "pointer", textAlign: "left" }}>
       <span style={{ color: C.sub, flex: 1 }}>{label}</span>
-      <span style={{ width: 34, height: 20, borderRadius: 999, background: on ? "#111" : "#dcdce0", position: "relative", transition: "background .2s" }}>
-        <motion.span animate={{ x: on ? 14 : 0 }} transition={{ type: "spring", stiffness: 600, damping: 35 }} style={{ position: "absolute", top: 2, left: 2, width: 16, height: 16, borderRadius: 999, background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,0.2)" }} />
+      <span style={{ width: 34, height: 20, borderRadius: 999, background: on ? "var(--inv)" : "var(--raised-3)", position: "relative", transition: "background .2s" }}>
+        <motion.span animate={{ x: on ? 14 : 0 }} transition={{ type: "spring", stiffness: 600, damping: 35 }} style={{ position: "absolute", top: 2, left: 2, width: 16, height: 16, borderRadius: 999, background: "var(--knob)", boxShadow: "0 1px 2px rgba(0,0,0,0.2)" }} />
       </span>
     </button>
   );
@@ -463,8 +463,8 @@ function SliderRow({ label, value, min, max, unit, onChange }: { label: string; 
       }}
       style={{ ...rowBox, cursor: "ew-resize", touchAction: "none", userSelect: "none" }}
     >
-      <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${t * 100}%`, background: "#e4e4e7", transition: "width .05s" }} />
-      <span style={{ position: "absolute", top: 12, bottom: 12, left: `calc(${t * 100}% - 7px)`, width: 1.5, borderRadius: 1, background: "#a3a3a8" }} />
+      <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${t * 100}%`, background: "var(--raised-2)", transition: "width .05s" }} />
+      <span style={{ position: "absolute", top: 12, bottom: 12, left: `calc(${t * 100}% - 7px)`, width: 1.5, borderRadius: 1, background: "var(--faint)" }} />
       <span style={{ position: "relative", color: C.sub, flex: 1 }}>{label}</span>
       <span style={{ position: "relative", fontWeight: W_UI, fontVariantNumeric: "tabular-nums" }}>
         {value}
@@ -490,14 +490,14 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
   );
   return (
     <div style={{ marginTop: 14, padding: 6, borderRadius: wide ? 40 : 30, background: C.stage }}>
-      <div style={{ borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "30px 32px" : "22px 18px", display: "grid", gridTemplateColumns: wide ? "1.4fr 1fr" : "1fr", gap: wide ? 48 : 20 }}>
+      <div style={{ borderRadius: wide ? 34 : 24, background: "var(--surface)", padding: wide ? "30px 32px" : "22px 18px", display: "grid", gridTemplateColumns: wide ? "1.4fr 1fr" : "1fr", gap: wide ? 48 : 20 }}>
         <div>
           <h1 className="type-section" style={{ margin: 0, overflowWrap: "anywhere" }}>{item.name}</h1>
           <p style={{ margin: "10px 0 0", fontSize: 15, lineHeight: 1.6, color: C.sub, whiteSpace: "pre-wrap" }}>{item.notes || `A ${kindLabel(item.kind)} component in ${room}.`}</p>
           {item.tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 16 }}>
               {item.tags.map((t) => (
-                <span key={t} style={{ height: 28, padding: "0 11px", borderRadius: 999, background: C.row, fontSize: 13, display: "inline-flex", alignItems: "center", color: "#3a3a3c" }}>
+                <span key={t} style={{ height: 28, padding: "0 11px", borderRadius: 999, background: C.row, fontSize: 13, display: "inline-flex", alignItems: "center", color: "var(--chip-ink)" }}>
                   {t}
                 </span>
               ))}
@@ -527,23 +527,23 @@ function Round({ name, label, onClick }: { name: string; label: string; onClick:
       aria-label={label}
       title={label}
       onClick={onClick}
-      style={{ width: 36, height: 36, borderRadius: 999, border: "none", background: "#fff", boxShadow: "0 0 0 1px rgba(0,0,0,0.04)", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 36, height: 36, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "var(--ring)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      <Ico name={name} size={name === "play" ? 14 : 17} color="#111" stroke={2} />
+      <Ico name={name} size={name === "play" ? 14 : 17} color="var(--ink)" stroke={2} />
     </motion.button>
   );
 }
 
 function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
   return (
-    <div style={{ display: "flex", padding: 3, borderRadius: 999, background: "#e6e6e8", pointerEvents: "auto" }}>
+    <div style={{ display: "flex", padding: 3, borderRadius: 999, background: "var(--raised-2)", pointerEvents: "auto" }}>
       {options.map((o) => (
         <button
           key={o.id}
           onClick={() => onChange(o.id)}
           style={{ position: "relative", height: 32, padding: "0 15px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 14, fontWeight: W_UI, color: value === o.id ? C.ink : C.sub, cursor: "pointer" }}
         >
-          {value === o.id && <motion.span layoutId="seg" transition={{ type: "spring", stiffness: 500, damping: 38 }} style={{ position: "absolute", inset: 0, borderRadius: 999, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }} />}
+          {value === o.id && <motion.span layoutId="seg" transition={{ type: "spring", stiffness: 500, damping: 38 }} style={{ position: "absolute", inset: 0, borderRadius: 999, background: "var(--thumb)", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }} />}
           <span style={{ position: "relative" }}>{o.label}</span>
         </button>
       ))}

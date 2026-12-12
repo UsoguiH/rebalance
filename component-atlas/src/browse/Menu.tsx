@@ -4,17 +4,18 @@ import { allRooms, getState, setSettings, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setLite, useLite, weakDevice } from "../lib/perf";
+import { setDark, useDark } from "../lib/theme";
 import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
 
 // The ☰ menu: a sheet that floats above the bottom edge (it never touches the screen's sides).
 //   three big tiles:  New warehouse · Saved · Insights
-//   rows:             Today's pick, Fast mode, Dark previews
+//   rows:             Today's pick, Dark mode, Fast mode, Dark previews
 //   one white button: Add a component
 // Insights is its own floating sheet: what's in the library, what you use, what you never opened.
 
-const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", tile: "#f4f4f5", line: "#efeff1", green: "#4cc95e" };
+const C = { ink: "var(--ink)", sub: "var(--sub)", faint: "var(--faint)", tile: "var(--raised)", line: "var(--line)", green: "#4cc95e" };
 
 // ---------- picks ----------
 /** A random component, preferring ones you haven't opened lately. */
@@ -83,7 +84,7 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
             maxHeight: "calc(100dvh - 40px)",
             display: "flex",
             flexDirection: "column",
-            background: dark ? D.sheet : "#fff",
+            background: dark ? D.sheet : "var(--surface)",
             borderRadius: 28,
             color: dark ? D.text : C.ink,
             fontFamily: FONT,
@@ -91,7 +92,7 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
           }}
         >
           <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: dark ? "12px 0 22px" : "10px 0 10px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
-            <span style={{ width: 38, height: 4, borderRadius: 9, background: dark ? D.handle : "#d9d9de" }} />
+            <span style={{ width: 38, height: 4, borderRadius: 9, background: dark ? D.handle : "var(--border)" }} />
           </div>
           <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "6px 12px 0" : "6px 14px 4px" }}>{children}</div>
           {footer && <div style={{ flex: "none", padding: dark ? "8px 12px 12px" : "10px 14px 14px" }}>{footer}</div>}
@@ -112,6 +113,7 @@ function MenuBody() {
   const bg = useStore((s) => s.settings.bg);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const lite = useLite();
+  const dark = useDark();
   const close = () => setUi({ menu: false });
   const pick = useMemo(() => todaysPick(items), [items]);
 
@@ -138,6 +140,7 @@ function MenuBody() {
 
       <div style={{ marginTop: 8 }}>
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
+        <Row icon="moon" label="Dark mode" toggle={{ on: dark, set: setDark }} />
         <Row icon="bolt" label="Fast mode" toggle={{ on: lite, set: setLite }} hint={!lite && weakDevice ? "Recommended" : undefined} />
         <Row icon="sun" label="Dark previews" toggle={{ on: bg !== "light", set: (v) => setSettings({ bg: v ? "dark" : "light" }) }} />
       </div>
@@ -244,9 +247,9 @@ function InsightsBody() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => surprise(data.unopened.length ? data.unopened : undefined)}
-          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 17, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 17, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
         >
-          <Ico name="dice" size={20} color="#fff" /> Open one you’ve never seen
+          <Ico name="dice" size={20} color="var(--on-inv)" /> Open one you’ve never seen
         </motion.button>
       }
     >
@@ -284,7 +287,7 @@ function InsightsBody() {
             <span style={{ fontSize: 15, fontWeight: W_UI }}>{r.name}</span>
             <span style={{ fontSize: 14, color: C.sub, fontVariantNumeric: "tabular-nums" }}>{n}</span>
             <span style={{ gridColumn: "1 / -1", height: 6, borderRadius: 6, background: C.tile, overflow: "hidden" }}>
-              <motion.span initial={{ width: 0 }} animate={{ width: `${(n / top) * 100}%` }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }} style={{ display: "block", height: "100%", borderRadius: 6, background: "#111" }} />
+              <motion.span initial={{ width: 0 }} animate={{ width: `${(n / top) * 100}%` }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }} style={{ display: "block", height: "100%", borderRadius: 6, background: "var(--ink)" }} />
             </span>
           </button>
         ))}
