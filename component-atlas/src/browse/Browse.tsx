@@ -35,6 +35,10 @@ import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
 import { VirtualGrid } from "./VirtualGrid";
+import { LiveThumb } from "./LiveThumb";
+
+// phones and tablets: no hover, so cards get a small play button instead
+const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
@@ -1064,6 +1068,13 @@ const ScreenCard = memo(function ScreenCard({
     return () => io.disconnect();
   }, []);
   const poster = usePoster(seen ? item : undefined, bg, 1);
+  // live play: hover a moment on a computer, or the play button on a phone
+  const [live, setLive] = useState(false);
+  const hoverT = useRef(0);
+  useEffect(() => {
+    if (!seen) setLive(false);
+  }, [seen]);
+  useEffect(() => () => clearTimeout(hoverT.current), []);
   const mobile = item.viewport === "mobile";
   const open = () => setUi({ fullId: item.id });
 
@@ -1072,8 +1083,19 @@ const ScreenCard = memo(function ScreenCard({
       ref={ref}
       className="atlas-card"
       style={{ animationDelay: `${Math.min(index, 8) * 12}ms` }}
-      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
-      onPointerLeave={() => setHover(false)}
+      onPointerEnter={(e) => {
+        if (e.pointerType !== "mouse") return;
+        setHover(true);
+        clearTimeout(hoverT.current);
+        hoverT.current = window.setTimeout(() => setLive(true), 350);
+      }}
+      onPointerLeave={(e) => {
+        setHover(false);
+        if (e.pointerType === "mouse") {
+          clearTimeout(hoverT.current);
+          setLive(false);
+        }
+      }}
     >
       <div
         role="button"
@@ -1176,7 +1198,35 @@ const ScreenCard = memo(function ScreenCard({
               {item.name}
             </div>
           )}
+          {live && <LiveThumb item={item} bg={bg} onStop={() => setLive(false)} />}
         </div>
+        {touchOnly && poster.url && (
+          <button
+            aria-label={live ? `Stop ${item.name}` : `Play ${item.name}`}
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              setLive((v) => !v);
+            }}
+            style={{
+              position: "absolute",
+              left: 10,
+              bottom: 10,
+              width: 32,
+              height: 32,
+              borderRadius: 999,
+              border: "1px solid var(--glass-border)",
+              background: "var(--glass)",
+              color: "var(--ink)",
+              display: "grid",
+              placeItems: "center",
+              cursor: "pointer",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+            }}
+          >
+            <Ico name={live ? "pause" : "play"} size={live ? 14 : 12} color="var(--ink)" stroke={2.6} />
+          </button>
+        )}
         <AnimatePresence>
           {hover && (
             <motion.div
