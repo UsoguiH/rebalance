@@ -39,7 +39,7 @@ export function ControlBar({
   action: { label: string; run: () => void };
   secondary?: { label: string; run: () => void };
   menu?: MenuItem[];
-  /** Phones: a plain "+ Add" at the end of the island, so adding is never hidden in a menu. */
+  /** A plain "+ Add" at the end of the island, so adding is never hidden in a menu. */
   onAdd?: () => void;
   /** The slider always has a card in the middle: tabs and its action share the island. */
   mode?: "grid" | "slider";

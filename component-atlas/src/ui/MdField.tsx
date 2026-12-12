@@ -1,6 +1,6 @@
 // Google's Material Design 3 filled text field (@material/web, Apache-2.0), wrapped for React.
 // The label sits inside the box and floats up when you type or focus.
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
 import "@material/web/textfield/filled-text-field.js";
 
 type MdTextField = HTMLElement & { value: string; error: boolean; errorText: string; focus(): void };
@@ -50,6 +50,10 @@ export function MdField({
   autoFocus,
   mono,
   inputRef,
+  leading,
+  onKeyDown,
+  fill = "#f2f2f3",
+  shape = 16,
 }: {
   label: string;
   value: string;
@@ -63,6 +67,12 @@ export function MdField({
   autoFocus?: boolean;
   mono?: boolean;
   inputRef?: React.MutableRefObject<MdTextField | null>;
+  /** Icon at the start of the box (Material's leading-icon slot). */
+  leading?: ReactNode;
+  onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
+  fill?: string;
+  /** Corner radius in px. */
+  shape?: number;
 }) {
   const ref = useRef<MdTextField | null>(null);
   const cb = useRef(onChange);
@@ -98,8 +108,11 @@ export function MdField({
       type={multiline ? "textarea" : "text"}
       rows={multiline ? String(rows) : undefined}
       spellcheck="false"
-      style={{ ...look, ...(mono ? ({ "--md-filled-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-filled-text-field-input-text-size": "14px" } as React.CSSProperties) : null) }}
-    />
+      onKeyDown={onKeyDown}
+      style={{ ...look, "--md-filled-text-field-container-color": fill, "--md-filled-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-filled-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-filled-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
+    >
+      {leading && <span slot="leading-icon" style={{ display: "grid", color: "#3a3a3c" }}>{leading}</span>}
+    </md-filled-text-field>
   );
 }
 export type { MdTextField };

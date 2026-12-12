@@ -7,6 +7,7 @@ import { usePoster } from "../lib/posters";
 import { Icon } from "../components/Icon";
 import { Circle, FONT, Glyph, ink, spring, whitePill } from "./kit";
 import type { Item, Room } from "../types";
+import { MdField, type MdTextField } from "./MdField";
 
 type Row =
   | { kind: "room"; room: Room; count: number }
@@ -23,7 +24,7 @@ function Panel() {
   const custom = useStore((s) => s.customRooms);
   const [q, setQ] = useState("");
   const [at, setAt] = useState(0);
-  const input = useRef<HTMLInputElement>(null);
+  const input = useRef<MdTextField | null>(null);
   const close = () => setUi({ search: false });
   useEffect(() => {
     const t = setTimeout(() => input.current?.focus(), 60);
@@ -104,48 +105,32 @@ function Panel() {
           <motion.form
             layoutId="address"
             transition={spring}
-            onSubmit={(e) => {
-              e.preventDefault();
-              go(rows[at]);
-            }}
+            onSubmit={(e) => e.preventDefault()}
             style={{
               ...whitePill,
               flex: 1,
-              height: 48,
-              borderRadius: 999,
-              display: "flex",
-              alignItems: "center",
-              gap: 10,
-              padding: "0 18px",
+              borderRadius: 28,
+              padding: 0,
+              overflow: "hidden",
             }}
           >
-            <span style={{ color: "#3a3a3c", display: "grid" }}>
-              <Glyph name="search" size={18} stroke={2.2} />
-            </span>
-            <input
-              ref={input}
+            {/* Google's Material field: "Search …" sits inside and floats up when you type */}
+            <MdField
+              inputRef={input}
+              label={`Search ${items.length.toLocaleString()} components`}
               value={q}
-              onChange={(e) => setQ(e.target.value)}
+              onChange={setQ}
+              fill="#fff"
+              shape={28}
+              leading={<Glyph name="search" size={20} stroke={2.2} />}
               onKeyDown={(e) => {
                 if (e.key === "Escape") close();
+                else if (e.key === "Enter") (e.preventDefault(), go(rows[at]));
                 else if (e.key === "ArrowDown")
                   (e.preventDefault(),
                     setAt((a) => Math.min(rows.length - 1, a + 1)));
                 else if (e.key === "ArrowUp")
                   (e.preventDefault(), setAt((a) => Math.max(0, a - 1)));
-              }}
-              placeholder={`Search ${items.length.toLocaleString()} components`}
-              spellCheck={false}
-              style={{
-                flex: 1,
-                minWidth: 0,
-                border: "none",
-                outline: "none",
-                background: "transparent",
-                fontSize: 16,
-                fontWeight: 500,
-                color: "#111",
-                fontFamily: FONT,
               }}
             />
           </motion.form>
