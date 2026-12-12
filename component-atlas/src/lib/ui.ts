@@ -56,7 +56,7 @@ export function useUi<T>(sel: (u: Ui) => T): T {
 }
 
 export const enterRoom = (roomId: string, focusId: string | null = null) =>
-  setUi((u) => (u.screen === "room" && u.roomId === roomId && !focusId ? { drawer: false } : { screen: "room", roomId, focusId, search: false, sheet: null, drawer: false, collection: null, collections: [] }));
+  setUi((u) => (u.screen === "room" && u.roomId === roomId && !focusId ? { drawer: false, sheet: null } : { screen: "room", roomId, focusId, search: false, sheet: null, drawer: false, collection: null, collections: [] }));
 /** Back to the warehouses; optionally straight to one of the home shelves (Recent, Saved). */
 export const goHome = (collection: string | null = null) =>
   setUi((u) => (u.screen === "home" ? { collection: collection ?? "rooms", drawer: false, focusId: null, fullId: null } : { screen: "home", focusId: null, fullId: null, drawer: false, collection, collections: [] }));

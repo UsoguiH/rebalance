@@ -9,6 +9,7 @@ import { Icon } from "../components/Icon";
 import { FONT, Glyph, W_UI } from "./kit";
 import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
+import { clipboardLogos, isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
 import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
@@ -187,18 +188,22 @@ function BuildSheet({ edit }: { edit?: string }) {
     <BottomSheet
       icon={<Badge><J name="cube" size={32} /></Badge>}
       title={editing ? "Edit warehouse" : "New warehouse"}
-      text={editing ? "Change its name, or what it keeps." : "A place to keep one kind of screen together."}
+      text={editing ? (viewport === "square" ? "Give it a new name." : "Change its name, or what it keeps.") : "A place to keep one kind of screen together."}
       primary={{ label: editing ? "Save" : "Create warehouse", run: submit }}
       onClose={close}
     >
       <div style={{ height: 22 }} />
       <MdField label="Warehouse name" value={name} onChange={setName} error={nameError} autoFocus={!touch && !editing} />
-      <Label>What will you keep in it?</Label>
-      <div style={{ display: "grid", gap: 8 }}>
-        <Choice on={viewport === "mobile"} icon={<Glyph name="phone" size={22} />} label="Phone screens" onClick={() => setViewport("mobile")} />
-        <Choice on={viewport === "desktop"} icon={<Glyph name="monitor" size={22} />} label="Website pieces" onClick={() => setViewport("desktop")} />
-        <Choice on={viewport === "square"} icon={<Glyph name="logo" size={22} />} label="Logos" onClick={() => setViewport("square")} />
-      </div>
+      {/* the logo warehouse only ever keeps logos: there is nothing to choose */}
+      {viewport !== "square" && (
+        <>
+          <Label>What will you keep in it?</Label>
+          <div style={{ display: "grid", gap: 8 }}>
+            <Choice on={viewport === "mobile"} icon={<Glyph name="phone" size={22} />} label="Phone screens" onClick={() => setViewport("mobile")} />
+            <Choice on={viewport === "desktop"} icon={<Glyph name="monitor" size={22} />} label="Website pieces" onClick={() => setViewport("desktop")} />
+          </div>
+        </>
+      )}
     </BottomSheet>
   );
 }
@@ -423,6 +428,153 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   );
 }
 
+/** Logos are pictures, not code: choose images (or paste or drop them) and each one becomes a logo. */
+function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) {
+  const roomName = allRooms().map.get(room)?.name ?? "Logos";
+  const [logos, setLogos] = useState<PickedLogo[]>([]);
+  const [over, setOver] = useState(false);
+  const [busy, setBusy] = useState(false);
+  const [tried, setTried] = useState(false);
+  const pick = useRef<HTMLInputElement>(null);
+
+  const take = async (files: (File | Blob)[]) => {
+    setBusy(true);
+    try {
+      const { logos: got, skipped } = await readLogos(files);
+      if (got.length) setLogos((l) => [...l, ...got]);
+      if (skipped) toast(`Skipped ${skipped} file${skipped === 1 ? "" : "s"}`, "Only pictures can be logos: PNG, JPG, SVG or WebP.", "warn");
+    } finally {
+      setBusy(false);
+    }
+  };
+  useEffect(() => {
+    // SVG text pasted on the page arrives here as text
+    if (presetCode && /<svg[\s>]/i.test(presetCode)) readLogo(new Blob([presetCode], { type: "image/svg+xml" }), "Pasted logo.svg").then((l) => l && setLogos([l]));
+  }, [presetCode]);
+  // a picture pasted while the sheet is open is added to the list
+  useEffect(() => {
+    const onPaste = (e: ClipboardEvent) => {
+      if ((e.target as HTMLElement)?.closest?.("input,textarea")) return;
+      const files = [...(e.clipboardData?.files ?? [])].filter(isImage);
+      if (files.length) {
+        e.preventDefault();
+        e.stopImmediatePropagation();
+        take(files);
+      }
+    };
+    window.addEventListener("paste", onPaste, true);
+    return () => window.removeEventListener("paste", onPaste, true);
+  }, []);
+
+  const paste = async () => {
+    try {
+      const got = await clipboardLogos();
+      if (got === null) return oops("Paste it by hand", "Press Ctrl+V or ⌘V, or choose the pictures instead.");
+      if (!got.length) return oops("No picture copied", "Copy a logo image first, then press Paste again.");
+      setLogos((l) => [...l, ...got]);
+    } catch {
+      oops("Couldn't read the clipboard", "Choose the pictures instead.");
+    }
+  };
+
+  const submit = () => {
+    setTried(true);
+    if (!logos.length) return;
+    const { added, duplicates } = addItems(logos.map((l) => ({ files: l.files, kind: "html" as const, name: l.name.trim() || "Logo", room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
+    if (!added.length) return oops("Already saved", logos.length > 1 ? "These logos are already in your atlas." : "This logo is already in your atlas.");
+    toast(added.length === 1 ? `${added[0].name} added` : `${added.length} logos added`, duplicates ? `${duplicates} were already saved` : undefined, "ok");
+    enterRoom(room, added.length === 1 ? added[0].id : undefined);
+  };
+
+  const tile = 76;
+  return (
+    <BottomSheet
+      icon={<Badge><Glyph name="logo" size={30} stroke={2.2} /></Badge>}
+      title="Add logos"
+      text="Choose pictures of your logos. PNG, JPG, SVG or WebP."
+      primary={{ label: logos.length > 1 ? `Add ${logos.length} logos` : `Add to ${roomName}`, run: submit }}
+      onClose={close}
+    >
+      <div
+        onDragOver={(e) => {
+          if (![...e.dataTransfer.types].includes("Files")) return;
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(true);
+        }}
+        onDragLeave={(e) => e.currentTarget === e.target && setOver(false)}
+        onDrop={(e) => {
+          e.preventDefault();
+          e.stopPropagation();
+          setOver(false);
+          take([...e.dataTransfer.files]);
+        }}
+        style={{ marginTop: 22 }}
+      >
+        {logos.length === 0 ? (
+          <motion.button
+            type="button"
+            onClick={() => pick.current?.click()}
+            whileTap={{ scale: 0.98 }}
+            style={{ width: "100%", height: 168, borderRadius: 20, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", display: "grid", placeItems: "center", alignContent: "center", gap: 10, outline: over ? `2px dashed ${C.green}` : tried ? `2px solid ${C.red}` : "none", outlineOffset: over ? 4 : 0 }}
+          >
+            <span style={{ width: 52, height: 52, borderRadius: 16, background: C.sheet, display: "grid", placeItems: "center" }}>
+              <J name="upload" size={26} />
+            </span>
+            <span style={{ fontSize: 17, fontWeight: W_UI }}>{busy ? "Reading…" : "Choose logos"}</span>
+            <span style={{ fontSize: 13.5, color: C.sub }}>{touch ? "From your photos or files" : "Or drop them here"}</span>
+          </motion.button>
+        ) : (
+          <div style={{ borderRadius: 20, background: C.field, padding: 10, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}>
+            <div style={{ maxHeight: 300, overflowY: "auto", overflowX: "hidden", display: "grid", gridTemplateColumns: "minmax(0, 1fr)", gap: 6 }}>
+              {logos.map((l, i) => (
+                <div key={i} style={{ display: "flex", alignItems: "center", gap: 12, padding: 6, borderRadius: 14, background: C.sheet }}>
+                  <span style={{ width: tile, height: tile, flex: "none", borderRadius: 12, background: "repeating-conic-gradient(var(--raised) 0 25%, transparent 0 50%) 0 0/14px 14px", display: "grid", placeItems: "center", overflow: "hidden" }}>
+                    <img src={l.thumb} alt="" style={{ maxWidth: "82%", maxHeight: "82%", objectFit: "contain" }} />
+                  </span>
+                  <input
+                    value={l.name}
+                    size={1}
+                    aria-label="Logo name"
+                    onChange={(e) => setLogos((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
+                    style={{ flex: 1, minWidth: 0, height: 44, border: "none", borderRadius: 12, background: C.field, color: C.text, padding: "0 12px", fontSize: 16, fontFamily: FONT, outline: "none" }}
+                  />
+                  <button type="button" aria-label={`Remove ${l.name}`} onClick={() => setLogos((all) => all.filter((_, j) => j !== i))} style={{ flex: "none", width: 40, height: 40, borderRadius: 12, border: "none", background: "transparent", color: C.sub, cursor: "pointer", display: "grid", placeItems: "center" }}>
+                    <Glyph name="close" size={16} stroke={2.4} />
+                  </button>
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+        {tried && !logos.length && <div style={{ margin: "6px 14px 0", fontSize: 13.5, color: C.red }}>Choose a logo first, then press Add.</div>}
+      </div>
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ flex: 1, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Glyph name="paste" size={19} stroke={2.1} /> Paste
+        </motion.button>
+        {logos.length > 0 && (
+          <motion.button type="button" onClick={() => pick.current?.click()} whileTap={{ scale: 0.97 }} style={{ flex: 1, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+            <Glyph name="plus" size={19} stroke={2.1} /> More
+          </motion.button>
+        )}
+      </div>
+      <input
+        ref={pick}
+        type="file"
+        multiple
+        hidden
+        accept="image/png,image/jpeg,image/webp,image/svg+xml,image/gif,image/avif,.svg,.png,.jpg,.jpeg,.webp"
+        onChange={(e) => {
+          const list = [...(e.target.files ?? [])];
+          e.target.value = "";
+          if (list.length) take(list);
+        }}
+      />
+    </BottomSheet>
+  );
+}
+
 /** The files of one component: the first is the main one (it is what runs). */
 function FileList({ files, error, onRemove, onMain, onClear }: { files: SourceFile[]; error: string | null; onRemove: (i: number) => void; onMain: (i: number) => void; onClear: () => void }) {
   return (
@@ -510,7 +662,7 @@ export function Sheets() {
     <>
       <AnimatePresence>
         {sheet?.kind === "build" && <BuildSheet key={"build" + (sheet.edit ?? "")} edit={sheet.edit} />}
-        {sheet?.kind === "add" && <AddSheet key="add" room={sheet.room} code={sheet.code} />}
+        {sheet?.kind === "add" && (isLogoRoom(sheet.room) ? <LogoSheet key="logo" room={sheet.room!} code={sheet.code} /> : <AddSheet key="add" room={sheet.room} code={sheet.code} />)}
       </AnimatePresence>
       <AlertSheet />
     </>

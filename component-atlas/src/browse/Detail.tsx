@@ -5,7 +5,7 @@ import { setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
-import { copyCode, copyForClaude } from "../lib/actions";
+import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
 import { LOBBY_ID } from "../rooms";
 import { FONT, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
@@ -100,7 +100,8 @@ function Page({ item }: { item: Item }) {
               <Round label="Back" onClick={close} name="back" />
             </div>
             <div style={{ position: "absolute", top: 12, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
-              <Segmented value={tab} onChange={setTab} options={[{ id: "preview", label: "Preview" }, { id: "code", label: "Code" }]} />
+              {/* a logo is a picture: there is no code to read */}
+              {item.viewport !== "square" && <Segmented value={tab} onChange={setTab} options={[{ id: "preview", label: "Preview" }, { id: "code", label: "Code" }]} />}
             </div>
             {wide && !panel && (
               <div style={{ position: "absolute", top: 12, right: 12 }}>
@@ -129,7 +130,11 @@ function Page({ item }: { item: Item }) {
                 </motion.button>
                 )}
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
-                <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
+                {item.viewport === "square" ? (
+                  <StageBtn label="Download" onClick={() => downloadLogoItem(item)} name="download" />
+                ) : (
+                  <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
+                )}
               </div>
             )}
           </div>
@@ -413,7 +418,7 @@ function Panel({
         )}
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
-        <SelectRow label="Background" value={bg} onChange={(v) => setBg(v as PreviewBg)} options={[{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "grid", label: "Grid" }]} />
+        {item.viewport !== "square" && <SelectRow label="Background" value={bg} onChange={(v) => setBg(v as PreviewBg)} options={[{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "grid", label: "Grid" }]} />}
         {item.viewport !== "square" && (
           <>
             <SelectRow label="Device" value={device} onChange={(v) => setDevice(v as Viewport)} options={[{ id: "mobile", label: "Phone" }, { id: "tablet", label: "Tablet" }, { id: "desktop", label: "Desktop" }]} />
@@ -430,14 +435,14 @@ function Panel({
         onClick={() => copyCode(item)}
         style={{ height: 48, borderRadius: 14, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 15, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
       >
-        Copy code
+        {item.viewport === "square" ? "Copy logo" : "Copy code"}
         {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: W_UI, color: "#8e8e93" }}>{item.uses}</span>}
       </motion.button>
       <button
-        onClick={() => copyForClaude(item)}
+        onClick={() => (item.viewport === "square" ? downloadLogoItem(item) : copyForClaude(item))}
         style={{ marginTop: 6, height: 40, borderRadius: 999, border: "none", background: "none", color: C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
       >
-        Copy as a prompt for Claude
+        {item.viewport === "square" ? "Download" : "Copy as a prompt for Claude"}
       </button>
     </div>
   );

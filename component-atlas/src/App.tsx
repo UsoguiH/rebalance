@@ -11,9 +11,21 @@ import { Sheets } from "./ui/Sheets";
 import { Toasts } from "./ui/Toasts";
 import { FONT, W_UI } from "./ui/kit";
 import { useLite } from "./lib/perf";
+import { isImage, isLogoRoom, logoRoomId, readLogos } from "./lib/logos";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
 // so the shelves and search have real weight from minute one.
+/** Pictures dropped or pasted on the page become logos, in the logo warehouse you're in (or the first one). */
+async function addLogos(files: File[]) {
+  const here = getUi();
+  const room = here.screen === "room" && isLogoRoom(here.roomId) ? here.roomId! : logoRoomId();
+  if (!room) return toast("No logo warehouse", "Make one first, then add your logos.", "warn");
+  const { logos, skipped } = await readLogos(files);
+  if (!logos.length) return toast("Nothing to add", skipped ? "Only pictures can be logos: PNG, JPG, SVG or WebP." : undefined, "warn");
+  const { added, duplicates } = addItems(logos.map((l) => ({ files: l.files, kind: "html" as const, name: l.name, room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
+  toast(added.length ? (added.length === 1 ? `${added[0].name} added to logos` : `${added.length} logos added`) : "Already saved", duplicates && added.length ? `${duplicates} were already saved` : undefined, added.length ? "ok" : "warn");
+}
+
 const firstLaunch = async () => [...(await starterPack()), ...stressPack(1200)];
 
 export default function App() {
@@ -52,6 +64,13 @@ export default function App() {
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (overlayOpen() || (e.target as HTMLElement)?.closest?.("input,textarea,[contenteditable]")) return;
+      // a picture is a logo
+      const pics = [...(e.clipboardData?.files ?? [])].filter(isImage);
+      if (pics.length) {
+        e.preventDefault();
+        addLogos(pics);
+        return;
+      }
       const text = e.clipboardData?.getData("text") ?? "";
       if (text.length > 40 && /[<>{}]/.test(text)) {
         const u = getUi();
@@ -66,9 +85,16 @@ export default function App() {
   useEffect(() => {
     const over = (e: DragEvent) => [...(e.dataTransfer?.types ?? [])].includes("Files") && e.preventDefault();
     const drop = async (e: DragEvent) => {
-      const files = [...(e.dataTransfer?.files ?? [])];
-      if (!files.length) return;
+      const all = [...(e.dataTransfer?.files ?? [])];
+      // a sheet that took the drop itself, or one that is open: nothing more to do here
+      if (!all.length || e.defaultPrevented || overlayOpen()) return;
       e.preventDefault();
+      const here = getUi();
+      if (all.some((f) => isImage(f) && !/\.svg$/i.test(f.name)) || (here.screen === "room" && isLogoRoom(here.roomId))) {
+        addLogos(all.filter(isImage));
+        return;
+      }
+      const files = all;
       const u = getUi();
       const room = u.screen === "room" ? (u.roomId ?? undefined) : undefined;
       const parts = await Promise.all(files.map(async (f) => ({ code: await f.text(), name: f.name.replace(/\.\w+$/, ""), room })));

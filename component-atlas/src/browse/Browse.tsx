@@ -33,7 +33,7 @@ import {
 import { holdPosters, usePoster, warmPosters } from "../lib/posters";
 import { tailwindFor } from "../lib/tailwind";
 import { allCode, getSource } from "../lib/source";
-import { copyCode, copyForClaude } from "../lib/actions";
+import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
 import { VirtualGrid } from "./VirtualGrid";
@@ -148,9 +148,12 @@ export function Browse() {
     scroller.current?.scrollTo({ top: 0 });
   }, [roomId, savedOnly]);
 
+  // the logo warehouse only holds logos: no Mobile / Web to choose between
+  const logoRoom = room?.viewport === "square";
+  const shown: Platform = logoRoom ? "logos" : platform;
   const onPlatform = useMemo(
-    () => scope.filter((i) => platformOf(i) === platform),
-    [scope, platform],
+    () => scope.filter((i) => platformOf(i) === shown),
+    [scope, shown],
   );
   const topTags = useMemo(() => {
     const n = new Map<string, number>();
@@ -205,7 +208,7 @@ export function Browse() {
         wide={wide}
         pad={pad}
         scrolled={scrolled}
-        platform={platform}
+        platform={shown}
         onAdd={() => openAdd(roomId ?? undefined)}
       />
 
@@ -230,7 +233,8 @@ export function Browse() {
         )}
 
         <Toolbar
-          platform={platform}
+          platform={shown}
+          hidePlatform={logoRoom}
           setPlatform={setPlatform}
           counts={counts}
           sort={sort}
@@ -247,16 +251,21 @@ export function Browse() {
               scope.length === 0
                 ? savedOnly
                   ? "Nothing saved yet. Tap the bookmark on any card to keep it here."
-                  : "Nothing here yet."
-                : "No components match this filter."
+                  : logoRoom
+                    ? "No logos yet. Add pictures of your logos."
+                    : "Nothing here yet."
+                : logoRoom
+                  ? "No logos match this filter."
+                  : "No components match this filter."
             }
+            addLabel={logoRoom ? "Add logos" : undefined}
             onAdd={savedOnly ? undefined : () => openAdd(roomId ?? undefined)}
           />
         ) : (
           <VirtualGrid
             items={list}
             scroller={scroller}
-            minCol={platform === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280}
+            minCol={shown === "logos" ? (wide ? 220 : 150) : shown === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280}
             colGap={wide ? 24 : 12}
             rowGap={wide ? 36 : 24}
             keyOf={(it) => it.id}
@@ -644,7 +653,7 @@ function RoomMenu({ menu, count, onClose }: { menu: { room: Room; x: number; y: 
   const items: MenuItem[] = r
     ? [
         { label: "Open", icon: "enter", run: () => enterRoom(r.id) },
-        { label: "Add a component here", icon: "plus", run: () => openAdd(r.id) },
+        { label: r.viewport === "square" ? "Add logos here" : "Add a component here", icon: "plus", run: () => openAdd(r.id) },
         ...(unsorted ? [] : [{ label: "Rename", icon: "edit", run: () => editRoom(r.id) }]),
         ...(r.custom
           ? [
@@ -827,7 +836,7 @@ function RoomHead({
         </span>
       }
       title={room.name}
-      sub={`${count} component${count === 1 ? "" : "s"}`}
+      sub={room.viewport === "square" ? `${count} logo${count === 1 ? "" : "s"}` : `${count} component${count === 1 ? "" : "s"}`}
     >
       <div
         style={{
@@ -907,6 +916,7 @@ function RoomHead({
 // ---------- toolbar: platform · sort · filter ----------
 function Toolbar({
   platform,
+  hidePlatform,
   setPlatform,
   counts,
   sort,
@@ -917,6 +927,7 @@ function Toolbar({
   wide,
 }: {
   platform: Platform;
+  hidePlatform?: boolean;
   setPlatform: (p: Platform) => void;
   counts: Record<Platform, number>;
   sort: Sort;
@@ -939,7 +950,7 @@ function Toolbar({
       >
         <div
           style={{
-            display: "flex",
+            display: hidePlatform ? "none" : "flex",
             padding: 3,
             borderRadius: 999,
             background: "var(--raised)",
@@ -1368,7 +1379,7 @@ const ScreenCard = memo(function ScreenCard({
               }}
             >
               <HoverBtn
-                label="Copy code"
+                label={logo ? "Copy logo" : "Copy code"}
                 name="copy"
                 onClick={() => copyCode(item)}
               />
@@ -1453,8 +1464,15 @@ function CardMenu({
   const items: MenuItem[] = it
     ? [
         { label: "Open", icon: "expand", run: () => setUi({ fullId: it.id }) },
-        { label: "Copy code", icon: "copy", run: () => copyCode(it) },
-        { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
+        ...(it.viewport === "square"
+          ? [
+              { label: "Copy logo", icon: "copy", run: () => copyCode(it) },
+              { label: "Download", icon: "download", run: () => downloadLogoItem(it) },
+            ]
+          : [
+              { label: "Copy code", icon: "copy", run: () => copyCode(it) },
+              { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
+            ]),
         {
           label: it.favorite ? "Unsave" : "Save",
           icon: "star",
@@ -1543,7 +1561,7 @@ function HoverBtn({
   );
 }
 
-function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
+function Empty({ text, onAdd, addLabel = "Add a component" }: { text: string; onAdd?: () => void; addLabel?: string }) {
   return (
     <div
       style={{
@@ -1571,7 +1589,7 @@ function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
             cursor: "pointer",
           }}
         >
-          Add a component
+          {addLabel}
         </button>
       )}
     </div>

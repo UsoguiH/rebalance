@@ -71,7 +71,8 @@ function meaningful(code: string) {
 export function guessRooms(code: string, name: string, rooms: Room[]): RoomGuess[] {
   const hay = meaningful(code);
   const nm = " " + name.toLowerCase() + " ";
-  const guesses = rooms.map((room) => {
+  // logos arrive as pictures, never sorted there from code
+  const guesses = rooms.filter((r) => r.viewport !== "square").map((room) => {
     const words = room.keywords.length ? room.keywords : room.name.toLowerCase().split(/\s+/);
     let score = 0;
     for (const k of words) {

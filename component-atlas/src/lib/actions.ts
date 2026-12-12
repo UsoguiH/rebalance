@@ -1,6 +1,7 @@
 import type { Item } from "../types";
 import { allRooms, markUsed, toast } from "./store";
 import { allCode, copyText, getSource, peekSource } from "./source";
+import { copyLogo, downloadLogo, logoFile } from "./logos";
 
 export async function writeClipboard(text: string) {
   try {
@@ -21,6 +22,7 @@ export async function writeClipboard(text: string) {
 }
 
 export async function copyCode(item: Item) {
+  if (item.viewport === "square") return copyLogoItem(item);
   // The card's touch already read the code, so this is normally instant (Safari wants the copy close to the tap).
   const src = peekSource(item.id) ?? (await getSource(item.id));
   if (await writeClipboard(copyText(src))) {
@@ -61,4 +63,23 @@ export async function copyForClaude(item: Item) {
     markUsed(item.id);
     toast("Prompt copied for Claude", "Paste it into Claude Code to build it in your project.");
   } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
+}
+
+/** Logos are pictures: copying one puts the picture on the clipboard (the SVG code as a fallback). */
+export async function copyLogoItem(item: Item) {
+  if (await copyLogo(item)) {
+    markUsed(item.id);
+    return toast("Logo copied", item.name);
+  }
+  const f = await logoFile(item);
+  if (f?.ext === "svg" && (await writeClipboard(await f.blob.text()))) {
+    markUsed(item.id);
+    return toast("SVG copied", item.name);
+  }
+  toast("Copy failed", "Your browser blocked the clipboard. Download it instead.", "warn");
+}
+
+export async function downloadLogoItem(item: Item) {
+  if (await downloadLogo(item)) markUsed(item.id);
+  else toast("Couldn't save it", "This logo has no picture to save.", "warn");
 }
