@@ -183,11 +183,7 @@ label {
 .atlas-card {
   animation: atlas-in 0.22s cubic-bezier(0.2, 0, 0, 1) both;
 }
-/* cards far off screen cost nothing to lay out or paint */
-.atlas-card {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 340px;
-}
+/* only cards near the screen exist at all (VirtualGrid), so no content-visibility tricks needed */
 
 /* fast mode */
 .atlas-lite .atlas-card {

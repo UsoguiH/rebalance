@@ -34,6 +34,7 @@ import { tailwindFor } from "../lib/tailwind";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
+import { VirtualGrid } from "./VirtualGrid";
 import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
@@ -52,7 +53,6 @@ const SORTS: { id: Sort; label: string }[] = [
   { id: "opened", label: "Recently opened" },
   { id: "az", label: "A–Z" },
 ];
-const PAGE = 36;
 const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
@@ -93,7 +93,6 @@ export function Browse() {
   const [platform, setPlatform] = useState<Platform>("mobile");
   const [sort, setSort] = useState<Sort>("latest");
   const [tags, setTags] = useState<string[]>([]);
-  const [shown, setShown] = useState(PAGE);
   const scroller = useRef<HTMLDivElement>(null);
   const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(
     null,
@@ -137,11 +136,9 @@ export function Browse() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [roomId, savedOnly]);
   useEffect(() => {
-    setShown(PAGE);
     setTags([]);
     scroller.current?.scrollTo({ top: 0 });
   }, [roomId, savedOnly]);
-  useEffect(() => setShown(PAGE), [platform, sort, tags]);
 
   const onPlatform = useMemo(
     () => scope.filter((i) => platformOf(i) === platform),
@@ -169,19 +166,6 @@ export function Browse() {
     else out.sort((a, b) => a.name.localeCompare(b.name));
     return out;
   }, [onPlatform, tags, sort]);
-
-  // load the next page when the bottom comes into view
-  const sentinel = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    const el = sentinel.current;
-    if (!el) return;
-    const io = new IntersectionObserver(
-      (e) => e[0].isIntersecting && setShown((n) => n + PAGE),
-      { root: scroller.current, rootMargin: "1200px 0px" },
-    );
-    io.observe(el);
-    return () => io.disconnect();
-  }, [list.length]);
 
   const pad = wide ? 40 : 16;
   const roomCounts = useMemo(() => {
@@ -261,18 +245,17 @@ export function Browse() {
             onAdd={savedOnly ? undefined : () => openAdd(roomId ?? undefined)}
           />
         ) : (
-          <div
-            style={{
-              display: "grid",
-              gridTemplateColumns: `repeat(auto-fill, minmax(${platform === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280}px, 1fr))`,
-              gap: wide ? "36px 24px" : "24px 12px",
-            }}
-          >
-            {list.slice(0, shown).map((it, i) => (
+          <VirtualGrid
+            items={list}
+            scroller={scroller}
+            minCol={platform === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280}
+            colGap={wide ? 24 : 12}
+            rowGap={wide ? 36 : 24}
+            keyOf={(it) => it.id}
+            render={(it, i) => (
               <ScreenCard
-                key={it.id}
                 item={it}
-                index={i % PAGE}
+                index={i % 8}
                 caption={
                   screen === "room"
                     ? tagLine(it)
@@ -281,23 +264,11 @@ export function Browse() {
                 wide={wide}
                 onMenu={onMenu}
               />
-            ))}
-          </div>
+            )}
+          />
         )}
         <CardMenu menu={menu} inRoom={screen === "room"} onClose={closeMenu} />
-        <div ref={sentinel} style={{ height: 1 }} />
-        {shown < list.length && (
-          <div
-            style={{
-              padding: "28px 0",
-              textAlign: "center",
-              color: C.faint,
-              fontSize: 14,
-            }}
-          >
-            Loading more…
-          </div>
-        )}
+        <div style={{ height: wide ? 48 : 32 }} />
       </div>
     </div>
   );
