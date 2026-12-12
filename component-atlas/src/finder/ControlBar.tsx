@@ -112,6 +112,7 @@ export function ControlBar({
                   {action.label}
                 </motion.button>
               </AnimatePresence>
+              {onAdd && <AddButton onClick={onAdd} />}
             </motion.div>
           ) : hasActiveSelection ? (
             <motion.div

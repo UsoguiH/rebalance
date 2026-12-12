@@ -92,7 +92,7 @@ function Panel() {
       <div
         style={{
           position: "absolute",
-          top: 12,
+          top: 22,
           left: 0,
           right: 0,
           display: "flex",
@@ -111,7 +111,6 @@ function Panel() {
               flex: 1,
               borderRadius: 28,
               padding: 0,
-              overflow: "hidden",
             }}
           >
             {/* Google's Material field: "Search …" sits inside and floats up when you type */}
