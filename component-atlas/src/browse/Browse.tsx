@@ -55,10 +55,9 @@ import { setDirOpen, useDirOpen } from "./dir";
 
 export type Platform = "mobile" | "web" | "logos";
 const PLATFORM_LABEL: Record<Platform, string> = { mobile: "Mobile", web: "Web", logos: "Logos" };
-type Sort = "latest" | "copied" | "opened" | "az";
+type Sort = "latest" | "opened" | "az";
 const SORTS: { id: Sort; label: string }[] = [
   { id: "latest", label: "Latest" },
-  { id: "copied", label: "Most copied" },
   { id: "opened", label: "Recently opened" },
   { id: "az", label: "A–Z" },
 ];
@@ -138,7 +137,7 @@ export function Browse() {
   // walking into a warehouse with nothing for this platform: show the platform it has
   useEffect(() => {
     if (counts[platform] === 0) {
-      const other = (["mobile", "web", "logos"] as const).find((p) => counts[p] > 0);
+      const other = (["mobile", "web"] as const).find((p) => counts[p] > 0);
       if (other) setPlatform(other);
     }
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -170,8 +169,6 @@ export function Browse() {
       ? onPlatform.filter((i) => tags.every((t) => i.tags.includes(t)))
       : [...onPlatform];
     if (sort === "latest") out.sort((a, b) => b.createdAt - a.createdAt);
-    else if (sort === "copied")
-      out.sort((a, b) => b.uses - a.uses || b.createdAt - a.createdAt);
     else if (sort === "opened")
       out.sort((a, b) => b.openedAt - a.openedAt || b.createdAt - a.createdAt);
     else out.sort((a, b) => a.name.localeCompare(b.name));
@@ -958,7 +955,8 @@ function Toolbar({
             flex: "none",
           }}
         >
-          {(["mobile", "web", "logos"] as const).filter((p) => p !== "logos" || counts.logos > 0 || platform === "logos").map((p) => (
+          {/* logos live in their own warehouse: the switch is only Mobile / Web */}
+          {(["mobile", "web"] as const).map((p) => (
             <button
               key={p}
               onClick={() => setPlatform(p)}
