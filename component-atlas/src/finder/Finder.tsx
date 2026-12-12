@@ -28,8 +28,8 @@ import { FocusLive } from "./FocusLive";
 import { SliderStage, type SliderHandle } from "./Slider";
 import { SliderChrome } from "./SliderChrome";
 import { useStore } from "../lib/store";
-import { getUi, overlayOpen, setUi, useUi } from "../lib/ui";
-import { stageSize, type MenuItem } from "../ui/kit";
+import { getUi, openAdd, overlayOpen, setUi, useUi } from "../lib/ui";
+import { stageSize, useWide, type MenuItem } from "../ui/kit";
 
 // tutorial tips show once; storage can be refused in sandboxed pages
 const seen = (k: string) => {
@@ -135,6 +135,11 @@ export function Finder({
 }) {
   const bg = useStore((s) => s.settings.bg);
   const view = useUi((u) => u.view);
+  const wide = useWide();
+  const addHere = () => {
+    const u = getUi();
+    openAdd(u.screen === "room" ? (u.roomId ?? undefined) : undefined);
+  };
   const [initialZoom] = useState(() => {
     CONFIG.gridCols = DEFAULT_CONFIG.gridCols;
     CONFIG.zoomOut = demoZoomOut();
@@ -536,6 +541,7 @@ export function Finder({
         action={selected ? actionFor(selected) : { label: "", run: () => {} }}
         secondary={selected ? secondaryFor?.(selected) : undefined}
         menu={selected ? menuFor?.(selected) : undefined}
+        onAdd={wide ? undefined : addHere}
       />
     </div>
   );

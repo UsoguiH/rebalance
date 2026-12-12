@@ -23,6 +23,7 @@ export function ControlBar({
   action,
   secondary,
   menu,
+  onAdd,
   mode = "grid",
 }: {
   collections: Choice[];
@@ -38,6 +39,8 @@ export function ControlBar({
   action: { label: string; run: () => void };
   secondary?: { label: string; run: () => void };
   menu?: MenuItem[];
+  /** Phones: a plain "+ Add" at the end of the island, so adding is never hidden in a menu. */
+  onAdd?: () => void;
   /** The slider always has a card in the middle: tabs and its action share the island. */
   mode?: "grid" | "slider";
 }) {
@@ -158,9 +161,10 @@ export function ControlBar({
               animate={{ opacity: 1, scale: 1, filter: "blur(0px)" }}
               exit={{ opacity: 0, scale: 0.5, filter: "blur(4px)" }}
               transition={{ ...islandTransition, opacity: { duration: 0.2 } }}
-              style={{ display: "flex" }}
+              style={{ display: "flex", alignItems: "center", gap: 6 }}
             >
               <ControlButton icon="remove" onClick={onZoomOut} label="Zoom out" />
+              {onAdd && <AddButton onClick={onAdd} />}
             </motion.div>
           ) : (
             <motion.div
@@ -208,6 +212,7 @@ export function ControlBar({
                   </motion.div>
                 </div>
               )}
+              {onAdd && <AddButton onClick={onAdd} />}
             </motion.div>
           )}
         </AnimatePresence>
@@ -266,19 +271,42 @@ export function ControlBar({
         @media (max-width: 768px) {
           .control-bar-container { bottom: 20px !important; }
           .control-bar-island { height: 48px !important; padding: 4px !important; }
+          .island-add { height: 40px !important; }
         }
         @media (max-width: 480px) {
           .control-bar-container { bottom: 16px !important; }
           .control-bar-island { height: 44px !important; }
           .control-button { width: 36px !important; height: 36px !important; }
           .island-action { height: 40px !important; padding: 0 20px !important; font-size: 16px !important; }
+          .island-add { height: 36px !important; padding: 0 14px 0 10px !important; }
           .tab-button { padding: 6px 10px !important; font-size: 12px !important; }
           .slider-tabs .tab-button { padding: 6px 8px !important; }
           .filter-chip { padding: 8px 13px !important; font-size: 14px !important; }
+          .filter-chip { max-width: 108px; overflow: hidden; text-overflow: ellipsis; }
           .mobile-filters { bottom: 60px !important; }
+        }
+        @media (max-width: 374px) {
+          .filter-chip { max-width: 84px; padding: 8px 10px !important; }
         }
       `}</style>
     </div>
+  );
+}
+
+/** The one thing people come to do: big, black, written out. */
+function AddButton({ onClick }: { onClick: () => void }) {
+  return (
+    <motion.button
+      layout="position"
+      onClick={onClick}
+      whileTap={{ scale: 0.95 }}
+      className="island-add"
+      aria-label="Add component"
+      style={{ background: "#111", color: "#fff", border: "none", borderRadius: 999, padding: "0 18px 0 14px", height: 44, fontSize: 16, fontWeight: 600, cursor: "pointer", display: "flex", alignItems: "center", gap: 6, whiteSpace: "nowrap", fontFamily: FONT, flexShrink: 0 }}
+    >
+      <Glyph name="plus" size={20} stroke={2.6} />
+      Add
+    </motion.button>
   );
 }
 
