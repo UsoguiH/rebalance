@@ -1,5 +1,6 @@
 import type { Item } from "../types";
 import { allRooms, markUsed, toast } from "./store";
+import { allCode, copyText, getSource, peekSource } from "./source";
 
 export async function writeClipboard(text: string) {
   try {
@@ -20,18 +21,25 @@ export async function writeClipboard(text: string) {
 }
 
 export async function copyCode(item: Item) {
-  if (await writeClipboard(item.code)) {
+  // The card's touch already read the code, so this is normally instant (Safari wants the copy close to the tap).
+  const src = peekSource(item.id) ?? (await getSource(item.id));
+  if (await writeClipboard(copyText(src))) {
     markUsed(item.id);
     toast("Code copied", item.name);
   } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
 }
 
-const fence = (item: Item) => (item.kind === "html" ? "html" : /:\s*(string|number|React\.)|interface\s/.test(item.code) ? "tsx" : "jsx");
+const fenceFor = (path: string, kind: Item["kind"]) => {
+  const ext = path.split(".").pop()!.toLowerCase();
+  return ["tsx", "ts", "jsx", "js", "css", "html", "json"].includes(ext) ? ext : kind === "html" ? "html" : "tsx";
+};
 
 /** A ready-to-paste prompt: hand a component to Claude Code with the context it needs. */
-export function claudePrompt(item: Item) {
+export async function claudePrompt(item: Item) {
+  const src = peekSource(item.id) ?? (await getSource(item.id));
+  const code = allCode(src);
   const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
-  const deps = [...new Set([...item.code.matchAll(/from\s+["']([^"'./][^"']*)["']/g)].map((m) => m[1].split("/").slice(0, m[1].startsWith("@") ? 2 : 1).join("/")))].filter(
+  const deps = [...new Set([...code.matchAll(/from\s+["']([^"'./][^"']*)["']/g)].map((m) => m[1].split("/").slice(0, m[1].startsWith("@") ? 2 : 1).join("/")))].filter(
     (d) => d !== "react" && d !== "react-dom",
   );
   return [
@@ -41,16 +49,15 @@ export function claudePrompt(item: Item) {
     item.tags.length ? `Tags: ${item.tags.map((t) => "#" + t).join(" ")}` : "",
     item.notes ? `Notes: ${item.notes}` : "",
     "",
-    "```" + fence(item),
-    item.code,
-    "```",
+    src.files.length > 1 ? `It has ${src.files.length} files; the first one is the entry.` : "",
+    ...src.files.flatMap((f) => [src.files.length > 1 ? `\n${f.path}` : "", "```" + fenceFor(f.path, item.kind), f.code.trimEnd(), "```"]),
   ]
     .filter((l, i, a) => l !== "" || a[i - 1] !== "")
     .join("\n");
 }
 
 export async function copyForClaude(item: Item) {
-  if (await writeClipboard(claudePrompt(item))) {
+  if (await writeClipboard(await claudePrompt(item))) {
     markUsed(item.id);
     toast("Prompt copied for Claude", "Paste it into Claude Code to build it in your project.");
   } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");

@@ -55,7 +55,7 @@ function idx(item: Item, roomName: string): Indexed {
       tags: item.tags,
       room: roomName.toLowerCase(),
       notes: item.notes.toLowerCase(),
-      code: item.code.toLowerCase(),
+      code: item.words,
       stamp: item.updatedAt,
     };
     index.set(item, e);

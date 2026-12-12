@@ -51,7 +51,7 @@ export default function App() {
   // paste code anywhere: straight into the add form
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (overlayOpen() || (e.target as HTMLElement)?.closest("input,textarea,[contenteditable]")) return;
+      if (overlayOpen() || (e.target as HTMLElement)?.closest?.("input,textarea,[contenteditable]")) return;
       const text = e.clipboardData?.getData("text") ?? "";
       if (text.length > 40 && /[<>{}]/.test(text)) {
         const u = getUi();

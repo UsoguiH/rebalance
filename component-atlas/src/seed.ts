@@ -1,9 +1,10 @@
 import type { Item } from "./types";
+import type { Draft } from "./lib/store";
 
 // Starter pack: one or two real, animated components per room so the world
 // isn't empty on first launch. Each one previews live with framer-motion + Tailwind.
 
-type Seed = Partial<Item> & { code: string };
+type Seed = Draft & { code: string };
 
 const S: Seed[] = [
   {
@@ -835,7 +836,7 @@ export default function DraggableBottomSheet() {
   },
 ];
 
-export async function starterPack(): Promise<Partial<Item>[]> {
+export async function starterPack(): Promise<Draft[]> {
   const now = Date.now();
   // Stagger timestamps so "recent" ordering looks natural.
   return S.map((s, i) => ({ ...s, createdAt: now - i * 3600_000, updatedAt: now - i * 3600_000 }));
@@ -846,8 +847,8 @@ const COLORS = ["violet", "indigo", "sky", "cyan", "emerald", "lime", "amber", "
 const EXTRA_TAGS = ["mobile", "desktop", "ios", "android", "saas", "fintech", "health", "travel", "ecommerce", "social", "minimal", "playful", "corporate", "rtl"];
 
 /** Generates many varied copies of the starter pack: proves search stays instant at 1000+. */
-export function stressPack(count: number): Partial<Item>[] {
-  const out: Partial<Item>[] = [];
+export function stressPack(count: number): Draft[] {
+  const out: Draft[] = [];
   const now = Date.now();
   for (let n = 0; n < count; n++) {
     const base = S[n % S.length];

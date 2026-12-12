@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
 import { buildSrcDoc, compilerReady, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
+import { allCode, getSource } from "../lib/source";
 import { POSTER_DIMS } from "../lib/posters";
 import { isLite } from "../lib/perf";
 import type { Item } from "../types";
@@ -57,9 +58,10 @@ export function LiveThumb({ item, bg, onStop }: { item: Item; bg: PreviewBg; onS
     window.addEventListener("message", on);
     const fallback = setTimeout(() => setReady(true), 2500);
     (async () => {
-      const css = await tailwindFor(item.code);
+      const src = await getSource(item.id);
+      const css = await tailwindFor(allCode(src));
       await compilerReady;
-      if (!off) setDoc(buildSrcDoc(item, { bg, token, thumb: true, css }));
+      if (!off) setDoc(buildSrcDoc(item, src.files, { bg, token, thumb: true, css }));
     })();
     return () => {
       off = true;

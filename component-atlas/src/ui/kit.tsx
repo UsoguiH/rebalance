@@ -113,6 +113,10 @@ const G: Record<string, string> = {
   zoomIn: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M11 8v6M8 11h6",
   zoomOut: "M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4M8 11h6",
   sidebar: "M4 5h16v14H4zM9.5 5v14",
+  file: "M14 3H6v18h12V7zM14 3v4h4M9 13h6M9 17h4",
+  folder: "M3 6.5h6l2 2.5h10V19H3z",
+  zip: "M14 3H6v18h12V7zM14 3v4h4M11 6h1M11 9h1M11 12h1M10.5 15h2v3h-2z",
+  paste: "M9 4h6v3H9zM15 5.5h3V21H6V5.5h3",
 };
 
 export function Glyph({

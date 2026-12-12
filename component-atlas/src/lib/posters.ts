@@ -5,6 +5,7 @@
 import { useEffect, useState } from "react";
 import { buildSrcDoc, compilerReady, type PreviewBg } from "./preview";
 import { tailwindFor } from "./tailwind";
+import { allCode, getSource } from "./source";
 import type { Item, Viewport } from "../types";
 import { cores, isLite } from "./perf";
 
@@ -193,7 +194,8 @@ async function run(job: Job) {
 let seq = 0;
 async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
   const dims = POSTER_DIMS[item.viewport];
-  const css = await tailwindFor(item.code);
+  const src = await getSource(item.id);
+  const css = await tailwindFor(allCode(src));
   const token = `poster${++seq}`;
   const frame = document.createElement("iframe");
   frame.setAttribute("sandbox", "allow-scripts allow-same-origin");
@@ -225,7 +227,7 @@ async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
     }, 7000);
   });
   await compilerReady;
-  frame.srcdoc = buildSrcDoc(item, { bg, token, thumb: true, css });
+  frame.srcdoc = buildSrcDoc(item, src.files, { bg, token, thumb: true, css });
   document.body.appendChild(frame);
   try {
     const ok = await ready;

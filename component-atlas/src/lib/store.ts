@@ -1,9 +1,10 @@
 import { useSyncExternalStore } from "react";
 import { DEFAULT_ROOMS, LOBBY_ID } from "../rooms";
-import type { Item, Room } from "../types";
+import type { Item, Room, Source, SourceFile } from "../types";
 import * as db from "./db";
 import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewport, hashCode, normaliseTag } from "./classify";
 import type { PreviewBg } from "./preview";
+import { dropSources, putSources, wordsOf } from "./source";
 
 export interface Toast {
   id: number;
@@ -100,16 +101,17 @@ function milestoneLine(n: number) {
 // ---------- boot ----------
 
 let booted = false;
-export async function boot(seed: () => Promise<Partial<Item>[]>) {
+export async function boot(seed: () => Promise<Draft[]>) {
   if (booted) return; // StrictMode runs effects twice in dev
   booted = true;
   try {
-    const [items, customRooms, settings, seeded] = await Promise.all([
-      db.getAll<Item>("items"),
+    const [stored, customRooms, settings, seeded] = await Promise.all([
+      db.getAll<Item & { code?: string }>("items"),
       db.getAll<Room>("rooms"),
       db.getMeta<Settings>("settings"),
       db.getMeta<boolean>("seeded"),
     ]);
+    const items = await migrate(stored);
     set({ items, customRooms, settings: { ...state.settings, ...settings }, seeded: !!seeded, ready: true });
     if (!seeded && items.length === 0) {
       const starter = await seed();
@@ -124,60 +126,109 @@ export async function boot(seed: () => Promise<Partial<Item>[]>) {
   }
 }
 
+/** v1 kept each component's code inside the list. Move it to its own store, once, keeping everything. */
+async function migrate(stored: (Item & { code?: string })[]): Promise<Item[]> {
+  const old = stored.filter((i) => typeof i.code === "string");
+  if (!old.length) return stored;
+  const sources: Source[] = [];
+  const fixed = stored.map((i) => {
+    if (typeof i.code !== "string") return i;
+    const { code, ...rest } = i;
+    const files = [{ path: fileNameFor(rest.name, rest.kind), code }];
+    sources.push({ id: i.id, files });
+    return { ...rest, words: wordsOf(files), files: 1 } as Item;
+  });
+  await putSources(sources);
+  await db.putMany("items", fixed.filter((i) => old.some((o) => o.id === i.id)));
+  return fixed;
+}
+
+/** A useful name from a file's path: Button.tsx → Button; src/pricing/index.tsx → pricing. */
+function nameFromPath(path: string) {
+  const parts = path.split("/").filter(Boolean);
+  for (let i = parts.length - 1; i >= 0; i--) {
+    const n = parts[i].replace(/\.[^.]+$/, "");
+    if (!/^(component|index|app|page|main|file\d*|src|app|components|ui)$/i.test(n)) return n;
+  }
+  return undefined;
+}
+
+function fileNameFor(name: string, kind: Item["kind"]) {
+  const base = name.replace(/[^A-Za-z0-9]+(.)?/g, (_m, c: string | undefined) => (c ? c.toUpperCase() : "")).replace(/^./, (c) => c.toUpperCase()) || "Component";
+  return base + (kind === "html" ? ".html" : ".tsx");
+}
+
+/** What can be added: plain code (one file) or several files. */
+export type Draft = Partial<Omit<Item, "files">> & { code?: string; files?: SourceFile[] };
+
+/** One file's hash stays the plain code's hash (so saved pictures still match); several files hash together. */
+export const hashFiles = (files: SourceFile[]) => (files.length === 1 ? hashCode(files[0].code) : hashCode(files.map((f) => `${f.path}\n${f.code}`).join("\n\u0000")));
+
 // ---------- items ----------
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 /** Fill in everything we can infer from code alone. */
-export function prepareItem(partial: Partial<Item> & { code: string }, fileName?: string): Item {
-  const code = partial.code.replace(/\r\n/g, "\n");
+export function prepareItem(partial: Draft, fileName?: string): { item: Item; source: Source } {
+  const raw: SourceFile[] = partial.files?.length ? partial.files : [{ path: fileName ?? "", code: partial.code ?? "" }];
+  const files0 = raw.map((f) => ({ path: f.path, code: f.code.replace(/\r\n/g, "\n") }));
+  const code = files0[0].code;
   const kind = partial.kind ?? detectKind(code);
-  const name = partial.name?.trim() || detectName(code, fileName);
+  const name = partial.name?.trim() || detectName(code, fileName ?? nameFromPath(files0[0].path));
+  const files = files0.map((f, i) => (f.path ? f : { ...f, path: i === 0 ? fileNameFor(name, kind) : `file${i + 1}.tsx` }));
   const { all: rooms, map } = allRooms();
   const known = partial.room && (partial.room === LOBBY_ID || map.has(partial.room));
   const room = known ? partial.room! : guessRooms(code, name, rooms)[0]?.room.id ?? LOBBY_ID;
   const now = Date.now();
-  return {
-    id: partial.id ?? uid(),
+  const id = partial.id ?? uid();
+  const item: Item = {
+    id,
     name,
     room,
     tags: [...new Set((partial.tags ?? guessTags(code, kind)).map(normaliseTag).filter(Boolean))],
-    code,
+    words: wordsOf(files),
+    files: files.length,
     kind,
     layout: partial.layout ?? (kind === "html" ? "full" : guessLayout(code)),
     viewport: partial.viewport ?? guessViewport(code, map.get(room)),
     notes: partial.notes ?? "",
     favorite: partial.favorite ?? false,
     uses: partial.uses ?? 0,
-    hash: hashCode(code),
+    hash: hashFiles(files),
     createdAt: partial.createdAt ?? now,
     updatedAt: partial.updatedAt ?? now,
     openedAt: partial.openedAt ?? 0,
   };
+  return { item, source: { id, files } };
 }
 
-export function findDuplicate(code: string, ignoreId?: string) {
-  const h = hashCode(code);
+export function findDuplicate(codeOrFiles: string | SourceFile[], ignoreId?: string) {
+  const h = typeof codeOrFiles === "string" ? hashCode(codeOrFiles) : hashFiles(codeOrFiles);
   return state.items.find((i) => i.hash === h && i.id !== ignoreId);
 }
 
-export function addItems(partials: (Partial<Item> & { code?: string })[], opts: { silent?: boolean; allowDuplicates?: boolean } = {}) {
+export function addItems(partials: Draft[], opts: { silent?: boolean; allowDuplicates?: boolean } = {}) {
   const known = new Set(state.items.map((i) => i.hash));
   const fresh: Item[] = [];
+  const sources: Source[] = [];
   let duplicates = 0;
   for (const p of partials) {
-    if (!p.code?.trim()) continue;
-    const item = prepareItem(p as Partial<Item> & { code: string });
+    if (!p.files?.some((f) => f.code.trim()) && !p.code?.trim()) continue;
+    const { item, source } = prepareItem(p);
     if (!opts.allowDuplicates && known.has(item.hash)) {
       duplicates++;
       continue;
     }
     known.add(item.hash);
     fresh.push(item);
+    sources.push(source);
   }
   const before = state.items.length;
   set({ items: [...fresh, ...state.items] });
-  db.putMany("items", fresh).catch(saveFailed);
+  // code first, so a card never points at code that isn't there yet
+  putSources(sources)
+    .then(() => db.putMany("items", fresh))
+    .catch(saveFailed);
   if (!opts.silent) celebrate(before, state.items.length);
   return { added: fresh, duplicates };
 }
@@ -187,7 +238,6 @@ export function updateItem(id: string, patch: Partial<Item>) {
   const items = state.items.map((i) => {
     if (i.id !== id) return i;
     const next = { ...i, ...patch };
-    if (patch.code !== undefined) next.hash = hashCode(patch.code);
     if (patch.tags) next.tags = [...new Set(patch.tags.map(normaliseTag).filter(Boolean))];
     // Metadata-only touches (opened, copied) don't count as edits.
     const touchOnly = Object.keys(patch).every((k) => k === "openedAt" || k === "uses");
@@ -196,11 +246,7 @@ export function updateItem(id: string, patch: Partial<Item>) {
     return next;
   });
   if (!changed) return;
-  if (patch.code !== undefined && state.broken.has(id)) {
-    const broken = new Set(state.broken);
-    broken.delete(id);
-    set({ items, broken });
-  } else set({ items });
+  set({ items });
   db.putMany("items", [changed]).catch(saveFailed);
 }
 
@@ -209,6 +255,11 @@ export function deleteItems(ids: string[]) {
   const removed = state.items.filter((i) => gone.has(i.id));
   set({ items: state.items.filter((i) => !gone.has(i.id)) });
   db.deleteMany("items", ids).catch(saveFailed);
+  // the code stays a while, so Undo can bring the component back whole
+  setTimeout(() => {
+    const still = new Set(state.items.map((i) => i.id));
+    dropSources(ids.filter((id) => !still.has(id))).catch(() => {});
+  }, 30_000);
   return removed;
 }
 
@@ -276,14 +327,19 @@ export function setSettings(patch: Partial<Settings>) {
 
 export interface Backup {
   app: "component-atlas";
-  version: 1;
+  version: 1 | 2;
   exportedAt: string;
   rooms: Room[];
-  items: Item[];
+  items: Draft[];
 }
 
-export function exportBackup(items = state.items) {
-  const data: Backup = { app: "component-atlas", version: 1, exportedAt: new Date().toISOString(), rooms: state.customRooms, items };
+export async function exportBackup(items = state.items) {
+  const all = new Map((await db.getAll<Source>("code")).map((s) => [s.id, s]));
+  const full: Draft[] = items.map((i) => {
+    const { files: _n, words: _w, ...rest } = i;
+    return { ...rest, files: all.get(i.id)?.files ?? [] };
+  });
+  const data: Backup = { app: "component-atlas", version: 2, exportedAt: new Date().toISOString(), rooms: state.customRooms, items: full };
   const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -304,7 +360,7 @@ export function importBackup(data: Backup) {
 
 export async function wipeAll() {
   set({ items: [], customRooms: [], broken: new Set() });
-  await Promise.all([db.clear("items"), db.clear("rooms")]);
+  await Promise.all([db.clear("items"), db.clear("rooms"), db.clear("code")]);
 }
 
 function saveFailed(e: unknown) {

@@ -31,6 +31,7 @@ import {
 } from "../lib/ui";
 import { holdPosters, usePoster, warmPosters } from "../lib/posters";
 import { tailwindFor } from "../lib/tailwind";
+import { allCode, getSource } from "../lib/source";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
@@ -1103,7 +1104,7 @@ const ScreenCard = memo(function ScreenCard({
         aria-label={`Open ${item.name}`}
         className="atlas-press"
         onPointerDown={(e) => {
-          tailwindFor(item.code); // warm the page up before the finger lifts
+          getSource(item.id).then((s) => tailwindFor(allCode(s))); // warm the page up before the finger lifts
           if (e.button !== 0) return;
           const x = e.clientX,
             y = e.clientY;

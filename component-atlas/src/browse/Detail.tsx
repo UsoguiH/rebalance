@@ -8,7 +8,8 @@ import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { LOBBY_ID } from "../rooms";
 import { FONT, useWide, W_UI } from "../ui/kit";
-import type { Item, Viewport } from "../types";
+import type { Item, SourceFile, Viewport } from "../types";
+import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
 import { surprise } from "./Menu";
 
@@ -44,6 +45,8 @@ function Page({ item }: { item: Item }) {
   const [frame, setFrame] = useState(true);
   const [panel, setPanel] = useState(true);
   const [run, setRun] = useState(0); // bump to replay
+  const src = useSource(item);
+  const files = src?.files ?? null;
   useEffect(() => {
     setDevice(item.viewport);
     setTab("preview");
@@ -81,11 +84,11 @@ function Page({ item }: { item: Item }) {
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
-                  <Stage item={item} bg={bg} device={device} size={size} frame={frame} run={run} wide={wide} />
+                  <Stage item={item} files={files} bg={bg} device={device} size={size} frame={frame} run={run} wide={wide} />
                 </motion.div>
               ) : (
                 <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
-                  <CodeView item={item} wide={wide} />
+                  <CodeView item={item} files={files} wide={wide} />
                 </motion.div>
               )}
             </AnimatePresence>
@@ -106,7 +109,7 @@ function Page({ item }: { item: Item }) {
                 <Round label="Another random component" onClick={() => surprise()} name="dice" />
                 <Round label="Replay" onClick={() => setRun((n) => n + 1)} name="play" />
                 <Round label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "bookmarkFill" : "bookmark"} />
-                <Round label="Open on its own" onClick={() => openInNewTab(item, bg)} name="link" />
+                <Round label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="link" />
               </div>
             )}
           </div>
@@ -136,7 +139,25 @@ function Page({ item }: { item: Item }) {
 }
 
 // ---------- preview stage ----------
-function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: PreviewBg; device: Viewport; size: number; frame: boolean; run: number; wide: boolean }) {
+function Stage({
+  item,
+  files,
+  bg,
+  device,
+  size,
+  frame,
+  run,
+  wide,
+}: {
+  item: Item;
+  files: SourceFile[] | null;
+  bg: PreviewBg;
+  device: Viewport;
+  size: number;
+  frame: boolean;
+  run: number;
+  wide: boolean;
+}) {
   const box = useRef<HTMLDivElement>(null);
   const [room, setRoom] = useState({ w: 600, h: 600 });
   const [css, setCss] = useState<string | null>(null);
@@ -153,11 +174,11 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
   useEffect(() => {
     let on = true;
     setCss(null);
-    Promise.all([tailwindFor(item.code), compilerReady]).then(([c]) => on && setCss(c));
+    if (files) Promise.all([tailwindFor(allCode({ id: item.id, files })), compilerReady]).then(([c]) => on && setCss(c));
     return () => {
       on = false;
     };
-  }, [item.code]);
+  }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setReady(false);
     const on = (e: MessageEvent) => {
@@ -178,7 +199,7 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
   const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 72) / (vp.h + bezel * 2), 1);
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
-  const srcDoc = useMemo(() => (css === null ? "" : buildSrcDoc(item, { bg, css, token })), [item, bg, css, token]);
+  const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
   const poster = usePoster(device === item.viewport ? item : undefined, bg, 3);
 
   return (
@@ -223,9 +244,13 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
 }
 
 // ---------- code ----------
-function CodeView({ item, wide }: { item: Item; wide: boolean }) {
-  const lines = useMemo(() => highlight(item.code), [item.code]);
-  const file = (item.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "component") + (item.kind === "html" ? ".html" : ".tsx");
+function CodeView({ item, files, wide }: { item: Item; files: SourceFile[] | null; wide: boolean }) {
+  const [pick, setPick] = useState(0);
+  useEffect(() => setPick(0), [item.id]);
+  const list = files ?? [];
+  const cur = list[Math.min(pick, list.length - 1)];
+  const lines = useMemo(() => highlight(cur?.code ?? ""), [cur]);
+  const file = list.length > 1 ? `${list.length} files` : (cur?.path.split("/").pop() ?? "");
   return (
     <div style={{ position: "absolute", inset: 0, background: C.stage, padding: wide ? "68px 18px 18px" : "60px 8px 8px" }}>
       <div style={{ height: "100%", borderRadius: wide ? 24 : 18, background: "var(--surface)", boxShadow: "var(--ring)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
@@ -239,7 +264,41 @@ function CodeView({ item, wide }: { item: Item; wide: boolean }) {
             <Ico name="copy" size={15} /> Copy
           </button>
         </div>
-        <div style={{ flex: 1, overflow: "auto", padding: "14px 0" }}>
+        {list.length > 1 && (
+          <div role="tablist" aria-label="Files" style={{ display: "flex", gap: 4, padding: "8px 10px", overflowX: "auto", borderBottom: `1px solid ${C.line}`, flex: "none", scrollbarWidth: "none" }}>
+            {list.map((f, i) => {
+              const on = f === cur;
+              return (
+                <button
+                  key={f.path}
+                  role="tab"
+                  aria-selected={on}
+                  title={f.path}
+                  onClick={() => setPick(i)}
+                  style={{
+                    flex: "none",
+                    height: 32,
+                    padding: "0 12px",
+                    borderRadius: 10,
+                    border: "none",
+                    background: on ? C.row : "transparent",
+                    color: on ? C.ink : C.sub,
+                    fontFamily: MONO,
+                    fontSize: 12.5,
+                    cursor: "pointer",
+                    display: "flex",
+                    alignItems: "center",
+                    gap: 6,
+                  }}
+                >
+                  {i === 0 && <span style={{ width: 6, height: 6, borderRadius: 9, background: "#4cc95e" }} aria-label="entry" />}
+                  {f.path.split("/").pop()}
+                </button>
+              );
+            })}
+          </div>
+        )}
+        <div key={cur?.path} style={{ flex: 1, overflow: "auto", padding: "14px 0" }}>
           <pre style={{ margin: 0, fontFamily: MONO, fontSize: wide ? 13 : 12, lineHeight: 1.65, color: "var(--code-ink)", tabSize: 2 }}>
             {lines.map((l, i) => (
               <div key={i} style={{ display: "flex", paddingRight: 18 }}>

@@ -1,14 +1,15 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { addItems, addRoom, allRooms, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
-import { compileReact } from "../lib/preview";
+import { compileProblem } from "../lib/preview";
+import { connected, eachOnItsOwn, genericName, kindOf, prettyLabel, orderFiles, readDrop, readPicked, sizeLabel, splitPaste, type Picked } from "../lib/files";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
 import { FONT, Glyph, W_UI } from "./kit";
 import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
-import type { Viewport } from "../types";
+import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
 // a plain title, a line of help, and one white button. Large type, large targets, and
@@ -149,14 +150,12 @@ function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; la
   );
 }
 
-/** React code that won't compile is caught before it reaches a shelf. */
-function codeProblem(code: string): string | null {
-  if (!code.trim()) return null;
-  const it = prepareItem({ code });
-  if (it.kind !== "react") return null;
-  const r = compileReact(code);
-  const err = r.js || !r.error?.includes("still loading") ? r.error : null;
-  return err ? err.split("\n")[0].slice(0, 110) : null;
+/** Code that won't compile is caught before it reaches a shelf. */
+function codeProblem(files: SourceFile[]): string | null {
+  if (!files.some((f) => f.code.trim())) return null;
+  if ((kindOf(files) ?? prepareItem({ files }).item.kind) !== "react") return null;
+  const err = compileProblem(files);
+  return err ? err.split("\n")[0].slice(0, 140) : null;
 }
 
 const close = () => setUi({ sheet: null });
@@ -198,33 +197,83 @@ function BuildSheet() {
 }
 
 // ---------- add a component ----------
+// One sheet for every way code arrives: typed or pasted (one file, or many in Markdown blocks or
+// under "// path" lines), chosen files, a folder, a .zip, or files dropped on it.
+const canPickFolder = typeof document !== "undefined" && "webkitdirectory" in document.createElement("input") && !touch;
+
 function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: string }) {
   const custom = useStore((s) => s.customRooms);
   const rooms = useMemo(() => allRooms().all, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
-  const [code, setCode] = useState(presetCode ?? "");
+  const [code, setCode] = useState("");
+  const [path, setPath] = useState(""); // the file name of a single chosen file
+  const [label, setLabel] = useState(""); // the folder or .zip it came from
+  const [files, setFiles] = useState<SourceFile[]>([]); // several files: shown as a list instead of the box
+  const [together, setTogether] = useState(true);
   const [name, setName] = useState("");
   const [tried, setTried] = useState(false);
   const [dupe, setDupe] = useState<string | null>(null);
+  const [over, setOver] = useState(false);
   const box = useRef<MdTextField | null>(null);
-  const guess = useMemo(() => (code.trim() ? prepareItem({ code }) : null), [code]);
-  // it goes where you are, or where the code says it belongs; move it later from its page
+  const pickFiles = useRef<HTMLInputElement>(null);
+  const pickFolder = useRef<HTMLInputElement>(null);
+
+  /** Take whatever arrived: text is split into files when it holds several. */
+  const takeText = (text: string) => {
+    setDupe(null);
+    setLabel("");
+    const split = splitPaste(text);
+    if (split.length > 1) {
+      setFiles(split);
+      setTogether(true); // pasted together: most likely one component
+      setCode("");
+    } else {
+      setFiles([]);
+      setPath(split[0].path);
+      setCode(split[0].path ? split[0].code : text);
+    }
+  };
+  const takeFiles = ({ files: got, skipped, label: from }: Picked) => {
+    setDupe(null);
+    setLabel(from ?? "");
+    if (!got.length) return oops("No code found", skipped ? `We skipped ${skipped} file${skipped === 1 ? "" : "s"} that aren't code (or were too big).` : "Choose .tsx, .jsx, .ts, .js, .html or .css files, or a .zip of them.");
+    if (got.length === 1) {
+      setFiles([]);
+      setPath(got[0].path);
+      setCode(got[0].code);
+    } else {
+      setFiles(got);
+      setTogether(connected(got));
+      setCode("");
+    }
+    if (skipped) toast(`Skipped ${skipped} file${skipped === 1 ? "" : "s"}`, "Only code files are kept.", "warn");
+  };
+  useEffect(() => {
+    if (presetCode) takeText(presetCode);
+  }, [presetCode]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  const multi = files.length > 1;
+  const current: SourceFile[] = multi ? files : [{ path, code }];
+  const scripts = multi ? eachOnItsOwn(files) : [];
+  const separate = multi && !together && scripts.length > 1;
+  const guess = useMemo(() => (current.some((f) => f.code.trim()) ? prepareItem({ files: current, kind: kindOf(current) }).item : null), [files, code]); // eslint-disable-line react-hooks/exhaustive-deps
+  // "App" says little: the folder or .zip name says more
+  const autoName = guess && genericName(guess.name) && label ? prettyLabel(label) : guess?.name;
   const room = preset ?? guess?.room ?? rooms[0]?.id;
   const roomInfo = rooms.find((r) => r.id === room);
+  const empty = !current.some((f) => f.code.trim());
   const codeError = dupe
     ? `This one is already saved in ${dupe}.`
-    : tried && !code.trim()
+    : tried && empty
       ? "Paste the code here first, then press Add."
-      : tried
-        ? codeProblem(code)
+      : tried && !separate
+        ? codeProblem(current)
         : null;
 
   const paste = async () => {
     try {
       const text = await navigator.clipboard.readText();
-      if (text.trim()) {
-        setCode(text);
-        setDupe(null);
-      } else oops("Nothing copied yet", "Copy the code first, then press Paste again.");
+      if (text.trim()) takeText(text);
+      else oops("Nothing copied yet", "Copy the code first, then press Paste again.");
     } catch {
       box.current?.focus();
       oops("Paste it by hand", "Press and hold the Code box, then choose Paste.");
@@ -233,46 +282,181 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 
   const submit = () => {
     setTried(true);
-    if (!code.trim() || codeProblem(code) || !room) return;
-    const { added, duplicates } = addItems([{ code, name: name.trim() || undefined, room }]);
+    if (empty || !room) return;
+    if (separate) {
+      const { added, duplicates } = addItems(scripts.map((f) => ({ files: f, room })));
+      if (!added.length) return setDupe(duplicates ? "this library" : null);
+      toast(`${added.length} components added`, duplicates ? `${duplicates} were already saved` : undefined, "ok");
+      return enterRoom(room);
+    }
+    if (codeProblem(current)) return;
+    const { added, duplicates } = addItems([{ files: current, kind: kindOf(current), name: name.trim() || autoName, room }]);
     if (!added.length) {
-      if (duplicates) setDupe(allRooms().map.get(findDuplicate(code)?.room ?? "")?.name ?? "another warehouse");
+      if (duplicates) setDupe(allRooms().map.get(findDuplicate(multi ? files : code.replace(/\r\n/g, "\n"))?.room ?? "")?.name ?? "another warehouse");
       return;
     }
-    toast(`${added[0].name} added`, undefined, "ok");
+    toast(`${added[0].name} added`, multi ? `${files.length} files` : undefined, "ok");
     enterRoom(room, added[0].id);
   };
+
+  const removeFile = (i: number) => {
+    const next = files.filter((_, j) => j !== i);
+    if (next.length === 1) {
+      setFiles([]);
+      setPath(next[0].path);
+      setCode(next[0].code);
+    } else setFiles(i === 0 ? orderFiles(next) : next);
+  };
+  const makeMain = (i: number) => setFiles([files[i], ...files.filter((_, j) => j !== i)]);
+
+  const smallBtn = { flex: 1, minWidth: 0, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 } as const;
 
   return (
     <BottomSheet
       icon={<Badge><J name="upload" size={32} /></Badge>}
       title="Add a component"
-      text="Paste the code. We name it and put it away for you."
-      primary={{ label: roomInfo ? `Add to ${roomInfo.name}` : "Add", run: submit }}
+      text={multi ? "We keep the files together and run them as one." : "Paste the code, or choose files. One file or many."}
+      primary={{ label: separate ? `Add ${scripts.length} components` : roomInfo ? `Add to ${roomInfo.name}` : "Add", run: submit }}
       onClose={close}
     >
-      <div style={{ height: 22 }} />
-      <MdField
-        label="Code"
-        value={code}
-        onChange={(v) => {
-          setCode(v);
-          setDupe(null);
+      <div
+        onDragOver={(e) => {
+          if (![...e.dataTransfer.types].includes("Files")) return;
+          e.preventDefault();
+          setOver(true);
         }}
-        error={codeError}
-        multiline
-        rows={5}
-        mono
-        autoFocus={!touch && !presetCode}
-        inputRef={box}
-      />
-      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
-        <Glyph name="copy" size={20} stroke={2.2} /> Paste what I copied
-      </motion.button>
-      {gap}
-      <MdField label="Name" value={name} onChange={setName} hint={guess?.name ? `Leave empty to use “${guess.name}”` : "You can leave this empty"} />
+        onDragLeave={(e) => e.currentTarget === e.target && setOver(false)}
+        onDrop={(e) => {
+          if (!e.dataTransfer.files.length && !e.dataTransfer.items.length) return;
+          e.preventDefault();
+          setOver(false);
+          readDrop(e.dataTransfer).then(takeFiles, () => oops("Couldn't read that", "Try choosing the files instead."));
+        }}
+        style={{ position: "relative", marginTop: 22, borderRadius: 18, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}
+      >
+        {multi ? (
+          <FileList files={files} error={codeError} onRemove={removeFile} onMain={makeMain} onClear={() => (setFiles([]), setCode(""), setPath(""))} />
+        ) : (
+          <MdField
+            label="Code"
+            value={code}
+            onChange={(v) => {
+              // a paste that holds several files turns into the file list at once
+              if (v.length - code.length > 40 && splitPaste(v).length > 1) takeText(v);
+              else {
+                setCode(v);
+                setDupe(null);
+              }
+            }}
+            error={codeError}
+            multiline
+            rows={5}
+            mono
+            autoFocus={!touch && !presetCode}
+            inputRef={box}
+          />
+        )}
+      </div>
 
+      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
+        <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={smallBtn}>
+          <Glyph name="paste" size={19} stroke={2.1} /> Paste
+        </motion.button>
+        <motion.button type="button" onClick={() => pickFiles.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
+          <Glyph name="file" size={19} stroke={2.1} /> Files
+        </motion.button>
+        {canPickFolder && (
+          <motion.button type="button" onClick={() => pickFolder.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
+            <Glyph name="folder" size={19} stroke={2.1} /> Folder
+          </motion.button>
+        )}
+      </div>
+      <p style={{ margin: "10px 6px 0", fontSize: 14, lineHeight: 1.4, color: C.sub }}>
+        Several files work too: choose them, a .zip{canPickFolder ? ", a folder, or drop them here" : ""}, or paste them as Markdown code blocks.
+      </p>
+      <input
+        ref={pickFiles}
+        type="file"
+        multiple
+        hidden
+        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.zip,text/*,application/zip"
+        onChange={(e) => {
+          const list = [...(e.target.files ?? [])];
+          e.target.value = "";
+          if (list.length) readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another file."));
+        }}
+      />
+      {canPickFolder && (
+        <input
+          ref={pickFolder}
+          type="file"
+          hidden
+          {...({ webkitdirectory: "" } as object)}
+          onChange={(e) => {
+            const list = [...(e.target.files ?? [])];
+            e.target.value = "";
+            if (list.length) readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another folder."));
+          }}
+        />
+      )}
+
+      {multi && scripts.length > 1 && (
+        <>
+          <Label>How should we add them?</Label>
+          <div style={{ display: "grid", gap: 8 }}>
+            <Choice on={together} icon={<Glyph name="layers" size={22} />} label="One component" onClick={() => setTogether(true)} />
+            <Choice on={!together} icon={<Glyph name="grid" size={22} />} label={`${scripts.length} separate components`} onClick={() => setTogether(false)} />
+          </div>
+        </>
+      )}
+      {!separate && (
+        <>
+          {gap}
+          <MdField label="Name" value={name} onChange={setName} hint={autoName ? `Leave empty to use “${autoName}”` : "You can leave this empty"} />
+        </>
+      )}
     </BottomSheet>
+  );
+}
+
+/** The files of one component: the first is the main one (it is what runs). */
+function FileList({ files, error, onRemove, onMain, onClear }: { files: SourceFile[]; error: string | null; onRemove: (i: number) => void; onMain: (i: number) => void; onClear: () => void }) {
+  return (
+    <div>
+      <div style={{ borderRadius: 16, background: C.field, padding: 6, boxShadow: error ? `inset 0 0 0 2px ${C.red}` : undefined }}>
+        <div style={{ display: "flex", alignItems: "center", padding: "6px 8px 8px 12px", fontSize: 14, color: C.sub }}>
+          <span style={{ flex: 1 }}>{files.length} files</span>
+          <button type="button" onClick={onClear} style={{ border: "none", background: "none", color: C.sub, fontSize: 14, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", padding: "4px 6px" }}>
+            Clear
+          </button>
+        </div>
+        <div style={{ maxHeight: 236, overflowY: "auto", display: "grid", gap: 2 }}>
+          {files.map((f, i) => (
+            <div key={f.path + i} style={{ display: "flex", alignItems: "center", gap: 10, minHeight: 48, padding: "0 4px 0 12px", borderRadius: 12, background: i === 0 ? C.sheet : "transparent" }}>
+              <Glyph name="file" size={18} stroke={2} style={{ color: C.sub, flex: "none" }} />
+              <span style={{ flex: 1, minWidth: 0, display: "grid" }}>
+                <span style={{ fontFamily: "var(--font-mono)", fontSize: 13.5, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap", direction: "rtl", textAlign: "left" }} title={f.path}>
+                  {"‎" + f.path}
+                </span>
+                <span style={{ fontSize: 12.5, color: C.sub }}>
+                  {i === 0 ? "Main file · " : ""}
+                  {sizeLabel(f.code)}
+                </span>
+              </span>
+              {i !== 0 && /\.(tsx|jsx|ts|js|html?)$/i.test(f.path) && (
+                <button type="button" onClick={() => onMain(i)} style={{ flex: "none", height: 32, padding: "0 10px", borderRadius: 10, border: "none", background: "transparent", color: C.sub, fontSize: 13, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}>
+                  Make main
+                </button>
+              )}
+              <button type="button" aria-label={`Remove ${f.path}`} onClick={() => onRemove(i)} style={{ flex: "none", width: 36, height: 36, borderRadius: 10, border: "none", background: "transparent", color: C.sub, cursor: "pointer", display: "grid", placeItems: "center" }}>
+                <Glyph name="close" size={16} stroke={2.4} />
+              </button>
+            </div>
+          ))}
+        </div>
+      </div>
+      {error && <div style={{ margin: "6px 14px 0", fontSize: 13.5, color: C.red }}>{error}</div>}
+    </div>
   );
 }
 

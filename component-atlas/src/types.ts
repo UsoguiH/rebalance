@@ -2,12 +2,24 @@ export type Kind = "react" | "html";
 export type Viewport = "mobile" | "tablet" | "desktop";
 export type Layout = "center" | "full";
 
+/** One file of a component. A component has one file or many; the first is the one that is shown. */
+export interface SourceFile {
+  path: string;
+  code: string;
+}
+/** The code of one component, kept apart from the list so the list stays small and opens fast. */
+export interface Source {
+  id: string;
+  files: SourceFile[];
+}
+
 export interface Item {
   id: string;
   name: string;
   room: string; // room id
   tags: string[];
-  code: string;
+  words: string; // a small summary of the code, for search
+  files: number; // how many files the component has
   kind: Kind;
   viewport: Viewport;
   layout: Layout;
