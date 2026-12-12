@@ -1,0 +1,488 @@
+import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { AnimatePresence, motion } from "framer-motion";
+import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
+import { setUi, useUi } from "../lib/ui";
+import { buildSrcDoc, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
+import { tailwindFor } from "../lib/tailwind";
+import { POSTER_DIMS } from "../lib/posters";
+import { copyCode, copyForClaude } from "../lib/actions";
+import { LOBBY_ID } from "../rooms";
+import { FONT, useWide } from "../ui/kit";
+import type { Item, Viewport } from "../types";
+import { Ico } from "./icons";
+
+// One component's page:
+//   a big grey stage with Preview / Code on top and replay · save · open below,
+//   a white control panel on the right (background, device, size, warehouse, saved),
+//   one black Copy code button, and the details underneath.
+
+const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", stage: "#f2f2f2", row: "#f4f4f5", line: "#ececec" };
+type Tab = "preview" | "code";
+
+export function Detail() {
+  const id = useUi((u) => u.fullId);
+  const item = useStore((s) => s.items.find((i) => i.id === id));
+  useEffect(() => {
+    if (!id) return;
+    markOpened(id);
+    const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setUi({ fullId: null }));
+    window.addEventListener("keydown", k, true);
+    return () => window.removeEventListener("keydown", k, true);
+  }, [id]);
+  return <AnimatePresence>{item && <Page key="detail" item={item} />}</AnimatePresence>;
+}
+
+function Page({ item }: { item: Item }) {
+  const wide = useWide();
+  const globalBg = useStore((s) => s.settings.bg);
+  const [tab, setTab] = useState<Tab>("preview");
+  const [bg, setBg] = useState<PreviewBg>(globalBg);
+  const [device, setDevice] = useState<Viewport>(item.viewport);
+  const [size, setSize] = useState(100);
+  const [frame, setFrame] = useState(true);
+  const [panel, setPanel] = useState(true);
+  const [run, setRun] = useState(0); // bump to replay
+  useEffect(() => {
+    setDevice(item.viewport);
+    setTab("preview");
+  }, [item.id, item.viewport]);
+  const close = () => setUi({ fullId: null });
+  const showPanel = panel || !wide;
+
+  return (
+    <motion.div
+      initial={{ opacity: 0 }}
+      animate={{ opacity: 1 }}
+      exit={{ opacity: 0 }}
+      transition={{ duration: 0.2 }}
+      style={{ position: "fixed", inset: 0, zIndex: 380, background: "#fff", overflowY: "auto", fontFamily: FONT, color: C.ink }}
+    >
+      <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
+        {/* the stage + panel */}
+        <motion.div
+          initial={{ y: 24, scale: 0.98, opacity: 0 }}
+          animate={{ y: 0, scale: 1, opacity: 1 }}
+          exit={{ y: 16, opacity: 0 }}
+          transition={{ type: "spring", stiffness: 380, damping: 34 }}
+          style={{
+            display: "flex",
+            flexDirection: wide ? "row" : "column",
+            gap: 6,
+            padding: 6,
+            borderRadius: wide ? 40 : 30,
+            background: C.stage,
+            boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.035)",
+            height: wide ? "min(780px, calc(100vh - 56px))" : undefined,
+          }}
+        >
+          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
+            <AnimatePresence mode="wait" initial={false}>
+              {tab === "preview" ? (
+                <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} style={{ position: "absolute", inset: 0 }}>
+                  <Stage item={item} bg={bg} device={device} size={size} frame={frame} run={run} wide={wide} />
+                </motion.div>
+              ) : (
+                <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} style={{ position: "absolute", inset: 0 }}>
+                  <CodeView item={item} wide={wide} />
+                </motion.div>
+              )}
+            </AnimatePresence>
+
+            <div style={{ position: "absolute", top: 12, left: 12 }}>
+              <Round label="Back" onClick={close} name="back" />
+            </div>
+            <div style={{ position: "absolute", top: 12, left: 0, right: 0, display: "flex", justifyContent: "center", pointerEvents: "none" }}>
+              <Segmented value={tab} onChange={setTab} options={[{ id: "preview", label: "Preview" }, { id: "code", label: "Code" }]} />
+            </div>
+            {wide && !panel && (
+              <div style={{ position: "absolute", top: 12, right: 12 }}>
+                <Round label="Show controls" onClick={() => setPanel(true)} name="panel" />
+              </div>
+            )}
+            {tab === "preview" && (
+              <div style={{ position: "absolute", right: 12, bottom: 12, display: "flex", gap: 6 }}>
+                <Round label="Replay" onClick={() => setRun((n) => n + 1)} name="play" />
+                <Round label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "bookmarkFill" : "bookmark"} />
+                <Round label="Open in a new tab" onClick={() => openInNewTab(item, bg)} name="external" />
+              </div>
+            )}
+          </div>
+
+          <AnimatePresence initial={false}>
+            {showPanel && (
+              <motion.div
+                key="panel"
+                initial={wide ? { width: 0, opacity: 0 } : false}
+                animate={{ width: wide ? 300 : "auto", opacity: 1 }}
+                exit={{ width: 0, opacity: 0 }}
+                transition={{ type: "spring", stiffness: 420, damping: 40 }}
+                style={{ flex: "none", overflow: "hidden" }}
+              >
+                <Panel item={item} wide={wide} bg={bg} setBg={setBg} device={device} setDevice={setDevice} size={size} setSize={setSize} frame={frame} setFrame={setFrame} onHide={() => setPanel(false)} />
+              </motion.div>
+            )}
+          </AnimatePresence>
+        </motion.div>
+
+        <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 34, delay: 0.06 }}>
+          <Details item={item} wide={wide} />
+        </motion.div>
+      </div>
+    </motion.div>
+  );
+}
+
+// ---------- preview stage ----------
+function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: PreviewBg; device: Viewport; size: number; frame: boolean; run: number; wide: boolean }) {
+  const box = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState({ w: 600, h: 600 });
+  const [css, setCss] = useState<string | null>(null);
+  const [ready, setReady] = useState(false);
+  const token = useMemo(() => "detail" + Math.random().toString(36).slice(2), [item.id, run]); // eslint-disable-line react-hooks/exhaustive-deps
+
+  useEffect(() => {
+    const el = box.current;
+    if (!el) return;
+    const ro = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  useEffect(() => {
+    let on = true;
+    setCss(null);
+    tailwindFor(item.code).then((c) => on && setCss(c));
+    return () => {
+      on = false;
+    };
+  }, [item.code]);
+  useEffect(() => {
+    setReady(false);
+    const on = (e: MessageEvent) => {
+      const d = e.data;
+      if (d && d.__atlas === 1 && d.token === token && (d.type === "ready" || d.type === "error")) setReady(true);
+    };
+    window.addEventListener("message", on);
+    const t = setTimeout(() => setReady(true), 2500); // never leave the stage blank
+    return () => {
+      window.removeEventListener("message", on);
+      clearTimeout(t);
+    };
+  }, [token]);
+
+  const vp = POSTER_DIMS[device];
+  const bezel = frame && device !== "desktop" ? (device === "mobile" ? 10 : 12) : 0;
+  const top = wide ? 70 : 60;
+  const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 72) / (vp.h + bezel * 2), 1);
+  const s = Math.max(0.1, fit * (size / 100));
+  const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
+  const srcDoc = useMemo(() => (css === null ? "" : buildSrcDoc(item, { bg, css, token })), [item, bg, css, token]);
+
+  return (
+    <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36 }}>
+      <motion.div
+        key={device}
+        initial={{ scale: 0.94, opacity: 0 }}
+        animate={{ scale: 1, opacity: 1 }}
+        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+        style={{
+          width: (vp.w + bezel * 2) * s,
+          height: (vp.h + bezel * 2) * s,
+          padding: bezel * s,
+          borderRadius: (radius + bezel) * s,
+          background: bezel ? "#111" : "transparent",
+          boxShadow: frame ? "0 30px 70px rgba(0,0,0,0.16), 0 0 0 1px rgba(0,0,0,0.06)" : "0 0 0 1px rgba(0,0,0,0.06)",
+          transition: "width .35s cubic-bezier(.2,0,0,1), height .35s cubic-bezier(.2,0,0,1)",
+        }}
+      >
+        <div style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
+          {srcDoc && (
+            <iframe
+              key={token}
+              title={item.name}
+              sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
+              srcDoc={srcDoc}
+              style={{ width: vp.w, height: vp.h, border: 0, display: "block", transform: `scale(${s})`, transformOrigin: "0 0", opacity: ready ? 1 : 0, transition: "opacity .3s ease" }}
+            />
+          )}
+          {!ready && (
+            <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
+              <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 22, height: 22, borderRadius: 999, border: "2.5px solid rgba(128,128,128,0.35)", borderTopColor: bg === "light" ? "#111" : "#fff" }} />
+            </div>
+          )}
+        </div>
+      </motion.div>
+    </div>
+  );
+}
+
+// ---------- code ----------
+function CodeView({ item, wide }: { item: Item; wide: boolean }) {
+  const lines = useMemo(() => highlight(item.code), [item.code]);
+  const file = (item.name.replace(/[^a-z0-9]+/gi, "-").replace(/^-|-$/g, "") || "component") + (item.kind === "html" ? ".html" : ".tsx");
+  return (
+    <div style={{ position: "absolute", inset: 0, background: C.stage, padding: wide ? "68px 18px 18px" : "60px 8px 8px" }}>
+      <div style={{ height: "100%", borderRadius: wide ? 24 : 18, background: "#fff", boxShadow: "0 0 0 1px rgba(0,0,0,0.04)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 10, height: 50, padding: "0 10px 0 18px", borderBottom: `1px solid ${C.line}`, flex: "none" }}>
+          <span style={{ fontFamily: MONO, fontSize: 13, color: C.sub, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file}</span>
+          <span style={{ fontSize: 12, color: C.faint }}>{lines.length} lines</span>
+          <button
+            onClick={() => copyCode(item)}
+            style={{ height: 34, padding: "0 12px", borderRadius: 999, border: "none", background: C.row, display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer" }}
+          >
+            <Ico name="copy" size={15} /> Copy
+          </button>
+        </div>
+        <div style={{ flex: 1, overflow: "auto", padding: "14px 0" }}>
+          <pre style={{ margin: 0, fontFamily: MONO, fontSize: wide ? 13 : 12, lineHeight: 1.65, color: "#24292f", tabSize: 2 }}>
+            {lines.map((l, i) => (
+              <div key={i} style={{ display: "flex", paddingRight: 18 }}>
+                <span style={{ flex: "none", width: 48, paddingRight: 16, textAlign: "right", color: "#c2c2c6", userSelect: "none" }}>{i + 1}</span>
+                <span style={{ whiteSpace: "pre" }}>{l.length ? l : " "}</span>
+              </div>
+            ))}
+          </pre>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// A small, forgiving highlighter: comments, strings, JSX tags, keywords, numbers.
+const TOKEN = /(\/\/[^\n]*|\/\*[\s\S]*?\*\/|<!--[\s\S]*?-->)|("(?:\\.|[^"\\\n])*"|'(?:\\.|[^'\\\n])*'|`(?:\\.|[^`\\])*`)|(<\/?[A-Za-z][\w.-]*|\/?>)|\b(import|from|export|default|const|let|var|function|return|if|else|for|while|new|async|await|type|interface|extends|true|false|null|undefined|class|this)\b|(\b\d+(?:\.\d+)?\b)/g;
+const COL = ["#8b8b93", "#0a7d3a", "#b42e8a", "#5a3fd1", "#b35a00"];
+function highlight(code: string): ReactNode[][] {
+  const out: ReactNode[][] = [[]];
+  let last = 0;
+  let k = 0;
+  const push = (text: string, color?: string) => {
+    const parts = text.split("\n");
+    parts.forEach((p, i) => {
+      if (i > 0) out.push([]);
+      if (p) out[out.length - 1].push(color ? <span key={k++} style={{ color }}>{p}</span> : p);
+    });
+  };
+  for (const m of code.matchAll(TOKEN)) {
+    push(code.slice(last, m.index));
+    const g = [1, 2, 3, 4, 5].find((n) => m[n] !== undefined)!;
+    push(m[0], COL[g - 1]);
+    last = m.index! + m[0].length;
+  }
+  push(code.slice(last));
+  return out;
+}
+
+// ---------- the control panel ----------
+function Panel({
+  item,
+  wide,
+  bg,
+  setBg,
+  device,
+  setDevice,
+  size,
+  setSize,
+  frame,
+  setFrame,
+  onHide,
+}: {
+  item: Item;
+  wide: boolean;
+  bg: PreviewBg;
+  setBg: (b: PreviewBg) => void;
+  device: Viewport;
+  setDevice: (v: Viewport) => void;
+  size: number;
+  setSize: (n: number) => void;
+  frame: boolean;
+  setFrame: (b: boolean) => void;
+  onHide: () => void;
+}) {
+  const custom = useStore((s) => s.customRooms);
+  const rooms = useMemo(() => allRooms().all, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
+  const roomOptions = [...rooms.map((r) => ({ id: r.id, label: r.name })), { id: LOBBY_ID, label: "Unsorted" }];
+  return (
+    <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+      <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 600, letterSpacing: -0.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
+        {wide && (
+          <button aria-label="Hide controls" title="Hide controls" onClick={onHide} style={{ width: 32, height: 32, borderRadius: 999, border: "none", background: "none", display: "grid", placeItems: "center", cursor: "pointer" }}>
+            <Ico name="panel" size={19} color="#111" />
+          </button>
+        )}
+      </div>
+      <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
+        <SelectRow label="Background" value={bg} onChange={(v) => setBg(v as PreviewBg)} options={[{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "grid", label: "Grid" }]} />
+        <SelectRow label="Device" value={device} onChange={(v) => setDevice(v as Viewport)} options={[{ id: "mobile", label: "Phone" }, { id: "tablet", label: "Tablet" }, { id: "desktop", label: "Desktop" }]} />
+        <ToggleRow label="Frame" on={frame} onChange={setFrame} />
+        <SliderRow label="Size" value={size} min={30} max={100} unit="%" onChange={setSize} />
+        <SelectRow label="Warehouse" value={item.room} onChange={(v) => updateItem(item.id, { room: v })} options={roomOptions} />
+        <ToggleRow label="Saved" on={item.favorite} onChange={() => toggleFavorite(item.id)} />
+      </div>
+      <div style={{ flex: 1, minHeight: 18 }} />
+      <motion.button
+        whileTap={{ scale: 0.98 }}
+        onClick={() => copyCode(item)}
+        style={{ height: 46, borderRadius: 999, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+      >
+        Copy code
+        {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: 500, color: "#8e8e93" }}>{item.uses}</span>}
+      </motion.button>
+      <button
+        onClick={() => copyForClaude(item)}
+        style={{ marginTop: 6, height: 40, borderRadius: 999, border: "none", background: "none", color: C.sub, fontFamily: FONT, fontSize: 14, fontWeight: 500, cursor: "pointer" }}
+      >
+        Copy as a prompt for Claude
+      </button>
+    </div>
+  );
+}
+
+const rowBox: CSSProperties = { position: "relative", height: 40, borderRadius: 12, background: C.row, display: "flex", alignItems: "center", padding: "0 12px", fontSize: 14, overflow: "hidden" };
+
+function SelectRow({ label, value, options, onChange }: { label: string; value: string; options: { id: string; label: string }[]; onChange: (v: string) => void }) {
+  const cur = options.find((o) => o.id === value)?.label ?? value;
+  return (
+    <label style={{ ...rowBox, cursor: "pointer" }}>
+      <span style={{ color: C.sub, flex: 1 }}>{label}</span>
+      <span style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+        {cur}
+        <Ico name="chevronDown" size={15} color="#6b6b70" />
+      </span>
+      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer", fontSize: 16 }}>
+        {options.map((o) => (
+          <option key={o.id} value={o.id}>
+            {o.label}
+          </option>
+        ))}
+      </select>
+    </label>
+  );
+}
+
+function ToggleRow({ label, on, onChange }: { label: string; on: boolean; onChange: (v: boolean) => void }) {
+  return (
+    <button role="switch" aria-checked={on} onClick={() => onChange(!on)} style={{ ...rowBox, border: "none", width: "100%", fontFamily: FONT, color: C.ink, cursor: "pointer", textAlign: "left" }}>
+      <span style={{ color: C.sub, flex: 1 }}>{label}</span>
+      <span style={{ width: 34, height: 20, borderRadius: 999, background: on ? "#111" : "#dcdce0", position: "relative", transition: "background .2s" }}>
+        <motion.span animate={{ x: on ? 14 : 0 }} transition={{ type: "spring", stiffness: 600, damping: 35 }} style={{ position: "absolute", top: 2, left: 2, width: 16, height: 16, borderRadius: 999, background: "#fff", boxShadow: "0 1px 2px rgba(0,0,0,0.2)" }} />
+      </span>
+    </button>
+  );
+}
+
+/** The whole row is the slider: drag anywhere on it, the darker fill shows the value. */
+function SliderRow({ label, value, min, max, unit, onChange }: { label: string; value: number; min: number; max: number; unit: string; onChange: (v: number) => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const t = (value - min) / (max - min);
+  const at = (x: number) => {
+    const r = ref.current!.getBoundingClientRect();
+    onChange(Math.round(min + Math.min(1, Math.max(0, (x - r.left) / r.width)) * (max - min)));
+  };
+  return (
+    <div
+      ref={ref}
+      role="slider"
+      aria-label={label}
+      aria-valuemin={min}
+      aria-valuemax={max}
+      aria-valuenow={value}
+      tabIndex={0}
+      onPointerDown={(e) => {
+        e.currentTarget.setPointerCapture(e.pointerId);
+        at(e.clientX);
+      }}
+      onPointerMove={(e) => e.buttons && at(e.clientX)}
+      onKeyDown={(e) => {
+        if (e.key === "ArrowLeft") onChange(Math.max(min, value - 5));
+        if (e.key === "ArrowRight") onChange(Math.min(max, value + 5));
+      }}
+      style={{ ...rowBox, cursor: "ew-resize", touchAction: "none", userSelect: "none" }}
+    >
+      <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${t * 100}%`, background: "#e4e4e7", transition: "width .05s" }} />
+      <span style={{ position: "absolute", top: 12, bottom: 12, left: `calc(${t * 100}% - 7px)`, width: 1.5, borderRadius: 1, background: "#a3a3a8" }} />
+      <span style={{ position: "relative", color: C.sub, flex: 1 }}>{label}</span>
+      <span style={{ position: "relative", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+        {value}
+        {unit}
+      </span>
+    </div>
+  );
+}
+
+// ---------- details under the stage ----------
+function Details({ item, wide }: { item: Item; wide: boolean }) {
+  const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
+  const remove = () => {
+    setUi({ fullId: null });
+    const gone = deleteItems([item.id]);
+    toast(`${item.name} deleted`, undefined, "warn", { label: "Undo", run: () => restoreItems(gone) });
+  };
+  const fact = (k: string, v: ReactNode) => (
+    <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: `1px solid ${C.line}`, fontSize: 14 }}>
+      <span style={{ color: C.sub }}>{k}</span>
+      <span style={{ fontWeight: 500, textAlign: "right" }}>{v}</span>
+    </div>
+  );
+  return (
+    <div style={{ marginTop: 14, padding: 6, borderRadius: wide ? 40 : 30, background: C.stage }}>
+      <div style={{ borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "30px 32px" : "22px 18px", display: "grid", gridTemplateColumns: wide ? "1.4fr 1fr" : "1fr", gap: wide ? 48 : 20 }}>
+        <div>
+          <h1 style={{ margin: 0, fontSize: wide ? 28 : 24, fontWeight: 600, letterSpacing: -0.6 }}>{item.name}</h1>
+          <p style={{ margin: "10px 0 0", fontSize: 15, lineHeight: 1.6, color: C.sub, whiteSpace: "pre-wrap" }}>{item.notes || `A ${kindLabel(item.kind)} component in ${room}.`}</p>
+          {item.tags.length > 0 && (
+            <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 16 }}>
+              {item.tags.map((t) => (
+                <span key={t} style={{ height: 28, padding: "0 11px", borderRadius: 999, background: C.row, fontSize: 13, display: "inline-flex", alignItems: "center", color: "#3a3a3c" }}>
+                  {t}
+                </span>
+              ))}
+            </div>
+          )}
+        </div>
+        <div>
+          {fact("Warehouse", room)}
+          {fact("Type", kindLabel(item.kind))}
+          {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : "Desktop")}
+          {fact("Added", new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}
+          {fact("Copied", `${item.uses} time${item.uses === 1 ? "" : "s"}`)}
+          <button onClick={remove} style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, border: "none", background: "none", padding: "6px 0", color: "#d4342c", fontFamily: FONT, fontSize: 14, fontWeight: 500, cursor: "pointer" }}>
+            <Ico name="trash" size={16} color="#d4342c" /> Delete component
+          </button>
+        </div>
+      </div>
+    </div>
+  );
+}
+
+// ---------- small pieces ----------
+function Round({ name, label, onClick }: { name: string; label: string; onClick: () => void }) {
+  return (
+    <motion.button
+      whileTap={{ scale: 0.92 }}
+      aria-label={label}
+      title={label}
+      onClick={onClick}
+      style={{ width: 38, height: 38, borderRadius: 999, border: "none", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.08)", display: "grid", placeItems: "center", cursor: "pointer" }}
+    >
+      <Ico name={name} size={name === "play" ? 15 : 18} color="#111" />
+    </motion.button>
+  );
+}
+
+function Segmented<T extends string>({ value, onChange, options }: { value: T; onChange: (v: T) => void; options: { id: T; label: string }[] }) {
+  return (
+    <div style={{ display: "flex", padding: 3, borderRadius: 999, background: "#e6e6e8", pointerEvents: "auto" }}>
+      {options.map((o) => (
+        <button
+          key={o.id}
+          onClick={() => onChange(o.id)}
+          style={{ position: "relative", height: 32, padding: "0 15px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 14, fontWeight: 500, color: value === o.id ? C.ink : C.sub, cursor: "pointer" }}
+        >
+          {value === o.id && <motion.span layoutId="seg" transition={{ type: "spring", stiffness: 500, damping: 38 }} style={{ position: "absolute", inset: 0, borderRadius: 999, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }} />}
+          <span style={{ position: "relative" }}>{o.label}</span>
+        </button>
+      ))}
+    </div>
+  );
+}
