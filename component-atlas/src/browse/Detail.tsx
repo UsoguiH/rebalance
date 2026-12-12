@@ -11,6 +11,7 @@ import { FONT, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
+import { J, type JName } from "../ui/icons";
 import { surprise } from "./Menu";
 
 // One component's page:
@@ -105,11 +106,27 @@ function Page({ item }: { item: Item }) {
               </div>
             )}
             {tab === "preview" && (
-              <div style={{ position: "absolute", right: 12, bottom: 12, display: "flex", gap: 6 }}>
-                <Round label="Another random component" onClick={() => surprise()} name="dice" />
-                <Round label="Replay" onClick={() => setRun((n) => n + 1)} name="play" />
-                <Round label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "bookmarkFill" : "bookmark"} />
-                <Round label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="link" />
+              <div
+                style={{
+                  position: "absolute",
+                  left: "50%",
+                  bottom: 12,
+                  transform: "translateX(-50%)",
+                  display: "flex",
+                  gap: 2,
+                  padding: 4,
+                  borderRadius: 999,
+                  background: "var(--glass)",
+                  backdropFilter: "blur(20px) saturate(180%)",
+                  WebkitBackdropFilter: "blur(20px) saturate(180%)",
+                  border: "1px solid var(--glass-border)",
+                  boxShadow: "0 1px 2px rgba(0,0,0,0.05), 0 10px 28px rgba(0,0,0,0.14)",
+                }}
+              >
+                <StageBtn label="Another random component" onClick={() => surprise()} name="confetti" />
+                <StageBtn label="Replay" onClick={() => setRun((n) => n + 1)} name="rocket" />
+                <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "saved" : "bookmark"} on={item.favorite} />
+                <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
               </div>
             )}
           </div>
@@ -196,14 +213,14 @@ function Stage({
   const vp = POSTER_DIMS[device];
   const bezel = frame && device !== "desktop" ? (device === "mobile" ? 10 : 12) : 0;
   const top = wide ? 70 : 60;
-  const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 72) / (vp.h + bezel * 2), 1);
+  const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 96) / (vp.h + bezel * 2), 1);
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
   const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
   const poster = usePoster(device === item.viewport ? item : undefined, bg, 3);
 
   return (
-    <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36 }}>
+    <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
       <motion.div
         key={device}
         initial={{ scale: 0.97, opacity: 0 }}
@@ -579,6 +596,22 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
 }
 
 // ---------- small pieces ----------
+/** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
+function StageBtn({ name, label, onClick, on }: { name: JName; label: string; onClick: () => void; on?: boolean }) {
+  return (
+    <motion.button
+      whileTap={{ scale: 0.88 }}
+      aria-label={label}
+      aria-pressed={on}
+      title={label}
+      onClick={onClick}
+      style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: "transparent", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+    >
+      <J name={name} size={22} />
+    </motion.button>
+  );
+}
+
 function Round({ name, label, onClick }: { name: string; label: string; onClick: () => void }) {
   return (
     <motion.button

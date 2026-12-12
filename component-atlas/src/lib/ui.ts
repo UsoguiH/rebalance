@@ -3,7 +3,7 @@ import { useSyncExternalStore } from "react";
 export type Screen = "home" | "room";
 /** How a shelf is shown: the curved grid, or the bending vertical slider. */
 export type View = "grid" | "slider";
-export type Sheet = null | { kind: "build" } | { kind: "add"; room?: string; code?: string };
+export type Sheet = null | { kind: "build"; edit?: string } | { kind: "add"; room?: string; code?: string };
 
 export interface Ui {
   screen: Screen;
@@ -74,6 +74,7 @@ export const openSearch = () => setUi({ search: true });
 export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
 /** New warehouse: straight to its sheet, no fanfare. */
 export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false, search: false, fullId: null });
+export const editRoom = (id: string) => setUi({ sheet: { kind: "build", edit: id }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
 export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights);

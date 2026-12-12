@@ -58,9 +58,16 @@ export function useStore<T>(selector: (s: State) => T): T {
 // ---------- derived helpers ----------
 
 let roomsCache: { custom: Room[]; all: Room[]; map: Map<string, Room> } | null = null;
+const BUILT_IN = new Set(DEFAULT_ROOMS.map((r) => r.id));
+export const isBuiltIn = (id: string) => BUILT_IN.has(id);
 export function allRooms(s: State = state) {
   if (!roomsCache || roomsCache.custom !== s.customRooms) {
-    const all = [...DEFAULT_ROOMS, ...s.customRooms];
+    // A built-in warehouse you renamed is stored with the same id and replaces the original in place.
+    const over = new Map(s.customRooms.filter((r) => BUILT_IN.has(r.id)).map((r) => [r.id, r]));
+    const all = [
+      ...DEFAULT_ROOMS.map((d) => (over.has(d.id) ? { ...d, ...over.get(d.id)!, district: d.district, custom: false } : d)),
+      ...s.customRooms.filter((r) => !BUILT_IN.has(r.id)),
+    ];
     roomsCache = { custom: s.customRooms, all, map: new Map(all.map((r) => [r.id, r])) };
   }
   return roomsCache;
@@ -298,13 +305,20 @@ export function addRoom(room: Omit<Room, "id" | "district" | "custom">) {
 }
 
 export function updateRoom(id: string, patch: Partial<Room>) {
-  const customRooms = state.customRooms.map((r) => (r.id === id ? { ...r, ...patch } : r));
+  const base = DEFAULT_ROOMS.find((r) => r.id === id);
+  const has = state.customRooms.some((r) => r.id === id);
+  const customRooms = has
+    ? state.customRooms.map((r) => (r.id === id ? { ...r, ...patch, id } : r))
+    : base
+      ? [...state.customRooms, { ...base, ...patch, id, custom: false }]
+      : state.customRooms;
   set({ customRooms });
   const r = customRooms.find((x) => x.id === id);
   if (r) db.putMany("rooms", [r]).catch(saveFailed);
 }
 
 export function deleteRoom(id: string) {
+  if (BUILT_IN.has(id)) return 0;
   const moved = state.items.filter((i) => i.room === id).map((i) => ({ ...i, room: LOBBY_ID, updatedAt: Date.now() }));
   const movedIds = new Set(moved.map((i) => i.id));
   set({

@@ -21,6 +21,7 @@ import {
 } from "../lib/store";
 import {
   confirmDanger,
+  editRoom,
   enterRoom,
   goHome,
   openAdd,
@@ -468,6 +469,7 @@ function Directory({
   const order = [...cols.filter((c) => c.d.id !== "custom"), mine];
   const open = useDirOpen();
   const toggle = () => setDirOpen(!open);
+  const [menu, setMenu] = useState<{ room: Room; x: number; y: number } | null>(null);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
   return (
     <div style={{ paddingTop: wide ? 24 : 14 }}>
@@ -555,6 +557,7 @@ function Directory({
                         label={r.name}
                         count={counts.get(r.id) ?? 0}
                         onClick={() => enterRoom(r.id)}
+                        onHold={(x, y) => setMenu({ room: r, x, y })}
                         wide={wide}
                       />
                     ))}
@@ -574,7 +577,98 @@ function Directory({
         )}
       </AnimatePresence>
       <div style={{ height: wide ? 28 : 18 }} />
+      <RoomMenu menu={menu} count={menu ? (counts.get(menu.room.id) ?? 0) : 0} onClose={() => setMenu(null)} />
     </div>
+  );
+}
+
+/** Press and hold (or right-click): the same handlers for anything that has a menu. */
+function useHold(onHold?: (x: number, y: number) => void) {
+  const h = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(null);
+  const cancel = () => {
+    if (h.current) clearTimeout(h.current.t);
+  };
+  const fire = (x: number, y: number) => {
+    cancel();
+    h.current = { t: 0, x, y, fired: true };
+    navigator.vibrate?.(8);
+    onHold?.(x, y);
+  };
+  return {
+    /** True once after a hold: the click that follows it is swallowed. */
+    fired: () => {
+      const f = !!h.current?.fired;
+      if (f) h.current = null;
+      return f;
+    },
+    props: onHold
+      ? {
+          onPointerDown: (e: React.PointerEvent) => {
+            if (e.button !== 0) return;
+            const x = e.clientX,
+              y = e.clientY;
+            cancel();
+            h.current = { x, y, fired: false, t: window.setTimeout(() => fire(x, y), 460) };
+          },
+          onPointerMove: (e: React.PointerEvent) => {
+            const c = h.current;
+            if (c && !c.fired && Math.hypot(e.clientX - c.x, e.clientY - c.y) > 10) cancel();
+          },
+          onPointerUp: cancel,
+          onPointerCancel: cancel,
+          onContextMenu: (e: React.MouseEvent) => {
+            e.preventDefault();
+            if (!h.current?.fired) fire(e.clientX, e.clientY);
+          },
+        }
+      : {},
+  };
+}
+
+/** Where a small dark menu opens: under the finger, or above it near the bottom of the screen. */
+function menuSpot(x: number, y: number, rows: number) {
+  const h = 16 + rows * 52;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const left = Math.max(12, Math.min(x - 118, vw - 248));
+  const top = y + h + 12 > vh ? Math.max(12, y - h - 8) : y + 8;
+  return { left, top, above: top < y };
+}
+
+/** Press and hold a warehouse: open it, add to it, rename it, or delete it. */
+function RoomMenu({ menu, count, onClose }: { menu: { room: Room; x: number; y: number } | null; count: number; onClose: () => void }) {
+  const r = menu?.room;
+  const unsorted = r?.id === LOBBY_ID;
+  const items: MenuItem[] = r
+    ? [
+        { label: "Open", icon: "enter", run: () => enterRoom(r.id) },
+        { label: "Add a component here", icon: "plus", run: () => openAdd(r.id) },
+        ...(unsorted ? [] : [{ label: "Rename", icon: "edit", run: () => editRoom(r.id) }]),
+        ...(r.custom
+          ? [
+              {
+                label: "Delete",
+                icon: "trash",
+                danger: true,
+                run: () =>
+                  confirmDanger(`Delete ${r.name}?`, count ? `Its ${count} component${count === 1 ? "" : "s"} move to Unsorted.` : "It's empty.", "Delete", () => {
+                    deleteRoom(r.id);
+                    toast(`${r.name} removed`, undefined, "warn");
+                  }),
+              },
+            ]
+          : []),
+      ]
+    : [];
+  const spot = menu ? menuSpot(menu.x, menu.y, items.length) : { left: 0, top: 0, above: false };
+  return (
+    <DarkMenu
+      open={!!menu}
+      items={items}
+      onClose={onClose}
+      origin={spot.above ? "bottom center" : "top center"}
+      style={{ position: "fixed", left: spot.left, top: spot.top, zIndex: 300 }}
+    />
   );
 }
 
@@ -582,20 +676,27 @@ function DirLink({
   label,
   count,
   onClick,
+  onHold,
   faint,
   wide,
 }: {
   label: string;
   count?: number;
   onClick: () => void;
+  onHold?: (x: number, y: number) => void;
   faint?: boolean;
   wide: boolean;
 }) {
+  const hold = useHold(onHold);
   return (
     <button
-      onClick={onClick}
+      {...hold.props}
+      onClick={() => !hold.fired() && onClick()}
       className="dir-link"
       style={{
+        userSelect: "none",
+        WebkitUserSelect: "none",
+        WebkitTouchCallout: "none",
         border: "none",
         background: "none",
         padding: "1px 0",
@@ -692,7 +793,7 @@ function RoomHead({
   const remove = () =>
     confirmDanger(
       `Delete ${room.name}?`,
-      `${room.name} and everything inside it will be removed.`,
+      count ? `Its ${count} component${count === 1 ? "" : "s"} move to Unsorted.` : "It's empty.",
       "Delete",
       () => {
         deleteRoom(room.id);
@@ -758,6 +859,25 @@ function RoomHead({
             </span>
           </button>
         ))}
+        {room.id !== LOBBY_ID && (
+          <button
+            onClick={() => editRoom(room.id)}
+            style={{
+              height: 34,
+              padding: "0 14px",
+              borderRadius: 999,
+              border: "none",
+              background: "none",
+              color: C.sub,
+              fontFamily: FONT,
+              fontSize: 14,
+              fontWeight: W_UI,
+              cursor: "pointer",
+            }}
+          >
+            Rename
+          </button>
+        )}
         {room.custom && (
           <button
             onClick={remove}

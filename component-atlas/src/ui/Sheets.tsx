@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { addItems, addRoom, allRooms, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
+import { addItems, addRoom, allRooms, updateRoom, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
 import { compileProblem } from "../lib/preview";
 import { connected, eachOnItsOwn, genericName, kindOf, prettyLabel, orderFiles, readDrop, readPicked, sizeLabel, splitPaste, type Picked } from "../lib/files";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
@@ -163,16 +163,22 @@ const oops = (title: string, text: string) => showAlert({ tone: "error", title, 
 const gap = <div style={{ height: 14 }} />;
 
 // ---------- new warehouse ----------
-function BuildSheet() {
-  const [name, setName] = useState("");
-  const [viewport, setViewport] = useState<Viewport>("mobile");
+function BuildSheet({ edit }: { edit?: string }) {
+  const editing = edit ? allRooms().map.get(edit) : undefined;
+  const [name, setName] = useState(editing?.name ?? "");
+  const [viewport, setViewport] = useState<Viewport>(editing?.viewport === "desktop" ? "desktop" : "mobile");
   const [tried, setTried] = useState(false);
   const clean = name.trim();
-  const taken = allRooms().all.some((r) => r.name.toLowerCase() === clean.toLowerCase());
+  const taken = allRooms().all.some((r) => r.id !== editing?.id && r.name.toLowerCase() === clean.toLowerCase());
   const nameError = taken ? `You already have ${clean}. Try another name.` : tried && clean.length < 2 ? "Type a short name, like Checkout or Profile." : null;
   const submit = () => {
     setTried(true);
     if (clean.length < 2 || taken) return;
+    if (editing) {
+      updateRoom(editing.id, { name: clean, viewport });
+      toast("Saved", clean, "ok");
+      return close();
+    }
     const r = addRoom({ name: clean, icon: "box", color: ROOM_COLORS[allRooms().all.length % ROOM_COLORS.length], keywords: [clean.toLowerCase()], viewport });
     toast(`${r.name} is ready`, undefined, "ok");
     enterRoom(r.id);
@@ -180,13 +186,13 @@ function BuildSheet() {
   return (
     <BottomSheet
       icon={<Badge><J name="cube" size={32} /></Badge>}
-      title="New warehouse"
-      text="A place to keep one kind of screen together."
-      primary={{ label: "Create warehouse", run: submit }}
+      title={editing ? "Edit warehouse" : "New warehouse"}
+      text={editing ? "Change its name, or what it keeps." : "A place to keep one kind of screen together."}
+      primary={{ label: editing ? "Save" : "Create warehouse", run: submit }}
       onClose={close}
     >
       <div style={{ height: 22 }} />
-      <MdField label="Warehouse name" value={name} onChange={setName} error={nameError} autoFocus={!touch} />
+      <MdField label="Warehouse name" value={name} onChange={setName} error={nameError} autoFocus={!touch && !editing} />
       <Label>What will you keep in it?</Label>
       <div style={{ display: "grid", gap: 8 }}>
         <Choice on={viewport === "mobile"} icon={<Glyph name="phone" size={22} />} label="Phone screens" onClick={() => setViewport("mobile")} />
@@ -371,9 +377,6 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           </motion.button>
         )}
       </div>
-      <p style={{ margin: "10px 6px 0", fontSize: 14, lineHeight: 1.4, color: C.sub }}>
-        Several files work too: choose them, a .zip{canPickFolder ? ", a folder, or drop them here" : ""}, or paste them as Markdown code blocks.
-      </p>
       <input
         ref={pickFiles}
         type="file"
@@ -505,7 +508,7 @@ export function Sheets() {
   return (
     <>
       <AnimatePresence>
-        {sheet?.kind === "build" && <BuildSheet key="build" />}
+        {sheet?.kind === "build" && <BuildSheet key={"build" + (sheet.edit ?? "")} edit={sheet.edit} />}
         {sheet?.kind === "add" && <AddSheet key="add" room={sheet.room} code={sheet.code} />}
       </AnimatePresence>
       <AlertSheet />

@@ -11,8 +11,12 @@ import ToggleLeft from "jiggicons-react/icons/toggle-left";
 import Bot from "jiggicons-react/icons/bot";
 import Eye from "jiggicons-react/icons/eye";
 import Rocket from "jiggicons-react/icons/rocket";
+import Confetti from "jiggicons-react/icons/confetti";
+import Bookmark from "jiggicons-react/icons/bookmark";
+import Saved from "jiggicons-react/icons/saved";
+import Send from "jiggicons-react/icons/send";
 
-export const JI = { home: Home, folder: Folder, clock: Clock, star: Star, cube: Cube, upload: Upload, toggle: ToggleLeft, bot: Bot, eye: Eye, rocket: Rocket } satisfies Record<string, JiggiconComponent>;
+export const JI = { home: Home, folder: Folder, clock: Clock, star: Star, cube: Cube, upload: Upload, toggle: ToggleLeft, bot: Bot, eye: Eye, rocket: Rocket, confetti: Confetti, bookmark: Bookmark, saved: Saved, send: Send } satisfies Record<string, JiggiconComponent>;
 export type JName = keyof typeof JI;
 
 export function J({ name, size = 22 }: { name: JName; size?: number }) {
