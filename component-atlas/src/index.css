@@ -54,6 +54,32 @@ label {
 .atlas-card {
   animation: atlas-in 0.22s cubic-bezier(0.2, 0, 0, 1) both;
 }
+/* cards far off screen cost nothing to lay out or paint */
+.atlas-card {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 340px;
+}
+
+/* fast mode */
+.atlas-lite .atlas-card {
+  animation: none;
+}
+.atlas-lite *,
+.atlas-lite *::before,
+.atlas-lite *::after {
+  backdrop-filter: none !important;
+  -webkit-backdrop-filter: none !important;
+  transition-duration: 0.01ms !important;
+  animation-duration: 0.01ms !important;
+}
+
+.atlas-row:hover {
+  background: #f6f6f7 !important;
+}
+.atlas-row:active {
+  background: #efeff1 !important;
+}
+
 .atlas-press {
   transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1);
 }

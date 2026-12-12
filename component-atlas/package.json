@@ -10,26 +10,17 @@
     "runtime": "node scripts/build-runtime.mjs"
   },
   "dependencies": {
-    "@fontsource/space-grotesk": "^5.3.1",
     "@material/web": "^2.5.0",
-    "@react-three/drei": "^10.7.9",
-    "@react-three/fiber": "^9.8.2",
-    "@tanstack/react-virtual": "^3.14.34",
     "framer-motion": "^15.0.2",
     "jiggicons-react": "^0.1.2",
-    "maath": "^0.10.8",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
-    "react-simple-code-editor": "^0.14.1",
-    "sucrase": "^3.35.1",
-    "sugar-high": "^2.7.1",
-    "three": "^0.187.0"
+    "sucrase": "^3.35.1"
   },
   "devDependencies": {
     "@tailwindcss/vite": "^4.3.5",
     "@types/react": "^19.3.3",
     "@types/react-dom": "^19.3.0",
-    "@types/three": "^0.187.0",
     "@vitejs/plugin-react": "^6.3.1",
     "tailwindcss": "^4.3.5",
     "typescript": "^7.0.2",

@@ -5,16 +5,19 @@ import { getUi, openAdd, openSearch, overlayOpen, setUi } from "./lib/ui";
 import { starterPack, stressPack } from "./seed";
 import { Browse } from "./browse/Browse";
 import { Detail } from "./browse/Detail";
+import { InsightsSheet, MenuSheet } from "./browse/Menu";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { Toasts } from "./ui/Toasts";
 import { FONT } from "./ui/kit";
+import { useLite } from "./lib/perf";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
 // so the shelves and search have real weight from minute one.
 const firstLaunch = async () => [...(await starterPack()), ...stressPack(1200)];
 
 export default function App() {
+  const lite = useLite();
   // the shelves wait for the first-launch starter pack, so they build once, full
   const ready = useStore((s) => s.ready && (s.seeded || s.items.length > 0));
 
@@ -81,7 +84,7 @@ export default function App() {
   }, []);
 
   return (
-    <MotionConfig reducedMotion="user">
+    <MotionConfig reducedMotion={lite ? "always" : "user"}>
       <div style={{ position: "fixed", inset: 0, overflow: "hidden", background: "#fff", fontFamily: FONT }}>
         <AnimatePresence>{!ready && <Boot key="boot" />}</AnimatePresence>
         {ready && (
@@ -89,6 +92,8 @@ export default function App() {
             <Browse />
             <Search />
             <Detail />
+            <MenuSheet />
+            <InsightsSheet />
             <Sheets />
             <Toasts />
           </>

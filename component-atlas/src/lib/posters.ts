@@ -3,9 +3,10 @@
 // to a canvas (SVG foreignObject), and the image is kept in IndexedDB. The 3D shelf
 // shows posters; only the component you focus runs live.
 import { useEffect, useState } from "react";
-import { buildSrcDoc, type PreviewBg } from "./preview";
+import { buildSrcDoc, compilerReady, type PreviewBg } from "./preview";
 import { tailwindFor } from "./tailwind";
 import type { Item, Viewport } from "../types";
+import { cores, isLite } from "./perf";
 
 export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
   mobile: { w: 390, h: 844 },
@@ -14,8 +15,10 @@ export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
 };
 // twice the size a card shows them at, so they stay sharp on phone screens
 const OUT_W: Record<Viewport, number> = { mobile: 520, tablet: 640, desktop: 960 };
-const SETTLE_MS = 1300; // let entrance animations finish before the shutter
-const CONCURRENCY = 3;
+// fast mode: half-size pictures, a shorter wait, one at a time
+const outW = (v: Viewport) => (isLite() ? OUT_W[v] / 2 : OUT_W[v]);
+const settleMs = () => (isLite() ? 900 : 1300); // let entrance animations finish before the shutter
+const concurrency = () => (isLite() ? 1 : Math.max(1, Math.min(3, cores - 2)));
 const VERSION = "v5";
 
 export type Crop = { x: number; y: number; w: number; h: number };
@@ -95,7 +98,7 @@ function pump() {
     if (!wake) wake = setTimeout(() => ((wake = null), pump()), wait + 20);
     return;
   }
-  while (running < CONCURRENCY && queue.length) {
+  while (running < concurrency() && queue.length) {
     queue.sort((a, b) => b.priority - a.priority);
     const job = queue.shift()!;
     running++;
@@ -159,17 +162,18 @@ async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
       res(true);
     }, 7000);
   });
+  await compilerReady;
   frame.srcdoc = buildSrcDoc(item, { bg, token, thumb: true, css });
   document.body.appendChild(frame);
   try {
     const ok = await ready;
     if (!ok) return null;
-    await new Promise((r) => setTimeout(r, SETTLE_MS));
+    await new Promise((r) => setTimeout(r, settleMs()));
     const doc = frame.contentDocument;
     if (!doc) return null;
     // full-screen designs keep the whole screen; only small widgets are cropped to themselves
     const crop = item.layout === "full" ? null : contentBox(doc, dims.w, dims.h);
-    const blob = await rasterise(doc, dims.w, dims.h, OUT_W[item.viewport], crop);
+    const blob = await rasterise(doc, dims.w, dims.h, outW(item.viewport), crop);
     return blob ? { blob, crop: crop ?? { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
   } finally {
     frame.remove();

@@ -1,4 +1,10 @@
-import { transform } from "sucrase";
+import type { transform as Transform } from "sucrase";
+
+// The JSX compiler is its own file: it starts loading at once but never holds up the first screen.
+let transform: typeof Transform | null = null;
+export const compilerReady: Promise<void> = import("sucrase").then((m) => {
+  transform = m.transform;
+}, () => undefined);
 import type { Item, Kind, Layout } from "../types";
 import { tailwindFor } from "./tailwind";
 
@@ -112,6 +118,7 @@ const compileCache = new Map<string, CompiledReact>();
 export function compileReact(source: string): CompiledReact {
   const cached = compileCache.get(source);
   if (cached) return cached;
+  if (!transform) return { js: "", error: "The compiler is still loading." };
   let code = source.trim();
 
   // A bare JSX snippet ("<div className=...>") becomes a component.
@@ -130,7 +137,7 @@ export function compileReact(source: string): CompiledReact {
 
   let result: CompiledReact;
   try {
-    let js = transform(code, {
+    let js = transform!(code, {
       transforms: ["jsx", "typescript"],
       jsxRuntime: "automatic",
       production: true,
@@ -260,7 +267,9 @@ ${escapeScript(inline.code)}
 /** Same document, opened in its own tab for a full-size look. */
 export async function openInNewTab(item: Pick<Item, "code" | "kind" | "layout">, bg: PreviewBg = "dark") {
   const win = window.open("about:blank", "_blank");
-  const html = buildSrcDoc(item, { bg, css: await tailwindFor(item.code) });
+  const css = await tailwindFor(item.code);
+  await compilerReady;
+  const html = buildSrcDoc(item, { bg, css });
   if (!win) return;
   const url = URL.createObjectURL(new Blob([html], { type: "text/html" }));
   win.location.href = url;

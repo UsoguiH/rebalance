@@ -23,6 +23,9 @@ export interface Ui {
   drawer: boolean;
   /** A message in the bottom sheet: something went wrong, or "are you sure?". */
   alert: Alert | null;
+  /** The ☰ menu sheet, and the library insights sheet. */
+  menu: boolean;
+  insights: boolean;
 }
 export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
 
@@ -34,7 +37,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -73,7 +76,7 @@ export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: 
 export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights);
 
 export const showAlert = (alert: Alert) => setUi({ alert });
 export const closeAlert = () => setUi({ alert: null });

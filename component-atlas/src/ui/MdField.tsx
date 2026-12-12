@@ -1,7 +1,9 @@
 // Google's Material Design 3 outlined text field (@material/web, Apache-2.0), wrapped for React.
 // The label sits inside the box and, on focus or once there's text, rises onto the box's top edge.
 import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
-import "@material/web/textfield/outlined-text-field.js";
+// loaded the first time a form opens, not at startup
+const ready = import("@material/web/textfield/outlined-text-field.js");
+void ready;
 
 type MdTextField = HTMLElement & { value: string; error: boolean; errorText: string; focus(): void };
 

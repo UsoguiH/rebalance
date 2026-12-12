@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNod
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
 import { setUi, useUi } from "../lib/ui";
-import { buildSrcDoc, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
+import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude } from "../lib/actions";
@@ -10,6 +10,7 @@ import { LOBBY_ID } from "../rooms";
 import { FONT, useWide } from "../ui/kit";
 import type { Item, Viewport } from "../types";
 import { Ico } from "./icons";
+import { surprise } from "./Menu";
 
 // One component's page:
 //   a big grey stage with Preview / Code on top and replay · save · open below,
@@ -102,6 +103,7 @@ function Page({ item }: { item: Item }) {
             )}
             {tab === "preview" && (
               <div style={{ position: "absolute", right: 12, bottom: 12, display: "flex", gap: 6 }}>
+                <Round label="Another random component" onClick={() => surprise()} name="dice" />
                 <Round label="Replay" onClick={() => setRun((n) => n + 1)} name="play" />
                 <Round label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "bookmarkFill" : "bookmark"} />
                 <Round label="Open on its own" onClick={() => openInNewTab(item, bg)} name="link" />
@@ -151,7 +153,7 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
   useEffect(() => {
     let on = true;
     setCss(null);
-    tailwindFor(item.code).then((c) => on && setCss(c));
+    Promise.all([tailwindFor(item.code), compilerReady]).then(([c]) => on && setCss(c));
     return () => {
       on = false;
     };

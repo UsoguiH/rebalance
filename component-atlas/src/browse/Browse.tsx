@@ -33,10 +33,11 @@ import { usePoster } from "../lib/posters";
 import { tailwindFor } from "../lib/tailwind";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
-import { Mark } from "../ui/Nav";
+import { Mark } from "./Mark";
 import { DarkMenu, FONT, useWide, type MenuItem } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
+import { setDirOpen, useDirOpen } from "./dir";
 
 // The library as one calm, scrolling page:
 //   a directory of every warehouse at the top (grouped in columns),
@@ -329,9 +330,7 @@ function TopBar({
         position: "sticky",
         top: 0,
         zIndex: 20,
-        background: "rgba(255,255,255,0.94)",
-        backdropFilter: "blur(16px)",
-        WebkitBackdropFilter: "blur(16px)",
+        background: "#fff",
         borderBottom: `1px solid ${scrolled ? C.line : "transparent"}`,
         transition: "border-color .2s",
       }}
@@ -402,7 +401,7 @@ function TopBar({
           ) : null}
         </div>
         {!wide && <IconBtn label="Search" name="search" onClick={openSearch} />}
-        <MoreMenu onAdd={onAdd} />
+        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} />
         <motion.button
           whileTap={{ scale: 0.96 }}
           onClick={onAdd}
@@ -426,43 +425,6 @@ function TopBar({
           Add
         </motion.button>
       </div>
-    </div>
-  );
-}
-
-/** ⋮ : the few things you can do from anywhere, in the dark menu. */
-function MoreMenu({ onAdd }: { onAdd: () => void }) {
-  const [open, setOpen] = useState(false);
-  const dir = useDirOpen();
-  const screen = useUi((u) => u.screen);
-  const close = useCallback(() => setOpen(false), []);
-  const items: MenuItem[] = [
-    { label: "Search", icon: "search", run: openSearch },
-    { label: "Add component", icon: "upload", run: onAdd },
-    { label: "New warehouse", icon: "cube", run: startBuild },
-    { label: "Saved", icon: "star", run: () => goHome("saved") },
-  ];
-  if (screen === "home")
-    items.push({
-      label: dir ? "Hide warehouses" : "Show warehouses",
-      icon: "toggle",
-      run: () => setDirOpen(!dir),
-    });
-  return (
-    <div style={{ position: "relative" }}>
-      <IconBtn
-        label="More"
-        name="more"
-        active={open}
-        onClick={() => setOpen(!open)}
-      />
-      <DarkMenu
-        open={open}
-        items={items}
-        onClose={close}
-        origin="top right"
-        style={{ top: 48, right: -4 }}
-      />
     </div>
   );
 }
@@ -500,29 +462,6 @@ function IconBtn({
 }
 
 // ---------- directory ----------
-// shown or folded away; remembered, and shared with the ⋮ menu
-let dirOpen = (() => {
-  try {
-    return localStorage.getItem("atlas.dir") !== "0";
-  } catch {
-    return true;
-  }
-})();
-const dirLs = new Set<() => void>();
-function setDirOpen(v: boolean) {
-  dirOpen = v;
-  try {
-    localStorage.setItem("atlas.dir", v ? "1" : "0");
-  } catch {
-    /* remembered for this visit only */
-  }
-  dirLs.forEach((l) => l());
-}
-const useDirOpen = () =>
-  useSyncExternalStore(
-    (l) => (dirLs.add(l), () => void dirLs.delete(l)),
-    () => dirOpen,
-  );
 function Directory({
   rooms,
   counts,

@@ -154,7 +154,8 @@ function codeProblem(code: string): string | null {
   if (!code.trim()) return null;
   const it = prepareItem({ code });
   if (it.kind !== "react") return null;
-  const err = compileReact(code).error;
+  const r = compileReact(code);
+  const err = r.js || !r.error?.includes("still loading") ? r.error : null;
   return err ? err.split("\n")[0].slice(0, 110) : null;
 }
 
