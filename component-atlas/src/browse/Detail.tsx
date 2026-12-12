@@ -104,7 +104,7 @@ function Page({ item }: { item: Item }) {
               <div style={{ position: "absolute", right: 12, bottom: 12, display: "flex", gap: 6 }}>
                 <Round label="Replay" onClick={() => setRun((n) => n + 1)} name="play" />
                 <Round label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "bookmarkFill" : "bookmark"} />
-                <Round label="Open in a new tab" onClick={() => openInNewTab(item, bg)} name="external" />
+                <Round label="Open on its own" onClick={() => openInNewTab(item, bg)} name="link" />
               </div>
             )}
           </div>
@@ -463,9 +463,9 @@ function Round({ name, label, onClick }: { name: string; label: string; onClick:
       aria-label={label}
       title={label}
       onClick={onClick}
-      style={{ width: 38, height: 38, borderRadius: 999, border: "none", background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.08)", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 36, height: 36, borderRadius: 999, border: "none", background: "#fff", boxShadow: "0 0 0 1px rgba(0,0,0,0.04)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      <Ico name={name} size={name === "play" ? 15 : 18} color="#111" />
+      <Ico name={name} size={name === "play" ? 14 : 17} color="#111" stroke={2} />
     </motion.button>
   );
 }

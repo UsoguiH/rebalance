@@ -8,6 +8,7 @@ const P: Record<string, string> = {
   copy: "M9 9h10v10H9zM5 15V5h10",
   back: "M19 12H5M11 6l-6 6 6 6",
   replay: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
+  link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2",
   external: "M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4",
   panel: "M4 5h16v14H4zM15 5v14",
   chevronDown: "M7 10l5 5 5-5",
@@ -26,7 +27,7 @@ export function Ico({ name, size = 20, color = "currentColor", stroke = 1.8 }: {
   if (name === "play")
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
-        <path d="M8 5.5v13a1 1 0 0 0 1.5.86l11-6.5a1 1 0 0 0 0-1.72l-11-6.5A1 1 0 0 0 8 5.5z" fill={color} />
+        <path d="M7 4.8v14.4a1.3 1.3 0 0 0 2 1.1l11.4-7.2a1.3 1.3 0 0 0 0-2.2L9 3.7a1.3 1.3 0 0 0-2 1.1z" fill={color} />
       </svg>
     );
   return (
