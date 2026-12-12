@@ -204,7 +204,6 @@ export function Browse() {
         wide={wide}
         pad={pad}
         scrolled={scrolled}
-        savedOnly={savedOnly}
         platform={platform}
         onAdd={() => openAdd(roomId ?? undefined)}
       />
@@ -315,28 +314,15 @@ function TopBar({
   wide,
   pad,
   scrolled,
-  savedOnly,
   platform,
   onAdd,
 }: {
   wide: boolean;
   pad: number;
   scrolled: boolean;
-  savedOnly: boolean;
   platform: Platform;
   onAdd: () => void;
 }) {
-  const screen = useUi((u) => u.screen);
-  const link = (on: boolean): CSSProperties => ({
-    border: "none",
-    background: "none",
-    padding: "6px 2px",
-    fontFamily: FONT,
-    fontSize: 15,
-    fontWeight: on ? 600 : 500,
-    color: on ? C.ink : C.faint,
-    cursor: "pointer",
-  });
   return (
     <div
       style={{
@@ -384,14 +370,7 @@ function TopBar({
             </span>
           )}
         </button>
-        <div style={{ display: "flex", gap: wide ? 20 : 12 }}>
-          <button style={link(!savedOnly)} onClick={() => goHome()}>
-            {screen === "room" || !wide ? "All" : "Components"}
-          </button>
-          <button style={link(savedOnly)} onClick={() => goHome("saved")}>
-            Saved
-          </button>
-        </div>
+
         <div style={{ flex: 1, display: "flex", justifyContent: "center" }}>
           {wide ? (
             <button

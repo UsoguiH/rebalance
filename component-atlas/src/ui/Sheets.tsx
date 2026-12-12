@@ -202,13 +202,12 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const rooms = useMemo(() => allRooms().all, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const [code, setCode] = useState(presetCode ?? "");
   const [name, setName] = useState("");
-  const [picked, setPicked] = useState<string | null>(preset ?? null);
-  const [choosing, setChoosing] = useState(false);
   const [tried, setTried] = useState(false);
   const [dupe, setDupe] = useState<string | null>(null);
   const box = useRef<MdTextField | null>(null);
   const guess = useMemo(() => (code.trim() ? prepareItem({ code }) : null), [code]);
-  const room = picked ?? guess?.room ?? rooms[0]?.id;
+  // it goes where you are, or where the code says it belongs; move it later from its page
+  const room = preset ?? guess?.room ?? rooms[0]?.id;
   const roomInfo = rooms.find((r) => r.id === room);
   const codeError = dupe
     ? `This one is already saved in ${dupe}.`
@@ -272,30 +271,6 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
       {gap}
       <MdField label="Name" value={name} onChange={setName} hint={guess?.name ? `Leave empty to use “${guess.name}”` : "You can leave this empty"} />
 
-      <Label>Goes into</Label>
-      {!choosing ? (
-        <Choice on icon={<Icon name={roomInfo?.icon ?? "box"} size={22} strokeWidth={2} />} label={roomInfo?.name ?? "Pick a warehouse"} onClick={() => setChoosing(true)} />
-      ) : (
-        <div style={{ display: "grid", gap: 8 }}>
-          {rooms.map((r) => (
-            <Choice
-              key={r.id}
-              on={r.id === room}
-              icon={<Icon name={r.icon} size={22} strokeWidth={2} />}
-              label={r.name}
-              onClick={() => {
-                setPicked(r.id);
-                setChoosing(false);
-              }}
-            />
-          ))}
-        </div>
-      )}
-      {!choosing && (
-        <button type="button" onClick={() => setChoosing(true)} style={{ display: "block", margin: "10px auto 0", border: "none", background: "none", color: C.sub, fontSize: 16, fontWeight: 600, fontFamily: FONT, textDecoration: "underline", textUnderlineOffset: 4, cursor: "pointer", padding: 8 }}>
-          Choose a different warehouse
-        </button>
-      )}
     </BottomSheet>
   );
 }

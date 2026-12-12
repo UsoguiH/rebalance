@@ -1,9 +1,46 @@
-// A plain text field: a small label above a soft grey rounded box, which turns white with a
-// dark ring while you type. Red ring and red text under it for errors, grey help text otherwise.
-import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { FONT } from "./kit";
+// Google's Material Design 3 outlined text field (@material/web, Apache-2.0), wrapped for React.
+// The label sits inside the box and, on focus or once there's text, rises onto the box's top edge.
+import { useEffect, useRef, type KeyboardEvent, type ReactNode } from "react";
+import "@material/web/textfield/outlined-text-field.js";
 
-type MdTextField = HTMLInputElement | HTMLTextAreaElement;
+type MdTextField = HTMLElement & { value: string; error: boolean; errorText: string; focus(): void };
+
+declare module "react" {
+  // eslint-disable-next-line @typescript-eslint/no-namespace
+  namespace JSX {
+    interface IntrinsicElements {
+      "md-outlined-text-field": React.DetailedHTMLProps<React.HTMLAttributes<HTMLElement>, HTMLElement> & Record<string, unknown>;
+    }
+  }
+}
+
+/**
+ * Material 3's outlined text field exactly as Google ships it: the thin 1px outline, which
+ * darkens on hover and thickens on focus, the label that rises into a notch in the top edge,
+ * Roboto type and the red error state. Only two changes: soft 16px corners (set per field)
+ * and a neutral near-black ink for focus instead of the default purple.
+ */
+const look = {
+  width: "100%",
+  "--md-sys-color-primary": "#1d1b20",
+  "--md-ref-typeface-plain": "Roboto, system-ui, sans-serif",
+  "--md-ref-typeface-brand": "Roboto, system-ui, sans-serif",
+} as React.CSSProperties;
+
+// The outlined field has no fill token; this paints one behind the box (not the help text) when a field asks for it.
+let fillSheet: CSSStyleSheet | null = null;
+async function paintFill(el: HTMLElement) {
+  await (el as unknown as { updateComplete?: Promise<unknown> }).updateComplete;
+  const field = el.shadowRoot?.querySelector("md-outlined-field") as (HTMLElement & { updateComplete?: Promise<unknown> }) | null;
+  if (!field?.shadowRoot) return;
+  await field.updateComplete;
+  if (!fillSheet) {
+    fillSheet = new CSSStyleSheet();
+    fillSheet.replaceSync(".container-overflow{background:var(--atlas-field-fill,transparent)}");
+  }
+  const root = field.shadowRoot;
+  if (!root.adoptedStyleSheets.includes(fillSheet)) root.adoptedStyleSheets = [...root.adoptedStyleSheets, fillSheet];
+}
 
 export function MdField({
   label,
@@ -33,71 +70,53 @@ export function MdField({
   autoFocus?: boolean;
   mono?: boolean;
   inputRef?: React.MutableRefObject<MdTextField | null>;
-  /** Icon at the start of the box. */
+  /** Icon at the start of the box (Material's leading-icon slot). */
   leading?: ReactNode;
   onKeyDown?: (e: KeyboardEvent<HTMLElement>) => void;
-  /** Box colour at rest (default soft grey). */
   fill?: string;
   /** Corner radius in px. */
   shape?: number;
 }) {
   const ref = useRef<MdTextField | null>(null);
-  const [focus, setFocus] = useState(false);
+  const cb = useRef(onChange);
+  cb.current = onChange;
+
   useEffect(() => {
-    if (inputRef) inputRef.current = ref.current;
-    if (autoFocus) requestAnimationFrame(() => ref.current?.focus());
+    const el = ref.current;
+    if (!el) return;
+    if (inputRef) inputRef.current = el;
+    const on = () => cb.current(el.value);
+    el.addEventListener("input", on);
+    if (fill) void paintFill(el);
+    if (autoFocus) requestAnimationFrame(() => el.focus());
+    return () => el.removeEventListener("input", on);
   }, []); // eslint-disable-line react-hooks/exhaustive-deps
 
-  const ring = error ? "0 0 0 1.5px #d93025" : focus ? "0 0 0 1.5px #111" : "none";
-  const text: React.CSSProperties = {
-    flex: 1,
-    minWidth: 0,
-    border: "none",
-    outline: "none",
-    background: "none",
-    padding: multiline ? "14px 0" : 0,
-    height: multiline ? undefined : 52,
-    resize: "vertical",
-    fontFamily: mono ? "'JetBrains Mono', ui-monospace, monospace" : FONT,
-    fontSize: mono ? 14 : 16,
-    lineHeight: mono ? 1.55 : 1.4,
-    color: "#111",
-    caretColor: "#111",
-  };
-  const common = {
-    value,
-    "aria-label": label,
-    "aria-invalid": !!error,
-    spellCheck: false,
-    onChange: (e: React.ChangeEvent<MdTextField>) => onChange(e.target.value),
-    onFocus: () => setFocus(true),
-    onBlur: () => setFocus(false),
-    onKeyDown,
-  };
+  // keep the element in step with React's value, error and help text
+  useEffect(() => {
+    const el = ref.current;
+    if (el && el.value !== value) el.value = value;
+  }, [value]);
+  useEffect(() => {
+    const el = ref.current;
+    if (!el) return;
+    el.error = !!error;
+    el.errorText = error ?? "";
+  }, [error]);
+
   return (
-    <label style={{ display: "block", width: "100%", fontFamily: FONT }}>
-      <span style={{ display: "block", fontSize: 14, fontWeight: 500, color: error ? "#d93025" : "#55555a", margin: "0 0 8px 4px" }}>{label}</span>
-      <span
-        style={{
-          display: "flex",
-          alignItems: multiline ? "flex-start" : "center",
-          gap: 10,
-          padding: "0 16px",
-          borderRadius: shape,
-          background: focus || error ? "#fff" : (fill ?? "#f3f3f3"),
-          boxShadow: ring,
-          transition: "background .12s ease, box-shadow .12s ease",
-        }}
-      >
-        {leading && <span style={{ display: "grid", color: "#55555a", paddingTop: multiline ? 15 : 0 }}>{leading}</span>}
-        {multiline ? (
-          <textarea ref={(el) => void (ref.current = el)} rows={rows} {...common} style={text} />
-        ) : (
-          <input ref={(el) => void (ref.current = el)} type="text" autoComplete="off" {...common} style={text} />
-        )}
-      </span>
-      {(error || hint) && <span style={{ display: "block", margin: "7px 0 0 4px", fontSize: 13, lineHeight: 1.4, color: error ? "#d93025" : "#8e8e93" }}>{error || hint}</span>}
-    </label>
+    <md-outlined-text-field
+      ref={ref}
+      label={label}
+      supporting-text={hint ?? ""}
+      type={multiline ? "textarea" : "text"}
+      rows={multiline ? String(rows) : undefined}
+      spellcheck="false"
+      onKeyDown={onKeyDown}
+      style={{ ...look, "--atlas-field-fill": fill ?? "transparent", "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
+    >
+      {leading && <span slot="leading-icon" style={{ display: "grid", color: "#3a3a3c" }}>{leading}</span>}
+    </md-outlined-text-field>
   );
 }
 export type { MdTextField };
