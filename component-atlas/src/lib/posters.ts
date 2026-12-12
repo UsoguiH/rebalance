@@ -92,6 +92,50 @@ export function holdPosters(ms = 350) {
   quietAt = Math.max(quietAt, performance.now() + ms);
 }
 
+// ---------- background warm-up ----------
+// While nobody is touching the app, the pictures not made yet are made one at a time,
+// so after a while every card in a 1000+ library opens to a ready picture.
+let warmList: Item[] = [];
+let warmBg: PreviewBg = "dark";
+let idleAt = 0;
+const IDLE_MS = 1500;
+if (typeof window !== "undefined") {
+  const touch = () => {
+    idleAt = performance.now() + IDLE_MS;
+  };
+  for (const ev of ["pointerdown", "wheel", "keydown", "touchmove"]) window.addEventListener(ev, touch, { capture: true, passive: true });
+  window.addEventListener("scroll", touch, { capture: true, passive: true });
+}
+async function storedKeys(): Promise<Set<string>> {
+  try {
+    const d = await db();
+    return await new Promise((res) => {
+      const q = d.transaction("posters").objectStore("posters").getAllKeys();
+      q.onsuccess = () => res(new Set(q.result as string[]));
+      q.onerror = () => res(new Set());
+    });
+  } catch {
+    return new Set();
+  }
+}
+/** Queue every picture that isn't on the device yet; they're made only while the app sits idle. */
+export async function warmPosters(items: Item[], bg: PreviewBg) {
+  const have = await storedKeys();
+  warmBg = bg;
+  warmList = items.filter((it) => !have.has(keyOf(it, bg)) && !cache.has(keyOf(it, bg)));
+  pump();
+}
+export const postersLeft = () => warmList.length;
+
+function dropIfUnwanted(key: string) {
+  if (listeners.get(key)?.size) return;
+  const i = queue.findIndex((j) => j.key === key);
+  if (i >= 0 && queue[i].priority >= 0) {
+    queue.splice(i, 1);
+    queued.delete(key);
+  }
+}
+
 function pump() {
   const wait = quietAt - performance.now();
   if (wait > 0) {
@@ -105,6 +149,24 @@ function pump() {
     run(job).finally(() => {
       running--;
       queued.delete(job.key);
+      pump();
+    });
+  }
+  // nothing on screen is waiting: make one picture in the background, if the app is idle
+  if (!running && !queue.length && warmList.length) {
+    const idle = idleAt - performance.now();
+    if (idle > 0 || document.hidden) {
+      if (!wake) wake = setTimeout(() => ((wake = null), pump()), Math.max(idle, 500) + 20);
+      return;
+    }
+    const item = warmList.shift()!;
+    const key = keyOf(item, warmBg);
+    if (cache.has(key)) return pump();
+    queued.add(key);
+    running++;
+    run({ key, item, bg: warmBg, priority: -10 }).finally(() => {
+      running--;
+      queued.delete(key);
       pump();
     });
   }
@@ -278,6 +340,8 @@ export function usePoster(item: Item | undefined, bg: PreviewBg, priority = 0): 
     requestPoster(item, bg, priority);
     return () => {
       set!.delete(f);
+      // scrolled past before its turn: leave the line, so cards on screen go first
+      dropIfUnwanted(key);
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [key]);

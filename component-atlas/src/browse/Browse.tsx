@@ -29,7 +29,7 @@ import {
   startBuild,
   useUi,
 } from "../lib/ui";
-import { usePoster } from "../lib/posters";
+import { holdPosters, usePoster, warmPosters } from "../lib/posters";
 import { tailwindFor } from "../lib/tailwind";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
@@ -77,6 +77,13 @@ export function Browse() {
     (u) => u.screen === "home" && u.collection === "saved",
   );
   const wide = useWide();
+  const posterBg = useStore((s) => s.settings.bg);
+  // once the app has settled, make the missing pictures for the whole library while it sits idle
+  useEffect(() => {
+    if (!items.length) return;
+    const t = setTimeout(() => warmPosters([...items].sort((a, b) => b.createdAt - a.createdAt), posterBg), 3000);
+    return () => clearTimeout(t);
+  }, [items, posterBg]);
 
   const { all: rooms, map: roomMap } = useMemo(() => allRooms(), [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const room = roomId
@@ -188,6 +195,7 @@ export function Browse() {
       ref={scroller}
       onScroll={(e) => {
         setScrolled(e.currentTarget.scrollTop > 4);
+        holdPosters(250);
         if (menu) setMenu(null);
       }}
       style={{
@@ -1072,19 +1080,18 @@ const ScreenCard = memo(function ScreenCard({
     navigator.vibrate?.(8);
     onMenu(item, x, y);
   };
-  const [seen, setSeen] = useState(false);
+  const [seen, setSeen] = useState(false); // near the screen right now
   const [hover, setHover] = useState(false);
   const bg = useStore((s) => s.settings.bg);
   useEffect(() => {
     const el = ref.current;
-    if (!el || seen) return;
-    const io = new IntersectionObserver(
-      (e) => e[0].isIntersecting && (setSeen(true), io.disconnect()),
-      { rootMargin: "300px 0px" },
-    );
+    if (!el) return;
+    const io = new IntersectionObserver((e) => setSeen(e[0].isIntersecting), {
+      rootMargin: "400px 0px",
+    });
     io.observe(el);
     return () => io.disconnect();
-  }, [seen]);
+  }, []);
   const poster = usePoster(seen ? item : undefined, bg, 1);
   const mobile = item.viewport === "mobile";
   const open = () => setUi({ fullId: item.id });
