@@ -80,6 +80,14 @@ label {
   background: #efeff1 !important;
 }
 
+.atlas-drow:hover,
+.atlas-drow:active {
+  background: rgba(255, 255, 255, 0.05) !important;
+}
+.atlas-tile:hover {
+  background: #2e2e30 !important;
+}
+
 .atlas-press {
   transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1);
 }

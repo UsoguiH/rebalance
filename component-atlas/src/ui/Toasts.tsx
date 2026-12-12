@@ -20,7 +20,7 @@ export function Toasts() {
         top: inset.top + 16,
         left: inset.left,
         right: 0,
-        zIndex: 300,
+        zIndex: 600,
         display: "flex",
         flexDirection: "column",
         alignItems: "center",

@@ -1,7 +1,7 @@
 import type { Item } from "../types";
 import { allRooms, markUsed, toast } from "./store";
 
-async function writeClipboard(text: string) {
+export async function writeClipboard(text: string) {
   try {
     await navigator.clipboard.writeText(text);
     return true;

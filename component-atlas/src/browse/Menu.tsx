@@ -1,13 +1,13 @@
-import { useEffect, useMemo, useRef, type ReactNode } from "react";
+import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { allRooms, exportBackup, getState, importBackup, setSettings, toast, useStore, type Backup } from "../lib/store";
 import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
+import { claudePrompt, writeClipboard } from "../lib/actions";
 import { setLite, useLite, weakDevice } from "../lib/perf";
 import { FONT, useWide } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
-import { setDirOpen, useDirOpen } from "./dir";
 
 // The ☰ menu: a sheet that floats above the bottom edge (it never touches the screen's sides).
 //   three big tiles:  Surprise me · Saved · Insights
@@ -42,7 +42,10 @@ function todaysPick(items: Item[]): Item | undefined {
 }
 
 // ---------- the floating sheet ----------
-function FloatSheet({ label, onClose, children, footer }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode }) {
+// dark: the ☰ menu (charcoal sheet, darker tiles, light text); light: Insights
+const D = { sheet: "#191919", tile: "#262626", text: "#f2f2f2", icon: "#a1a1a6", chevron: "#8e8e93", handle: "#4a4a4d", hover: "rgba(255,255,255,0.05)" };
+
+function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
   const drag = useDragControls();
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), onClose());
@@ -51,8 +54,16 @@ function FloatSheet({ label, onClose, children, footer }: { label: string; onClo
   }, [onClose]);
   return (
     <>
-      <motion.div onClick={onClose} initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.15 }} style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.32)" }} />
-      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 421, display: "flex", justifyContent: "center", padding: "10px 10px calc(10px + env(safe-area-inset-bottom))", pointerEvents: "none" }}>
+      {/* the page behind goes soft and dim */}
+      <motion.div
+        onClick={onClose}
+        initial={{ opacity: 0 }}
+        animate={{ opacity: 1 }}
+        exit={{ opacity: 0 }}
+        transition={{ duration: 0.18 }}
+        style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+      />
+      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 421, display: "flex", justifyContent: "center", padding: "8px 8px calc(8px + env(safe-area-inset-bottom))", pointerEvents: "none" }}>
         <motion.div
           role="dialog"
           aria-modal="true"
@@ -67,13 +78,24 @@ function FloatSheet({ label, onClose, children, footer }: { label: string; onClo
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0, bottom: 0.7 }}
           onDragEnd={(_, i) => (i.offset.y > 90 || i.velocity.y > 500) && onClose()}
-          style={{ pointerEvents: "auto", width: "min(480px, 100%)", maxHeight: "calc(100dvh - 40px)", display: "flex", flexDirection: "column", background: "#fff", borderRadius: 32, color: C.ink, fontFamily: FONT, boxShadow: "0 24px 70px rgba(0,0,0,0.28)" }}
+          style={{
+            pointerEvents: "auto",
+            width: "min(440px, 100%)",
+            maxHeight: "calc(100dvh - 40px)",
+            display: "flex",
+            flexDirection: "column",
+            background: dark ? D.sheet : "#fff",
+            borderRadius: 28,
+            color: dark ? D.text : C.ink,
+            fontFamily: FONT,
+            boxShadow: dark ? "0 20px 60px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.04)" : "0 24px 70px rgba(0,0,0,0.28)",
+          }}
         >
-          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: "10px 0 6px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
-            <span style={{ width: 38, height: 5, borderRadius: 9, background: "#d9d9de" }} />
+          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: "10px 0 10px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
+            <span style={{ width: 38, height: 4, borderRadius: 9, background: dark ? D.handle : "#d9d9de" }} />
           </div>
-          <div style={{ overflowY: "auto", minHeight: 0, padding: "6px 14px 4px" }}>{children}</div>
-          {footer && <div style={{ flex: "none", padding: "10px 14px 14px" }}>{footer}</div>}
+          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "4px 12px 0" : "6px 14px 4px" }}>{children}</div>
+          {footer && <div style={{ flex: "none", padding: dark ? "8px 12px 12px" : "10px 14px 14px" }}>{footer}</div>}
         </motion.div>
       </div>
     </>
@@ -89,13 +111,12 @@ export function MenuSheet() {
 function MenuBody() {
   const items = useStore((s) => s.items);
   const bg = useStore((s) => s.settings.bg);
-  const screen = useUi((u) => u.screen);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const lite = useLite();
-  const dir = useDirOpen();
   const file = useRef<HTMLInputElement>(null);
+  const [backup, setBackup] = useState(false);
   const close = () => setUi({ menu: false });
-  const saved = useMemo(() => items.filter((i) => i.favorite).length, [items]);
+  const saved = useMemo(() => items.filter((i) => i.favorite), [items]);
   const pick = useMemo(() => todaysPick(items), [items]);
 
   const restore = async (f: File) => {
@@ -109,112 +130,112 @@ function MenuBody() {
       toast("That file isn't a backup", "Choose a file saved with “Save a backup”.", "warn");
     }
   };
+  // new: every saved component in one prompt, ready for Claude Code
+  const kit = async () => {
+    if (!saved.length) return toast("Nothing saved yet", "Save a few components, then copy them as one kit.", "warn");
+    const text = [
+      `Here is my UI kit: ${saved.length} component${saved.length === 1 ? "" : "s"} I saved as references. Use them as the style guide for this project: same spacing, radius, type and motion feel.`,
+      ...saved.map((it) => claudePrompt(it)),
+    ].join("\n\n---\n\n");
+    if (await writeClipboard(text)) {
+      toast("Kit copied for Claude", `${saved.length} saved component${saved.length === 1 ? "" : "s"} in one prompt.`);
+      close();
+    } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
+  };
 
   return (
     <FloatSheet
+      dark
       label="Menu"
       onClose={close}
       footer={
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => (close(), openAdd(roomId ?? undefined))}
-          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: C.green, color: "#fff", fontFamily: FONT, fontSize: 18, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+          style={{ width: "100%", height: 46, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 16, fontWeight: 500, cursor: "pointer" }}
         >
-          <Ico name="plus" size={20} color="#fff" stroke={2.4} /> Add a component
+          Add a component
         </motion.button>
       }
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-        <Tile icon="dice" label="Surprise me" sub="A random pick" onClick={() => surprise()} delay={0} />
-        <Tile icon="bookmark" label="Saved" sub={`${saved} kept`} onClick={() => (close(), goHome("saved"))} delay={1} />
-        <Tile icon="chart" label="Insights" sub="Your library" onClick={() => setUi({ menu: false, insights: true })} delay={2} />
+        <Tile icon="dice" label="Surprise me" onClick={() => surprise()} />
+        <Tile icon="bookmark" label="Saved" onClick={() => (close(), goHome("saved"))} />
+        <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />
       </div>
 
-      <div style={{ marginTop: 10 }}>
-        {pick && <PickRow item={pick} />}
+      <div style={{ marginTop: 8 }}>
+        {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
+        <Row icon="copy" label="Copy saved as a kit" badge="New" onClick={kit} />
         <Row icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} chevron />
-        {screen === "home" && <Row icon="layers" label="Show warehouses" toggle={{ on: dir, set: setDirOpen }} />}
-        <Row icon="bolt" label="Fast mode" sub={lite ? "Less motion, lighter pictures" : weakDevice ? "Recommended for this phone" : "For older or slower phones"} toggle={{ on: lite, set: setLite }} />
-        <Row icon="sun" label="Dark previews" sub="Background behind components" toggle={{ on: bg !== "light", set: (v) => setSettings({ bg: v ? "dark" : "light" }) }} />
-        <Row icon="download" label="Save a backup" sub={`${items.length.toLocaleString()} components in one file`} onClick={() => (exportBackup(), toast("Backup saved", "Keep the file somewhere safe."))} />
-        <Row icon="upload" label="Restore a backup" sub="Bring a saved file back in" onClick={() => file.current?.click()} />
+        <Row icon="download" label="Backup" onClick={() => setBackup(!backup)} chevron open={backup} />
+        <AnimatePresence initial={false}>
+          {backup && (
+            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
+              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "2px 4px 8px 48px" }}>
+                <SmallBtn label="Save a file" onClick={() => (exportBackup(), toast("Backup saved", `${items.length.toLocaleString()} components in one file.`))} />
+                <SmallBtn label="Restore a file" onClick={() => file.current?.click()} />
+              </div>
+            </motion.div>
+          )}
+        </AnimatePresence>
         <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
+        <Row icon="bolt" label="Fast mode" toggle={{ on: lite, set: setLite }} hint={!lite && weakDevice ? "Recommended" : undefined} />
+        <Row icon="sun" label="Dark previews" toggle={{ on: bg !== "light", set: (v) => setSettings({ bg: v ? "dark" : "light" }) }} />
       </div>
     </FloatSheet>
   );
 }
 
-function Tile({ icon, label, sub, onClick, delay }: { icon: string; label: string; sub: string; onClick: () => void; delay: number }) {
+/** A square-ish dark tile: icon on top, name under it. */
+function Tile({ icon, label, onClick }: { icon: string; label: string; onClick: () => void }) {
   return (
     <motion.button
-      initial={{ opacity: 0, y: 10 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{ type: "spring", stiffness: 600, damping: 40, delay: 0.04 + delay * 0.03 }}
       whileTap={{ scale: 0.96 }}
       onClick={onClick}
-      style={{ minHeight: 104, padding: "14px 12px 12px 14px", borderRadius: 22, border: "none", background: C.tile, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start", textAlign: "left", fontFamily: FONT, color: C.ink, cursor: "pointer" }}
+      className="atlas-tile"
+      style={{ height: 70, padding: "12px 14px", borderRadius: 18, border: "none", background: D.tile, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start", textAlign: "left", fontFamily: FONT, color: D.text, cursor: "pointer" }}
     >
-      <Ico name={icon} size={22} color="#111" stroke={1.9} />
-      <span>
-        <span style={{ display: "block", fontSize: 16, fontWeight: 600, lineHeight: 1.2 }}>{label}</span>
-        <span style={{ display: "block", fontSize: 12.5, color: C.faint, marginTop: 2 }}>{sub}</span>
-      </span>
+      <Ico name={icon} size={18} color={D.text} stroke={1.7} />
+      <span style={{ fontSize: 15, fontWeight: 400, lineHeight: 1.1, whiteSpace: "nowrap" }}>{label}</span>
     </motion.button>
   );
 }
 
-function Row({ icon, label, sub, onClick, chevron, toggle, badge }: { icon: string; label: string; sub?: string; onClick?: () => void; chevron?: boolean; toggle?: { on: boolean; set: (v: boolean) => void }; badge?: string }) {
+function Row({ icon, label, onClick, chevron, toggle, badge, hint, open }: { icon: string; label: string; onClick?: () => void; chevron?: boolean; toggle?: { on: boolean; set: (v: boolean) => void }; badge?: string; hint?: string; open?: boolean }) {
   const act = toggle ? () => toggle.set(!toggle.on) : onClick;
   return (
     <button
       onClick={act}
       role={toggle ? "switch" : undefined}
       aria-checked={toggle ? toggle.on : undefined}
-      className="atlas-row"
-      style={{ width: "100%", minHeight: 56, padding: "8px 10px", borderRadius: 16, border: "none", background: "none", display: "flex", alignItems: "center", gap: 14, fontFamily: FONT, color: C.ink, textAlign: "left", cursor: "pointer" }}
+      aria-expanded={open}
+      className="atlas-drow"
+      style={{ width: "100%", height: 47, padding: "0 12px 0 14px", borderRadius: 14, border: "none", background: "none", display: "flex", alignItems: "center", gap: 14, fontFamily: FONT, color: D.text, textAlign: "left", cursor: "pointer" }}
     >
-      <span style={{ width: 36, height: 36, flex: "none", borderRadius: 12, background: C.tile, display: "grid", placeItems: "center" }}>
-        <Ico name={icon} size={19} color="#111" stroke={1.9} />
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 500 }}>
-          {label}
-          {badge && <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: "rgba(76,201,94,0.16)", color: "#2f9a40", fontSize: 11.5, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>{badge}</span>}
-        </span>
-        {sub && <span style={{ display: "block", fontSize: 13, color: C.faint, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>}
+      <Ico name={icon} size={19} color={D.icon} stroke={1.7} />
+      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 400, color: "#e8e8ea" }}>
+        {label}
+        {badge && <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: C.green, color: "#08320f", fontSize: 12, fontWeight: 600, display: "inline-flex", alignItems: "center" }}>{badge}</span>}
+        {hint && <span style={{ fontSize: 12, color: D.chevron }}>{hint}</span>}
       </span>
       {toggle ? (
-        <span style={{ width: 44, height: 26, flex: "none", borderRadius: 999, background: toggle.on ? "#111" : "#dcdce0", position: "relative", transition: "background .15s" }}>
-          <motion.span animate={{ x: toggle.on ? 18 : 0 }} transition={{ type: "spring", stiffness: 700, damping: 38 }} style={{ position: "absolute", top: 3, left: 3, width: 20, height: 20, borderRadius: 999, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.2)" }} />
+        <span style={{ width: 46, height: 28, flex: "none", borderRadius: 999, background: toggle.on ? "#fff" : "#3a3a3c", position: "relative", transition: "background .15s" }}>
+          <motion.span animate={{ x: toggle.on ? 18 : 0 }} transition={{ type: "spring", stiffness: 700, damping: 38 }} style={{ position: "absolute", top: 3, left: 3, width: 22, height: 22, borderRadius: 999, background: toggle.on ? "#191919" : "#fff" }} />
         </span>
-      ) : chevron || onClick ? (
-        <Ico name="chevronRight" size={18} color="#b4b4b9" stroke={2} />
+      ) : chevron ? (
+        <span style={{ display: "grid", transform: open ? "rotate(90deg)" : "none", transition: "transform .18s" }}>
+          <Ico name="chevronRight" size={17} color={D.chevron} stroke={1.8} />
+        </span>
       ) : null}
     </button>
   );
 }
 
-/** Today's pick: the row shows the component's own picture. */
-function PickRow({ item }: { item: Item }) {
-  const bg = useStore((s) => s.settings.bg);
-  const poster = usePoster(item, bg, 20);
+function SmallBtn({ label, onClick }: { label: string; onClick: () => void }) {
   return (
-    <button
-      onClick={() => setUi({ menu: false, fullId: item.id })}
-      className="atlas-row"
-      style={{ width: "100%", minHeight: 64, padding: "8px 10px", borderRadius: 16, border: "none", background: "none", display: "flex", alignItems: "center", gap: 14, fontFamily: FONT, color: C.ink, textAlign: "left", cursor: "pointer" }}
-    >
-      <span style={{ width: 36, height: 48, flex: "none", borderRadius: 10, overflow: "hidden", background: poster.url ? "#fff" : C.tile, boxShadow: "0 0 0 1px rgba(0,0,0,0.06)", display: "grid", placeItems: "center" }}>
-        {poster.url ? <img src={poster.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} /> : <Ico name="spark" size={18} color="#111" />}
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "flex", alignItems: "center", gap: 8, fontSize: 16, fontWeight: 500 }}>
-          Today’s pick
-          <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: "rgba(76,201,94,0.16)", color: "#2f9a40", fontSize: 11.5, fontWeight: 700, display: "inline-flex", alignItems: "center" }}>New daily</span>
-        </span>
-        <span style={{ display: "block", fontSize: 13, color: C.faint, marginTop: 1, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
-      </span>
-      <Ico name="chevronRight" size={18} color="#b4b4b9" stroke={2} />
+    <button onClick={onClick} className="atlas-tile" style={{ height: 38, borderRadius: 12, border: "none", background: D.tile, color: D.text, fontFamily: FONT, fontSize: 14, cursor: "pointer" }}>
+      {label}
     </button>
   );
 }
