@@ -19,7 +19,7 @@ import Send from "jiggicons-react/icons/send";
 export const JI = { home: Home, folder: Folder, clock: Clock, star: Star, cube: Cube, upload: Upload, toggle: ToggleLeft, bot: Bot, eye: Eye, rocket: Rocket, confetti: Confetti, bookmark: Bookmark, saved: Saved, send: Send } satisfies Record<string, JiggiconComponent>;
 export type JName = keyof typeof JI;
 
-export function J({ name, size = 22 }: { name: JName; size?: number }) {
+export function J({ name, size = 22, outline }: { name: JName; size?: number; outline?: boolean }) {
   const C = JI[name];
-  return <C variant="solid" size={size} animate="hover" style={{ display: "block", flex: "none" }} />;
+  return <C variant={outline ? "outline" : "solid"} size={size} animate="hover" style={{ display: "block", flex: "none" }} />;
 }

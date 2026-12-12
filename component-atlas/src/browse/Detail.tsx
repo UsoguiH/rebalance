@@ -126,7 +126,7 @@ function Page({ item }: { item: Item }) {
                 >
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
-                <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "saved" : "bookmark"} on={item.favorite} />
+                <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
                 <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
               </div>
             )}
@@ -606,7 +606,7 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-function StageBtn({ name, label, onClick, on }: { name: JName; label: string; onClick: () => void; on?: boolean }) {
+function StageBtn({ name, label, onClick, on, outline }: { name: JName; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.88 }}
@@ -616,7 +616,7 @@ function StageBtn({ name, label, onClick, on }: { name: JName; label: string; on
       onClick={onClick}
       style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "var(--ring), 0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      <J name={name} size={22} />
+      <J name={name} size={22} outline={outline} />
     </motion.button>
   );
 }

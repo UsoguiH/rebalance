@@ -1372,7 +1372,7 @@ const ScreenCard = memo(function ScreenCard({
               />
               <HoverBtn
                 label={item.favorite ? "Unsave" : "Save"}
-                name={item.favorite ? "saved" : "bookmark"}
+                name={item.favorite ? "saved" : "bookmark"} /* saved = filled green bookmark */
                 onClick={() => toggleFavorite(item.id)}
               />
             </motion.div>
@@ -1404,7 +1404,7 @@ const ScreenCard = memo(function ScreenCard({
               boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
             }}
           >
-            <J name="saved" size={20} />
+            <J name="bookmark" size={20} />
           </button>
         )}
       </div>
@@ -1532,7 +1532,7 @@ function HoverBtn({
     >
       {name === "saved" || name === "bookmark" ? (
         <span style={{ color: name === "saved" ? "#3fb653" : "var(--ink)" }}>
-          <J name={name} size={18} />
+          <J name="bookmark" size={18} outline={name !== "saved"} />
         </span>
       ) : (
         <Ico name={name} size={17} color="var(--ink)" />
