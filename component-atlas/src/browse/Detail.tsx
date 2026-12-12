@@ -12,7 +12,6 @@ import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
 import { J, type JName } from "../ui/icons";
-import { surprise } from "./Menu";
 
 // One component's page:
 //   a big grey stage with Preview / Code on top and replay · save · open below,
@@ -123,7 +122,6 @@ function Page({ item }: { item: Item }) {
                   boxShadow: "0 1px 2px rgba(0,0,0,0.05), 0 10px 28px rgba(0,0,0,0.14)",
                 }}
               >
-                <StageBtn label="Another random component" onClick={() => surprise()} name="confetti" />
                 <StageBtn label="Replay" onClick={() => setRun((n) => n + 1)} name="rocket" />
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name={item.favorite ? "saved" : "bookmark"} on={item.favorite} />
                 <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
