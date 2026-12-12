@@ -7,6 +7,8 @@ const P: Record<string, string> = {
   bookmark: "M7 4h10a1 1 0 0 1 1 1v15l-6-4-6 4V5a1 1 0 0 1 1-1z",
   copy: "M9 9h10v10H9zM5 15V5h10",
   back: "M19 12H5M11 6l-6 6 6 6",
+  arrow: "M5 12h14M13 6l6 6-6 6",
+  x: "M6 6l12 12M18 6 6 18",
   replay: "M4 12a8 8 0 1 0 2.4-5.7M4 4v4h4",
   link: "M10 14a4 4 0 0 0 5.66 0l3-3a4 4 0 0 0-5.66-5.66l-1.2 1.2M14 10a4 4 0 0 0-5.66 0l-3 3a4 4 0 0 0 5.66 5.66l1.2-1.2",
   external: "M14 5h5v5M19 5l-8 8M18 14v4a1 1 0 0 1-1 1H6a1 1 0 0 1-1-1V7a1 1 0 0 1 1-1h4",
