@@ -1,6 +1,6 @@
 import { AnimatePresence, motion } from "framer-motion";
 
-// Pause: the inner shape of "pause-circle-solid" from the Pikaicons free pack
+// Play: the inner shape of "play-circle-solid" from the Pikaicons free pack
 // (@pikaicons/core-free), taken out of its circle.
 //
 // MIT License
@@ -25,10 +25,18 @@ import { AnimatePresence, motion } from "framer-motion";
 // OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 // SOFTWARE.
 
-// Play is our own: an even triangle whose corners are rounded by a round-joined stroke,
-// sized to sit with the pause bars.
-const PLAY = "M9.9 8.5L9.9 15.5L15.9 12Z";
-const PAUSE = "M10.418 8.9a1 1 0 0 0-2 0v6.2a1 1 0 1 0 2 0zm5.165 0a1 1 0 1 0-2 0v6.2a1 1 0 1 0 2 0z";
+const PLAY =
+  "M13.322 9.66c-.593-.381-1.052-.677-1.426-.871-.374-.195-.7-.31-1.02-.287a1.75 1.75 0 0 0-1.277.697c-.192.257-.272.593-.31 1.013-.039.42-.039.966-.039 1.67v.236c0 .704 0 1.25.038 1.67.039.42.119.756.311 1.013.304.407.77.66 1.276.697.32.023.647-.092 1.021-.287s.833-.49 1.425-.87l.185-.12c.513-.329.913-.586 1.206-.814.295-.23.51-.453.626-.726a1.75 1.75 0 0 0 0-1.362c-.115-.273-.331-.496-.626-.726-.293-.228-.693-.485-1.206-.815z";
+
+/** Pause is our own: two short soft bars, the same height and weight as the play shape. */
+function PauseBars() {
+  return (
+    <>
+      <rect x={9.15} y={8.6} width={2.3} height={6.8} rx={1.05} fill="currentColor" />
+      <rect x={12.55} y={8.6} width={2.3} height={6.8} rx={1.05} fill="currentColor" />
+    </>
+  );
+}
 
 /** Pause while it plays, play while it's paused; the two shapes swap with a small spring. */
 export function PlayPause({ playing, size = 22 }: { playing: boolean; size?: number }) {
@@ -37,7 +45,7 @@ export function PlayPause({ playing, size = 22 }: { playing: boolean; size?: num
       <AnimatePresence initial={false}>
         <motion.svg
           key={playing ? "pause" : "play"}
-          viewBox="7 7 10 10"
+          viewBox={playing ? "7 7 10 10" : "7.1 7 10 10"}
           width={size}
           height={size}
           initial={{ scale: 0.4, opacity: 0, rotate: playing ? -30 : 30 }}
@@ -47,11 +55,7 @@ export function PlayPause({ playing, size = 22 }: { playing: boolean; size?: num
           style={{ position: "absolute", inset: 0, display: "block" }}
           aria-hidden
         >
-          {playing ? (
-            <path d={PAUSE} fill="currentColor" fillRule="evenodd" />
-          ) : (
-            <path d={PLAY} fill="currentColor" stroke="currentColor" strokeWidth={1.6} strokeLinejoin="round" />
-          )}
+          {playing ? <PauseBars /> : <path d={PLAY} fill="currentColor" fillRule="evenodd" />}
         </motion.svg>
       </AnimatePresence>
     </span>
