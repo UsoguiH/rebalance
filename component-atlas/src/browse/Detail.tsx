@@ -7,7 +7,7 @@ import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { LOBBY_ID } from "../rooms";
-import { FONT, useWide } from "../ui/kit";
+import { FONT, useWide, W_UI } from "../ui/kit";
 import type { Item, Viewport } from "../types";
 import { Ico } from "./icons";
 import { surprise } from "./Menu";
@@ -17,7 +17,7 @@ import { surprise } from "./Menu";
 //   a white control panel on the right (background, device, size, warehouse, saved),
 //   one black Copy code button, and the details underneath.
 
-const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
+const MONO = "var(--font-mono)";
 const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", stage: "#f2f2f2", row: "#f4f4f5", line: "#ececec" };
 type Tab = "preview" | "code";
 
@@ -234,7 +234,7 @@ function CodeView({ item, wide }: { item: Item; wide: boolean }) {
           <span style={{ fontSize: 12, color: C.faint }}>{lines.length} lines</span>
           <button
             onClick={() => copyCode(item)}
-            style={{ height: 34, padding: "0 12px", borderRadius: 999, border: "none", background: C.row, display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 13, fontWeight: 600, color: C.ink, cursor: "pointer" }}
+            style={{ height: 34, padding: "0 12px", borderRadius: 999, border: "none", background: C.row, display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: C.ink, cursor: "pointer" }}
           >
             <Ico name="copy" size={15} /> Copy
           </button>
@@ -310,7 +310,7 @@ function Panel({
   return (
     <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
-        <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: 600, letterSpacing: -0.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
+        <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: W_UI, letterSpacing: -0.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
         {wide && (
           <button aria-label="Hide controls" title="Hide controls" onClick={onHide} style={{ width: 32, height: 32, borderRadius: 999, border: "none", background: "none", display: "grid", placeItems: "center", cursor: "pointer" }}>
             <Ico name="panel" size={19} color="#111" />
@@ -329,14 +329,14 @@ function Panel({
       <motion.button
         whileTap={{ scale: 0.98 }}
         onClick={() => copyCode(item)}
-        style={{ height: 48, borderRadius: 14, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+        style={{ height: 48, borderRadius: 14, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 15, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
       >
         Copy code
-        {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: 500, color: "#8e8e93" }}>{item.uses}</span>}
+        {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: W_UI, color: "#8e8e93" }}>{item.uses}</span>}
       </motion.button>
       <button
         onClick={() => copyForClaude(item)}
-        style={{ marginTop: 6, height: 40, borderRadius: 999, border: "none", background: "none", color: C.sub, fontFamily: FONT, fontSize: 14, fontWeight: 500, cursor: "pointer" }}
+        style={{ marginTop: 6, height: 40, borderRadius: 999, border: "none", background: "none", color: C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
       >
         Copy as a prompt for Claude
       </button>
@@ -371,7 +371,7 @@ function SelectRow({ label, value, options, onChange }: { label: string; value: 
         style={{ ...rowBox, width: "100%", border: "none", fontFamily: FONT, color: C.ink, cursor: "pointer", textAlign: "left", background: open ? "#ececee" : C.row }}
       >
         <span style={{ color: C.sub, flex: 1 }}>{label}</span>
-        <span style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+        <span style={{ fontWeight: W_UI, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
           {cur}
           <span style={{ display: "grid", transform: open ? "rotate(180deg)" : "none", transition: "transform .18s cubic-bezier(.2,0,0,1)" }}>
             <Ico name="chevronDown" size={15} color="#6b6b70" />
@@ -466,7 +466,7 @@ function SliderRow({ label, value, min, max, unit, onChange }: { label: string; 
       <span style={{ position: "absolute", left: 0, top: 0, bottom: 0, width: `${t * 100}%`, background: "#e4e4e7", transition: "width .05s" }} />
       <span style={{ position: "absolute", top: 12, bottom: 12, left: `calc(${t * 100}% - 7px)`, width: 1.5, borderRadius: 1, background: "#a3a3a8" }} />
       <span style={{ position: "relative", color: C.sub, flex: 1 }}>{label}</span>
-      <span style={{ position: "relative", fontWeight: 500, fontVariantNumeric: "tabular-nums" }}>
+      <span style={{ position: "relative", fontWeight: W_UI, fontVariantNumeric: "tabular-nums" }}>
         {value}
         {unit}
       </span>
@@ -485,14 +485,14 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
   const fact = (k: string, v: ReactNode) => (
     <div style={{ display: "flex", justifyContent: "space-between", gap: 16, padding: "12px 0", borderTop: `1px solid ${C.line}`, fontSize: 14 }}>
       <span style={{ color: C.sub }}>{k}</span>
-      <span style={{ fontWeight: 500, textAlign: "right" }}>{v}</span>
+      <span style={{ fontWeight: W_UI, textAlign: "right" }}>{v}</span>
     </div>
   );
   return (
     <div style={{ marginTop: 14, padding: 6, borderRadius: wide ? 40 : 30, background: C.stage }}>
       <div style={{ borderRadius: wide ? 34 : 24, background: "#fff", padding: wide ? "30px 32px" : "22px 18px", display: "grid", gridTemplateColumns: wide ? "1.4fr 1fr" : "1fr", gap: wide ? 48 : 20 }}>
         <div>
-          <h1 style={{ margin: 0, fontSize: wide ? 28 : 24, fontWeight: 600, letterSpacing: -0.6 }}>{item.name}</h1>
+          <h1 className="type-section" style={{ margin: 0, overflowWrap: "anywhere" }}>{item.name}</h1>
           <p style={{ margin: "10px 0 0", fontSize: 15, lineHeight: 1.6, color: C.sub, whiteSpace: "pre-wrap" }}>{item.notes || `A ${kindLabel(item.kind)} component in ${room}.`}</p>
           {item.tags.length > 0 && (
             <div style={{ display: "flex", flexWrap: "wrap", gap: 6, marginTop: 16 }}>
@@ -510,7 +510,7 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
           {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : "Desktop")}
           {fact("Added", new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}
           {fact("Copied", `${item.uses} time${item.uses === 1 ? "" : "s"}`)}
-          <button onClick={remove} style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, border: "none", background: "none", padding: "6px 0", color: "#d4342c", fontFamily: FONT, fontSize: 14, fontWeight: 500, cursor: "pointer" }}>
+          <button onClick={remove} style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, border: "none", background: "none", padding: "6px 0", color: "#d4342c", fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}>
             <Ico name="trash" size={16} color="#d4342c" /> Delete component
           </button>
         </div>
@@ -541,7 +541,7 @@ function Segmented<T extends string>({ value, onChange, options }: { value: T; o
         <button
           key={o.id}
           onClick={() => onChange(o.id)}
-          style={{ position: "relative", height: 32, padding: "0 15px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 14, fontWeight: 500, color: value === o.id ? C.ink : C.sub, cursor: "pointer" }}
+          style={{ position: "relative", height: 32, padding: "0 15px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 14, fontWeight: W_UI, color: value === o.id ? C.ink : C.sub, cursor: "pointer" }}
         >
           {value === o.id && <motion.span layoutId="seg" transition={{ type: "spring", stiffness: 500, damping: 38 }} style={{ position: "absolute", inset: 0, borderRadius: 999, background: "#fff", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }} />}
           <span style={{ position: "relative" }}>{o.label}</span>

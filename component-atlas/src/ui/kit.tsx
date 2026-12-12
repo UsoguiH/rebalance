@@ -6,8 +6,10 @@ import { J, type JName } from "./icons";
 // white pills and circles that float on soft shadows, dark rounded popovers with grey
 // glyphs, and soft grey status pills. Motion is springy with a short blur on the way in.
 
-export const FONT =
-  "Inter, ui-sans-serif, system-ui, -apple-system, 'Helvetica Neue', sans-serif";
+/** Type tokens: the CSS variables in index.css, so every inline style reads the same system. */
+export const FONT = "var(--font-sans)";
+export const W_TEXT = "var(--weight-text)";
+export const W_UI = "var(--weight-ui)";
 export const spring = {
   type: "spring" as const,
   stiffness: 500,
@@ -210,7 +212,7 @@ export function GreenButton({
         background: ink.green,
         color: "#fff",
         fontSize: 18,
-        fontWeight: 600,
+        fontWeight: W_UI,
         fontFamily: FONT,
         cursor: disabled ? "default" : "pointer",
       }}
@@ -306,7 +308,7 @@ export function DarkMenu({
                 background: "transparent",
                 color: it.danger ? "#ff6961" : "#fff",
                 fontSize: 16,
-                fontWeight: 500,
+                fontWeight: W_UI,
                 fontFamily: FONT,
                 cursor: "pointer",
                 textAlign: "left",
@@ -395,7 +397,7 @@ export function Tip({
 
 /** Bold words inside a tip read white, the rest stays grey. */
 export const B = ({ children }: { children: ReactNode }) => (
-  <b style={{ color: "#fff", fontWeight: 600 }}>{children}</b>
+  <b style={{ color: "#fff", fontWeight: W_UI }}>{children}</b>
 );
 
 // ---------- soft grey status pill ----------
@@ -441,7 +443,7 @@ export function StatusPill({
       <span
         style={{
           fontSize: 16,
-          fontWeight: 600,
+          fontWeight: W_UI,
           color: "#111",
           whiteSpace: "nowrap",
           overflow: "hidden",
@@ -463,7 +465,7 @@ export function StatusPill({
             background: "#111",
             color: "#fff",
             fontSize: 14,
-            fontWeight: 600,
+            fontWeight: W_UI,
             fontFamily: FONT,
             cursor: "pointer",
           }}

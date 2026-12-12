@@ -206,7 +206,7 @@ const BASE_CSS = (bg: PreviewBg, layout: Layout, thumb: boolean) => `
   ${layout === "center" ? "#root{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:24px}" : "#root{min-height:100vh}"}
   ${thumb ? "html{overflow:hidden}::-webkit-scrollbar{display:none}" : ""}
   [data-stub]:empty{min-height:24px;min-width:24px;border:1px dashed #8884;border-radius:6px}
-  .__atlas_err{position:fixed;inset:12px;padding:16px;border-radius:12px;background:#2a0f16;color:#fecdd3;font:12px/1.5 "JetBrains Mono",monospace;white-space:pre-wrap;overflow:auto;border:1px solid #f43f5e55}
+  .__atlas_err{position:fixed;inset:12px;padding:16px;border-radius:12px;background:#2a0f16;color:#fecdd3;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow:auto;border:1px solid #f43f5e55}
 `;
 
 export function buildSrcDoc(item: Pick<Item, "code" | "kind" | "layout">, opts: PreviewOptions = {}): string {

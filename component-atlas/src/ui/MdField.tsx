@@ -19,7 +19,7 @@ declare module "react" {
 /**
  * Material 3's outlined text field exactly as Google ships it: the thin 1px outline, which
  * darkens on hover and thickens on focus, the label that rises into a notch in the top edge,
- * Roboto type and the red error state. Only two changes: soft 16px corners (set per field)
+ * Figtree type (the app font) and the red error state. Only two changes: soft 16px corners (set per field)
  * and a neutral near-black ink for focus instead of the default purple.
  */
 const look = {
@@ -27,8 +27,8 @@ const look = {
   "--md-sys-color-primary": "#1d1b20",
   // a thin ring on focus, not Material's heavy 3px one
   "--md-outlined-text-field-focus-outline-width": "1.5px",
-  "--md-ref-typeface-plain": "Roboto, system-ui, sans-serif",
-  "--md-ref-typeface-brand": "Roboto, system-ui, sans-serif",
+  "--md-ref-typeface-plain": "var(--font-sans)",
+  "--md-ref-typeface-brand": "var(--font-sans)",
 } as React.CSSProperties;
 
 // The outlined field has no fill token; this paints one behind the box (not the help text) when a field asks for it.
@@ -117,7 +117,7 @@ export function MdField({
       rows={multiline ? String(rows) : undefined}
       spellcheck="false"
       onKeyDown={onKeyDown}
-      style={{ ...look, "--atlas-field-fill": fill ?? "transparent", "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "'JetBrains Mono', ui-monospace, monospace", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
+      style={{ ...look, "--atlas-field-fill": fill ?? "transparent", "--md-outlined-text-field-container-shape": `${shape}px`, ...(mono ? ({ "--md-outlined-text-field-input-text-font": "var(--font-mono)", "--md-outlined-text-field-input-text-size": "14px" } as React.CSSProperties) : null) } as React.CSSProperties}
     >
       {leading && <span slot="leading-icon" style={{ display: "grid", color: "#3a3a3c" }}>{leading}</span>}
     </md-outlined-text-field>

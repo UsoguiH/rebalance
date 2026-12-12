@@ -9,7 +9,7 @@ import { InsightsSheet, MenuSheet } from "./browse/Menu";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { Toasts } from "./ui/Toasts";
-import { FONT } from "./ui/kit";
+import { FONT, W_UI } from "./ui/kit";
 import { useLite } from "./lib/perf";
 
 // First launch: the hand-made starter pack plus ~1,200 generated variants,
@@ -108,7 +108,7 @@ function Boot() {
     <motion.div exit={{ opacity: 0, transition: { duration: 0.3 } }} style={{ position: "absolute", inset: 0, zIndex: 500, display: "grid", placeItems: "center", background: "#f0f0f0" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 12, height: 54, padding: "0 24px 0 20px", borderRadius: 999, background: "#f2f2f3", boxShadow: "0 10px 30px rgba(0,0,0,0.08)" }}>
         <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 20, height: 20, borderRadius: 999, border: "2.5px solid #d1d1d6", borderTopColor: "#111" }} />
-        <span style={{ fontSize: 16, fontWeight: 600, color: "#111" }}>Opening your warehouses</span>
+        <span style={{ fontSize: 16, fontWeight: W_UI, color: "#111" }}>Opening your warehouses</span>
       </div>
     </motion.div>
   );

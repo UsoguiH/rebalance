@@ -4,7 +4,7 @@ import { allRooms, getState, updateItem, useStore } from "../lib/store";
 import { enterRoom, setUi, useUi } from "../lib/ui";
 import { search } from "../lib/search";
 import { usePoster } from "../lib/posters";
-import { FONT } from "./kit";
+import { FONT, W_UI } from "./kit";
 import type { Item, Room } from "../types";
 import { Ico } from "../browse/icons";
 
@@ -213,7 +213,7 @@ function Section({ title, action, last, children }: { title: string; action?: { 
   return (
     <div style={{ marginBottom: last ? 0 : 24 }}>
       <div style={{ display: "flex", alignItems: "center", padding: "0 24px", marginBottom: 12 }}>
-        <span style={{ flex: 1, fontSize: 12.5, fontWeight: 600, letterSpacing: 0.9, textTransform: "uppercase", color: C.sub }}>{title}</span>
+        <span className="type-label" style={{ flex: 1, fontSize: 12.5, letterSpacing: 0.9, color: C.sub }}>{title}</span>
         {action && (
           <button onClick={action.run} style={{ border: "none", background: "none", padding: 4, fontFamily: FONT, fontSize: 14, color: C.sub, cursor: "pointer" }}>
             {action.label}
@@ -264,7 +264,7 @@ function Chip({ label, count, onClick, active }: { label: string; count: number;
         gap: 8,
         fontFamily: FONT,
         fontSize: 15,
-        fontWeight: 500,
+        fontWeight: W_UI,
         color: C.ink,
         cursor: "pointer",
         scrollSnapAlign: "start",
@@ -298,7 +298,7 @@ function Tile({ item, onClick }: { item: Item; onClick: () => void }) {
           {poster.url && <img src={poster.url} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />}
         </span>
       </span>
-      <span style={{ display: "block", marginTop: 10, fontSize: 15, fontWeight: 500, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+      <span style={{ display: "block", marginTop: 10, fontSize: 15, fontWeight: W_UI, color: C.ink, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
     </button>
   );
 }
@@ -317,7 +317,7 @@ function ResultRow({ item, room, active, onHover, onClick }: { item: Item; room:
         {poster.url && <img src={poster.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />}
       </span>
       <span style={{ minWidth: 0, flex: 1 }}>
-        <span style={{ display: "block", fontSize: 16, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+        <span style={{ display: "block", fontSize: 16, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
         <span style={{ display: "block", fontSize: 13, color: C.faint, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{room}</span>
       </span>
       {active && <Ico name="arrow" size={17} color="#a3a3a8" stroke={2} />}

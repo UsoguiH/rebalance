@@ -34,7 +34,7 @@ import { tailwindFor } from "../lib/tailwind";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
-import { DarkMenu, FONT, useWide, type MenuItem } from "../ui/kit";
+import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 import { setDirOpen, useDirOpen } from "./dir";
@@ -363,7 +363,7 @@ function TopBar({
           <Mark size={26} />
           {wide && (
             <span
-              style={{ fontSize: 17, fontWeight: 700, letterSpacing: -0.3 }}
+              style={{ fontSize: 17, fontWeight: W_UI, letterSpacing: -0.3 }}
             >
               Atlas
             </span>
@@ -394,7 +394,7 @@ function TopBar({
               <span style={{ flex: 1, textAlign: "left" }}>
                 Search {platform === "mobile" ? "mobile" : "web"} components…
               </span>
-              <span style={{ fontSize: 12, fontWeight: 600, color: C.faint }}>
+              <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
                 {isMac ? "⌘K" : "Ctrl K"}
               </span>
             </button>
@@ -417,7 +417,7 @@ function TopBar({
             gap: 6,
             fontFamily: FONT,
             fontSize: 15,
-            fontWeight: 600,
+            fontWeight: W_UI,
             cursor: "pointer",
           }}
         >
@@ -497,13 +497,13 @@ function Directory({
           gap: 8,
           fontFamily: FONT,
           fontSize: 14,
-          fontWeight: 600,
+          fontWeight: W_UI,
           color: C.ink,
           cursor: "pointer",
         }}
       >
         Warehouses
-        <span style={{ fontWeight: 500, color: C.faint }}>{total}</span>
+        <span style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
         <span
           style={{
             height: 26,
@@ -514,7 +514,7 @@ function Directory({
             alignItems: "center",
             gap: 3,
             fontSize: 12,
-            fontWeight: 600,
+            fontWeight: W_UI,
             color: C.sub,
           }}
         >
@@ -616,7 +616,7 @@ function DirLink({
         textAlign: "left",
         fontFamily: FONT,
         fontSize: wide ? 19 : 17,
-        fontWeight: 500,
+        fontWeight: W_UI,
         letterSpacing: -0.2,
         color: faint ? C.faint : C.ink,
         cursor: "pointer",
@@ -628,7 +628,7 @@ function DirLink({
     >
       <span>{label}</span>
       {count !== undefined && (
-        <span style={{ fontSize: 12, fontWeight: 500, color: C.faint }}>
+        <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
           {count}
         </span>
       )}
@@ -678,15 +678,7 @@ function PageHead({
         </motion.button>
         <div style={{ fontSize: 13, color: C.sub }}>{kicker}</div>
       </div>
-      <h1
-        style={{
-          margin: 0,
-          fontSize: "clamp(30px, 5vw, 44px)",
-          fontWeight: 700,
-          letterSpacing: -1.2,
-          lineHeight: 1.05,
-        }}
-      >
+      <h1 className="type-hero" style={{ margin: "4px 0 0", overflowWrap: "anywhere" }}>
         {title}
       </h1>
       <div style={{ marginTop: 8, fontSize: 15, color: C.sub }}>{sub}</div>
@@ -770,7 +762,7 @@ function RoomHead({
               color: r.id === room.id ? "#fff" : C.ink,
               fontFamily: FONT,
               fontSize: 14,
-              fontWeight: 500,
+              fontWeight: W_UI,
               cursor: "pointer",
             }}
           >
@@ -792,7 +784,7 @@ function RoomHead({
               color: "#d4342c",
               fontFamily: FONT,
               fontSize: 14,
-              fontWeight: 500,
+              fontWeight: W_UI,
               cursor: "pointer",
             }}
           >
@@ -859,7 +851,7 @@ function Toolbar({
                 background: "none",
                 fontFamily: FONT,
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: W_UI,
                 color: platform === p ? C.ink : C.faint,
                 cursor: "pointer",
               }}
@@ -881,7 +873,7 @@ function Toolbar({
                 {p === "mobile" ? "Mobile" : "Web"}
                 {wide && (
                   <span
-                    style={{ fontWeight: 500, color: C.faint, marginLeft: 5 }}
+                    style={{ fontWeight: W_UI, color: C.faint, marginLeft: 5 }}
                   >
                     {counts[p]}
                   </span>
@@ -912,7 +904,7 @@ function Toolbar({
                 padding: "10px 0",
                 fontFamily: FONT,
                 fontSize: 14,
-                fontWeight: sort === s.id ? 600 : 500,
+                fontWeight: W_UI,
                 color: sort === s.id ? C.ink : C.faint,
                 whiteSpace: "nowrap",
                 cursor: "pointer",
@@ -951,7 +943,7 @@ function Toolbar({
             gap: 6,
             fontFamily: FONT,
             fontSize: 14,
-            fontWeight: 600,
+            fontWeight: W_UI,
             color: C.ink,
             cursor: "pointer",
           }}
@@ -1016,7 +1008,7 @@ function Toolbar({
                       color: on ? "#fff" : C.ink,
                       fontFamily: FONT,
                       fontSize: 13,
-                      fontWeight: 500,
+                      fontWeight: W_UI,
                       cursor: "pointer",
                     }}
                   >
@@ -1197,7 +1189,7 @@ const ScreenCard = memo(function ScreenCard({
                 padding: "0 12%",
                 textAlign: "center",
                 fontSize: 13,
-                fontWeight: 600,
+                fontWeight: W_UI,
                 color: "#8a8a8f",
               }}
             >
@@ -1243,7 +1235,7 @@ const ScreenCard = memo(function ScreenCard({
         <div
           style={{
             fontSize: 15,
-            fontWeight: 600,
+            fontWeight: W_UI,
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -1390,7 +1382,7 @@ function Empty({ text, onAdd }: { text: string; onAdd?: () => void }) {
             color: "#fff",
             fontFamily: FONT,
             fontSize: 15,
-            fontWeight: 600,
+            fontWeight: W_UI,
             cursor: "pointer",
           }}
         >

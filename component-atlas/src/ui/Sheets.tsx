@@ -5,7 +5,7 @@ import { compileReact } from "../lib/preview";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
-import { FONT, Glyph } from "./kit";
+import { FONT, Glyph, W_UI } from "./kit";
 import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
 import type { Viewport } from "../types";
@@ -97,7 +97,7 @@ export function BottomSheet({
           </div>
           <div style={{ overflowY: "auto", padding: "10px 22px 6px", minHeight: 0 }}>
             {icon && <div style={{ display: "grid", placeItems: "center", margin: "6px 0 14px" }}>{icon}</div>}
-            <h2 style={{ margin: 0, textAlign: "center", fontSize: 24, lineHeight: 1.2, fontWeight: 700, letterSpacing: "-0.01em" }}>{title}</h2>
+            <h2 className="type-section" style={{ margin: 0, textAlign: "center", overflowWrap: "anywhere" }}>{title}</h2>
             {text && <p style={{ margin: "12px 0 0", textAlign: "center", fontSize: 17, lineHeight: 1.45, color: C.sub }}>{text}</p>}
             {children}
           </div>
@@ -106,11 +106,11 @@ export function BottomSheet({
               type={primary.type ?? "submit"}
               onClick={primary.type === "button" ? primary.run : undefined}
               whileTap={{ scale: 0.97 }}
-              style={{ height: 54, borderRadius: 16, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}
+              style={{ height: 54, borderRadius: 16, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "#111" : C.green, color: "#fff", fontSize: 19, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
             >
               {primary.label}
             </motion.button>
-            <button type="button" onClick={onClose} style={{ height: 50, border: "none", background: "none", color: C.sub, fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer" }}>
+            <button type="button" onClick={onClose} style={{ height: 50, border: "none", background: "none", color: C.sub, fontSize: 17, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}>
               Cancel
             </button>
           </div>
@@ -128,7 +128,7 @@ const Badge = ({ children, tone }: { children: ReactNode; tone?: "red" | "green"
 );
 
 const Label = ({ children }: { children: ReactNode }) => (
-  <div style={{ margin: "22px 0 8px 6px", fontSize: 16, fontWeight: 600, color: C.sub }}>{children}</div>
+  <div style={{ margin: "22px 0 8px 6px", fontSize: 16, fontWeight: W_UI, color: C.sub }}>{children}</div>
 );
 
 
@@ -140,7 +140,7 @@ function Choice({ on, icon, label, onClick }: { on: boolean; icon: ReactNode; la
       onClick={onClick}
       whileTap={{ scale: 0.98 }}
       aria-pressed={on}
-      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: "0 20px", borderRadius: 16, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: 600, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
+      style={{ display: "flex", alignItems: "center", gap: 14, width: "100%", minHeight: 56, padding: "0 20px", borderRadius: 16, border: "none", background: on ? "#111" : C.field, color: on ? "#fff" : C.text, fontSize: 18, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", textAlign: "left" }}
     >
       <span style={{ display: "grid", flex: "none" }}>{icon}</span>
       <span style={{ flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{label}</span>
@@ -266,7 +266,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         autoFocus={!touch && !presetCode}
         inputRef={box}
       />
-      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: 600, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
+      <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ marginTop: 10, width: "100%", height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 17, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 10 }}>
         <Glyph name="copy" size={20} stroke={2.2} /> Paste what I copied
       </motion.button>
       {gap}

@@ -4,7 +4,7 @@ import { allRooms, getState, setSettings, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setLite, useLite, weakDevice } from "../lib/perf";
-import { FONT, useWide } from "../ui/kit";
+import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
 
@@ -124,13 +124,13 @@ function MenuBody() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => (close(), openAdd(roomId ?? undefined))}
-          style={{ width: "100%", height: 46, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 16, fontWeight: 500, cursor: "pointer" }}
+          style={{ width: "100%", height: 46, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 16, fontWeight: W_UI, cursor: "pointer" }}
         >
           Add a component
         </motion.button>
       }
     >
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
         <Tile icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} />
         <Tile icon="bookmark" label="Saved" onClick={() => (close(), goHome("saved"))} />
         <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />
@@ -152,10 +152,10 @@ function Tile({ icon, label, onClick }: { icon: string; label: string; onClick: 
       whileTap={{ scale: 0.96 }}
       onClick={onClick}
       className="atlas-tile"
-      style={{ height: 70, padding: "12px 14px", borderRadius: 18, border: "none", background: D.tile, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start", textAlign: "left", fontFamily: FONT, color: D.text, cursor: "pointer" }}
+      style={{ height: 92, padding: "14px 14px 13px", borderRadius: 18, border: "none", background: D.tile, display: "flex", flexDirection: "column", justifyContent: "space-between", alignItems: "flex-start", textAlign: "left", fontFamily: FONT, color: D.text, cursor: "pointer" }}
     >
       <Ico name={icon} size={18} color={D.text} stroke={1.7} />
-      <span style={{ fontSize: 15, fontWeight: 400, lineHeight: 1.1, whiteSpace: "nowrap" }}>{label}</span>
+      <span style={{ fontSize: 15, fontWeight: W_TEXT, lineHeight: 1.15 }}>{label}</span>
     </motion.button>
   );
 }
@@ -172,9 +172,9 @@ function Row({ icon, label, onClick, chevron, toggle, badge, hint, open }: { ico
       style={{ width: "100%", height: 47, padding: "0 12px 0 14px", borderRadius: 14, border: "none", background: "none", display: "flex", alignItems: "center", gap: 14, fontFamily: FONT, color: D.text, textAlign: "left", cursor: "pointer" }}
     >
       <Ico name={icon} size={19} color={D.icon} stroke={1.7} />
-      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: 400, color: "#e8e8ea" }}>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: W_TEXT, color: "#e8e8ea" }}>
         {label}
-        {badge && <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: C.green, color: "#08320f", fontSize: 12, fontWeight: 600, display: "inline-flex", alignItems: "center" }}>{badge}</span>}
+        {badge && <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: C.green, color: "#08320f", fontSize: 12, fontWeight: W_UI, display: "inline-flex", alignItems: "center" }}>{badge}</span>}
         {hint && <span style={{ fontSize: 12, color: D.chevron }}>{hint}</span>}
       </span>
       {toggle ? (
@@ -244,7 +244,7 @@ function InsightsBody() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => surprise(data.unopened.length ? data.unopened : undefined)}
-          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 17, fontWeight: 600, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
+          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "#111", color: "#fff", fontFamily: FONT, fontSize: 17, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
         >
           <Ico name="dice" size={20} color="#fff" /> Open one you’ve never seen
         </motion.button>
@@ -252,7 +252,7 @@ function InsightsBody() {
     >
       <div style={{ padding: "4px 6px 0" }}>
         <div style={{ fontSize: 13, color: C.sub }}>Your library</div>
-        <div style={{ fontSize: 26, fontWeight: 700, letterSpacing: -0.6, marginTop: 2 }}>Insights</div>
+        <div className="type-section" style={{ marginTop: 4 }}>Insights</div>
       </div>
 
       <div style={{ display: "grid", gridTemplateColumns: wide ? "repeat(4, 1fr)" : "repeat(2, 1fr)", gap: 8, marginTop: 14 }}>
@@ -265,7 +265,7 @@ function InsightsBody() {
       {/* how much of it you've actually looked at */}
       <Block title="Explored">
         <div style={{ display: "flex", alignItems: "baseline", gap: 8 }}>
-          <span style={{ fontSize: 24, fontWeight: 700 }}>{seen}%</span>
+          <span style={{ fontSize: 24, fontWeight: W_UI }}>{seen}%</span>
           <span style={{ fontSize: 14, color: C.sub }}>
             opened at least once · {data.unopened.length.toLocaleString()} still waiting
           </span>
@@ -281,7 +281,7 @@ function InsightsBody() {
       <Block title="Biggest warehouses">
         {data.rooms.map(({ r, n }) => (
           <button key={r.id} onClick={() => (close(), enterRoom(r.id))} className="atlas-row" style={{ width: "100%", border: "none", background: "none", padding: "7px 6px", borderRadius: 12, display: "grid", gridTemplateColumns: "1fr auto", gap: "4px 12px", fontFamily: FONT, color: C.ink, textAlign: "left", cursor: "pointer" }}>
-            <span style={{ fontSize: 15, fontWeight: 500 }}>{r.name}</span>
+            <span style={{ fontSize: 15, fontWeight: W_UI }}>{r.name}</span>
             <span style={{ fontSize: 14, color: C.sub, fontVariantNumeric: "tabular-nums" }}>{n}</span>
             <span style={{ gridColumn: "1 / -1", height: 6, borderRadius: 6, background: C.tile, overflow: "hidden" }}>
               <motion.span initial={{ width: 0 }} animate={{ width: `${(n / top) * 100}%` }} transition={{ duration: 0.5, ease: [0.2, 0, 0, 1] }} style={{ display: "block", height: "100%", borderRadius: 6, background: "#111" }} />
@@ -316,7 +316,7 @@ function InsightsBody() {
 function Stat({ n, label }: { n: number; label: string }) {
   return (
     <div style={{ padding: "14px 14px 12px", borderRadius: 18, background: C.tile }}>
-      <div style={{ fontSize: 24, fontWeight: 700, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString()}</div>
+      <div style={{ fontSize: 24, fontWeight: W_UI, letterSpacing: -0.5, fontVariantNumeric: "tabular-nums" }}>{n.toLocaleString()}</div>
       <div style={{ fontSize: 13, color: C.sub, marginTop: 2 }}>{label}</div>
     </div>
   );
@@ -325,7 +325,7 @@ function Stat({ n, label }: { n: number; label: string }) {
 function Block({ title, children, last }: { title: string; children: ReactNode; last?: boolean }) {
   return (
     <div style={{ marginTop: 22, marginBottom: last ? 6 : 0, padding: "0 6px" }}>
-      <div style={{ fontSize: 12.5, fontWeight: 600, letterSpacing: 0.8, textTransform: "uppercase", color: C.sub, marginBottom: 10 }}>{title}</div>
+      <div className="type-label" style={{ fontSize: 12.5, letterSpacing: 0.8, color: C.sub, marginBottom: 10 }}>{title}</div>
       {children}
     </div>
   );
@@ -339,7 +339,7 @@ function CopiedRow({ item }: { item: Item }) {
       <span style={{ width: 40, height: 40, flex: "none", borderRadius: 10, overflow: "hidden", background: poster.url ? "#fff" : C.tile, boxShadow: "0 0 0 1px rgba(0,0,0,0.06)" }}>
         {poster.url && <img src={poster.url} alt="" style={{ width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />}
       </span>
-      <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: 500, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
+      <span style={{ flex: 1, minWidth: 0, fontSize: 15, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{item.name}</span>
       <span style={{ fontSize: 13, color: C.sub }}>{item.uses}×</span>
     </button>
   );

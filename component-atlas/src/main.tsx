@@ -1,13 +1,13 @@
 import { StrictMode } from "react";
 import { createRoot } from "react-dom/client";
+// Figtree, self-hosted (SIL Open Font License): the one typeface for all app text.
+import "@fontsource/figtree/300.css";
+import "@fontsource/figtree/400.css";
+import "@fontsource/figtree/500.css";
+import "@fontsource/figtree/600.css";
+import "@fontsource/figtree/700.css";
 import "./index.css";
 import App from "./App";
-
-// Fonts never hold up the first paint: the system font shows at once, these swap in when ready.
-const fonts = document.createElement("link");
-fonts.rel = "stylesheet";
-fonts.href = "https://fonts.googleapis.com/css2?family=Roboto:wght@400;500&family=Inter:wght@400;500;600;700&family=JetBrains+Mono:wght@400;500&display=swap";
-document.head.appendChild(fonts);
 
 createRoot(document.getElementById("root")!).render(
   <StrictMode>
