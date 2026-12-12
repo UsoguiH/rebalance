@@ -106,7 +106,7 @@ export function BottomSheet({
               type={primary.type ?? "submit"}
               onClick={primary.type === "button" ? primary.run : undefined}
               whileTap={{ scale: 0.97 }}
-              style={{ height: 50, borderRadius: 999, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "var(--inv)" : C.green, color: primary.tone === "dark" ? "var(--on-inv)" : "#fff", fontSize: 17, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
+              style={{ height: 54, borderRadius: 16, border: "none", background: primary.tone === "danger" ? C.red : primary.tone === "dark" ? "var(--inv)" : C.green, color: primary.tone === "dark" ? "var(--on-inv)" : "#fff", fontSize: 19, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
             >
               {primary.label}
             </motion.button>

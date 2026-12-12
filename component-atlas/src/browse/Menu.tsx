@@ -126,7 +126,7 @@ function MenuBody() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => (close(), openAdd(roomId ?? undefined))}
-          style={{ width: "100%", height: 46, borderRadius: 999, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 16, fontWeight: W_UI, cursor: "pointer" }}
+          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 18, fontWeight: W_UI, cursor: "pointer" }}
         >
           Add a component
         </motion.button>
