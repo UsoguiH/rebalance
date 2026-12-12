@@ -91,10 +91,10 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
             boxShadow: dark ? "0 20px 60px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.04)" : "0 24px 70px rgba(0,0,0,0.28)",
           }}
         >
-          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: "10px 0 10px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
+          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: dark ? "12px 0 22px" : "10px 0 10px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
             <span style={{ width: 38, height: 4, borderRadius: 9, background: dark ? D.handle : "#d9d9de" }} />
           </div>
-          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "4px 12px 0" : "6px 14px 4px" }}>{children}</div>
+          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "6px 12px 0" : "6px 14px 4px" }}>{children}</div>
           {footer && <div style={{ flex: "none", padding: dark ? "8px 12px 12px" : "10px 14px 14px" }}>{footer}</div>}
         </motion.div>
       </div>
