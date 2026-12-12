@@ -4,7 +4,7 @@ import type { Kind, SourceFile } from "../types";
 // chosen files, a dropped or chosen folder, a .zip, or pasted text that holds several files.
 // Only code files are kept; installs, builds, tests and type stubs are left out.
 
-const CODE = /\.(tsx|ts|jsx|js|mjs|cjs|css|html?|json)$/i;
+const CODE = /\.(tsx|ts|jsx|js|mjs|cjs|css|html?|json|svg)$/i;
 const SKIP_DIR = /(^|\/)(node_modules|\.git|\.next|\.turbo|\.cache|dist|build|out|coverage|__tests__|__mocks__|public)\//i;
 const SKIP_FILE = /(\.d\.ts|\.(test|spec|stories)\.[jt]sx?|(^|\/)(package(-lock)?|tsconfig[\w.-]*|jsconfig|components|vercel|\.eslintrc|\.prettierrc)\.json|(^|\/)[\w.-]+\.config\.[cm]?[jt]s|(^|\/)(pnpm-lock|yarn\.lock|bun\.lockb?))$/i;
 export const MAX_FILE = 300 * 1024;

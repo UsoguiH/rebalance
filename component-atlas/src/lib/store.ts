@@ -186,6 +186,7 @@ export function prepareItem(partial: Draft, fileName?: string): { item: Item; so
   const { all: rooms, map } = allRooms();
   const known = partial.room && (partial.room === LOBBY_ID || map.has(partial.room));
   const room = known ? partial.room! : guessRooms(code, name, rooms)[0]?.room.id ?? LOBBY_ID;
+  const viewport = partial.viewport ?? guessViewport(code, map.get(room));
   const now = Date.now();
   const id = partial.id ?? uid();
   const item: Item = {
@@ -196,8 +197,8 @@ export function prepareItem(partial: Draft, fileName?: string): { item: Item; so
     words: wordsOf(files),
     files: files.length,
     kind,
-    layout: partial.layout ?? (kind === "html" ? "full" : guessLayout(code)),
-    viewport: partial.viewport ?? guessViewport(code, map.get(room)),
+    layout: partial.layout ?? (viewport === "square" ? "center" : kind === "html" ? "full" : guessLayout(code)),
+    viewport,
     notes: partial.notes ?? "",
     favorite: partial.favorite ?? false,
     uses: partial.uses ?? 0,

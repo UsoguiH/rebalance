@@ -1,5 +1,5 @@
 export type Kind = "react" | "html";
-export type Viewport = "mobile" | "tablet" | "desktop";
+export type Viewport = "mobile" | "tablet" | "desktop" | "square"; // square: logos, no device frame
 export type Layout = "center" | "full";
 
 /** One file of a component. A component has one file or many; the first is the one that is shown. */

@@ -14,6 +14,7 @@ export function hashCode(code: string): string {
 export function detectKind(code: string): Kind {
   const c = code.trim();
   if (/^<!doctype html|^<html|<\/body>|<head>/i.test(c)) return "html";
+  if (/^(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(c)) return "html"; // an SVG file
   if (/\b(import|export)\b|\bfunction\s+[A-Z]|=>\s*[({<]|className=|useState|React\./.test(c)) return "react";
   if (c.startsWith("<") && /\bclass="/.test(c)) return "html";
   if (c.startsWith("<")) return "react";
@@ -117,6 +118,7 @@ export function guessLayout(code: string): Layout {
 }
 
 export function guessViewport(code: string, room?: Room): Viewport {
+  if (room?.viewport === "square") return "square"; // a logo stays a logo
   if (/max-w-(sm|xs)|w-\[(3[6-9]\d|4[0-2]\d)px\]|h-\[(8\d\d)px\]|phone|mobile|swipe/i.test(code)) return "mobile";
   return room?.viewport ?? "desktop";
 }

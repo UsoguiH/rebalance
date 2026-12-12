@@ -166,7 +166,7 @@ const gap = <div style={{ height: 14 }} />;
 function BuildSheet({ edit }: { edit?: string }) {
   const editing = edit ? allRooms().map.get(edit) : undefined;
   const [name, setName] = useState(editing?.name ?? "");
-  const [viewport, setViewport] = useState<Viewport>(editing?.viewport === "desktop" ? "desktop" : "mobile");
+  const [viewport, setViewport] = useState<Viewport>(editing?.viewport === "desktop" || editing?.viewport === "square" ? editing.viewport : "mobile");
   const [tried, setTried] = useState(false);
   const clean = name.trim();
   const taken = allRooms().all.some((r) => r.id !== editing?.id && r.name.toLowerCase() === clean.toLowerCase());
@@ -197,6 +197,7 @@ function BuildSheet({ edit }: { edit?: string }) {
       <div style={{ display: "grid", gap: 8 }}>
         <Choice on={viewport === "mobile"} icon={<Glyph name="phone" size={22} />} label="Phone screens" onClick={() => setViewport("mobile")} />
         <Choice on={viewport === "desktop"} icon={<Glyph name="monitor" size={22} />} label="Website pieces" onClick={() => setViewport("desktop")} />
+        <Choice on={viewport === "square"} icon={<Glyph name="logo" size={22} />} label="Logos" onClick={() => setViewport("square")} />
       </div>
     </BottomSheet>
   );
@@ -382,7 +383,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         type="file"
         multiple
         hidden
-        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.zip,text/*,application/zip"
+        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.svg,.zip,text/*,image/svg+xml,application/zip"
         onChange={(e) => {
           const list = [...(e.target.files ?? [])];
           e.target.value = "";

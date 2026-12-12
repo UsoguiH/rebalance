@@ -13,9 +13,10 @@ export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
   mobile: { w: 390, h: 844 },
   tablet: { w: 820, h: 1100 },
   desktop: { w: 1280, h: 800 },
+  square: { w: 600, h: 600 },
 };
 // twice the size a card shows them at, so they stay sharp on phone screens
-const OUT_W: Record<Viewport, number> = { mobile: 520, tablet: 640, desktop: 960 };
+const OUT_W: Record<Viewport, number> = { mobile: 520, tablet: 640, desktop: 960, square: 560 };
 // fast mode: half-size pictures, a shorter wait, one at a time
 const outW = (v: Viewport) => (isLite() ? OUT_W[v] / 2 : OUT_W[v]);
 const settleMs = () => (isLite() ? 900 : 1300); // let entrance animations finish before the shutter
@@ -236,7 +237,9 @@ async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
     const doc = frame.contentDocument;
     if (!doc) return null;
     // full-screen designs keep the whole screen; only small widgets are cropped to themselves
-    const crop = item.layout === "full" ? null : contentBox(doc, dims.w, dims.h);
+    let crop = item.layout === "full" ? null : contentBox(doc, dims.w, dims.h);
+    // a logo's card is square: grow the crop to a square around it so nothing gets cut off
+    if (crop && item.viewport === "square") crop = squareAround(crop, dims.w, dims.h);
     const blob = await rasterise(doc, dims.w, dims.h, outW(item.viewport), crop);
     return blob ? { blob, crop: crop ?? { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
   } finally {
@@ -245,6 +248,15 @@ async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
 }
 
 type Box = { x: number; y: number; w: number; h: number };
+
+function squareAround(b: Box, W: number, H: number): Box {
+  const side = Math.min(Math.max(b.w, b.h), W, H);
+  const cx = b.x + b.w / 2,
+    cy = b.y + b.h / 2;
+  const x = Math.max(0, Math.min(W - side, cx - side / 2));
+  const y = Math.max(0, Math.min(H - side, cy - side / 2));
+  return { x, y, w: side, h: side };
+}
 
 /**
  * Where the component actually is. Small widgets (a button, an input, a toast) get cropped

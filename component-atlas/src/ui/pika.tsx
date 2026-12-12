@@ -1,5 +1,3 @@
-import { AnimatePresence, motion } from "framer-motion";
-
 // Play: the inner shape of "play-circle-solid" from the Pikaicons free pack
 // (@pikaicons/core-free), taken out of its circle.
 //
@@ -38,26 +36,11 @@ function PauseBars() {
   );
 }
 
-/** Pause while it plays, play while it's paused; the two shapes swap with a small spring. */
+/** Pause while it plays, play while it's paused. The swap is instant. */
 export function PlayPause({ playing, size = 22 }: { playing: boolean; size?: number }) {
   return (
-    <span style={{ position: "relative", display: "block", width: size, height: size }}>
-      <AnimatePresence initial={false}>
-        <motion.svg
-          key={playing ? "pause" : "play"}
-          viewBox={playing ? "7 7 10 10" : "7.1 7 10 10"}
-          width={size}
-          height={size}
-          initial={{ scale: 0.4, opacity: 0, rotate: playing ? -30 : 30 }}
-          animate={{ scale: 1, opacity: 1, rotate: 0 }}
-          exit={{ scale: 0.4, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 520, damping: 26 }}
-          style={{ position: "absolute", inset: 0, display: "block" }}
-          aria-hidden
-        >
-          {playing ? <PauseBars /> : <path d={PLAY} fill="currentColor" fillRule="evenodd" />}
-        </motion.svg>
-      </AnimatePresence>
-    </span>
+    <svg viewBox={playing ? "7 7 10 10" : "7.1 7 10 10"} width={size} height={size} style={{ display: "block" }} aria-hidden>
+      {playing ? <PauseBars /> : <path d={PLAY} fill="currentColor" fillRule="evenodd" />}
+    </svg>
   );
 }

@@ -410,12 +410,30 @@ const BASE_CSS = (bg: PreviewBg, layout: Layout, thumb: boolean) => `
   .__atlas_err{position:fixed;inset:12px;padding:16px;border-radius:12px;background:#2a0f16;color:#fecdd3;font:12px/1.5 ui-monospace,SFMono-Regular,Menlo,Consolas,monospace;white-space:pre-wrap;overflow:auto;border:1px solid #f43f5e55}
 `;
 
-export function buildSrcDoc(item: Pick<Item, "kind" | "layout">, files: SourceFile[], opts: PreviewOptions = {}): string {
+// A logo wider or taller than its square is shrunk until all of it shows.
+const FIT_LOGO = `<script>(function(){
+  function host(){ return document.getElementById("root") || document.body && document.body.firstElementChild; }
+  function fit(){
+    var h = host(), el = h && h.firstElementChild; if (!el || el.tagName === "PRE") return;
+    el.style.flex = "none"; el.style.transform = "";
+    var w = el.scrollWidth, ht = el.scrollHeight; if (!w || !ht) return;
+    var k = Math.min(1, (innerWidth - 48) / w, (innerHeight - 48) / ht);
+    if (k < 1) { el.style.transform = "scale(" + k + ")"; el.style.transformOrigin = "center"; }
+  }
+  var ro = window.ResizeObserver ? new ResizeObserver(fit) : null, seen = null;
+  function watch(){ var h = host(), el = h && h.firstElementChild; if (el && el !== seen) { seen = el; ro && ro.observe(el); } fit(); }
+  new MutationObserver(watch).observe(document.documentElement, { childList: true, subtree: true });
+  addEventListener("load", watch); addEventListener("resize", fit);
+})()</script>`;
+
+export function buildSrcDoc(item: Pick<Item, "kind" | "layout"> & { viewport?: Item["viewport"] }, files: SourceFile[], opts: PreviewOptions = {}): string {
   const bg = opts.bg ?? "dark";
   const layout = opts.layout ?? item.layout;
   const token = opts.token ?? "";
   const thumb = !!opts.thumb;
-  const tailwind = `<style>${(opts.css ?? "").replace(/<\/style/gi, "<\\/style")}</style>`;
+  // a logo is drawn whole inside its square, however big its own size says it is
+  const fit = item.viewport === "square" ? `<style>svg,img,canvas{max-width:100%;max-height:calc(100vh - 48px);height:auto}</style>${FIT_LOGO}` : "";
+  const tailwind = `<style>${(opts.css ?? "").replace(/<\/style/gi, "<\\/style")}</style>${fit}`;
 
   if (!files.length) files = [{ path: "component.tsx", code: "" }];
   if (item.kind === "html") {

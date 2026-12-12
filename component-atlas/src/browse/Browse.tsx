@@ -53,7 +53,8 @@ import { setDirOpen, useDirOpen } from "./dir";
 //   then Mobile / Web, a sort, a filter, and a grid of big screen cards that loads as you scroll.
 // A card opens the component page (Detail).
 
-export type Platform = "mobile" | "web";
+export type Platform = "mobile" | "web" | "logos";
+const PLATFORM_LABEL: Record<Platform, string> = { mobile: "Mobile", web: "Web", logos: "Logos" };
 type Sort = "latest" | "copied" | "opened" | "az";
 const SORTS: { id: Sort; label: string }[] = [
   { id: "latest", label: "Latest" },
@@ -65,7 +66,7 @@ const isMac =
   typeof navigator !== "undefined" &&
   /Mac|iPhone|iPad/.test(navigator.platform);
 export const platformOf = (i: Pick<Item, "viewport">): Platform =>
-  i.viewport === "mobile" ? "mobile" : "web";
+  i.viewport === "mobile" ? "mobile" : i.viewport === "square" ? "logos" : "web";
 
 const C = {
   ink: "var(--ink)",
@@ -129,20 +130,19 @@ export function Browse() {
     [items, roomId, savedOnly],
   );
   const counts = useMemo(() => {
-    let m = 0;
-    for (const i of scope) if (i.viewport === "mobile") m++;
-    return { mobile: m, web: scope.length - m };
+    const c: Record<Platform, number> = { mobile: 0, web: 0, logos: 0 };
+    for (const i of scope) c[platformOf(i)]++;
+    return c;
   }, [scope]);
 
   // walking into a warehouse with nothing for this platform: show the platform it has
   useEffect(() => {
-    if (
-      counts[platform] === 0 &&
-      counts[platform === "mobile" ? "web" : "mobile"] > 0
-    )
-      setPlatform(platform === "mobile" ? "web" : "mobile");
+    if (counts[platform] === 0) {
+      const other = (["mobile", "web", "logos"] as const).find((p) => counts[p] > 0);
+      if (other) setPlatform(other);
+    }
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [roomId, savedOnly]);
+  }, [roomId, savedOnly, counts.mobile, counts.web, counts.logos]);
   useEffect(() => {
     setTags([]);
     scroller.current?.scrollTo({ top: 0 });
@@ -918,7 +918,7 @@ function Toolbar({
 }: {
   platform: Platform;
   setPlatform: (p: Platform) => void;
-  counts: { mobile: number; web: number };
+  counts: Record<Platform, number>;
   sort: Sort;
   setSort: (s: Sort) => void;
   topTags: string[];
@@ -946,7 +946,7 @@ function Toolbar({
             flex: "none",
           }}
         >
-          {(["mobile", "web"] as const).map((p) => (
+          {(["mobile", "web", "logos"] as const).filter((p) => p !== "logos" || counts.logos > 0 || platform === "logos").map((p) => (
             <button
               key={p}
               onClick={() => setPlatform(p)}
@@ -978,7 +978,7 @@ function Toolbar({
                 />
               )}
               <span style={{ position: "relative" }}>
-                {p === "mobile" ? "Mobile" : "Web"}
+                {PLATFORM_LABEL[p]}
                 {wide && (
                   <span
                     style={{ fontWeight: W_UI, color: C.faint, marginLeft: 5 }}
@@ -1199,6 +1199,7 @@ const ScreenCard = memo(function ScreenCard({
   }, [seen]);
   useEffect(() => () => clearTimeout(hoverT.current), []);
   const mobile = item.viewport === "mobile";
+  const logo = item.viewport === "square"; // a plain square: no device, no play
   const open = () => setUi({ fullId: item.id });
 
   return (
@@ -1209,6 +1210,7 @@ const ScreenCard = memo(function ScreenCard({
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
         setHover(true);
+        if (logo) return;
         clearTimeout(hoverT.current);
         hoverT.current = window.setTimeout(() => setLive(true), 350);
       }}
@@ -1261,7 +1263,7 @@ const ScreenCard = memo(function ScreenCard({
         }
         style={{
           position: "relative",
-          aspectRatio: mobile ? "0.74" : "1.45",
+          aspectRatio: logo ? "1" : mobile ? "0.74" : "1.45",
           borderRadius: wide ? 28 : 20,
           background: C.card,
           overflow: "hidden",
@@ -1277,9 +1279,9 @@ const ScreenCard = memo(function ScreenCard({
           style={{
             transform: hover ? "scale(1.025)" : "none",
             transition: "transform .25s cubic-bezier(.2,0,0,1)",
-            width: mobile ? "58%" : "84%",
-            aspectRatio: mobile ? "390 / 844" : "1280 / 800",
-            borderRadius: mobile ? (wide ? 26 : 16) : 10,
+            width: logo ? "64%" : mobile ? "58%" : "84%",
+            aspectRatio: logo ? "1 / 1" : mobile ? "390 / 844" : "1280 / 800",
+            borderRadius: logo ? (wide ? 24 : 18) : mobile ? (wide ? 26 : 16) : 10,
             overflow: "hidden",
             background: poster.url
               ? "var(--well)"
@@ -1323,7 +1325,7 @@ const ScreenCard = memo(function ScreenCard({
           )}
           {live && <LiveThumb item={item} bg={bg} onStop={() => setLive(false)} />}
         </div>
-        {touchOnly && poster.url && (
+        {touchOnly && poster.url && !logo && (
           <button
             aria-label={live ? `Stop ${item.name}` : `Play ${item.name}`}
             onPointerDown={(e) => e.stopPropagation()}

@@ -117,6 +117,7 @@ function Page({ item }: { item: Item }) {
                   gap: 8,
                 }}
               >
+                {item.viewport !== "square" && (
                 <motion.button
                   whileTap={{ scale: 0.88 }}
                   aria-label={paused ? "Play" : "Pause"}
@@ -126,6 +127,7 @@ function Page({ item }: { item: Item }) {
                 >
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
+                )}
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
                 <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
               </div>
@@ -154,6 +156,14 @@ function Page({ item }: { item: Item }) {
       </div>
     </motion.div>
   );
+}
+
+/** Moving into a logo warehouse makes it a logo; moving a logo out gives it that warehouse's shape. */
+function moveTo(item: Item, roomId: string): Partial<Item> {
+  const to = allRooms().map.get(roomId);
+  if (to?.viewport === "square" && item.viewport !== "square") return { room: roomId, viewport: "square", layout: "center" };
+  if (item.viewport === "square" && to && to.viewport !== "square") return { room: roomId, viewport: to.viewport };
+  return { room: roomId };
 }
 
 // ---------- preview stage ----------
@@ -215,11 +225,11 @@ function Stage({
   }, [token]);
 
   const vp = POSTER_DIMS[device];
-  const bezel = frame && device !== "desktop" ? (device === "mobile" ? 10 : 12) : 0;
+  const bezel = frame && (device === "mobile" || device === "tablet") ? (device === "mobile" ? 10 : 12) : 0;
   const top = wide ? 70 : 60;
   const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 96) / (vp.h + bezel * 2), 1);
   const s = Math.max(0.1, fit * (size / 100));
-  const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
+  const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : device === "square" ? 28 : 12;
   const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
   // tell the frame to hold or go on; sent again once it has loaded
   useEffect(() => {
@@ -244,7 +254,7 @@ function Stage({
           transition: "width .35s cubic-bezier(.2,0,0,1), height .35s cubic-bezier(.2,0,0,1)",
         }}
       >
-        <div style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
+        <div style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : device === "square" ? 28 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
           {srcDoc && (
             <iframe
               ref={frameEl}
@@ -404,10 +414,14 @@ function Panel({
       </div>
       <div style={{ display: "flex", flexDirection: "column", gap: 8 }}>
         <SelectRow label="Background" value={bg} onChange={(v) => setBg(v as PreviewBg)} options={[{ id: "light", label: "Light" }, { id: "dark", label: "Dark" }, { id: "grid", label: "Grid" }]} />
-        <SelectRow label="Device" value={device} onChange={(v) => setDevice(v as Viewport)} options={[{ id: "mobile", label: "Phone" }, { id: "tablet", label: "Tablet" }, { id: "desktop", label: "Desktop" }]} />
-        <ToggleRow label="Frame" on={frame} onChange={setFrame} />
+        {item.viewport !== "square" && (
+          <>
+            <SelectRow label="Device" value={device} onChange={(v) => setDevice(v as Viewport)} options={[{ id: "mobile", label: "Phone" }, { id: "tablet", label: "Tablet" }, { id: "desktop", label: "Desktop" }]} />
+            <ToggleRow label="Frame" on={frame} onChange={setFrame} />
+          </>
+        )}
         <SliderRow label="Size" value={size} min={30} max={100} unit="%" onChange={setSize} />
-        <SelectRow label="Warehouse" value={item.room} onChange={(v) => updateItem(item.id, { room: v })} options={roomOptions} />
+        <SelectRow label="Warehouse" value={item.room} onChange={(v) => updateItem(item.id, moveTo(item, v))} options={roomOptions} />
         <ToggleRow label="Saved" on={item.favorite} onChange={() => toggleFavorite(item.id)} />
       </div>
       <div style={{ flex: 1, minHeight: 18 }} />
@@ -592,7 +606,7 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
         <div>
           {fact("Warehouse", room)}
           {fact("Type", kindLabel(item.kind))}
-          {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : "Desktop")}
+          {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : item.viewport === "square" ? "Logo" : "Desktop")}
           {fact("Added", new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}
           {fact("Copied", `${item.uses} time${item.uses === 1 ? "" : "s"}`)}
           <button onClick={remove} style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, border: "none", background: "none", padding: "6px 0", color: "#d4342c", fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}>

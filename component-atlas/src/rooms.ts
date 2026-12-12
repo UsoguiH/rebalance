@@ -33,6 +33,8 @@ export const DEFAULT_ROOMS: Room[] = [
     keywords: ["404", "error", "not found", "500", "oops", "something went wrong", "offline", "maintenance", "glitch"] },
 
   // Building blocks
+  { id: "logos", name: "Logos", icon: "sparkles", color: "#4cc95e", district: "blocks", viewport: "square",
+    keywords: ["logo", "logomark", "logotype", "wordmark", "monogram", "emblem", "brand mark", "brandmark", "favicon", "app icon"] },
   { id: "buttons", name: "Buttons", icon: "pointer", color: "#a78bfa", district: "blocks", viewport: "desktop",
     keywords: ["button", "btn", "cta", "click", "magnetic", "ripple", "toggle", "switch"] },
   { id: "cards", name: "Cards", icon: "cards", color: "#60a5fa", district: "blocks", viewport: "desktop",
