@@ -44,6 +44,8 @@ const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)"
 import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
+import { J } from "../ui/icons";
+import { PlayPause } from "../ui/pika";
 import { setDirOpen, useDirOpen } from "./dir";
 
 // The library as one calm, scrolling page:
@@ -1333,8 +1335,8 @@ const ScreenCard = memo(function ScreenCard({
               position: "absolute",
               left: 10,
               bottom: 10,
-              width: 32,
-              height: 32,
+              width: 38,
+              height: 38,
               borderRadius: 999,
               border: "1px solid var(--glass-border)",
               background: "var(--glass)",
@@ -1345,7 +1347,7 @@ const ScreenCard = memo(function ScreenCard({
               boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
             }}
           >
-            <Ico name={live ? "pause" : "play"} size={live ? 14 : 12} color="var(--ink)" stroke={2.6} />
+            <PlayPause playing={live} size={18} />
           </button>
         )}
         <AnimatePresence>
@@ -1370,16 +1372,40 @@ const ScreenCard = memo(function ScreenCard({
               />
               <HoverBtn
                 label={item.favorite ? "Unsave" : "Save"}
-                name={item.favorite ? "bookmarkFill" : "bookmark"}
+                name={item.favorite ? "saved" : "bookmark"}
                 onClick={() => toggleFavorite(item.id)}
               />
             </motion.div>
           )}
         </AnimatePresence>
         {item.favorite && !hover && (
-          <span style={{ position: "absolute", top: 14, right: 14 }}>
-            <Ico name="bookmarkFill" size={18} color="var(--ink)" />
-          </span>
+          <button
+            aria-label={`Unsave ${item.name}`}
+            title="Unsave"
+            onPointerDown={(e) => e.stopPropagation()}
+            onClick={(e) => {
+              e.stopPropagation();
+              toggleFavorite(item.id);
+              toast("Removed from Saved", item.name, "info", { label: "Undo", run: () => toggleFavorite(item.id) });
+            }}
+            style={{
+              position: "absolute",
+              top: 10,
+              right: 10,
+              width: 38,
+              height: 38,
+              borderRadius: 999,
+              border: "1px solid var(--glass-border)",
+              background: "var(--glass)",
+              color: "#3fb653",
+              display: "grid",
+              placeItems: "center",
+              cursor: "pointer",
+              boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
+            }}
+          >
+            <J name="saved" size={20} />
+          </button>
         )}
       </div>
       <div style={{ padding: "12px 4px 0", minWidth: 0 }}>
@@ -1504,7 +1530,13 @@ function HoverBtn({
         cursor: "pointer",
       }}
     >
-      <Ico name={name} size={17} color="var(--ink)" />
+      {name === "saved" || name === "bookmark" ? (
+        <span style={{ color: name === "saved" ? "#3fb653" : "var(--ink)" }}>
+          <J name={name} size={18} />
+        </span>
+      ) : (
+        <Ico name={name} size={17} color="var(--ink)" />
+      )}
     </button>
   );
 }

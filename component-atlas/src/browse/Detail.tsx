@@ -114,14 +114,7 @@ function Page({ item }: { item: Item }) {
                   right: 12,
                   bottom: 12,
                   display: "flex",
-                  gap: 2,
-                  padding: 4,
-                  borderRadius: 999,
-                  background: "var(--glass)",
-                  backdropFilter: "blur(20px) saturate(180%)",
-                  WebkitBackdropFilter: "blur(20px) saturate(180%)",
-                  border: "1px solid var(--glass-border)",
-                  boxShadow: "0 1px 2px rgba(0,0,0,0.05), 0 10px 28px rgba(0,0,0,0.14)",
+                  gap: 8,
                 }}
               >
                 <motion.button
@@ -129,7 +122,7 @@ function Page({ item }: { item: Item }) {
                   aria-label={paused ? "Play" : "Pause"}
                   title={paused ? "Play" : "Pause"}
                   onClick={() => setPaused((p) => !p)}
-                  style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: "transparent", color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+                  style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "var(--ring), 0 4px 14px rgba(0,0,0,0.08)", color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
                 >
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
@@ -621,7 +614,7 @@ function StageBtn({ name, label, onClick, on }: { name: JName; label: string; on
       aria-pressed={on}
       title={label}
       onClick={onClick}
-      style={{ width: 44, height: 44, borderRadius: 999, border: "none", background: "transparent", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "var(--ring), 0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
       <J name={name} size={22} />
     </motion.button>
