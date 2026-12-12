@@ -15,14 +15,21 @@ function start(e: PointerEvent) {
   const cs = getComputedStyle(el);
   if (cs.position === "static") el.style.position = "relative";
 
-  // the layer clips itself to the element's own corners, so the element keeps its overflow
+  // The layer clips itself to the element's own corners, so the element keeps its overflow.
+  // Square things (text tabs, header rows) get a soft rounded shape a little wider than the text,
+  // never a hard browser-style rectangle.
+  const square = parseFloat(cs.borderTopLeftRadius) < 2 && parseFloat(cs.borderBottomRightRadius) < 2;
+  const padX = square ? 10 : 0;
   const layer = document.createElement("span");
   layer.setAttribute("aria-hidden", "true");
-  layer.style.cssText = "position:absolute;inset:0;border-radius:inherit;overflow:hidden;pointer-events:none;z-index:0;contain:strict;";
+  layer.style.cssText =
+    `position:absolute;top:0;bottom:0;left:${-padX}px;right:${-padX}px;overflow:hidden;pointer-events:none;z-index:0;contain:strict;` +
+    `border-radius:${square ? Math.min(16, box.height / 2) + "px" : "inherit"};`;
 
-  const x = e.clientX - box.left;
+  const w = box.width + padX * 2;
+  const x = e.clientX - box.left + padX;
   const y = e.clientY - box.top;
-  const r = Math.hypot(Math.max(x, box.width - x), Math.max(y, box.height - y)) * 1.15;
+  const r = Math.hypot(Math.max(x, w - x), Math.max(y, box.height - y)) * 1.15;
   const ink = document.createElement("span");
   ink.style.cssText = `position:absolute;left:${x - r}px;top:${y - r}px;width:${r * 2}px;height:${r * 2}px;border-radius:50%;` + `background:radial-gradient(circle, currentColor 0%, currentColor 52%, transparent 72%);` + `opacity:0;transform:scale(0.12);will-change:transform,opacity;`;
   layer.appendChild(ink);
