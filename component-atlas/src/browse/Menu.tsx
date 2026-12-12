@@ -1,18 +1,17 @@
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
-import { allRooms, exportBackup, getState, importBackup, setSettings, toast, useStore, type Backup } from "../lib/store";
+import { allRooms, getState, setSettings, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
-import { claudePrompt, writeClipboard } from "../lib/actions";
 import { setLite, useLite, weakDevice } from "../lib/perf";
 import { FONT, useWide } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
 
 // The ☰ menu: a sheet that floats above the bottom edge (it never touches the screen's sides).
-//   three big tiles:  Surprise me · Saved · Insights
-//   rows:             Today's pick, New warehouse, backup in and out, Fast mode, dark previews…
-//   one green button: Add a component
+//   three big tiles:  New warehouse · Saved · Insights
+//   rows:             Today's pick, Fast mode, Dark previews
+//   one white button: Add a component
 // Insights is its own floating sheet: what's in the library, what you use, what you never opened.
 
 const C = { ink: "#111", sub: "#6b6b70", faint: "#a3a3a8", tile: "#f4f4f5", line: "#efeff1", green: "#4cc95e" };
@@ -113,35 +112,8 @@ function MenuBody() {
   const bg = useStore((s) => s.settings.bg);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const lite = useLite();
-  const file = useRef<HTMLInputElement>(null);
-  const [backup, setBackup] = useState(false);
   const close = () => setUi({ menu: false });
-  const saved = useMemo(() => items.filter((i) => i.favorite), [items]);
   const pick = useMemo(() => todaysPick(items), [items]);
-
-  const restore = async (f: File) => {
-    try {
-      const data = JSON.parse(await f.text()) as Backup;
-      if (data?.app !== "component-atlas" || !Array.isArray(data.items)) throw new Error("not a backup");
-      const { added, duplicates } = importBackup(data);
-      toast(added.length ? `${added.length} component${added.length === 1 ? "" : "s"} restored` : "Everything was already here", duplicates ? `${duplicates} already in your library were skipped.` : undefined, added.length ? "ok" : "warn");
-      close();
-    } catch {
-      toast("That file isn't a backup", "Choose a file saved with “Save a backup”.", "warn");
-    }
-  };
-  // new: every saved component in one prompt, ready for Claude Code
-  const kit = async () => {
-    if (!saved.length) return toast("Nothing saved yet", "Save a few components, then copy them as one kit.", "warn");
-    const text = [
-      `Here is my UI kit: ${saved.length} component${saved.length === 1 ? "" : "s"} I saved as references. Use them as the style guide for this project: same spacing, radius, type and motion feel.`,
-      ...saved.map((it) => claudePrompt(it)),
-    ].join("\n\n---\n\n");
-    if (await writeClipboard(text)) {
-      toast("Kit copied for Claude", `${saved.length} saved component${saved.length === 1 ? "" : "s"} in one prompt.`);
-      close();
-    } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
-  };
 
   return (
     <FloatSheet
@@ -159,27 +131,13 @@ function MenuBody() {
       }
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(3, 1fr)", gap: 8 }}>
-        <Tile icon="dice" label="Surprise me" onClick={() => surprise()} />
+        <Tile icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} />
         <Tile icon="bookmark" label="Saved" onClick={() => (close(), goHome("saved"))} />
         <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />
       </div>
 
       <div style={{ marginTop: 8 }}>
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
-        <Row icon="copy" label="Copy saved as a kit" badge="New" onClick={kit} />
-        <Row icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} chevron />
-        <Row icon="download" label="Backup" onClick={() => setBackup(!backup)} chevron open={backup} />
-        <AnimatePresence initial={false}>
-          {backup && (
-            <motion.div initial={{ height: 0, opacity: 0 }} animate={{ height: "auto", opacity: 1 }} exit={{ height: 0, opacity: 0 }} transition={{ duration: 0.2 }} style={{ overflow: "hidden" }}>
-              <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 8, padding: "2px 4px 8px 48px" }}>
-                <SmallBtn label="Save a file" onClick={() => (exportBackup(), toast("Backup saved", `${items.length.toLocaleString()} components in one file.`))} />
-                <SmallBtn label="Restore a file" onClick={() => file.current?.click()} />
-              </div>
-            </motion.div>
-          )}
-        </AnimatePresence>
-        <input ref={file} type="file" accept="application/json,.json" hidden onChange={(e) => e.target.files?.[0] && restore(e.target.files[0])} />
         <Row icon="bolt" label="Fast mode" toggle={{ on: lite, set: setLite }} hint={!lite && weakDevice ? "Recommended" : undefined} />
         <Row icon="sun" label="Dark previews" toggle={{ on: bg !== "light", set: (v) => setSettings({ bg: v ? "dark" : "light" }) }} />
       </div>
@@ -228,14 +186,6 @@ function Row({ icon, label, onClick, chevron, toggle, badge, hint, open }: { ico
           <Ico name="chevronRight" size={17} color={D.chevron} stroke={1.8} />
         </span>
       ) : null}
-    </button>
-  );
-}
-
-function SmallBtn({ label, onClick }: { label: string; onClick: () => void }) {
-  return (
-    <button onClick={onClick} className="atlas-tile" style={{ height: 38, borderRadius: 12, border: "none", background: D.tile, color: D.text, fontFamily: FONT, fontSize: 14, cursor: "pointer" }}>
-      {label}
     </button>
   );
 }
