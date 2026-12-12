@@ -9,7 +9,7 @@ import { Icon } from "../components/Icon";
 import { FONT, Glyph, W_UI } from "./kit";
 import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
-import { clipboardLogos, isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
+import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
 import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
@@ -435,6 +435,7 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
   const [over, setOver] = useState(false);
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
+  const [name, setName] = useState(""); // one logo: its name; empty keeps the file's name
   const pick = useRef<HTMLInputElement>(null);
 
   const take = async (files: (File | Blob)[]) => {
@@ -466,21 +467,10 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
     return () => window.removeEventListener("paste", onPaste, true);
   }, []);
 
-  const paste = async () => {
-    try {
-      const got = await clipboardLogos();
-      if (got === null) return oops("Paste it by hand", "Press Ctrl+V or ⌘V, or choose the pictures instead.");
-      if (!got.length) return oops("No picture copied", "Copy a logo image first, then press Paste again.");
-      setLogos((l) => [...l, ...got]);
-    } catch {
-      oops("Couldn't read the clipboard", "Choose the pictures instead.");
-    }
-  };
-
   const submit = () => {
     setTried(true);
     if (!logos.length) return;
-    const { added, duplicates } = addItems(logos.map((l) => ({ files: l.files, kind: "html" as const, name: l.name.trim() || "Logo", room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
+    const { added, duplicates } = addItems(logos.map((l) => ({ files: l.files, kind: "html" as const, name: (logos.length === 1 && name.trim() ? name : l.name).trim() || "Logo", room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
     if (!added.length) return oops("Already saved", logos.length > 1 ? "These logos are already in your atlas." : "This logo is already in your atlas.");
     toast(added.length === 1 ? `${added[0].name} added` : `${added.length} logos added`, duplicates ? `${duplicates} were already saved` : undefined, "ok");
     enterRoom(room, added.length === 1 ? added[0].id : undefined);
@@ -532,6 +522,9 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
                   <span style={{ width: tile, height: tile, flex: "none", borderRadius: 12, background: "repeating-conic-gradient(var(--raised) 0 25%, transparent 0 50%) 0 0/14px 14px", display: "grid", placeItems: "center", overflow: "hidden" }}>
                     <img src={l.thumb} alt="" style={{ maxWidth: "82%", maxHeight: "82%", objectFit: "contain" }} />
                   </span>
+                  {logos.length === 1 ? (
+                    <span style={{ flex: 1, minWidth: 0, fontSize: 15, color: C.sub }}>{l.format.toUpperCase()} logo</span>
+                  ) : (
                   <input
                     value={l.name}
                     size={1}
@@ -539,6 +532,7 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
                     onChange={(e) => setLogos((all) => all.map((x, j) => (j === i ? { ...x, name: e.target.value } : x)))}
                     style={{ flex: 1, minWidth: 0, height: 44, border: "none", borderRadius: 12, background: C.field, color: C.text, padding: "0 12px", fontSize: 16, fontFamily: FONT, outline: "none" }}
                   />
+                  )}
                   <button type="button" aria-label={`Remove ${l.name}`} onClick={() => setLogos((all) => all.filter((_, j) => j !== i))} style={{ flex: "none", width: 40, height: 40, borderRadius: 12, border: "none", background: "transparent", color: C.sub, cursor: "pointer", display: "grid", placeItems: "center" }}>
                     <Glyph name="close" size={16} stroke={2.4} />
                   </button>
@@ -549,16 +543,17 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
         )}
         {tried && !logos.length && <div style={{ margin: "6px 14px 0", fontSize: 13.5, color: C.red }}>Choose a logo first, then press Add.</div>}
       </div>
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={{ flex: 1, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-          <Glyph name="paste" size={19} stroke={2.1} /> Paste
+      {logos.length > 0 && (
+        <motion.button type="button" onClick={() => pick.current?.click()} whileTap={{ scale: 0.97 }} style={{ width: "100%", marginTop: 10, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
+          <Glyph name="plus" size={19} stroke={2.1} /> Add more
         </motion.button>
-        {logos.length > 0 && (
-          <motion.button type="button" onClick={() => pick.current?.click()} whileTap={{ scale: 0.97 }} style={{ flex: 1, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 }}>
-            <Glyph name="plus" size={19} stroke={2.1} /> More
-          </motion.button>
-        )}
-      </div>
+      )}
+      {logos.length < 2 && (
+        <>
+          {gap}
+          <MdField label="Name" value={name} onChange={setName} hint={logos[0] ? `Leave empty to use “${logos[0].name}”` : "You can leave this empty"} />
+        </>
+      )}
       <input
         ref={pick}
         type="file"

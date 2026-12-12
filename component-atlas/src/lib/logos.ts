@@ -114,29 +114,6 @@ export async function readLogos(files: (File | Blob)[]): Promise<{ logos: Picked
   return { logos, skipped: got.length - logos.length };
 }
 
-/** Images on the clipboard, when the browser lets us read them. */
-export async function clipboardLogos(): Promise<PickedLogo[] | null> {
-  if (!navigator.clipboard?.read) return null;
-  const items = await navigator.clipboard.read();
-  const out: PickedLogo[] = [];
-  let n = 0;
-  for (const it of items) {
-    const type = it.types.find((t) => t.startsWith("image/"));
-    if (type) {
-      const blob = await it.getType(type);
-      const logo = await readLogo(blob, `Pasted logo${++n > 1 ? " " + n : ""}.${type.split("/")[1].replace("svg+xml", "svg")}`);
-      if (logo) out.push(logo);
-    } else if (it.types.includes("text/plain")) {
-      const text = await (await it.getType("text/plain")).text();
-      if (/^\s*(<\?xml[^>]*>\s*)?<svg[\s>]/i.test(text)) {
-        const logo = await readLogo(new Blob([text], { type: "image/svg+xml" }), "Pasted logo.svg");
-        if (logo) out.push(logo);
-      }
-    }
-  }
-  return out;
-}
-
 /** data:…;base64,… to a Blob, without fetch (some pages forbid fetching data: URLs). */
 function dataToBlob(url: string): Blob {
   const [head, body] = url.split(",", 2);
