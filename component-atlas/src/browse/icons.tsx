@@ -24,6 +24,14 @@ export function Ico({ name, size = 20, color = "currentColor", stroke = 1.8 }: {
         <path d={P.bookmark} fill={color} stroke={color} strokeWidth={stroke} strokeLinejoin="round" />
       </svg>
     );
+  if (name === "more")
+    return (
+      <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>
+        <circle cx="12" cy="5.5" r="1.9" fill={color} />
+        <circle cx="12" cy="12" r="1.9" fill={color} />
+        <circle cx="12" cy="18.5" r="1.9" fill={color} />
+      </svg>
+    );
   if (name === "play")
     return (
       <svg width={size} height={size} viewBox="0 0 24 24" aria-hidden>

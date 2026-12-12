@@ -1,5 +1,7 @@
 import {
   memo,
+  useCallback,
+  useSyncExternalStore,
   useEffect,
   useMemo,
   useRef,
@@ -10,7 +12,9 @@ import {
 import { AnimatePresence, motion } from "framer-motion";
 import {
   allRooms,
+  deleteItems,
   deleteRoom,
+  restoreItems,
   toast,
   toggleFavorite,
   useStore,
@@ -26,10 +30,11 @@ import {
   useUi,
 } from "../lib/ui";
 import { usePoster } from "../lib/posters";
-import { copyCode } from "../lib/actions";
+import { tailwindFor } from "../lib/tailwind";
+import { copyCode, copyForClaude } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "../ui/Nav";
-import { FONT, useWide } from "../ui/kit";
+import { DarkMenu, FONT, useWide, type MenuItem } from "../ui/kit";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 
@@ -82,6 +87,14 @@ export function Browse() {
   const [tags, setTags] = useState<string[]>([]);
   const [shown, setShown] = useState(PAGE);
   const scroller = useRef<HTMLDivElement>(null);
+  const [menu, setMenu] = useState<{ item: Item; x: number; y: number } | null>(
+    null,
+  );
+  const onMenu = useCallback(
+    (item: Item, x: number, y: number) => setMenu({ item, x, y }),
+    [],
+  );
+  const closeMenu = useCallback(() => setMenu(null), []);
   const [scrolled, setScrolled] = useState(false);
 
   // a search hit or a freshly added component: open its page straight away
@@ -172,7 +185,10 @@ export function Browse() {
   return (
     <div
       ref={scroller}
-      onScroll={(e) => setScrolled(e.currentTarget.scrollTop > 4)}
+      onScroll={(e) => {
+        setScrolled(e.currentTarget.scrollTop > 4);
+        if (menu) setMenu(null);
+      }}
       style={{
         position: "absolute",
         inset: 0,
@@ -255,10 +271,12 @@ export function Browse() {
                     : (roomMap.get(it.room)?.name ?? "Unsorted")
                 }
                 wide={wide}
+                onMenu={onMenu}
               />
             ))}
           </div>
         )}
+        <CardMenu menu={menu} inRoom={screen === "room"} onClose={closeMenu} />
         <div ref={sentinel} style={{ height: 1 }} />
         {shown < list.length && (
           <div
@@ -405,7 +423,7 @@ function TopBar({
           ) : null}
         </div>
         {!wide && <IconBtn label="Search" name="search" onClick={openSearch} />}
-        <IconBtn label="New warehouse" name="folderPlus" onClick={startBuild} />
+        <MoreMenu onAdd={onAdd} />
         <motion.button
           whileTap={{ scale: 0.96 }}
           onClick={onAdd}
@@ -429,6 +447,43 @@ function TopBar({
           Add
         </motion.button>
       </div>
+    </div>
+  );
+}
+
+/** ⋮ : the few things you can do from anywhere, in the dark menu. */
+function MoreMenu({ onAdd }: { onAdd: () => void }) {
+  const [open, setOpen] = useState(false);
+  const dir = useDirOpen();
+  const screen = useUi((u) => u.screen);
+  const close = useCallback(() => setOpen(false), []);
+  const items: MenuItem[] = [
+    { label: "Search", icon: "search", run: openSearch },
+    { label: "Add component", icon: "upload", run: onAdd },
+    { label: "New warehouse", icon: "cube", run: startBuild },
+    { label: "Saved", icon: "star", run: () => goHome("saved") },
+  ];
+  if (screen === "home")
+    items.push({
+      label: dir ? "Hide warehouses" : "Show warehouses",
+      icon: "toggle",
+      run: () => setDirOpen(!dir),
+    });
+  return (
+    <div style={{ position: "relative" }}>
+      <IconBtn
+        label="More"
+        name="more"
+        active={open}
+        onClick={() => setOpen(!open)}
+      />
+      <DarkMenu
+        open={open}
+        items={items}
+        onClose={close}
+        origin="top right"
+        style={{ top: 48, right: -4 }}
+      />
     </div>
   );
 }
@@ -466,6 +521,29 @@ function IconBtn({
 }
 
 // ---------- directory ----------
+// shown or folded away; remembered, and shared with the ⋮ menu
+let dirOpen = (() => {
+  try {
+    return localStorage.getItem("atlas.dir") !== "0";
+  } catch {
+    return true;
+  }
+})();
+const dirLs = new Set<() => void>();
+function setDirOpen(v: boolean) {
+  dirOpen = v;
+  try {
+    localStorage.setItem("atlas.dir", v ? "1" : "0");
+  } catch {
+    /* remembered for this visit only */
+  }
+  dirLs.forEach((l) => l());
+}
+const useDirOpen = () =>
+  useSyncExternalStore(
+    (l) => (dirLs.add(l), () => void dirLs.delete(l)),
+    () => dirOpen,
+  );
 function Directory({
   rooms,
   counts,
@@ -484,21 +562,8 @@ function Directory({
   if (loose) mine.rooms = [...mine.rooms, UNSORTED];
   // custom last
   const order = [...cols.filter((c) => c.d.id !== "custom"), mine];
-  const [open, setOpen] = useState(() => {
-    try {
-      return localStorage.getItem("atlas.dir") !== "0";
-    } catch {
-      return true;
-    }
-  });
-  const toggle = () => {
-    setOpen(!open);
-    try {
-      localStorage.setItem("atlas.dir", open ? "0" : "1");
-    } catch {
-      /* remembered for this visit only */
-    }
-  };
+  const open = useDirOpen();
+  const toggle = () => setDirOpen(!open);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
   return (
     <div style={{ paddingTop: wide ? 24 : 14 }}>
@@ -1073,13 +1138,28 @@ const ScreenCard = memo(function ScreenCard({
   index,
   caption,
   wide,
+  onMenu,
 }: {
   item: Item;
   index: number;
   caption: string;
   wide: boolean;
+  onMenu: (item: Item, x: number, y: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
+  // press and hold (or right-click) for the menu; a quick tap opens
+  const hold = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(
+    null,
+  );
+  const cancelHold = () => {
+    if (hold.current) clearTimeout(hold.current.t);
+  };
+  const fire = (x: number, y: number) => {
+    cancelHold();
+    hold.current = { t: 0, x, y, fired: true };
+    navigator.vibrate?.(8);
+    onMenu(item, x, y);
+  };
   const [seen, setSeen] = useState(false);
   const [hover, setHover] = useState(false);
   const bg = useStore((s) => s.settings.bg);
@@ -1098,23 +1178,49 @@ const ScreenCard = memo(function ScreenCard({
   const open = () => setUi({ fullId: item.id });
 
   return (
-    <motion.div
+    <div
       ref={ref}
-      initial={{ opacity: 0, y: 14 }}
-      animate={{ opacity: 1, y: 0 }}
-      transition={{
-        duration: 0.4,
-        ease: [0.2, 0, 0, 1],
-        delay: Math.min(index, 12) * 0.025,
-      }}
-      onHoverStart={() => setHover(true)}
-      onHoverEnd={() => setHover(false)}
+      className="atlas-card"
+      style={{ animationDelay: `${Math.min(index, 8) * 12}ms` }}
+      onPointerEnter={(e) => e.pointerType === "mouse" && setHover(true)}
+      onPointerLeave={() => setHover(false)}
     >
       <div
         role="button"
         tabIndex={0}
         aria-label={`Open ${item.name}`}
-        onClick={open}
+        className="atlas-press"
+        onPointerDown={(e) => {
+          tailwindFor(item.code); // warm the page up before the finger lifts
+          if (e.button !== 0) return;
+          const x = e.clientX,
+            y = e.clientY;
+          cancelHold();
+          hold.current = {
+            x,
+            y,
+            fired: false,
+            t: window.setTimeout(() => fire(x, y), 460),
+          };
+        }}
+        onPointerMove={(e) => {
+          const h = hold.current;
+          if (h && !h.fired && Math.hypot(e.clientX - h.x, e.clientY - h.y) > 10)
+            cancelHold();
+        }}
+        onPointerUp={cancelHold}
+        onPointerCancel={cancelHold}
+        onContextMenu={(e) => {
+          e.preventDefault();
+          if (!hold.current?.fired) fire(e.clientX, e.clientY);
+        }}
+        onClick={() => {
+          if (hold.current?.fired) {
+            hold.current = null;
+            return;
+          }
+          open();
+        }}
         onKeyDown={(e) =>
           (e.key === "Enter" || e.key === " ") && (e.preventDefault(), open())
         }
@@ -1127,12 +1233,15 @@ const ScreenCard = memo(function ScreenCard({
           cursor: "pointer",
           display: "grid",
           placeItems: "center",
+          userSelect: "none",
+          WebkitUserSelect: "none",
+          WebkitTouchCallout: "none",
         }}
       >
-        <motion.div
-          animate={{ scale: hover ? 1.025 : 1 }}
-          transition={{ type: "spring", stiffness: 300, damping: 30 }}
+        <div
           style={{
+            transform: hover ? "scale(1.025)" : "none",
+            transition: "transform .25s cubic-bezier(.2,0,0,1)",
             width: mobile ? "58%" : "84%",
             aspectRatio: mobile ? "390 / 844" : "1280 / 800",
             borderRadius: mobile ? (wide ? 26 : 16) : 10,
@@ -1177,7 +1286,7 @@ const ScreenCard = memo(function ScreenCard({
               {item.name}
             </div>
           )}
-        </motion.div>
+        </div>
         <AnimatePresence>
           {hover && (
             <motion.div
@@ -1237,9 +1346,73 @@ const ScreenCard = memo(function ScreenCard({
           {caption}
         </div>
       </div>
-    </motion.div>
+    </div>
   );
 });
+
+/** Press and hold a card: everything you can do with it, in the dark menu. */
+function CardMenu({
+  menu,
+  inRoom,
+  onClose,
+}: {
+  menu: { item: Item; x: number; y: number } | null;
+  inRoom: boolean;
+  onClose: () => void;
+}) {
+  const it = menu?.item;
+  const items: MenuItem[] = it
+    ? [
+        { label: "Open", icon: "expand", run: () => setUi({ fullId: it.id }) },
+        { label: "Copy code", icon: "copy", run: () => copyCode(it) },
+        { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
+        {
+          label: it.favorite ? "Unsave" : "Save",
+          icon: "star",
+          run: () => toggleFavorite(it.id),
+        },
+        ...(inRoom
+          ? []
+          : [
+              {
+                label: "Open warehouse",
+                icon: "enter",
+                run: () => enterRoom(it.room),
+              },
+            ]),
+        {
+          label: "Delete",
+          icon: "trash",
+          danger: true,
+          run: () => {
+            const gone = deleteItems([it.id]);
+            toast(`${it.name} deleted`, undefined, "warn", {
+              label: "Undo",
+              run: () => restoreItems(gone),
+            });
+          },
+        },
+      ]
+    : [];
+  const h = 16 + items.length * 52;
+  const vw = typeof window === "undefined" ? 400 : window.innerWidth;
+  const vh = typeof window === "undefined" ? 800 : window.innerHeight;
+  const left = menu ? Math.max(12, Math.min(menu.x - 118, vw - 248)) : 0;
+  const top = menu
+    ? menu.y + h + 12 > vh
+      ? Math.max(12, menu.y - h - 8)
+      : menu.y + 8
+    : 0;
+  return (
+    <DarkMenu
+      open={!!menu}
+      items={items}
+      onClose={onClose}
+      origin={menu && top < menu.y ? "bottom center" : "top center"}
+      style={{ position: "fixed", left, top, zIndex: 300 }}
+    />
+  );
+}
 
 function HoverBtn({
   name,

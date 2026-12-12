@@ -34,6 +34,36 @@ body {
   -webkit-tap-highlight-color: transparent;
 }
 
+/* no double-tap zoom wait: every tap answers at once */
+button,
+a,
+[role="button"],
+[role="switch"],
+[role="slider"],
+select,
+label {
+  touch-action: manipulation;
+}
+
+@keyframes atlas-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+}
+.atlas-card {
+  animation: atlas-in 0.22s cubic-bezier(0.2, 0, 0, 1) both;
+}
+.atlas-press {
+  transition: transform 0.12s cubic-bezier(0.2, 0, 0, 1);
+}
+.atlas-opt:hover {
+  background: #f4f4f5 !important;
+}
+.atlas-press:active {
+  transform: scale(0.97);
+}
+
 input::placeholder,
 textarea::placeholder {
   color: #a1a1a6;

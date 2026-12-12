@@ -1,5 +1,4 @@
-import { compile } from "tailwindcss";
-import twIndex from "tailwindcss/index.css?raw";
+import type { compile } from "tailwindcss";
 
 // Previews get real Tailwind CSS compiled here, once per component, instead of
 // each frame running Tailwind's browser JIT (which serialises on one thread and
@@ -9,11 +8,16 @@ type Compiler = Awaited<ReturnType<typeof compile>>;
 let compiler: Promise<Compiler> | null = null;
 let lastSize = 0;
 
+// The compiler is its own file, fetched after the first screen is up.
+const load = () => Promise.all([import("tailwindcss"), import("tailwindcss/index.css?raw")]);
+
 function fresh() {
-  compiler = compile('@import "tailwindcss";', {
-    base: "/",
-    loadStylesheet: async (id: string, base: string) => ({ path: id, base, content: twIndex }),
-  });
+  compiler = load().then(([tw, idx]) =>
+    tw.compile('@import "tailwindcss";', {
+      base: "/",
+      loadStylesheet: async (id: string, base: string) => ({ path: id, base, content: idx.default }),
+    }),
+  );
   lastSize = 0;
   return compiler;
 }

@@ -4,7 +4,7 @@ import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite,
 import { setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
-import { POSTER_DIMS } from "../lib/posters";
+import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude } from "../lib/actions";
 import { LOBBY_ID } from "../rooms";
 import { FONT, useWide } from "../ui/kit";
@@ -55,16 +55,16 @@ function Page({ item }: { item: Item }) {
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
       exit={{ opacity: 0 }}
-      transition={{ duration: 0.2 }}
+      transition={{ duration: 0.12 }}
       style={{ position: "fixed", inset: 0, zIndex: 380, background: "#fff", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}
         <motion.div
-          initial={{ y: 24, scale: 0.98, opacity: 0 }}
+          initial={{ y: 12, scale: 0.985, opacity: 0 }}
           animate={{ y: 0, scale: 1, opacity: 1 }}
-          exit={{ y: 16, opacity: 0 }}
-          transition={{ type: "spring", stiffness: 380, damping: 34 }}
+          exit={{ y: 8, opacity: 0, transition: { duration: 0.1 } }}
+          transition={{ type: "spring", stiffness: 600, damping: 42 }}
           style={{
             display: "flex",
             flexDirection: wide ? "row" : "column",
@@ -79,11 +79,11 @@ function Page({ item }: { item: Item }) {
           <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
-                <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} style={{ position: "absolute", inset: 0 }}>
+                <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
                   <Stage item={item} bg={bg} device={device} size={size} frame={frame} run={run} wide={wide} />
                 </motion.div>
               ) : (
-                <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.18 }} style={{ position: "absolute", inset: 0 }}>
+                <motion.div key="c" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
                   <CodeView item={item} wide={wide} />
                 </motion.div>
               )}
@@ -116,8 +116,8 @@ function Page({ item }: { item: Item }) {
                 initial={wide ? { width: 0, opacity: 0 } : false}
                 animate={{ width: wide ? 300 : "auto", opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
-                transition={{ type: "spring", stiffness: 420, damping: 40 }}
-                style={{ flex: "none", overflow: "hidden" }}
+                transition={{ type: "spring", stiffness: 520, damping: 44 }}
+                style={{ flex: "none", overflow: wide ? "hidden" : "visible" }}
               >
                 <Panel item={item} wide={wide} bg={bg} setBg={setBg} device={device} setDevice={setDevice} size={size} setSize={setSize} frame={frame} setFrame={setFrame} onHide={() => setPanel(false)} />
               </motion.div>
@@ -125,7 +125,7 @@ function Page({ item }: { item: Item }) {
           </AnimatePresence>
         </motion.div>
 
-        <motion.div initial={{ y: 30, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 300, damping: 34, delay: 0.06 }}>
+        <motion.div initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 42, delay: 0.03 }}>
           <Details item={item} wide={wide} />
         </motion.div>
       </div>
@@ -163,7 +163,7 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
       if (d && d.__atlas === 1 && d.token === token && (d.type === "ready" || d.type === "error")) setReady(true);
     };
     window.addEventListener("message", on);
-    const t = setTimeout(() => setReady(true), 2500); // never leave the stage blank
+    const t = setTimeout(() => setReady(true), 2000); // never leave the stage blank
     return () => {
       window.removeEventListener("message", on);
       clearTimeout(t);
@@ -177,14 +177,15 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : 12;
   const srcDoc = useMemo(() => (css === null ? "" : buildSrcDoc(item, { bg, css, token })), [item, bg, css, token]);
+  const poster = usePoster(device === item.viewport ? item : undefined, bg, 3);
 
   return (
     <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36 }}>
       <motion.div
         key={device}
-        initial={{ scale: 0.94, opacity: 0 }}
+        initial={{ scale: 0.97, opacity: 0 }}
         animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 320, damping: 30 }}
+        transition={{ type: "spring", stiffness: 600, damping: 40 }}
         style={{
           width: (vp.w + bezel * 2) * s,
           height: (vp.h + bezel * 2) * s,
@@ -202,10 +203,13 @@ function Stage({ item, bg, device, size, frame, run, wide }: { item: Item; bg: P
               title={item.name}
               sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
               srcDoc={srcDoc}
-              style={{ width: vp.w, height: vp.h, border: 0, display: "block", transform: `scale(${s})`, transformOrigin: "0 0", opacity: ready ? 1 : 0, transition: "opacity .3s ease" }}
+              style={{ width: vp.w, height: vp.h, border: 0, display: "block", transform: `scale(${s})`, transformOrigin: "0 0", position: "relative", zIndex: 1, opacity: ready ? 1 : 0, transition: "opacity .18s ease" }}
             />
           )}
-          {!ready && (
+          {!ready && poster.url && (
+            <img src={poster.url} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />
+          )}
+          {!ready && !poster.url && (
             <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>
               <motion.span animate={{ rotate: 360 }} transition={{ repeat: Infinity, duration: 0.9, ease: "linear" }} style={{ width: 22, height: 22, borderRadius: 999, border: "2.5px solid rgba(128,128,128,0.35)", borderTopColor: bg === "light" ? "#111" : "#fff" }} />
             </div>
@@ -340,23 +344,81 @@ function Panel({
 
 const rowBox: CSSProperties = { position: "relative", height: 40, borderRadius: 12, background: C.row, display: "flex", alignItems: "center", padding: "0 12px", fontSize: 14, overflow: "hidden" };
 
+/** A row that opens a small white list under itself; the current choice has a tick. */
 function SelectRow({ label, value, options, onChange }: { label: string; value: string; options: { id: string; label: string }[]; onChange: (v: string) => void }) {
+  const [open, setOpen] = useState(false);
+  const box = useRef<HTMLDivElement>(null);
   const cur = options.find((o) => o.id === value)?.label ?? value;
+  useEffect(() => {
+    if (!open) return;
+    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
+    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setOpen(false));
+    window.addEventListener("pointerdown", away);
+    window.addEventListener("keydown", esc, true);
+    return () => {
+      window.removeEventListener("pointerdown", away);
+      window.removeEventListener("keydown", esc, true);
+    };
+  }, [open]);
   return (
-    <label style={{ ...rowBox, cursor: "pointer" }}>
-      <span style={{ color: C.sub, flex: 1 }}>{label}</span>
-      <span style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
-        {cur}
-        <Ico name="chevronDown" size={15} color="#6b6b70" />
-      </span>
-      <select value={value} onChange={(e) => onChange(e.target.value)} aria-label={label} style={{ position: "absolute", inset: 0, opacity: 0, cursor: "pointer", fontSize: 16 }}>
-        {options.map((o) => (
-          <option key={o.id} value={o.id}>
-            {o.label}
-          </option>
-        ))}
-      </select>
-    </label>
+    <div ref={box} style={{ position: "relative", zIndex: open ? 5 : undefined }}>
+      <button
+        aria-haspopup="listbox"
+        aria-expanded={open}
+        onClick={() => setOpen(!open)}
+        style={{ ...rowBox, width: "100%", border: "none", fontFamily: FONT, color: C.ink, cursor: "pointer", textAlign: "left", background: open ? "#ececee" : C.row }}
+      >
+        <span style={{ color: C.sub, flex: 1 }}>{label}</span>
+        <span style={{ fontWeight: 500, display: "flex", alignItems: "center", gap: 4, maxWidth: "60%", overflow: "hidden", whiteSpace: "nowrap", textOverflow: "ellipsis" }}>
+          {cur}
+          <span style={{ display: "grid", transform: open ? "rotate(180deg)" : "none", transition: "transform .18s cubic-bezier(.2,0,0,1)" }}>
+            <Ico name="chevronDown" size={15} color="#6b6b70" />
+          </span>
+        </span>
+      </button>
+      <AnimatePresence>
+        {open && (
+          <motion.div
+            role="listbox"
+            aria-label={label}
+            initial={{ opacity: 0, y: -4, scale: 0.98 }}
+            animate={{ opacity: 1, y: 0, scale: 1 }}
+            exit={{ opacity: 0, y: -4, scale: 0.98, transition: { duration: 0.1 } }}
+            transition={{ duration: 0.14, ease: [0.2, 0, 0, 1] }}
+            style={{
+              position: "absolute",
+              top: 46,
+              left: 0,
+              right: 0,
+              maxHeight: 264,
+              overflowY: "auto",
+              padding: 4,
+              borderRadius: 14,
+              background: "#fff",
+              boxShadow: "0 0 0 1px rgba(0,0,0,0.06), 0 12px 32px rgba(0,0,0,0.12)",
+              transformOrigin: "top center",
+            }}
+          >
+            {options.map((o) => (
+              <button
+                key={o.id}
+                role="option"
+                aria-selected={o.id === value}
+                onClick={() => {
+                  onChange(o.id);
+                  setOpen(false);
+                }}
+                className="atlas-opt"
+                style={{ width: "100%", height: 40, padding: "0 12px", border: "none", borderRadius: 10, background: "none", display: "flex", alignItems: "center", fontFamily: FONT, fontSize: 15, color: C.ink, cursor: "pointer", textAlign: "left" }}
+              >
+                <span style={{ flex: 1, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{o.label}</span>
+                {o.id === value && <Ico name="check" size={17} color="#111" stroke={2.2} />}
+              </button>
+            ))}
+          </motion.div>
+        )}
+      </AnimatePresence>
+    </div>
   );
 }
 

@@ -12,10 +12,11 @@ export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
   tablet: { w: 820, h: 1100 },
   desktop: { w: 1280, h: 800 },
 };
-const OUT_W: Record<Viewport, number> = { mobile: 260, tablet: 340, desktop: 480 };
+// twice the size a card shows them at, so they stay sharp on phone screens
+const OUT_W: Record<Viewport, number> = { mobile: 520, tablet: 640, desktop: 960 };
 const SETTLE_MS = 1300; // let entrance animations finish before the shutter
 const CONCURRENCY = 3;
-const VERSION = "v4";
+const VERSION = "v5";
 
 export type Crop = { x: number; y: number; w: number; h: number };
 type Entry = { url: string | null; failed?: boolean; crop?: Crop };
