@@ -108,6 +108,13 @@ export function mergeKits(more: Kit[] | undefined) {
   if (fresh.length) set([...kits, ...fresh]);
   return fresh.length;
 }
+/** Take these components out of every kit; a kit named `dropIfEmpty` goes too once nothing of it is left. */
+export function dropFromKits(ids: Set<string>, dropIfEmpty?: string) {
+  const next = kits
+    .map((k) => (k.items.some((i) => ids.has(i)) ? { ...k, items: k.items.filter((i) => !ids.has(i)), updatedAt: Date.now() } : k))
+    .filter((k) => !(k.name === dropIfEmpty && !k.items.length));
+  set(next);
+}
 export function wipeKits() {
   set([]);
 }

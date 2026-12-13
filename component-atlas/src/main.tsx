@@ -15,16 +15,9 @@ import { boot, getState, subscribe } from "./lib/store";
 import { keepShell } from "./lib/shell";
 import { keepStills } from "./lib/intro";
 
-// First launch only: the starter pack plus ~1,200 generated variants. Loaded on demand,
-// so everyday starts never download it.
-const firstLaunch = async () => {
-  const { starterPack, stressPack } = await import("./seed");
-  return [...(await starterPack()), ...stressPack(1200)];
-};
-
 // Read the library first, then draw. Until then index.html shows the start page as it was,
 // so the app replaces it in a single frame instead of flashing a spinner in between.
-boot(firstLaunch);
+boot();
 const isReady = () => {
   const s = getState();
   return s.ready && (s.seeded || s.items.length > 0);

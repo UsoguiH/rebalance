@@ -6,7 +6,7 @@ import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewpo
 import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
 import { isVideoItem, pruneMedia, wipeMedia } from "./media";
-import { createKit, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
+import { dropFromKits, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
 
 export interface Toast {
   id: number;
@@ -110,7 +110,7 @@ function milestoneLine(n: number) {
 // ---------- boot ----------
 
 let booted = false;
-export async function boot(seed: () => Promise<Draft[]>) {
+export async function boot() {
   if (booted) return; // StrictMode runs effects twice in dev
   booted = true;
   try {
@@ -123,10 +123,10 @@ export async function boot(seed: () => Promise<Draft[]>) {
     ]);
     const items = await migrate(stored);
     set({ items, customRooms, settings: { ...state.settings, ...settings }, seeded: !!seeded, ready: true });
+    const pack = () => import("../seed");
     if (!seeded && items.length === 0) {
-      const starter = await seed();
-      addItems(starter, { silent: true });
-      await db.setMeta("seeded", true);
+      addItems(await (await pack()).realPack(), { silent: true });
+      await Promise.all([db.setMeta("seeded", true), db.setMeta("extra:real-v1", true)]);
       set({ seeded: true });
     }
     // components that arrived after your first visit: added once each, newest first
@@ -136,20 +136,17 @@ export async function boot(seed: () => Promise<Draft[]>) {
       await db.setMeta("extra:buddy-logo", true);
       if (added.length) toast("New in Logos", "Buddy logo comes alive", "info");
     }
-    // one example kit, once: an app's screens from splash to paywall, so Kits isn't an empty page
-    if (!(await db.getMeta<boolean>("extra:starter-kit"))) {
-      await db.setMeta("extra:starter-kit", true);
-      if (!getKits().length) {
-        const pick = (room: string, n: number) =>
-          state.items
-            .filter((i) => i.room === room && i.viewport === "mobile" && !/curtain|reveal/i.test(i.name))
-            .sort((a, b) => (a.id < b.id ? -1 : 1))
-            .slice(0, n)
-            .map((i) => i.id);
-        // (no splash: its picture is taken before its animation draws anything)
-        const ids = [...pick("onboarding", 3), ...pick("auth", 2), ...pick("paywall", 2)];
-        if (ids.length >= 4) createKit({ name: "Starter kit", tagline: "An example app, from welcome to paywall", items: ids });
+    // once: the made-up demo components (and the example kit built from them) make way for real ones
+    if (!(await db.getMeta<boolean>("extra:real-v1"))) {
+      const { realPack, isDemo } = await pack();
+      const demo = state.items.filter((i) => isDemo(i.name)).map((i) => i.id);
+      if (demo.length) {
+        deleteItems(demo);
+        dropFromKits(new Set(demo), "Starter kit");
       }
+      const { added } = addItems(await realPack(), { silent: true });
+      await db.setMeta("extra:real-v1", true);
+      if (added.length) toast("Real components", "Duolingo, Phantom, Revolut and Cash App. The demo ones are gone.", "info");
     }
     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
     setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
