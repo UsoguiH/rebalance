@@ -41,8 +41,9 @@ function todaysPick(items: Item[]): Item | undefined {
 }
 
 // ---------- the floating sheet ----------
-// dark: the ☰ menu (charcoal sheet, darker tiles, light text); light: Insights
-const D = { sheet: "#191919", tile: "#262626", text: "#f2f2f2", icon: "#a1a1a6", chevron: "#8e8e93", handle: "#4a4a4d", hover: "rgba(255,255,255,0.05)" };
+// the ☰ menu and Insights are the same sheet as every other one (Add, alerts…): it follows the
+// light or dark look; the one thing they add is the blurred page behind
+const D = { sheet: "var(--surface)", tile: "var(--raised)", text: "var(--ink)", icon: "var(--sub)", chevron: "var(--faint)", handle: "var(--border)" };
 
 function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
   const drag = useDragControls();
@@ -59,42 +60,41 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+        style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.32)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
       />
-      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 421, display: "flex", justifyContent: "center", padding: "8px 8px calc(8px + env(safe-area-inset-bottom))", pointerEvents: "none" }}>
+      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 421, display: "flex", justifyContent: "center", padding: 10, pointerEvents: "none" }}>
         <motion.div
           role="dialog"
           aria-modal="true"
           aria-label={label}
-          initial={{ y: "105%" }}
+          initial={{ y: "110%" }}
           animate={{ y: 0 }}
-          exit={{ y: "105%", transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
-          transition={{ type: "spring", stiffness: 520, damping: 42 }}
+          exit={{ y: "110%" }}
+          transition={{ type: "spring", stiffness: 420, damping: 40 }}
           drag="y"
           dragListener={false}
           dragControls={drag}
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0, bottom: 0.7 }}
-          onDragEnd={(_, i) => (i.offset.y > 90 || i.velocity.y > 500) && onClose()}
+          onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
           style={{
             pointerEvents: "auto",
-            width: "min(440px, 100%)",
-            maxHeight: "calc(100dvh - 40px)",
+            width: "min(520px, 100%)",
+            maxHeight: "min(88vh, 88dvh)",
             display: "flex",
             flexDirection: "column",
-            background: dark ? D.sheet : "var(--surface)",
-            borderRadius: 28,
-            color: dark ? D.text : C.ink,
+            background: D.sheet,
+            borderRadius: 36,
+            color: D.text,
             fontFamily: FONT,
-            boxShadow: dark ? "0 20px 60px rgba(0,0,0,0.5), inset 0 0 0 1px rgba(255,255,255,0.04)" : "0 24px 70px rgba(0,0,0,0.28)",
+            boxShadow: "0 30px 80px rgba(0,0,0,0.25)",
           }}
         >
-          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: dark ? "12px 0 22px" : "10px 0 10px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
-            <span style={{ width: 38, height: 4, borderRadius: 9, background: dark ? D.handle : "var(--border)" }} />
+          <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: dark ? "12px 0 18px" : "12px 0 4px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
+            <span style={{ width: 40, height: 5, borderRadius: 9, background: D.handle }} />
           </div>
-          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "6px 12px 0" : "6px 14px 4px" }}>{children}</div>
-          {footer && <div style={{ flex: "none", padding: dark ? "8px 12px 12px" : "10px 14px 14px" }}>{footer}</div>}
+          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "6px 22px 0" : "10px 22px 6px" }}>{children}</div>
+          {footer && <div style={{ flex: "none", padding: "16px 22px 18px" }}>{footer}</div>}
         </motion.div>
       </div>
     </>
@@ -123,7 +123,7 @@ function MenuBody() {
         <motion.button
           whileTap={{ scale: 0.98 }}
           onClick={() => (close(), openAdd(roomId ?? undefined))}
-          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "#fff", color: "#111", fontFamily: FONT, fontSize: 18, fontWeight: W_UI, cursor: "pointer" }}
+          style={{ width: "100%", height: 54, borderRadius: 16, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 19, fontWeight: W_UI, cursor: "pointer" }}
         >
           Add a component
         </motion.button>
@@ -171,14 +171,14 @@ function Row({ icon, label, onClick, chevron, toggle, badge, hint, open }: { ico
       style={{ width: "100%", height: 47, padding: "0 12px 0 14px", borderRadius: 14, border: "none", background: "none", display: "flex", alignItems: "center", gap: 14, fontFamily: FONT, color: D.text, textAlign: "left", cursor: "pointer" }}
     >
       <Ico name={icon} size={19} color={D.icon} stroke={1.7} />
-      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: W_TEXT, color: "#e8e8ea" }}>
+      <span style={{ flex: 1, minWidth: 0, display: "flex", alignItems: "center", gap: 10, fontSize: 16, fontWeight: W_TEXT, color: D.text }}>
         {label}
         {badge && <span style={{ height: 20, padding: "0 8px", borderRadius: 999, background: C.green, color: "#08320f", fontSize: 12, fontWeight: W_UI, display: "inline-flex", alignItems: "center" }}>{badge}</span>}
         {hint && <span style={{ fontSize: 12, color: D.chevron }}>{hint}</span>}
       </span>
       {toggle ? (
-        <span style={{ width: 46, height: 28, flex: "none", borderRadius: 999, background: toggle.on ? "#fff" : "#3a3a3c", position: "relative", transition: "background .15s" }}>
-          <motion.span animate={{ x: toggle.on ? 18 : 0 }} transition={{ type: "spring", stiffness: 700, damping: 38 }} style={{ position: "absolute", top: 3, left: 3, width: 22, height: 22, borderRadius: 999, background: toggle.on ? "#191919" : "#fff" }} />
+        <span style={{ width: 46, height: 28, flex: "none", borderRadius: 999, background: toggle.on ? "var(--inv)" : "var(--raised-3)", position: "relative", transition: "background .15s" }}>
+          <motion.span animate={{ x: toggle.on ? 18 : 0 }} transition={{ type: "spring", stiffness: 700, damping: 38 }} style={{ position: "absolute", top: 3, left: 3, width: 22, height: 22, borderRadius: 999, background: toggle.on ? "var(--on-inv)" : "#fff" }} />
         </span>
       ) : chevron ? (
         <span style={{ display: "grid", transform: open ? "rotate(90deg)" : "none", transition: "transform .18s" }}>
