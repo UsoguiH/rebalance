@@ -13,7 +13,7 @@ import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
 import { J, type JName } from "../ui/icons";
 import { PlayPause } from "../ui/pika";
-import { flyBack, land } from "../lib/flight";
+import { expecting, flyBack, land } from "../lib/flight";
 
 // One component's page:
 //   a big grey stage with Preview / Code on top and replay · save · open below,
@@ -209,9 +209,10 @@ function Stage({
   // the live preview is heavy (its own React, Tailwind, the component itself): it starts only
   // once the page has finished coming in, and the picture holds the place until then
   const [go, setGo] = useState(false);
-  const [flew, setFlew] = useState(false);
+  const [flew, setFlew] = useState(() => expecting(item.id));
   const [css, setCss] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
+  const [settled, setSettled] = useState(false);
   const token = useMemo(() => "detail" + Math.random().toString(36).slice(2), [item.id, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
   useLayoutEffect(() => {
@@ -241,12 +242,16 @@ function Stage({
   }, [files, go]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setReady(false);
+    setSettled(false);
     const on = (e: MessageEvent) => {
       const d = e.data;
-      if (d && d.__atlas === 1 && d.token === token && (d.type === "ready" || d.type === "error")) setReady(true);
+      if (!d || d.__atlas !== 1 || d.token !== token) return;
+      if (d.type === "ready" || d.type === "error") setReady(true);
+      if (d.type === "settled" || d.type === "error") setSettled(true);
     };
     window.addEventListener("message", on);
-    const t = setTimeout(() => setReady(true), 2000); // never leave the stage blank
+    // never leave the stage blank
+    const t = setTimeout(() => (setReady(true), setSettled(true)), 3000);
     return () => {
       window.removeEventListener("message", on);
       clearTimeout(t);
@@ -265,6 +270,14 @@ function Stage({
     frameEl.current?.contentWindow?.postMessage({ __atlasCtl: 1, paused }, "*");
   }, [paused, ready, srcDoc]);
   const poster = usePoster(device === item.viewport ? item : undefined, bg, 3);
+  // with a picture: it stays on top while the live component plays its entrance underneath, and
+  // fades off once that is still (they match then). Without one: the live component shows at once.
+  // (only the first time: Replay shows the entrance from its start)
+  const [hold, setHold] = useState(() => !!poster.url);
+  useEffect(() => {
+    if (settled) setHold(false);
+  }, [settled]);
+  const covered = hold ? !settled : !ready;
 
   return (
     <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
@@ -291,11 +304,11 @@ function Stage({
               title={item.name}
               sandbox="allow-scripts allow-same-origin allow-popups allow-forms"
               srcDoc={srcDoc}
-              style={{ width: vp.w, height: vp.h, border: 0, display: "block", transform: `scale(${s})`, transformOrigin: "0 0", position: "relative", zIndex: 1, opacity: ready ? 1 : 0, transition: "opacity .18s ease" }}
+              style={{ width: vp.w, height: vp.h, border: 0, display: "block", transform: `scale(${s})`, transformOrigin: "0 0", position: "relative", zIndex: 1, opacity: ready || poster.url ? 1 : 0, transition: poster.url ? undefined : "opacity .18s ease" }}
             />
           )}
-          {!ready && poster.url && (
-            <img src={poster.url} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%" }} />
+          {poster.url && (
+            <img src={poster.url} alt="" draggable={false} style={{ position: "absolute", inset: 0, zIndex: 2, width: "100%", height: "100%", objectFit: "cover", objectPosition: "50% 0%", pointerEvents: covered ? "auto" : "none", opacity: covered ? 1 : 0, transition: "opacity .22s ease" }} />
           )}
           {!ready && !poster.url && (
             <div style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center" }}>

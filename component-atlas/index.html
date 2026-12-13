@@ -75,6 +75,16 @@
         .sk-card { border-radius: 28px; }
         .sk-frame { border-radius: 26px; }
       }
+      /* first frame: the page settles in, the mark's boxes drop onto their shelf (opacity and transform only) */
+      .atlas-shell .a-in { animation: a-in .38s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes a-in { from { opacity: 0; transform: translateY(8px); } }
+      .atlas-shell .a-mark rect { transform-box: fill-box; animation: a-drop .38s cubic-bezier(.34,1.56,.64,1) both; }
+      .atlas-shell .a-mark rect:nth-child(1) { animation-delay: .09s; }
+      .atlas-shell .a-mark rect:nth-child(2) { animation-delay: .15s; }
+      .atlas-shell .a-mark rect:nth-child(3) { animation-delay: .21s; }
+      .atlas-shell .a-mark rect:nth-child(4) { transform-origin: 0 50%; animation: a-shelf .3s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes a-drop { from { opacity: 0; transform: translateY(-7px); } }
+      @keyframes a-shelf { from { transform: scaleX(0); } }
     </style>
   </head>
   <body>
@@ -84,11 +94,33 @@
       // first time, or on a screen of another width, its outline with the content shimmering in.
       (function () {
         var root = document.getElementById("root");
+        // a short settle-in on the very first frame; the live page takes over once it has ended
+        var settle = function (list, mark) {
+          if (document.documentElement.classList.contains("atlas-lite")) return;
+          var n = 0;
+          list.forEach(function (e) {
+            var r = e.getBoundingClientRect();
+            if (r.top > innerHeight || r.bottom < 0) return;
+            e.classList.add("a-in");
+            e.style.animationDelay = Math.min(n++ * 40, 240) + "ms";
+          });
+          if (mark) mark.classList.add("a-mark");
+          window.__atlasIntroEnd = performance.now() + 640;
+        };
         try {
           var s = JSON.parse(localStorage.getItem("atlas.shell") || "null");
           if (s && s.html && s.w === innerWidth) {
             root.innerHTML = '<div class="atlas-shell" aria-hidden="true">' + s.html + "</div>";
             document.documentElement.classList.add("atlas-snap");
+            var sc = root.querySelector("[data-atlas-scroll]");
+            var parts = sc ? [].filter.call(sc.children, function (c) { return c.tagName === "DIV"; }) : [];
+            var list = parts[0] ? [parts[0]] : [];
+            [].forEach.call(parts[1] ? parts[1].children : [], function (sec) {
+              var cards = sec.querySelectorAll("[data-card]");
+              if (!cards.length) return list.push(sec);
+              [].forEach.call(cards, function (c) { while (c.parentElement && c.parentElement !== sec && c.parentElement.querySelectorAll("[data-card]").length < 2) c = c.parentElement; list.push(c); });
+            });
+            settle(list, parts[0] && parts[0].querySelector("svg"));
             return;
           }
         } catch (e) {}
@@ -114,6 +146,8 @@
           '<div class="sk-dirs">' + cols + "</div>" +
           '<div class="sk-tools">' + '<div class="sk-seg sk-shim"></div>' + b(0) + b(0, "w") + b(0, "s") + '<div class="sk-round"></div></div>' +
           '<div class="sk-grid">' + cards + "</div></div></div>";
+        var q = function (sel) { return [].slice.call(root.querySelectorAll(sel)); };
+        settle(q(".sk-bar,.sk-head,.sk-dirs,.sk-tools,.sk-grid > div"), root.querySelector(".sk-mark svg"));
       })();
     </script>
     <script type="module" src="/src/main.tsx"></script>

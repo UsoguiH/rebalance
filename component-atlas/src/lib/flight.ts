@@ -39,6 +39,9 @@ function copyOf(src: HTMLElement, rect: DOMRect, radius: number) {
 
 const between = (a: DOMRect, b: DOMRect) => `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width},${a.height / b.height})`;
 
+/** A flight to this item is waiting to land (the page then skips its own pop-in, which would shrink the target). */
+export const expecting = (id: string) => !!pending && pending.id === id && performance.now() - pending.at <= 800;
+
 /**
  * The page has drawn its screen box: fly the card's picture onto it.
  * Returns how long the flight takes (0 when there is none), so the page can wait before heavy work.

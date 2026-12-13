@@ -376,7 +376,23 @@ function bridge(token: string) {
   (function(){
     var T=${JSON.stringify(token)};
     function send(type, message){ try{ parent.postMessage({ __atlas:1, token:T, type:type, message:String(message||"") }, "*"); }catch(e){} }
-    window.__atlasSend = send;
+    // once ready, report when the component has stopped moving (its entrance played out), so the
+    // app can swap its still picture for the live one without the entrance seeming to start again
+    function settle(){
+      var start = performance.now(), last = start;
+      var mo = window.MutationObserver ? new MutationObserver(function(){ last = performance.now(); }) : null;
+      if (mo) mo.observe(document.documentElement, { subtree:true, attributes:true, childList:true, characterData:true });
+      function busy(){ return (document.getAnimations ? document.getAnimations() : []).some(function(a){
+        if (a.playState !== "running" || !a.effect || !a.effect.getComputedTiming) return false;
+        var t = a.effect.getComputedTiming(); return isFinite(t.endTime);
+      }); }
+      (function tick(){
+        var now = performance.now();
+        if (now - start > 1400 || (now - last >= 160 && !busy())) { if (mo) mo.disconnect(); return send("settled"); }
+        setTimeout(tick, 50);
+      })();
+    }
+    window.__atlasSend = function(type, message){ send(type, message); if (type === "ready") settle(); };
     // Pause and play from the app: animation frames are held, running animations are paused.
     var raf = window.requestAnimationFrame && window.requestAnimationFrame.bind(window), held = [], paused = false, frozen = [], css = null;
     if (raf) window.requestAnimationFrame = function(cb){ if (paused) { held.push(cb); return 0; } return raf(cb); };

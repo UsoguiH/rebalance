@@ -71,12 +71,13 @@ function handOver(shell: HTMLElement, fromCopy: boolean, mount: HTMLElement) {
     if (!mount.firstElementChild) return requestAnimationFrame(check);
     const shown = [...mount.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth).length;
     // ...and the live page has had a few frames to settle underneath
-    if (++frames >= 4 && (shown >= want || performance.now() - start > 700)) return go();
+    // ...and the settle-in drawn by index.html has ended
+    if (++frames >= 4 && performance.now() >= (win.__atlasIntroEnd ?? 0) && (shown >= want || performance.now() - start > 700)) return go();
     requestAnimationFrame(check);
   };
   requestAnimationFrame(check);
 }
-const win = window as Window & { __atlasCalm?: number };
+const win = window as Window & { __atlasCalm?: number; __atlasIntroEnd?: number };
 win.__atlasCalm = Infinity;
 const stop = subscribe(draw);
 draw();
