@@ -1315,8 +1315,8 @@ const ScreenCard = memo(function ScreenCard({
             borderRadius: logo ? (wide ? 24 : 18) : mobile ? (wide ? 26 : 16) : 10,
             overflow: "hidden",
             background: waiting ? "var(--placeholder)" : "var(--well)",
-            boxShadow:
-              "var(--poster-ring)",
+            // no outline while it loads: just the shapes and the shine
+            boxShadow: waiting ? "none" : "var(--poster-ring)",
             position: "relative",
           }}
         >
