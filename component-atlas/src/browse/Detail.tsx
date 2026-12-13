@@ -81,7 +81,6 @@ function Page({ item }: { item: Item }) {
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}
         <div
-          className="atlas-stagebox"
           style={{
             display: "flex",
             flexDirection: wide ? "row" : "column",
@@ -93,7 +92,7 @@ function Page({ item }: { item: Item }) {
             height: wide ? "min(780px, calc(100vh - 56px))" : undefined,
           }}
         >
-          <div className={tab === "preview" ? "atlas-light" : undefined} style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden", color: C.ink }}>
+          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
