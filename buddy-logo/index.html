@@ -182,7 +182,7 @@ function drawLogo(t, k = 1) { // k: how much of the idle breathing shows
 // wobbling ball, the ball pulls wide and tears into two drops on a long sticky neck, and he lands
 // with a big squash while the drops fly to his eyes, stretched by their speed, and land with a
 // jiggle. He settles like jelly.
-const WAKE = 1.85;
+const WAKE = 1.2;
 function wake(lt, t, E) {
   const r = m.radius, I = idle(t), q = 1 - smooth(seg(lt, 0, 0.3)), L = logoAt(), C = ballAt();
   marksG.style.display = "";
@@ -196,9 +196,9 @@ function wake(lt, t, E) {
   drawSpark(lerp(L.x, C.x, a), lerp(L.y, C.y, a), R, lerp(LOGO.p, 1, a), rot,
     (1 + 0.6 * spread + jig) * (1 + 0.14 * crouch), (1 - 0.3 * spread - jig) * (1 - 0.16 * crouch));
   // the drops: swell inside the ball, then pull apart on a long neck and fly to his eyes
-  const g = smooth(seg(lt, 0.5, 0.78)), k = seg(lt, 0.72, 1.42), pk = Ease.outBack(k, 1.6), sk = smooth(k);
+  const g = smooth(seg(lt, 0.5, 0.78)), k = seg(lt, 0.68, 1.1), pk = Ease.outBack(k, 1.6), sk = smooth(k);
   const v = clamp((Ease.outBack(Math.min(1, k + 0.03), 1.6) - pk) / 0.03 / 2.2) * smooth(seg(k, 0, 0.18));
-  const land = wob(lt - 1.3, 3.4, 7);
+  const land = wob(lt - 0.98, 4.2, 11);
   for (let i = 0; i < 2; i++) {
     const sgn = i ? 1 : -1, e = E[i];
     const b = { x: C.x + sgn * (0.1 + 0.1 * spread) * r, y: C.y, w: 0.3 * r * g, h: 0.36 * r * g };
@@ -209,7 +209,7 @@ function wake(lt, t, E) {
     });
   }
   // the liquid: strong through the melt and the tear, easing off as the drops land so they end crisp
-  goo(lerp(LOGO.goo, 1.4, smooth(seg(lt, 0, 0.35))) * (1 - smooth(seg(lt, 1.15, 1.6))));
+  goo(lerp(LOGO.goo, 1.4, smooth(seg(lt, 0, 0.35))) * (1 - smooth(seg(lt, 0.86, 1.18))));
   // him: crouch, stretch tall off the floor, round at the top, squash on landing, jelly
   const sy = (1 - 0.2 * crouch) * (1 + 0.2 * J.stretch) * (1 - 0.26 * J.land);
   body(vol(sy), sy, J.lift);
@@ -269,16 +269,17 @@ function step(t) {
     say("Comes alive");
     // his tail flows out while the ball tears; he starts to breathe as the drops land
     B.form.tail = smooth(seg(lt, 0.55, 1.2));
-    const br = smooth(seg(lt, 1.4, WAKE)); m.breath = BREATH * br; m.sway = SWAY * br;
+    const br = smooth(seg(lt, 0.9, WAKE)); m.breath = BREATH * br; m.sway = SWAY * br;
     wake(lt, t, [eyeBox(0), eyeBox(1)]);
-    if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t + 0.12; go("alive"); }
+    if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t; go("alive"); }
   } else if (phase === "alive") {
     say("Buddy");
     // straight into his spin: a full 3D turn, eyes round the back and home again
     if (spinT && t >= spinT) { spinT = 0; say("Spin"); m.spin(1, 1, t); }
-    if (!spinT && !m.busy && lt > 0.5) {
-      if (!m.restAt) m.restAt = t;
-      if (t - m.restAt > 0.12) { m.restAt = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep"); }
+    // and home as soon as his eyes are back in front, while he is still settling: never a still beat
+    const A = m.act;
+    if (!spinT && lt > 0.5 && (!A || A.kind !== "spin" || t - A.t0 > A.dur - 0.4)) {
+      homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep");
     }
   } else if (phase === "sleep") {
     say("Logo");
