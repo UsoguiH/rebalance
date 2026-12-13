@@ -78,21 +78,22 @@ function Page({ item }: { item: Item }) {
       transition={{ duration: 0.18, ease: "easeOut" }}
       style={{ position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
-      <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
+      <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "0 0 40px" }}>
         {/* the stage + panel */}
         <div
           style={{
             display: "flex",
             flexDirection: wide ? "row" : "column",
-            gap: 6,
-            padding: 6,
-            borderRadius: wide ? 40 : 30,
-            background: C.stage,
-            boxShadow: "inset 0 0 0 1px rgba(0,0,0,0.035)",
+            // on a phone the stage runs edge to edge: no margin and no ring around it
+            gap: wide ? 6 : 10,
+            padding: wide ? 6 : 0,
+            borderRadius: wide ? 40 : 0,
+            background: wide ? C.stage : "none",
+            boxShadow: wide ? "inset 0 0 0 1px rgba(0,0,0,0.035)" : "none",
             height: wide ? "min(780px, calc(100vh - 56px))" : undefined,
           }}
         >
-          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
+          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 0, overflow: "hidden" }}>
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
@@ -156,7 +157,7 @@ function Page({ item }: { item: Item }) {
                 animate={{ width: wide ? 300 : "auto", opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 520, damping: 44 }}
-                style={{ flex: "none", overflow: wide ? "hidden" : "visible" }}
+                style={{ flex: "none", overflow: wide ? "hidden" : "visible", margin: wide ? 0 : "0 10px" }}
               >
                 <Panel item={item} wide={wide} bg={bg} setBg={setBg} device={device} setDevice={setDevice} size={size} setSize={setSize} frame={frame} setFrame={setFrame} onHide={() => setPanel(false)} />
               </motion.div>
@@ -164,7 +165,7 @@ function Page({ item }: { item: Item }) {
           </AnimatePresence>
         </div>
 
-        <div className="atlas-rise-in">
+        <div className="atlas-rise-in" style={{ padding: wide ? 0 : "0 10px" }}>
           <Details item={item} wide={wide} />
         </div>
       </div>
