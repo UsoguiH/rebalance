@@ -82,6 +82,8 @@ export function deleteKit(id: string) {
 export const restoreKit = (k: Kit) => set([k, ...kits.filter((x) => x.id !== k.id)]);
 
 export const addToKit = (id: string, items: string[]) => patch(id, (k) => ({ items: [...new Set([...k.items, ...items])] }));
+/** Put a kit's screens back as they were (Undo). */
+export const setKitItems = (id: string, items: string[]) => patch(id, () => ({ items }));
 export const removeFromKit = (id: string, item: string) => patch(id, (k) => ({ items: k.items.filter((i) => i !== item) }));
 export const toggleInKit = (id: string, item: string) => {
   const k = kits.find((x) => x.id === id);

@@ -239,6 +239,107 @@ export function MIcon({ name, size = 21 }: { name: string; size?: number }) {
   return JMAP[name] ? <J name={JMAP[name]} size={size} /> : <Glyph name={name} size={size} stroke={2.2} />;
 }
 
+// ---------- menus that shut when you touch anywhere else ----------
+// One rule for every menu and list that pops up: the first touch outside it shuts it at once
+// (on the press, not the release), and that touch does nothing else, so it can't open a card
+// or press a button underneath by accident. A tap inside a preview frame counts too.
+let eatClick = false;
+if (typeof window !== "undefined") {
+  // installed first, so it runs before any menu's own listener: a new press forgets an old one
+  window.addEventListener("pointerdown", () => (eatClick = false), true);
+  window.addEventListener(
+    "click",
+    (e) => {
+      if (!eatClick) return;
+      eatClick = false;
+      e.preventDefault();
+      e.stopPropagation();
+    },
+    true,
+  );
+}
+
+/** Shut `open` when a press lands outside `ref` (or in a preview frame), or on Escape. */
+export function useAway(ref: { current: HTMLElement | null }, open: boolean, onClose: () => void) {
+  const shut = useRef(onClose);
+  shut.current = onClose;
+  useEffect(() => {
+    if (!open) return;
+    const down = (e: PointerEvent) => {
+      if (ref.current?.contains(e.target as Node)) return;
+      eatClick = true;
+      shut.current();
+    };
+    const key = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), shut.current());
+    const blur = () => shut.current(); // a tap inside an iframe moves focus out of the page
+    // the press that opened the menu is still going: listen from the next one
+    const t = setTimeout(() => {
+      window.addEventListener("pointerdown", down, true);
+      window.addEventListener("blur", blur);
+    }, 0);
+    window.addEventListener("keydown", key, true);
+    return () => {
+      clearTimeout(t);
+      window.removeEventListener("pointerdown", down, true);
+      window.removeEventListener("blur", blur);
+      window.removeEventListener("keydown", key, true);
+    };
+  }, [open, ref]);
+}
+
+/** Press and hold (or right-click): the handlers for anything that has a menu. */
+export function useHold(onHold?: (x: number, y: number) => void) {
+  const h = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(null);
+  const cancel = () => {
+    if (h.current) clearTimeout(h.current.t);
+  };
+  const fire = (x: number, y: number) => {
+    cancel();
+    h.current = { t: 0, x, y, fired: true };
+    navigator.vibrate?.(8);
+    onHold?.(x, y);
+  };
+  return {
+    /** True once after a hold: the click that follows it is swallowed. */
+    fired: () => {
+      const f = !!h.current?.fired;
+      if (f) h.current = null;
+      return f;
+    },
+    props: onHold
+      ? {
+          onPointerDown: (e: React.PointerEvent) => {
+            if (e.button !== 0) return;
+            const x = e.clientX,
+              y = e.clientY;
+            cancel();
+            h.current = { x, y, fired: false, t: window.setTimeout(() => fire(x, y), 460) };
+          },
+          onPointerMove: (e: React.PointerEvent) => {
+            const c = h.current;
+            if (c && !c.fired && Math.hypot(e.clientX - c.x, e.clientY - c.y) > 10) cancel();
+          },
+          onPointerUp: cancel,
+          onPointerCancel: cancel,
+          onContextMenu: (e: React.MouseEvent) => {
+            e.preventDefault();
+            if (!h.current?.fired) fire(e.clientX, e.clientY);
+          },
+        }
+      : {},
+  };
+}
+
+/** Where a small dark menu opens: under the finger, or above it near the bottom of the screen. */
+export function menuSpot(x: number, y: number, rows: number) {
+  const h = 16 + rows * 52;
+  const vw = window.innerWidth;
+  const vh = window.innerHeight;
+  const left = Math.max(12, Math.min(x - 118, vw - 248));
+  const top = y + h + 12 > vh ? Math.max(12, y - h - 8) : y + 8;
+  return { left, top, above: top < y };
+}
+
 export type MenuItem = {
   label: string;
   icon: string;
@@ -260,26 +361,15 @@ export function DarkMenu({
   origin?: string;
 }) {
   const ref = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!open) return;
-    const k = (e: KeyboardEvent) =>
-      e.key === "Escape" && (e.stopPropagation(), onClose());
-    const c = (e: PointerEvent) =>
-      !ref.current?.contains(e.target as Node) && onClose();
-    window.addEventListener("keydown", k, true);
-    const t = setTimeout(() => window.addEventListener("pointerdown", c), 0);
-    return () => {
-      clearTimeout(t);
-      window.removeEventListener("keydown", k, true);
-      window.removeEventListener("pointerdown", c);
-    };
-  }, [open, onClose]);
+  useAway(ref, open, onClose);
   return (
     <AnimatePresence>
       {open && (
         <motion.div
           ref={ref}
           {...pop}
+          // going away is quick: a tap outside should feel like it shut the menu at once
+          exit={{ opacity: 0, scale: 0.96, transition: { duration: 0.1 } }}
           style={{
             position: "absolute",
             zIndex: 200,

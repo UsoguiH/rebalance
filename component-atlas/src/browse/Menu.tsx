@@ -56,7 +56,7 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
     <>
       {/* the page behind goes soft and dim */}
       <motion.div
-        onClick={onClose}
+        onPointerDown={onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}

@@ -8,7 +8,7 @@ import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "../lib/actions";
 import { isVideoItem } from "../lib/media";
 import { LOBBY_ID } from "../rooms";
-import { FONT, Glyph, useWide, W_UI } from "../ui/kit";
+import { FONT, Glyph, useAway, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
@@ -496,17 +496,7 @@ function SelectRow({ label, value, options, onChange }: { label: string; value: 
   const [open, setOpen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
   const cur = options.find((o) => o.id === value)?.label ?? value;
-  useEffect(() => {
-    if (!open) return;
-    const away = (e: PointerEvent) => !box.current?.contains(e.target as Node) && setOpen(false);
-    const esc = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setOpen(false));
-    window.addEventListener("pointerdown", away);
-    window.addEventListener("keydown", esc, true);
-    return () => {
-      window.removeEventListener("pointerdown", away);
-      window.removeEventListener("keydown", esc, true);
-    };
-  }, [open]);
+  useAway(box, open, () => setOpen(false));
   return (
     <div ref={box} style={{ position: "relative", zIndex: open ? 5 : undefined }}>
       <button

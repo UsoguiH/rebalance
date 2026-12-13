@@ -45,7 +45,7 @@ import { LiveThumb } from "./LiveThumb";
 
 // phones and tablets: no hover, so cards get a small play button instead
 const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
-import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
+import { DarkMenu, FONT, menuSpot, useHold, useWide, type MenuItem, W_UI } from "../ui/kit";
 import { KitPage, KitsPage } from "./Kits";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
@@ -645,60 +645,6 @@ function Directory({
   );
 }
 
-/** Press and hold (or right-click): the same handlers for anything that has a menu. */
-function useHold(onHold?: (x: number, y: number) => void) {
-  const h = useRef<{ t: number; x: number; y: number; fired: boolean } | null>(null);
-  const cancel = () => {
-    if (h.current) clearTimeout(h.current.t);
-  };
-  const fire = (x: number, y: number) => {
-    cancel();
-    h.current = { t: 0, x, y, fired: true };
-    navigator.vibrate?.(8);
-    onHold?.(x, y);
-  };
-  return {
-    /** True once after a hold: the click that follows it is swallowed. */
-    fired: () => {
-      const f = !!h.current?.fired;
-      if (f) h.current = null;
-      return f;
-    },
-    props: onHold
-      ? {
-          onPointerDown: (e: React.PointerEvent) => {
-            if (e.button !== 0) return;
-            const x = e.clientX,
-              y = e.clientY;
-            cancel();
-            h.current = { x, y, fired: false, t: window.setTimeout(() => fire(x, y), 460) };
-          },
-          onPointerMove: (e: React.PointerEvent) => {
-            const c = h.current;
-            if (c && !c.fired && Math.hypot(e.clientX - c.x, e.clientY - c.y) > 10) cancel();
-          },
-          onPointerUp: cancel,
-          onPointerCancel: cancel,
-          onContextMenu: (e: React.MouseEvent) => {
-            e.preventDefault();
-            if (!h.current?.fired) fire(e.clientX, e.clientY);
-          },
-        }
-      : {},
-  };
-}
-
-/** Where a small dark menu opens: under the finger, or above it near the bottom of the screen. */
-function menuSpot(x: number, y: number, rows: number) {
-  const h = 16 + rows * 52;
-  const vw = window.innerWidth;
-  const vh = window.innerHeight;
-  const left = Math.max(12, Math.min(x - 118, vw - 248));
-  const top = y + h + 12 > vh ? Math.max(12, y - h - 8) : y + 8;
-  return { left, top, above: top < y };
-}
-
-/** Press and hold a warehouse: open it, add to it, rename it, or delete it. */
 function RoomMenu({ menu, count, onClose }: { menu: { room: Room; x: number; y: number } | null; count: number; onClose: () => void }) {
   const r = menu?.room;
   const unsorted = r?.id === LOBBY_ID;

@@ -1,13 +1,13 @@
 import { memo, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
-import { allRooms, toast, useStore } from "../lib/store";
+import { allRooms, deleteItems, restoreItems, toast, useStore } from "../lib/store";
 import { confirmDanger, goHome, openKit, openKits, openKitSheet, setUi, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
-import { copyKitForClaude, warmKit } from "../lib/actions";
-import { addToKit, createKit, deleteKit, KIT_COLORS, kitFlows, restoreKit, toggleInKit, updateKit, useKit, useKits, type Kit } from "../lib/kits";
+import { copyCode, copyForClaude, copyKitForClaude, downloadLogoItem, warmKit } from "../lib/actions";
+import { addToKit, createKit, deleteKit, KIT_COLORS, kitFlows, removeFromKit, restoreKit, setKitItems, toggleInKit, updateKit, useKit, useKits, type Kit } from "../lib/kits";
 import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
-import { DarkMenu, FONT, Glyph, W_UI } from "../ui/kit";
+import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
 import { Ico } from "./icons";
 import type { Item } from "../types";
 
@@ -200,6 +200,7 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
   const items = useItemMap();
   const [tab, setTab] = useState<Tab>("flows");
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  const [held, setHeld] = useState<{ item: Item; x: number; y: number } | null>(null);
   const [active, setActive] = useState<string | null>(null);
   useEffect(() => {
     if (kit) warmKit(kit);
@@ -287,9 +288,9 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
       ) : tab === "screens" ? (
         <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 210 : 140}px, 1fr))`, gap: wide ? "28px 20px" : "18px 12px", paddingTop: wide ? 28 : 20 }}>
           {all.map((it) => (
-            <button key={it.id} onClick={() => open(it.id)} aria-label={`Open ${it.name}`} style={{ border: "none", background: "none", padding: 0, cursor: "pointer", alignSelf: "start" }}>
+            <HoldShot key={it.id} item={it} onOpen={open} onHold={(x, y) => setHeld({ item: it, x, y })} style={{ alignSelf: "start" }}>
               <Shot item={it} radius={it.viewport === "mobile" || it.viewport === "tablet" ? phoneR : 10} priority={2} />
-            </button>
+            </HoldShot>
           ))}
         </div>
       ) : (
@@ -311,7 +312,7 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
           )}
           <div style={{ minWidth: 0 }}>
             {flows.map((f) => (
-              <FlowRow key={f.id} id={f.id} name={f.name} items={f.items} wide={wide} onOpen={open} />
+              <FlowRow key={f.id} id={f.id} name={f.name} items={f.items} wide={wide} onOpen={open} onHold={(item, x, y) => setHeld({ item, x, y })} />
             ))}
           </div>
         </div>
@@ -327,12 +328,72 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
         origin="top right"
         style={{ position: "fixed", top: (menu?.y ?? 0) + 8, left: Math.max(12, (menu?.x ?? 0) - 236), zIndex: 300 }}
       />
+      <ShotMenu kit={kit} held={held} onClose={() => setHeld(null)} />
     </div>
   );
 }
 
+/** A screen in a kit: a tap opens it, press and hold (or right-click) brings up its menu. */
+function HoldShot({ item, onOpen, onHold, style, children }: { item: Item; onOpen: (id: string) => void; onHold: (x: number, y: number) => void; style?: React.CSSProperties; children: ReactNode }) {
+  const hold = useHold(onHold);
+  return (
+    <button
+      {...hold.props}
+      onClick={() => !hold.fired() && onOpen(item.id)}
+      aria-label={`Open ${item.name}`}
+      style={{ border: "none", background: "none", padding: 0, cursor: "pointer", userSelect: "none", WebkitUserSelect: "none", WebkitTouchCallout: "none", ...style }}
+    >
+      {children}
+    </button>
+  );
+}
+
+/** Press and hold a screen in a kit: open it, copy it, take it out of this kit, or delete it. */
+function ShotMenu({ kit, held, onClose }: { kit: Kit; held: { item: Item; x: number; y: number } | null; onClose: () => void }) {
+  const it = held?.item;
+  const items: MenuItem[] = it
+    ? [
+        { label: "Open", icon: "expand", run: () => setUi({ fullId: it.id }) },
+        ...(it.viewport === "square"
+          ? [{ label: "Download", icon: "download", run: () => downloadLogoItem(it) }]
+          : [
+              { label: "Copy code", icon: "copy", run: () => copyCode(it) },
+              { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
+            ]),
+        {
+          label: "Remove from kit",
+          icon: "close",
+          run: () => {
+            const before = kit.items;
+            removeFromKit(kit.id, it.id);
+            toast(`Removed from ${kit.name}`, `${it.name} is still in your warehouse.`, "ok", { label: "Undo", run: () => setKitItems(kit.id, before) });
+          },
+        },
+        {
+          label: "Delete",
+          icon: "trash",
+          danger: true,
+          run: () => {
+            const gone = deleteItems([it.id]);
+            toast(`${it.name} deleted`, undefined, "warn", { label: "Undo", run: () => restoreItems(gone) });
+          },
+        },
+      ]
+    : [];
+  const spot = held ? menuSpot(held.x, held.y, items.length) : { left: 0, top: 0, above: false };
+  return (
+    <DarkMenu
+      open={!!held}
+      items={items}
+      onClose={onClose}
+      origin={spot.above ? "bottom center" : "top center"}
+      style={{ position: "fixed", left: spot.left, top: spot.top, zIndex: 300 }}
+    />
+  );
+}
+
 /** One flow: its screens in a row, big, in order; its name under them. On a computer, an arrow moves along. */
-function FlowRow({ id, name, items, wide, onOpen }: { id: string; name: string; items: Item[]; wide: boolean; onOpen: (id: string) => void }) {
+function FlowRow({ id, name, items, wide, onOpen, onHold }: { id: string; name: string; items: Item[]; wide: boolean; onOpen: (id: string) => void; onHold: (item: Item, x: number, y: number) => void }) {
   const row = useRef<HTMLDivElement>(null);
   const [more, setMore] = useState(false);
   const check = () => {
@@ -356,14 +417,15 @@ function FlowRow({ id, name, items, wide, onOpen }: { id: string; name: string; 
             const phone = it.viewport === "mobile" || it.viewport === "tablet";
             const w = it.viewport === "square" ? (wide ? 200 : 140) : phone ? (wide ? 250 : 168) : wide ? 520 : 300;
             return (
-              <button
+              <HoldShot
                 key={it.id}
-                onClick={() => onOpen(it.id)}
-                aria-label={`Open ${it.name}`}
-                style={{ width: w, flex: "none", border: "none", background: "none", padding: 0, cursor: "pointer", scrollSnapAlign: "start", scrollMarginLeft: wide ? 0 : 16, alignSelf: "start" }}
+                item={it}
+                onOpen={onOpen}
+                onHold={(x, y) => onHold(it, x, y)}
+                style={{ width: w, flex: "none", scrollSnapAlign: "start", scrollMarginLeft: wide ? 0 : 16, alignSelf: "start" }}
               >
                 <Shot item={it} radius={phone ? phoneR : it.viewport === "square" ? 24 : 12} priority={2} />
-              </button>
+              </HoldShot>
             );
           })}
         </div>
