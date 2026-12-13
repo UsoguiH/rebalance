@@ -133,7 +133,7 @@ function Page({ item }: { item: Item }) {
                   aria-label={paused ? "Play" : "Pause"}
                   title={paused ? "Play" : "Pause"}
                   onClick={() => setPaused((p) => !p)}
-                  style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+                  style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--stage-btn)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
                 >
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
@@ -678,7 +678,7 @@ function StageBtn({ name, glyph, label, onClick, on, outline }: { name?: JName; 
       aria-pressed={on}
       title={label}
       onClick={onClick}
-      style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--stage-btn)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
       {glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
     </motion.button>
@@ -692,7 +692,7 @@ function Round({ name, label, onClick }: { name: string; label: string; onClick:
       aria-label={label}
       title={label}
       onClick={onClick}
-      style={{ width: 36, height: 36, borderRadius: 999, border: "none", background: "var(--surface)", display: "grid", placeItems: "center", cursor: "pointer" }}
+      style={{ width: 36, height: 36, borderRadius: 999, border: "none", background: "var(--stage-btn)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
       <Ico name={name} size={name === "play" ? 14 : 17} color="var(--ink)" stroke={2} />
     </motion.button>
