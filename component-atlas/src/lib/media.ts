@@ -1,0 +1,216 @@
+import type { Item, Viewport } from "../types";
+
+// Videos: a screen you only have as a recording (an onboarding, a splash, a login) is kept as
+// the real video file, in its own database next to the card pictures, never turned into text, so
+// a 20 MB clip costs the library nothing until you open it. The component itself is a tiny page
+// that fetches its video from that database and plays it muted, looping, filling the screen.
+
+const DB = "component-atlas-media";
+const STORE = "media";
+const MAX_BYTES = 300 * 1024 * 1024;
+
+let dbp: Promise<IDBDatabase> | null = null;
+function db() {
+  if (!dbp)
+    dbp = new Promise((res, rej) => {
+      const r = indexedDB.open(DB, 1);
+      r.onupgradeneeded = () => r.result.createObjectStore(STORE);
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    });
+  return dbp;
+}
+
+export async function putMedia(id: string, blob: Blob) {
+  const d = await db();
+  await new Promise<void>((res, rej) => {
+    const tx = d.transaction(STORE, "readwrite");
+    tx.objectStore(STORE).put(blob, id);
+    tx.oncomplete = () => res();
+    tx.onerror = () => rej(tx.error);
+    tx.onabort = () => rej(tx.error);
+  });
+}
+
+export async function getMedia(id: string): Promise<Blob | null> {
+  try {
+    const d = await db();
+    return await new Promise((res) => {
+      const q = d.transaction(STORE).objectStore(STORE).get(id);
+      q.onsuccess = () => res((q.result as Blob) ?? null);
+      q.onerror = () => res(null);
+    });
+  } catch {
+    return null;
+  }
+}
+
+/** Videos whose component is gone for good (not just deleted with Undo still on screen). */
+export async function pruneMedia(keep: Set<string>) {
+  try {
+    const d = await db();
+    const keys = await new Promise<string[]>((res) => {
+      const q = d.transaction(STORE).objectStore(STORE).getAllKeys();
+      q.onsuccess = () => res(q.result as string[]);
+      q.onerror = () => res([]);
+    });
+    const gone = keys.filter((k) => !keep.has(k));
+    if (!gone.length) return;
+    const tx = d.transaction(STORE, "readwrite");
+    for (const k of gone) tx.objectStore(STORE).delete(k);
+  } catch {
+    /* next time */
+  }
+}
+
+export async function wipeMedia() {
+  try {
+    const d = await db();
+    d.transaction(STORE, "readwrite").objectStore(STORE).clear();
+  } catch {
+    /* nothing kept */
+  }
+}
+
+export const VIDEO_TAG = "video";
+export const isVideoFile = (f: File | Blob) => /^video\//.test(f.type) || /\.(mp4|m4v|mov|webm)$/i.test((f as File).name ?? "");
+export const isVideoItem = (it: Pick<Item, "tags">) => it.tags.includes(VIDEO_TAG);
+export const videoIdOf = (code: string) => code.match(/<meta name="atlas-video" content="([\w-]+)">/)?.[1] ?? null;
+
+/** The component: a page that plays its video from the library's own storage. */
+export function videoPage(id: string, name: string) {
+  const title = name.replace(/[<&"]/g, " ");
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="atlas-video" content="${id}">
+<title>${title}</title>
+<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{display:block;width:100%;height:100%;object-fit:cover}</style>
+</head>
+<body>
+<video id="v" autoplay muted loop playsinline></video>
+<script>
+// the video lives in this library's storage (component-atlas-media), not in this file
+(function () {
+  var v = document.getElementById("v");
+  var r = indexedDB.open("${DB}", 1);
+  r.onupgradeneeded = function () { r.result.createObjectStore("${STORE}"); };
+  r.onsuccess = function () {
+    var q = r.result.transaction("${STORE}").objectStore("${STORE}").get("${id}");
+    q.onsuccess = function () {
+      if (!q.result) return;
+      v.src = URL.createObjectURL(q.result);
+      var p = v.play && v.play();
+      if (p && p.catch) p.catch(function () {});
+    };
+  };
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+export interface PickedVideo {
+  file: File;
+  name: string;
+  url: string; // to show it while choosing
+  w: number;
+  h: number;
+  seconds: number;
+}
+
+const prettyName = (file: string) =>
+  file
+    .replace(/\.[a-z0-9]+$/i, "")
+    .replace(/[-_]+/g, " ")
+    .replace(/\s+/g, " ")
+    .trim()
+    .replace(/^./, (c) => c.toUpperCase()) || "Video";
+
+function loadVideo(url: string) {
+  return new Promise<HTMLVideoElement>((res, rej) => {
+    const v = document.createElement("video");
+    v.muted = true;
+    v.playsInline = true;
+    v.preload = "auto";
+    v.onloadeddata = () => res(v);
+    v.onerror = () => rej(new Error("not a video this browser can play"));
+    v.src = url;
+    v.load();
+  });
+}
+
+/** Read a chosen video: its size and length, and whether this browser can play it at all. */
+export async function readVideo(file: File): Promise<PickedVideo | null> {
+  if (!isVideoFile(file) || file.size > MAX_BYTES) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const v = await loadVideo(url);
+    return { file, name: prettyName(file.name || "Video"), url, w: v.videoWidth, h: v.videoHeight, seconds: v.duration || 0 };
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+}
+
+/** Phone recordings are tall, screen recordings of a site are wide. */
+export function viewportOf(w: number, h: number): Viewport {
+  if (!w || !h) return "mobile";
+  const r = h / w;
+  return r > 1.25 ? "mobile" : r > 0.9 ? "tablet" : "desktop";
+}
+
+/** The card's picture: one frame from a little way in (the first is often still black), cropped to fill. */
+export async function videoPoster(id: string, W: number, H: number, outW: number): Promise<Blob | null> {
+  const blob = await getMedia(id);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  try {
+    const v = await loadVideo(url);
+    const at = Math.min(2.5, (v.duration || 0) * 0.35);
+    if (at > 0.05) {
+      await new Promise<void>((res) => {
+        const done = () => res();
+        v.addEventListener("seeked", done, { once: true });
+        setTimeout(done, 2500);
+        v.currentTime = at;
+      });
+    }
+    const outH = Math.round((outW * H) / W);
+    const c = document.createElement("canvas");
+    c.width = outW;
+    c.height = outH;
+    const g = c.getContext("2d");
+    if (!g || !v.videoWidth) return null;
+    const k = Math.max(outW / v.videoWidth, outH / v.videoHeight);
+    const dw = v.videoWidth * k,
+      dh = v.videoHeight * k;
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, outW, outH);
+    g.drawImage(v, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+    return await new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.86));
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
+/** Save the video itself to the device. */
+export async function downloadVideo(item: Item, code: string) {
+  const id = videoIdOf(code);
+  const blob = id ? await getMedia(id) : null;
+  if (!blob) return false;
+  const ext = /webm/.test(blob.type) ? "webm" : /quicktime/.test(blob.type) ? "mov" : "mp4";
+  const a = document.createElement("a");
+  a.href = URL.createObjectURL(blob);
+  a.download = `${item.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}.${ext}`;
+  document.body.appendChild(a);
+  a.click();
+  a.remove();
+  setTimeout(() => URL.revokeObjectURL(a.href), 4000);
+  return true;
+}

@@ -35,8 +35,9 @@ import { getSource } from "../lib/source";
 import { takeOff } from "../lib/flight";
 import { starting, stills } from "../lib/intro";
 import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
+import { isVideoItem } from "../lib/media";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
-import { Mark } from "./Mark";
+import { LiveMark } from "./Mark";
 import { VirtualGrid } from "./VirtualGrid";
 import { LiveThumb } from "./LiveThumb";
 
@@ -75,6 +76,8 @@ const C = {
   card: "var(--well)",
   line: "var(--line)",
 };
+
+let markAutoPlayed = false;
 
 export function Browse() {
   const items = useStore((s) => s.items);
@@ -321,6 +324,25 @@ function TopBar({
   platform: Platform;
   onAdd: () => void;
 }) {
+  // Buddy comes out of the mark once, a little after the app has opened (then on every tap of it)
+  const [markPlay, setMarkPlay] = useState(0);
+  useEffect(() => {
+    if (markAutoPlayed || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const w = window as Window & { __atlasIntroEnd?: number };
+    const wait = Math.max(0, (w.__atlasIntroEnd ?? 0) - performance.now()) + 900;
+    let idle = 0;
+    const t = setTimeout(() => {
+      const go = () => {
+        markAutoPlayed = true;
+        setMarkPlay((n) => n || 1);
+      };
+      idle = "requestIdleCallback" in window ? requestIdleCallback(go, { timeout: 1500 }) : (setTimeout(go, 0) as unknown as number);
+    }, wait);
+    return () => {
+      clearTimeout(t);
+      if (idle && "cancelIdleCallback" in window) cancelIdleCallback(idle);
+    };
+  }, []);
   return (
     <div
       style={{
@@ -344,7 +366,10 @@ function TopBar({
         }}
       >
         <button
-          onClick={() => goHome()}
+          onClick={() => {
+            goHome();
+            setMarkPlay((n) => n + 1);
+          }}
           aria-label="All components"
           style={{
             border: "none",
@@ -357,7 +382,7 @@ function TopBar({
             color: C.ink,
           }}
         >
-          <Mark size={26} />
+          <LiveMark size={26} play={markPlay} />
           {wide && (
             <span
               style={{ fontSize: 17, fontWeight: W_UI, letterSpacing: -0.3 }}
@@ -1402,8 +1427,8 @@ const ScreenCard = memo(function ScreenCard({
               }}
             >
               <HoverBtn
-                label={logo ? "Copy logo" : "Copy code"}
-                name="copy"
+                label={logo ? "Copy logo" : isVideoItem(item) ? "Download video" : "Copy code"}
+                name={isVideoItem(item) ? "download" : "copy"}
                 onClick={() => copyCode(item)}
               />
               <HoverBtn
@@ -1492,10 +1517,12 @@ function CardMenu({
               { label: "Copy logo", icon: "copy", run: () => copyCode(it) },
               { label: "Download", icon: "download", run: () => downloadLogoItem(it) },
             ]
-          : [
-              { label: "Copy code", icon: "copy", run: () => copyCode(it) },
-              { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
-            ]),
+          : isVideoItem(it)
+            ? [{ label: "Download video", icon: "download", run: () => copyCode(it) }]
+            : [
+                { label: "Copy code", icon: "copy", run: () => copyCode(it) },
+                { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
+              ]),
         {
           label: it.favorite ? "Unsave" : "Save",
           icon: "star",

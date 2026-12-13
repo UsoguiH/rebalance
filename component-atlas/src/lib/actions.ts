@@ -1,8 +1,9 @@
 import type { Item } from "../types";
-import { allRooms, markUsed, toast } from "./store";
+import { addItems, allRooms, markUsed, toast } from "./store";
 import { allCode, copyText, getSource, peekSource } from "./source";
 import { copyLogo, downloadLogo, logoFile } from "./logos";
 import { guidedText } from "./guide";
+import { downloadVideo, isVideoItem, putMedia, videoPage, viewportOf, type PickedVideo } from "./media";
 
 export async function writeClipboard(text: string) {
   try {
@@ -24,6 +25,7 @@ export async function writeClipboard(text: string) {
 
 export async function copyCode(item: Item) {
   if (item.viewport === "square") return copyLogoItem(item);
+  if (isVideoItem(item)) return downloadVideoItem(item);
   // The card's touch already read the code, so this is normally instant (Safari wants the copy close to the tap).
   const src = peekSource(item.id) ?? (await getSource(item.id));
   const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
@@ -84,4 +86,38 @@ export async function copyLogoItem(item: Item) {
 export async function downloadLogoItem(item: Item) {
   if (await downloadLogo(item)) markUsed(item.id);
   else toast("Couldn't save it", "This logo has no picture to save.", "warn");
+}
+
+/** A video component: saving it gives back the video file itself. */
+export async function downloadVideoItem(item: Item) {
+  const src = peekSource(item.id) ?? (await getSource(item.id));
+  if (await downloadVideo(item, src.files[0]?.code ?? "")) {
+    markUsed(item.id);
+    toast("Video saved", item.name);
+  } else toast("Couldn't save it", "This video isn't on this device any more.", "warn");
+}
+
+const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
+const kebab = (s: string) => s.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "") || "video";
+
+/** Keep chosen videos as components: the file goes to the device's video storage, a tiny page plays it. */
+export async function addVideos(videos: PickedVideo[], room: string, names: string[] = []) {
+  const drafts = [];
+  for (let i = 0; i < videos.length; i++) {
+    const v = videos[i];
+    const id = uid();
+    const name = (names[i] ?? "").trim() || v.name;
+    await putMedia(id, v.file);
+    drafts.push({
+      id,
+      name,
+      room,
+      kind: "html" as const,
+      viewport: viewportOf(v.w, v.h),
+      layout: "full" as const,
+      tags: ["video", (v.file.type.split("/")[1] || "mp4").replace("quicktime", "mov")],
+      files: [{ path: kebab(name) + ".html", code: videoPage(id, name) }],
+    });
+  }
+  return addItems(drafts);
 }

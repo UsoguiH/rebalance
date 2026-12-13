@@ -8,6 +8,7 @@ import { tailwindFor } from "./tailwind";
 import { allCode, getSource } from "./source";
 import type { Item, Viewport } from "../types";
 import { cores, isLite } from "./perf";
+import { videoIdOf, videoPoster } from "./media";
 
 export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
   mobile: { w: 390, h: 844 },
@@ -196,6 +197,12 @@ let seq = 0;
 async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
   const dims = POSTER_DIMS[item.viewport];
   const src = await getSource(item.id);
+  // a video's picture is one of its own frames (a page snapshot can't see inside a video)
+  const vid = videoIdOf(src.files[0]?.code ?? "");
+  if (vid) {
+    const blob = await videoPoster(vid, dims.w, dims.h, outW(item.viewport));
+    return blob ? { blob, crop: { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
+  }
   const css = await tailwindFor(allCode(src));
   const token = `poster${++seq}`;
   const frame = document.createElement("iframe");

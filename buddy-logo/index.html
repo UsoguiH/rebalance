@@ -47,7 +47,8 @@
 // corners round off into a soft blob (a superellipse, its exponent eased from star to circle), the
 // blob splits like liquid into two drops that land exactly on his eyes while his tail grows out,
 // and he does his 3D spin (Mascot.spin: eyes slide round the back of him and come back), then gets
-// flicked dizzy (his "give him a spin" move: X X, ^ ^, X X, eyes pop back). Then the
+// flicked dizzy (his "give him a spin" move: X X, ^ ^, X X, eyes pop back), shakes it off and
+// hops for joy. Then the
 // same in reverse, back to the logo. No holds, no blinks: every step flows into the next.
 const stage = document.getElementById("stage");
 const ov = document.getElementById("ov");
@@ -61,10 +62,13 @@ const { Ease, clamp, lerp } = BuddyRig;
 const seg = (t, a, b) => clamp((t - a) / (b - a));
 const smooth = (x) => x * x * x * (x * (x * 6 - 15) + 10); // smootherstep: no kink at either end
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// set by a page that shows him as its own logo (a small transparent frame over its logo): his size,
+// centred, no idle breathing (so his first frame is the page's static logo exactly), plays once
+const EMBED = window.BUDDY_EMBED || null;
 
 // ---- where he stands
-const size = () => Math.max(56, Math.min(innerWidth * 0.3, innerHeight * 0.22, 170));
-const home = () => ({ x: innerWidth / 2 + size() * 0.1, y: innerHeight / 2 - size() * 0.1 });
+const size = () => (EMBED ? EMBED.r : Math.max(56, Math.min(innerWidth * 0.3, innerHeight * 0.22, 170)));
+const home = () => (EMBED ? { x: innerWidth / 2, y: innerHeight / 2 } : { x: innerWidth / 2 + size() * 0.1, y: innerHeight / 2 - size() * 0.1 });
 const m = new Mascot(stage, { radius: size(), wander: 0, float: false });
 const B = m.buddy;
 B.setTheme("blue");
@@ -167,7 +171,7 @@ const vol = (sy) => 1 / Math.sqrt(sy);
 // the logo: a soft diamond, a squircle pinched a touch at the sides (p 2.15) and tilted, its
 // corners rounded by the same liquid filter that later splits it. At rest it breathes a little.
 const LOGO = { R: 0.52, p: 2.15, rot: 0.4, goo: 1 };
-const idle = (t) => ({ rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
+const idle = (t) => (EMBED ? { rot: 0, s: 1 } : { rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
 const ballAt = () => ({ x: m.x + 0.06 * m.radius, y: m.y - 0.05 * m.radius });
 const logoAt = () => ({ x: m.x + 0.01 * m.radius, y: m.y - 0.01 * m.radius });
 
@@ -251,8 +255,8 @@ function sleep(lt, t, H) {
 }
 
 // ---- the show: logo -> wake -> spin -> sleep -> logo
-let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, spinT = 0, dizzyT = 0, sawDizzy = false, popAt = 0;
-const LOGO_HOLD = 1.6;
+let phase = "logo", t0 = now(), loop = !EMBED, played = false, homeEyes = null, spinT = 0, dizzyT = 0, sawDizzy = false, popAt = 0, after = 0;
+const LOGO_HOLD = EMBED ? EMBED.hold ?? 0.05 : 1.6;
 function logoState(t) {
   B.form.tail = 0; B.form.eyes = 0; B.wander = 0; m.breath = 0; m.sway = 0;
   showRigEyes(false); body(1, 1); drawLogo(t);
@@ -274,7 +278,7 @@ function step(t) {
     wake(lt, t, [eyeBox(0), eyeBox(1)]);
     if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t; go("alive"); }
   } else if (phase === "alive") {
-    if (!dizzyT && !spinT && !m.busy) say("Buddy");
+    if (!dizzyT && !spinT && !after && !m.busy) say("Buddy");
     // straight into his spin: a full 3D turn, eyes round the back and home again
     if (spinT && t >= spinT) { spinT = 0; say("Spin"); m.spin(1, 1, t); }
     // then, as the turn settles, a finger flicks his face: it spins round and round him (the
@@ -292,26 +296,37 @@ function step(t) {
       // (his face spins, comes round to the front with ^ ^, goes X X, then his eyes pop back)
       if (r && r.react && r.react.done && !popAt) popAt = t;
       if ((sawDizzy && !m.demo && (!r || (popAt && t - popAt > 0.3))) || t - dizzyT > 5) {
-        dizzyT = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false);
-        m.roll = null; B.spin = null; B.spinGhosts = null; m.popEyes = null; B.setExpression("neutral", t, 0);
-        go("sleep");
+        // he shakes it off (his "no" head shake), then a happy hop
+        dizzyT = 0; m.roll = null; B.spin = null; B.spinGhosts = null; m.popEyes = null; B.setExpression("neutral", t, 0.12);
+        m.shakeNo(t); after = 1; say("Shakes it off");
       }
+    }
+    const N = m.act;
+    if (after === 1 && (!N || (N.kind === "no" && t - N.t0 > N.dur - 0.15))) { m.act = null; m.hop(0.34, t); after = 2; say("Hop"); }
+    // home as he lands, while he is still squashed: never a still beat
+    else if (after === 2 && (!N || (N.kind === "hop" && t - N.t0 > N.dur - 0.12))) {
+      after = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep");
     }
   } else if (phase === "sleep") {
     say("Logo");
     const br = 1 - smooth(seg(lt, 0, 0.45)); m.breath = BREATH * br; m.sway = SWAY * br;
     B.form.tail = 1 - smooth(seg(lt, 0.15, 0.8));
     sleep(lt, t, homeEyes);
-    if (lt >= SLEEP) { logoState(t); go("logo"); }
+    if (lt >= SLEEP) { logoState(t); go("logo"); if (EMBED) parent.postMessage({ buddy: "done" }, "*"); }
   }
 }
 
 logoState(now());
-BuddyLoop((t, dt) => { m.update(t, dt); (window.__hold || step)(t); }, stage);
+let sentReady = false;
+BuddyLoop((t, dt) => {
+  m.update(t, dt); (window.__hold || step)(t);
+  // as a page's logo: tell it his first frame is drawn, so its still logo can step aside
+  if (EMBED && !sentReady) { sentReady = true; requestAnimationFrame(() => parent.postMessage({ buddy: "ready" }, "*")); }
+}, stage);
 
 function restart() {
   m.demo = null; m.roll = null; m.act = null; B.spin = null; m.set(h.x, h.y);
-  played = false; spinT = 0; dizzyT = 0; m.restAt = 0; logoState(now()); go("logo");
+  played = false; spinT = 0; dizzyT = 0; after = 0; m.restAt = 0; logoState(now()); go("logo");
 }
 document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO_HOLD + 0.5; };
 stage.addEventListener("click", () => { if (phase === "logo") { played = false; t0 = now() - LOGO_HOLD; } });

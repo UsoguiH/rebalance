@@ -10,6 +10,8 @@ import { FONT, Glyph, W_UI } from "./kit";
 import { MdField, type MdTextField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
+import { isVideoFile, readVideo, type PickedVideo } from "../lib/media";
+import { addVideos } from "../lib/actions";
 import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
@@ -211,6 +213,15 @@ function BuildSheet({ edit }: { edit?: string }) {
 // ---------- add a component ----------
 // One sheet for every way code arrives: typed or pasted (one file, or many in Markdown blocks or
 // under "// path" lines), chosen files, a folder, a .zip, or files dropped on it.
+/** Where a video most likely belongs, from its file name; else the warehouse you're in, else Onboarding. */
+function guessVideoRoom(file: string, preset: string | undefined, ids: string[]) {
+  const n = file.toLowerCase();
+  const hit = /splash|launch|intro|logo/.test(n) ? "splash" : /login|log-in|sign|auth|register|password/.test(n) ? "auth" : /onboard|welcome|walkthrough|tour/.test(n) ? "onboarding" : /paywall|subscri|premium|pro\b/.test(n) ? "paywall" : null;
+  if (hit && ids.includes(hit)) return hit;
+  if (preset && ids.includes(preset) && !isLogoRoom(preset)) return preset;
+  return ids.includes("onboarding") ? "onboarding" : ids[0];
+}
+
 const canPickFolder = typeof document !== "undefined" && "webkitdirectory" in document.createElement("input") && !touch;
 
 function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: string }) {
@@ -228,6 +239,19 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const box = useRef<MdTextField | null>(null);
   const pickFiles = useRef<HTMLInputElement>(null);
   const pickFolder = useRef<HTMLInputElement>(null);
+  const pickVideo = useRef<HTMLInputElement>(null);
+  const [video, setVideo] = useState<PickedVideo | null>(null);
+  const [videoRoom, setVideoRoom] = useState<string | null>(null);
+  const [busy, setBusy] = useState(false);
+  useEffect(() => () => void (video && URL.revokeObjectURL(video.url)), [video]);
+  /** A video arrived: keep it as the screen it shows (onboarding, splash, login…). */
+  const takeVideo = async (file: File) => {
+    const v = await readVideo(file);
+    if (!v) return oops("Can't play that video", file.size > 300 * 1024 * 1024 ? "It's over 300 MB. Try a shorter clip." : "Try an .mp4, .mov or .webm this browser can play.");
+    setDupe(null);
+    setVideo(v);
+    setVideoRoom(guessVideoRoom(file.name, preset, rooms.map((r) => r.id)));
+  };
 
   /** Take whatever arrived: text is split into files when it holds several. */
   const takeText = (text: string) => {
@@ -292,7 +316,23 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     }
   };
 
+  const submitVideo = async () => {
+    if (!video || !videoRoom || busy) return;
+    setBusy(true);
+    try {
+      const { added } = await addVideos([video], videoRoom, [name]);
+      if (!added.length) return;
+      toast(`${added[0].name} added`, "Video", "ok");
+      enterRoom(videoRoom, added[0].id);
+    } catch {
+      oops("Couldn't keep that video", "The device may be out of space.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = () => {
+    if (video) return void submitVideo();
     setTried(true);
     if (empty || !room) return;
     if (separate) {
@@ -323,11 +363,59 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 
   const smallBtn = { flex: 1, minWidth: 0, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 } as const;
 
+  if (video)
+    return (
+      <BottomSheet
+        icon={<Badge><Glyph name="video" size={30} stroke={2.1} /></Badge>}
+        title="Add a video"
+        text="Kept as the screen it shows. It plays on the card and when you open it."
+        primary={{ label: busy ? "Adding…" : `Add to ${rooms.find((r) => r.id === videoRoom)?.name ?? "warehouse"}`, run: submit }}
+        onClose={close}
+      >
+        <div style={{ marginTop: 22, display: "flex", justifyContent: "center" }}>
+          <video
+            src={video.url}
+            muted
+            loop
+            autoPlay
+            playsInline
+            style={{ display: "block", maxWidth: "100%", maxHeight: 260, borderRadius: 18, background: "#000", aspectRatio: video.w && video.h ? `${video.w} / ${video.h}` : undefined }}
+          />
+        </div>
+        <div style={{ marginTop: 8, textAlign: "center", fontSize: 14, color: C.sub }}>
+          {video.w}×{video.h} · {video.seconds >= 1 ? `${Math.round(video.seconds)}s` : "short"} · {video.file.size > 1e6 ? `${(video.file.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(video.file.size / 1e3))} KB`}
+          {" · "}
+          <button type="button" onClick={() => setVideo(null)} style={{ border: "none", background: "none", padding: 0, color: C.text, font: "inherit", textDecoration: "underline", cursor: "pointer" }}>
+            Change
+          </button>
+        </div>
+        <Label>Which warehouse?</Label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {rooms
+            .filter((r) => r.viewport !== "square")
+            .map((r) => (
+              <motion.button
+                key={r.id}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setVideoRoom(r.id)}
+                aria-pressed={r.id === videoRoom}
+                style={{ height: 40, padding: "0 14px", borderRadius: 999, border: "none", background: r.id === videoRoom ? "var(--inv)" : C.field, color: r.id === videoRoom ? "var(--on-inv)" : C.text, fontSize: 15, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
+              >
+                {r.name}
+              </motion.button>
+            ))}
+        </div>
+        {gap}
+        <MdField label="Name" value={name} onChange={setName} hint={`Leave empty to use “${video.name}”`} />
+      </BottomSheet>
+    );
+
   return (
     <BottomSheet
       icon={<Badge><J name="upload" size={32} /></Badge>}
       title="Add a component"
-      text={multi ? "We keep the files together and run them as one." : "Paste the code, or choose files. One file or many."}
+      text={multi ? "We keep the files together and run them as one." : "Paste the code, choose files, or add a video of the screen."}
       primary={{ label: separate ? `Add ${scripts.length} components` : roomInfo ? `Add to ${roomInfo.name}` : "Add", run: submit }}
       onClose={close}
     >
@@ -342,6 +430,8 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           if (!e.dataTransfer.files.length && !e.dataTransfer.items.length) return;
           e.preventDefault();
           setOver(false);
+          const vid = [...e.dataTransfer.files].find(isVideoFile);
+          if (vid) return void takeVideo(vid);
           readDrop(e.dataTransfer).then(takeFiles, () => oops("Couldn't read that", "Try choosing the files instead."));
         }}
         style={{ position: "relative", marginTop: 22, borderRadius: 18, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}
@@ -377,6 +467,9 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         <motion.button type="button" onClick={() => pickFiles.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
           <Glyph name="file" size={19} stroke={2.1} /> Files
         </motion.button>
+        <motion.button type="button" onClick={() => pickVideo.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
+          <Glyph name="video" size={19} stroke={2.1} /> Video
+        </motion.button>
         {canPickFolder && (
           <motion.button type="button" onClick={() => pickFolder.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
             <Glyph name="folder" size={19} stroke={2.1} /> Folder
@@ -388,11 +481,24 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         type="file"
         multiple
         hidden
-        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.svg,.zip,text/*,image/svg+xml,application/zip"
+        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.svg,.zip,.mp4,.mov,.m4v,.webm,text/*,image/svg+xml,application/zip,video/*"
         onChange={(e) => {
           const list = [...(e.target.files ?? [])];
           e.target.value = "";
-          if (list.length) readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another file."));
+          const vid = list.find(isVideoFile);
+          if (vid) takeVideo(vid);
+          else if (list.length) readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another file."));
+        }}
+      />
+      <input
+        ref={pickVideo}
+        type="file"
+        hidden
+        accept="video/mp4,video/quicktime,video/webm,.mp4,.mov,.m4v,.webm"
+        onChange={(e) => {
+          const f = e.target.files?.[0];
+          e.target.value = "";
+          if (f) takeVideo(f);
         }}
       />
       {canPickFolder && (

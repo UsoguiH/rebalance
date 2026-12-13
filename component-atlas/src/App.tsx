@@ -11,6 +11,18 @@ import { Toasts } from "./ui/Toasts";
 import { FONT } from "./ui/kit";
 import { useLite } from "./lib/perf";
 import { isImage, isLogoRoom, logoRoomId, readLogos } from "./lib/logos";
+import { isVideoFile, readVideo } from "./lib/media";
+import { addVideos } from "./lib/actions";
+
+/** Videos dropped or pasted on the page: kept as screens, in the warehouse you're in (or Onboarding). */
+async function dropVideos(files: File[]) {
+  const here = getUi();
+  const room = here.screen === "room" && here.roomId && !isLogoRoom(here.roomId) ? here.roomId : "onboarding";
+  const picked = (await Promise.all(files.map(readVideo))).filter((v) => !!v);
+  if (!picked.length) return toast("Can't play that video", "Try an .mp4, .mov or .webm under 300 MB.", "warn");
+  const { added } = await addVideos(picked, room);
+  toast(added.length === 1 ? `${added[0].name} added` : `${added.length} videos added`, undefined, "ok");
+}
 
 /** Pictures dropped or pasted on the page become logos, in the logo warehouse you're in (or the first one). */
 async function addLogos(files: File[]) {
@@ -55,6 +67,12 @@ export default function App() {
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
       if (overlayOpen() || (e.target as HTMLElement)?.closest?.("input,textarea,[contenteditable]")) return;
+      const vids = [...(e.clipboardData?.files ?? [])].filter(isVideoFile);
+      if (vids.length) {
+        e.preventDefault();
+        dropVideos(vids);
+        return;
+      }
       // a picture is a logo
       const pics = [...(e.clipboardData?.files ?? [])].filter(isImage);
       if (pics.length) {
@@ -80,6 +98,11 @@ export default function App() {
       // a sheet that took the drop itself, or one that is open: nothing more to do here
       if (!all.length || e.defaultPrevented || overlayOpen()) return;
       e.preventDefault();
+      const vids = all.filter(isVideoFile);
+      if (vids.length) {
+        dropVideos(vids);
+        return;
+      }
       const here = getUi();
       if (all.some((f) => isImage(f) && !/\.svg$/i.test(f.name)) || (here.screen === "room" && isLogoRoom(here.roomId))) {
         addLogos(all.filter(isImage));

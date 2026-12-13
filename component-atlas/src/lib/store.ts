@@ -5,6 +5,7 @@ import * as db from "./db";
 import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewport, hashCode, normaliseTag } from "./classify";
 import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
+import { isVideoItem, pruneMedia, wipeMedia } from "./media";
 
 export interface Toast {
   id: number;
@@ -133,6 +134,8 @@ export async function boot(seed: () => Promise<Draft[]>) {
       await db.setMeta("extra:buddy-logo", true);
       if (added.length) toast("New in Logos", "Buddy logo comes alive", "info");
     }
+    // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
+    setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
   } catch (e) {
     console.error(e);
     set({ ready: true, seeded: true });
@@ -382,7 +385,7 @@ export function importBackup(data: Backup) {
 
 export async function wipeAll() {
   set({ items: [], customRooms: [], broken: new Set() });
-  await Promise.all([db.clear("items"), db.clear("rooms"), db.clear("code")]);
+  await Promise.all([db.clear("items"), db.clear("rooms"), db.clear("code"), wipeMedia()]);
 }
 
 function saveFailed(e: unknown) {

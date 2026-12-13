@@ -5,7 +5,8 @@ import { setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
-import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
+import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "../lib/actions";
+import { isVideoItem } from "../lib/media";
 import { LOBBY_ID } from "../rooms";
 import { FONT, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
@@ -138,8 +139,8 @@ function Page({ item }: { item: Item }) {
                 </motion.button>
                 )}
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
-                {item.viewport === "square" ? (
-                  <StageBtn label="Download" onClick={() => downloadLogoItem(item)} name="download" />
+                {item.viewport === "square" || isVideoItem(item) ? (
+                  <StageBtn label="Download" onClick={() => (isVideoItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
                 ) : (
                   <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
                 )}
@@ -473,15 +474,15 @@ function Panel({
         onClick={() => copyCode(item)}
         style={{ height: 48, borderRadius: 14, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 15, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 8, cursor: "pointer" }}
       >
-        {item.viewport === "square" ? "Copy logo" : "Copy code"}
+        {item.viewport === "square" ? "Copy logo" : isVideoItem(item) ? "Download video" : "Copy code"}
         {item.uses > 0 && <span style={{ fontSize: 12, fontWeight: W_UI, color: "#8e8e93" }}>{item.uses}</span>}
       </motion.button>
-      <button
+      {!isVideoItem(item) && <button
         onClick={() => (item.viewport === "square" ? downloadLogoItem(item) : copyForClaude(item))}
         style={{ marginTop: 6, height: 40, borderRadius: 999, border: "none", background: "none", color: C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
       >
         {item.viewport === "square" ? "Download" : "Copy as a prompt for Claude"}
-      </button>
+      </button>}
     </div>
   );
 }
