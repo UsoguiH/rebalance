@@ -106,24 +106,25 @@ let h = home();
 m.set(h.x, h.y);
 addEventListener("resize", () => { m.radius = size(); h = home(); if (!m.busy) m.set(h.x, h.y); });
 
-// ---- the mark: |x|^(2/p) + |y|^(2/p) = R^(2/p). p = 1 is a circle; higher pulls the sides in
-// to a four-point star. Easing p is a true shape morph: every point slides, nothing pops.
-function drawSpark(cx, cy, R, p, rot) {
+// ---- the mark: |x|^(2/p) + |y|^(2/p) = R^(2/p). p = 1 is a circle; higher pulls the sides in.
+// Easing p is a true shape morph: every point slides, nothing pops. sx / sy stretch it on screen
+// (after the turn), for squash and stretch.
+function drawSpark(cx, cy, R, p, rot, sx = 1, sy = 1) {
   if (R < 0.3) { spark.setAttribute("d", ""); return; }
   const N = 96, c = Math.cos(rot), s = Math.sin(rot);
   let d = "";
   for (let i = 0; i < N; i++) {
     const th = (i / N) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
     const x = R * Math.sign(ct) * Math.abs(ct) ** p, y = R * 1.08 * Math.sign(st) * Math.abs(st) ** p;
-    d += (i ? "L" : "M") + (cx + x * c - y * s).toFixed(2) + " " + (cy + x * s + y * c).toFixed(2);
+    d += (i ? "L" : "M") + (cx + (x * c - y * s) * sx).toFixed(2) + " " + (cy + (x * s + y * c) * sy).toFixed(2);
   }
   spark.setAttribute("d", d + "Z");
 }
 // ---- the drops: each is a capsule { x, y, w, h }
 function drawMark(el, c) {
-  const r = Math.max(0, Math.min(c.w, c.h) / 2);
-  el.setAttribute("x", (c.x - c.w / 2).toFixed(2)); el.setAttribute("y", (c.y - c.h / 2).toFixed(2));
-  el.setAttribute("width", Math.max(0, c.w).toFixed(2)); el.setAttribute("height", Math.max(0, c.h).toFixed(2));
+  const w = Math.max(0, c.w), h = Math.max(0, c.h), r = Math.min(w, h) / 2;
+  el.setAttribute("x", (c.x - w / 2).toFixed(2)); el.setAttribute("y", (c.y - h / 2).toFixed(2));
+  el.setAttribute("width", w.toFixed(2)); el.setAttribute("height", h.toFixed(2));
   el.setAttribute("rx", r.toFixed(2)); el.setAttribute("ry", r.toFixed(2));
 }
 // his eyes, where the rig draws them right now (screen box of each eye's outline)
@@ -134,62 +135,129 @@ function eyeBox(i) {
 }
 const showRigEyes = (on) => { for (const g of B.eyeEls) g.style.opacity = on ? "" : "0"; for (const row of B.ghostEls) for (const u of row) u.style.visibility = on ? "" : "hidden"; };
 const goo = (k) => blurEl.setAttribute("stdDeviation", Math.max(0, m.radius * 0.07 * k).toFixed(2));
+const hideMarks = () => (marksG.style.display = "none");
+
+// ---- motion helpers
+// a jelly wobble: starts at 0, swings f times a second, dies away at rate z
+const wob = (t, f, z) => (t <= 0 ? 0 : Math.exp(-z * t) * Math.sin(Math.PI * 2 * f * t));
+// a pulse 0 -> 1 -> 0 between a and c, peaking at b
+const pulse = (t, a, b, c) => smooth(seg(t, a, b)) * (1 - smooth(seg(t, b, c)));
+const inBack = (k, s = 1.4) => k * k * ((s + 1) * k - s);
+// squash and stretch for the whole of him (body and marks together), from the floor under him
+function body(sx, sy) {
+  const on = Math.abs(sx - 1) > 1e-3 || Math.abs(sy - 1) > 1e-3;
+  const tf = on ? `scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` : "", org = `${m.x.toFixed(1)}px ${(m.y + m.radius * 0.95).toFixed(1)}px`;
+  for (const el of [stage, ov]) { el.style.transformOrigin = org; el.style.transform = tf; }
+}
+// keep his volume: stretch tall, get thin
+const vol = (sy) => 1 / Math.sqrt(sy);
 
 // the logo: a soft diamond, a squircle pinched a touch at the sides (p 2.15) and tilted, its
 // corners rounded by the same liquid filter that later splits it. At rest it breathes a little.
 const LOGO = { R: 0.41, p: 2.15, rot: 0.4, goo: 1 };
 const idle = (t) => ({ rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
+const ballAt = () => ({ x: m.x + 0.06 * m.radius, y: m.y - 0.05 * m.radius });
+const logoAt = () => ({ x: m.x + 0.01 * m.radius, y: m.y - 0.01 * m.radius });
 
-// u 0..1: diamond -> round ball -> two drops on his eyes (run u backwards to go home). Each value
-// has its own smooth curve, overlapped, so no step waits for the one before it to finish.
-function melt(u, eyes, t) {
+function drawLogo(t, k = 1) { // k: how much of the idle breathing shows
+  const r = m.radius, I = idle(t), L = logoAt();
   marksG.style.display = "";
-  const r = m.radius, I = idle(t), q = 1 - smooth(seg(u, 0, 0.3)); // q: how much of the idle is left
-  const cx = m.x + 0.06 * r, cy = m.y - 0.05 * r, x0 = m.x + 0.01 * r, y0 = m.y - 0.01 * r;
-  // 1. the corners round off and it shrinks to a soft ball, turning a quarter on the way
-  const a = smooth(seg(u, 0, 0.45));
-  const R = lerp(LOGO.R * r * (1 + (I.s - 1) * q), r * 0.27, a) * (1 - smooth(seg(u, 0.35, 0.62)));
-  drawSpark(lerp(x0, cx, a), lerp(y0, cy, a), R, lerp(LOGO.p, 1, a), LOGO.rot + I.rot * q + a * Math.PI / 4);
-  // 2. inside the ball two drops swell side by side, then pull apart onto his eyes (a springy
-  //    overshoot on where they go; their size eases in a touch slower)
-  const g = smooth(seg(u, 0.07, 0.42)), k = seg(u, 0.33, 1), pk = Ease.outBack(k, 1.35), sk = smooth(k);
-  for (let i = 0; i < 2; i++) {
-    const sgn = i ? 1 : -1, e = eyes[i];
-    const b = { x: cx + sgn * 0.1 * r, y: cy, w: 0.3 * r * g, h: 0.38 * r * g };
-    drawMark(mk[i], { x: lerp(b.x, e.x, pk), y: lerp(b.y, e.y, pk), w: lerp(b.w, e.w, sk), h: lerp(b.h, e.h, sk) });
-  }
-  // the liquid join: soft on the logo's corners, full while it is one ball, off as the drops land
-  goo(lerp(LOGO.goo, 1, smooth(seg(u, 0, 0.25))) * (1 - smooth(seg(u, 0.6, 1))));
+  drawSpark(L.x, L.y, LOGO.R * r * (1 + (I.s - 1) * k), LOGO.p, LOGO.rot + I.rot * k);
+  drawMark(mk[0], { x: 0, y: 0, w: 0, h: 0 }); drawMark(mk[1], { x: 0, y: 0, w: 0, h: 0 });
+  goo(LOGO.goo);
 }
-const hideMarks = () => (marksG.style.display = "none");
+
+// ---- waking: squash to get ready, the diamond melts into a wobbling ball, the ball pulls wide and
+// tears into two drops on a sticky neck, the drops fly to his eyes stretched by their speed and
+// land with a jiggle, while he pops up tall and wobbles like jelly
+const WAKE = 1.45;
+function wake(lt, t, E) {
+  const r = m.radius, I = idle(t), q = 1 - smooth(seg(lt, 0, 0.3)), L = logoAt(), C = ballAt();
+  marksG.style.display = "";
+  const ant = pulse(lt, 0, 0.2, 0.42);                       // the crouch before it goes
+  const a = smooth(seg(lt, 0.12, 0.55));                     // diamond -> ball
+  const spread = smooth(seg(lt, 0.42, 0.72)), gone = smooth(seg(lt, 0.6, 0.92));
+  const jig = wob(lt - 0.45, 3.2, 6) * 0.09;                 // the fresh ball jiggles
+  const R = lerp(LOGO.R * r * (1 + (I.s - 1) * q) * (1 - 0.1 * ant), r * 0.27, a) * (1 - gone);
+  const rot = LOGO.rot + I.rot * q - 0.28 * ant + (Math.PI / 4) * Ease.outBack(seg(lt, 0.15, 0.62), 1.7);
+  drawSpark(lerp(L.x, C.x, a), lerp(L.y, C.y, a), R, lerp(LOGO.p, 1, a), rot,
+    (1 + 0.42 * spread + jig) * (1 + 0.08 * ant), (1 - 0.22 * spread - jig) * (1 - 0.1 * ant));
+  // the drops: swell inside the ball, then fly
+  const g = smooth(seg(lt, 0.38, 0.62)), k = seg(lt, 0.56, 1.12), pk = Ease.outBack(k, 1.45), sk = smooth(k);
+  // their speed 0..1 (eased in over the first moment so the stretch never snaps on)
+  const v = clamp((Ease.outBack(Math.min(1, k + 0.03), 1.45) - pk) / 0.03 / 2.2) * smooth(seg(k, 0, 0.18));
+  const land = wob(lt - 1.0, 3.4, 7.5);
+  for (let i = 0; i < 2; i++) {
+    const sgn = i ? 1 : -1, e = E[i];
+    const b = { x: C.x + sgn * (0.1 + 0.06 * spread) * r, y: C.y, w: 0.3 * r * g, h: 0.36 * r * g };
+    drawMark(mk[i], {
+      x: lerp(b.x, e.x, pk), y: lerp(b.y, e.y, pk),
+      w: lerp(b.w, e.w, sk) * (1 + 0.45 * v) * (1 - 0.16 * land),
+      h: lerp(b.h, e.h, sk) * (1 - 0.18 * v) * (1 + 0.2 * land),
+    });
+  }
+  // the liquid: full through the melt and the tear, easing off as the drops land so they end crisp
+  goo(lerp(LOGO.goo, 1.15, smooth(seg(lt, 0, 0.3))) * (1 - smooth(seg(lt, 0.85, 1.25))));
+  // him: a crouch, then a pop up tall as the drops tear off, settling like jelly
+  const sy = (1 - 0.07 * ant) * (1 + 0.075 * wob(lt - 0.5, 2.3, 4.6));
+  body(vol(sy), sy);
+}
+
+// ---- going home: his eyes squint, then rush together, stretched by their speed; they splash into one ball that bulges and wobbles, and the ball firms up into the
+// diamond with a springy turn. He squashes as they hit, and his tail pulls in.
+const SLEEP = 1.35;
+function sleep(lt, t, H) {
+  const r = m.radius, C = ballAt(), L = logoAt();
+  marksG.style.display = "";
+  const sq = pulse(lt, 0, 0.13, 0.28);
+  // travel: a smooth start and stop (smootherstep), and their speed, a bell that is 0 at both ends
+  const k = seg(lt, 0.12, 0.62), pk = smooth(k), sk = smooth(k), v = (30 * k * k * (1 - k) * (1 - k)) / 1.875;
+  const gone = smooth(seg(lt, 0.6, 0.84));
+  for (let i = 0; i < 2; i++) {
+    const sgn = i ? 1 : -1, e = H[i];
+    const b = { x: C.x + sgn * 0.08 * r, y: C.y, w: 0.3 * r, h: 0.34 * r };
+    drawMark(mk[i], {
+      x: lerp(e.x, b.x, pk), y: lerp(e.y, b.y, pk),
+      w: lerp(e.w, b.w, sk) * (1 + 0.1 * sq) * (1 + 0.5 * v) * (1 - gone),
+      h: lerp(e.h, b.h, sk) * (1 - 0.2 * sq) * (1 - 0.2 * v) * (1 - gone),
+    });
+  }
+  // the ball: grows out of the splash with a bulge, then firms into the diamond with an overshoot
+  const grow = smooth(seg(lt, 0.36, 0.58)), firm = seg(lt, 0.7, 1.22), fe = Ease.outBack(firm, 1.6);
+  const splash = wob(lt - 0.56, 3, 6.5);
+  const R = lerp(r * 0.34, LOGO.R * r, fe) * grow * (1 + 0.18 * splash);
+  const kIdle = smooth(seg(lt, 1.0, SLEEP));
+  const I = idle(t);
+  drawSpark(lerp(C.x, L.x, smooth(firm)), lerp(C.y, L.y, smooth(firm)), R, lerp(1, LOGO.p, smooth(firm)),
+    LOGO.rot + I.rot * kIdle - (Math.PI / 4) * (1 - fe), 1 + 0.16 * splash, 1 - 0.16 * splash);
+  goo(smooth(seg(lt, 0, 0.3)) * lerp(1.15, LOGO.goo, smooth(seg(lt, 0.8, 1.2))));
+  const sy = 1 - 0.06 * wob(lt - 0.58, 2.4, 5);
+  body(vol(sy), sy);
+}
 
 // ---- the show: logo -> wake -> spin -> sleep -> logo
-let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, wakeEyes = null, spinT = 0;
-const LOGO_HOLD = 1.6, WAKE = 1.15, SLEEP = 1.05;
+let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, spinT = 0;
+const LOGO_HOLD = 1.6;
 function logoState(t) {
   B.form.tail = 0; B.form.eyes = 0; B.wander = 0; m.breath = 0; m.sway = 0;
-  showRigEyes(false);
-  melt(0, [eyeBox(0), eyeBox(1)], t);
+  showRigEyes(false); body(1, 1); drawLogo(t);
 }
 function go(p) { phase = p; t0 = now(); }
 function say(s) { if (cap.textContent !== s) cap.textContent = s; }
-function restEyes() { B.form.eyes = 1; showRigEyes(false); return [eyeBox(0), eyeBox(1)]; }
 
 function step(t) {
   const lt = t - t0;
   if (phase === "logo") {
     say("Logo");
-    melt(0, wakeEyes || [eyeBox(0), eyeBox(1)], t);
-    if (lt >= LOGO_HOLD && !reduced && (loop || !played)) { played = true; wakeEyes = restEyes(); go("wake"); }
+    drawLogo(t);
+    if (lt >= LOGO_HOLD && !reduced && (loop || !played)) { played = true; B.form.eyes = 1; showRigEyes(false); go("wake"); }
   } else if (phase === "wake") {
     say("Comes alive");
-    const u = seg(lt, 0, WAKE);
-    // his tail grows out the way it does at the end of his pop-in, while the ball splits
-    B.form.tail = smooth(seg(lt, 0.25, 0.9));
-    // the drops follow his eyes as the rig draws them (he starts to breathe as they land)
-    m.breath = BREATH * smooth(seg(u, 0.6, 1)); m.sway = SWAY * smooth(seg(u, 0.6, 1));
-    melt(u, [eyeBox(0), eyeBox(1)], t);
-    if (lt >= WAKE) { hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t + 0.18; go("alive"); }
+    // his tail flows out while the ball tears; he starts to breathe as the drops land
+    B.form.tail = smooth(seg(lt, 0.4, 1.05));
+    const br = smooth(seg(lt, 1.0, WAKE)); m.breath = BREATH * br; m.sway = SWAY * br;
+    wake(lt, t, [eyeBox(0), eyeBox(1)]);
+    if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t + 0.12; go("alive"); }
   } else if (phase === "alive") {
     say("Buddy");
     // straight into his spin: a full 3D turn, eyes round the back and home again
@@ -200,17 +268,15 @@ function step(t) {
     }
   } else if (phase === "sleep") {
     say("Logo");
-    const u = seg(lt, 0, SLEEP);
-    // the drops follow his eyes as they were; he stops breathing as they melt back in
-    m.breath = BREATH * (1 - smooth(seg(u, 0, 0.4))); m.sway = SWAY * (1 - smooth(seg(u, 0, 0.4)));
-    melt(1 - u, homeEyes, t);
-    B.form.tail = 1 - smooth(seg(u, 0.05, 0.7));
+    const br = 1 - smooth(seg(lt, 0, 0.45)); m.breath = BREATH * br; m.sway = SWAY * br;
+    B.form.tail = 1 - smooth(seg(lt, 0.15, 0.8));
+    sleep(lt, t, homeEyes);
     if (lt >= SLEEP) { logoState(t); go("logo"); }
   }
 }
 
 logoState(now());
-BuddyLoop((t, dt) => { m.update(t, dt); step(t); }, stage);
+BuddyLoop((t, dt) => { m.update(t, dt); (window.__hold || step)(t); }, stage);
 
 function restart() {
   m.demo = null; m.roll = null; m.act = null; B.spin = null; m.set(h.x, h.y);
@@ -220,7 +286,7 @@ document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO
 stage.addEventListener("click", () => { if (phase === "logo") { played = false; t0 = now() - LOGO_HOLD; } });
 const loopBtn = document.getElementById("loop");
 loopBtn.onclick = () => { loop = !loop; loopBtn.setAttribute("aria-pressed", String(loop)); };
-window.__dbg = { m, B, LOGO, get phase() { return phase; } };
+window.__dbg = { m, B, LOGO, eyeBox, wake, sleep, body, get phase() { return phase; } };
 </script>
 </body>
 </html>
