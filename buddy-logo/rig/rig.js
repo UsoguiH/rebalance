@@ -2585,5 +2585,5 @@
     for (let i = 1; i < N; i++) if (g.rho[i] > g.rho[k]) k = i;
     return [g.rho[k] * g.cos[k], g.rho[k] * g.sin[k]];
   }
-  window.BuddyRig = { ACC_LIST, SUMMON_LEN, SUMMON_CUT, SUMMON_DIVE, WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock };
+  window.BuddyRig = { ACC_LIST, SUMMON_LEN, SUMMON_CUT, SUMMON_DIVE, WAVE_LEN, WAVE_TUCK, THEMES, EXPRESSIONS, STATES, Ease, clamp, lerp, U, initGeometry, tailTip, Clock, GEO };
 })();

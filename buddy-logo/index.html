@@ -19,7 +19,7 @@
 </head>
 <body>
 <p class="cap" id="cap">Logo</p>
-<svg class="layer" id="stage" role="img" aria-label="The logo, a blue circle with a white swoosh, comes alive as Buddy: his tail grows, the swoosh melts into one blob and splits into his eyes, he blinks and gets a spin, then he turns back into the logo."></svg>
+<svg class="layer" id="stage" role="img" aria-label="The logo, a blue circle with a soft white diamond, comes alive as Buddy: his tail grows, the diamond melts into one blob and splits into his eyes, he spins round, then he turns back into the logo."></svg>
 <svg class="layer" id="ov" aria-hidden="true">
   <defs>
     <!-- liquid: blur the marks together, then cut the blur back to a crisp edge, so two shapes
@@ -29,7 +29,7 @@
       <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/>
     </filter>
   </defs>
-  <g id="marks" filter="url(#goo)" fill="#ffffff"><rect id="m0"/><rect id="m1"/></g>
+  <g id="marks" filter="url(#goo)" fill="#ffffff"><path id="spark"/><rect id="m0"/><rect id="m1"/></g>
 </svg>
 <div class="bar">
   <button id="replay" type="button">Replay</button>
@@ -42,20 +42,23 @@
 <script src="rig/rig.js"></script>
 <script src="rig/motion.js"></script>
 <script>
-// The logo: Buddy's own round dot (his form with no tail and no face), in his blue theme, with a
-// white swoosh on it. It comes alive: his tail grows the way it does in his pop-in, and the swoosh
-// (two capsules pressed together, joined like liquid) slides into one round blob and splits into
-// two drops that land exactly on his eyes. From there it is all him: his blink and "give him a
-// spin" (Mascot.spinDemo, the reference move). Then the same in reverse, back to the logo.
+// The logo: Buddy's own round dot (his form with no tail and no face) in his blue theme, with a
+// soft white diamond on it that breathes. It comes alive in one smooth run: the diamond's
+// corners round off into a soft blob (a superellipse, its exponent eased from star to circle), the
+// blob splits like liquid into two drops that land exactly on his eyes while his tail grows out,
+// and he does his 3D spin (Mascot.spin: eyes slide round the back of him and come back). Then the
+// same in reverse, back to the logo. No holds, no blinks: every step flows into the next.
 const stage = document.getElementById("stage");
 const ov = document.getElementById("ov");
 const marksG = document.getElementById("marks");
 const blurEl = document.getElementById("gooBlur");
+const spark = document.getElementById("spark");
 const mk = [document.getElementById("m0"), document.getElementById("m1")];
 const cap = document.getElementById("cap");
 const now = () => BuddyRig.Clock.now();
 const { Ease, clamp, lerp } = BuddyRig;
 const seg = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (x) => x * x * x * (x * (x * 6 - 15) + 10); // smootherstep: no kink at either end
 const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 // ---- where he stands
@@ -64,116 +67,160 @@ const home = () => ({ x: innerWidth / 2 + size() * 0.1, y: innerHeight / 2 - siz
 const m = new Mascot(stage, { radius: size(), wander: 0, float: false });
 const B = m.buddy;
 B.setTheme("blue");
+B.blinking = false; // no idle blinks: at this size the lid cut reads as a bite out of his eyes
 marksG.setAttribute("fill", BuddyRig.THEMES.blue.eye);
 const BREATH = m.breath, SWAY = m.sway;
+// his tail grows like poured liquid: the bottom edge forms from his right side round to the tip
+// of his tail (each point of his outline has its own start), instead of all at once, which
+// leaves a lumpy halfway shape
+B.formed = function (p) {
+  const fm = this.form;
+  if (fm.tail < 0.999) {
+    const r = p.sil.radii, k = p.sil.k ?? 1, n = r.length, out = new Float64Array(n), T = clamp(fm.tail);
+    for (let i = 0; i < n; i++) {
+      const th = (BuddyRig.GEO.theta[i] + Math.PI * 2) % (Math.PI * 2), f = th <= Math.PI ? clamp((th - 0.25) / 2.65) : th < 1.5 * Math.PI ? 1 : 0;
+      out[i] = k + (r[i] - k) * smooth(clamp(T * 1.75 - f * 0.75));
+    }
+    p.sil = { ...p.sil, radii: out };
+  }
+  if (fm.eyes < 0.999) p.eyeAlpha *= clamp(fm.eyes);
+  return p;
+};
+
+// his eyes, cleaned: the drawing's eye has a small notch cut into its side, which reads as a bite
+// at this size. Same box, smooth capsule, written in the rig's own path format (M / C / Z) so his
+// moves (bend, squash, spin) still shape it.
+for (const g of B.eyeEls) {
+  const P = g._p, bb = P.shapeEl.getBBox(), K = 0.5523;
+  const x0 = bb.x, x1 = bb.x + bb.width, y0 = bb.y, y1 = bb.y + bb.height, r = bb.width / 2, cx = (x0 + x1) / 2;
+  const n = (v) => v.toFixed(1), C = (a, b, c, d, e, f) => `C${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(e)} ${n(f)}`;
+  const d = `M${n(x1)} ${n(y0 + r)}` +
+    C(x1, y0 + r + (y1 - y0 - 2 * r) / 3, x1, y1 - r - (y1 - y0 - 2 * r) / 3, x1, y1 - r) +
+    C(x1, y1 - r + K * r, cx + K * r, y1, cx, y1) + C(cx - K * r, y1, x0, y1 - r + K * r, x0, y1 - r) +
+    C(x0, y1 - r - (y1 - y0 - 2 * r) / 3, x0, y0 + r + (y1 - y0 - 2 * r) / 3, x0, y0 + r) +
+    C(x0, y0 + r - K * r, cx - K * r, y0, cx, y0) + C(cx + K * r, y0, x1, y0 + r - K * r, x1, y0 + r) + "Z";
+  P.src = d; P.toks = d.match(/[MCZ]|-?[0-9.]+/g); P.bendKey = NaN; P.shapeEl.setAttribute("d", d);
+}
+
 let h = home();
 m.set(h.x, h.y);
 addEventListener("resize", () => { m.radius = size(); h = home(); if (!m.busy) m.set(h.x, h.y); });
 
-// ---- the marks: each is a capsule { x, y, w, h, a (degrees) }
+// ---- the mark: |x|^(2/p) + |y|^(2/p) = R^(2/p). p = 1 is a circle; higher pulls the sides in
+// to a four-point star. Easing p is a true shape morph: every point slides, nothing pops.
+function drawSpark(cx, cy, R, p, rot) {
+  if (R < 0.3) { spark.setAttribute("d", ""); return; }
+  const N = 96, c = Math.cos(rot), s = Math.sin(rot);
+  let d = "";
+  for (let i = 0; i < N; i++) {
+    const th = (i / N) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+    const x = R * Math.sign(ct) * Math.abs(ct) ** p, y = R * 1.08 * Math.sign(st) * Math.abs(st) ** p;
+    d += (i ? "L" : "M") + (cx + x * c - y * s).toFixed(2) + " " + (cy + x * s + y * c).toFixed(2);
+  }
+  spark.setAttribute("d", d + "Z");
+}
+// ---- the drops: each is a capsule { x, y, w, h }
 function drawMark(el, c) {
-  const r = Math.min(c.w, c.h) / 2;
+  const r = Math.max(0, Math.min(c.w, c.h) / 2);
   el.setAttribute("x", (c.x - c.w / 2).toFixed(2)); el.setAttribute("y", (c.y - c.h / 2).toFixed(2));
   el.setAttribute("width", Math.max(0, c.w).toFixed(2)); el.setAttribute("height", Math.max(0, c.h).toFixed(2));
   el.setAttribute("rx", r.toFixed(2)); el.setAttribute("ry", r.toFixed(2));
-  el.setAttribute("transform", `rotate(${c.a.toFixed(2)} ${c.x.toFixed(2)} ${c.y.toFixed(2)})`);
-}
-const mixC = (p, q, t) => ({ x: lerp(p.x, q.x, t), y: lerp(p.y, q.y, t), w: lerp(p.w, q.w, t), h: lerp(p.h, q.h, t), a: lerp(p.a, q.a, t) });
-// the logo: two capsules leaning the same way, one up and right of the other and pressed into it,
-// so the liquid join turns them into one swoosh with a soft waist
-function swoosh(i) {
-  const r = m.radius, s = i ? 1 : -1;
-  return { x: m.x + s * 0.17 * r, y: m.y - s * 0.17 * r, w: 0.4 * r, h: 0.62 * r, a: 40 };
-}
-// the middle step: two round drops pressed together into one blob
-function blob(i) {
-  const r = m.radius, s = i ? 1 : -1;
-  return { x: m.x + s * 0.12 * r + 0.08 * r, y: m.y - 0.06 * r, w: 0.44 * r, h: 0.48 * r, a: 0 };
 }
 // his eyes, where the rig draws them right now (screen box of each eye's outline)
 function eyeBox(i) {
   const el = B.eyeEls[i]._p.shapeEl, bb = el.getBBox(), M = ov.getScreenCTM().inverse().multiply(el.getScreenCTM());
   const p0 = new DOMPoint(bb.x, bb.y).matrixTransform(M), p1 = new DOMPoint(bb.x + bb.width, bb.y + bb.height).matrixTransform(M);
-  return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2, w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y), a: 0 };
+  return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2, w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) };
 }
 const showRigEyes = (on) => { for (const g of B.eyeEls) g.style.opacity = on ? "" : "0"; for (const row of B.ghostEls) for (const u of row) u.style.visibility = on ? "" : "hidden"; };
-const goo = (k) => blurEl.setAttribute("stdDeviation", (m.radius * 0.075 * k).toFixed(2));
-// u 0..1: swoosh -> one blob -> two drops on his eyes (run backwards to go home)
-function melt(u, eyes) {
+const goo = (k) => blurEl.setAttribute("stdDeviation", Math.max(0, m.radius * 0.07 * k).toFixed(2));
+
+// the logo: a soft diamond, a squircle pinched a touch at the sides (p 2.15) and tilted, its
+// corners rounded by the same liquid filter that later splits it. At rest it breathes a little.
+const LOGO = { R: 0.41, p: 2.15, rot: 0.4, goo: 1 };
+const idle = (t) => ({ rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
+
+// u 0..1: diamond -> round ball -> two drops on his eyes (run u backwards to go home). Each value
+// has its own smooth curve, overlapped, so no step waits for the one before it to finish.
+function melt(u, eyes, t) {
   marksG.style.display = "";
+  const r = m.radius, I = idle(t), q = 1 - smooth(seg(u, 0, 0.3)); // q: how much of the idle is left
+  const cx = m.x + 0.06 * r, cy = m.y - 0.05 * r, x0 = m.x + 0.01 * r, y0 = m.y - 0.01 * r;
+  // 1. the corners round off and it shrinks to a soft ball, turning a quarter on the way
+  const a = smooth(seg(u, 0, 0.45));
+  const R = lerp(LOGO.R * r * (1 + (I.s - 1) * q), r * 0.27, a) * (1 - smooth(seg(u, 0.35, 0.62)));
+  drawSpark(lerp(x0, cx, a), lerp(y0, cy, a), R, lerp(LOGO.p, 1, a), LOGO.rot + I.rot * q + a * Math.PI / 4);
+  // 2. inside the ball two drops swell side by side, then pull apart onto his eyes (a springy
+  //    overshoot on where they go; their size eases in a touch slower)
+  const g = smooth(seg(u, 0.07, 0.42)), k = seg(u, 0.33, 1), pk = Ease.outBack(k, 1.35), sk = smooth(k);
   for (let i = 0; i < 2; i++) {
-    let c;
-    if (u < 0.38) c = mixC(swoosh(i), blob(i), Ease.inOutCubic(u / 0.38));
-    else {
-      const k = (u - 0.38) / 0.62, e = eyes[i], b = blob(i);
-      // the drops pull apart with a springy overshoot; their size settles a touch slower
-      const pk = Ease.outBack(k, 1.5), sk = Ease.outCubic(k);
-      c = { x: lerp(b.x, e.x, pk), y: lerp(b.y, e.y, pk), w: lerp(b.w, e.w, sk), h: lerp(b.h, e.h, sk), a: 0 };
-    }
-    drawMark(mk[i], c);
+    const sgn = i ? 1 : -1, e = eyes[i];
+    const b = { x: cx + sgn * 0.1 * r, y: cy, w: 0.3 * r * g, h: 0.38 * r * g };
+    drawMark(mk[i], { x: lerp(b.x, e.x, pk), y: lerp(b.y, e.y, pk), w: lerp(b.w, e.w, sk), h: lerp(b.h, e.h, sk) });
   }
-  // the liquid join is strongest while they are one; it eases off as they land, so each drop
-  // ends crisp and exactly the size of his eye
-  goo(u < 0.38 ? 1 : 1 - Ease.inQuad(seg(u, 0.6, 1)) * 0.94);
+  // the liquid join: soft on the logo's corners, full while it is one ball, off as the drops land
+  goo(lerp(LOGO.goo, 1, smooth(seg(u, 0, 0.25))) * (1 - smooth(seg(u, 0.6, 1))));
 }
 const hideMarks = () => (marksG.style.display = "none");
 
-// ---- the show: logo -> wake (tail grows, swoosh melts into eyes) -> him (blink, spin) -> sleep -> logo
-let phase = "logo", t0 = now(), loop = true, spun = 0, settledAt = 0, played = false, blinkAt = 0, homeEyes = null;
-const LOGO_HOLD = 1.5, WAKE = 0.85, SLEEP = 0.85;
-function logoState() {
+// ---- the show: logo -> wake -> spin -> sleep -> logo
+let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, wakeEyes = null, spinT = 0;
+const LOGO_HOLD = 1.6, WAKE = 1.15, SLEEP = 1.05;
+function logoState(t) {
   B.form.tail = 0; B.form.eyes = 0; B.wander = 0; m.breath = 0; m.sway = 0;
   showRigEyes(false);
-  melt(0, [swoosh(0), swoosh(1)]);
+  melt(0, [eyeBox(0), eyeBox(1)], t);
 }
 function go(p) { phase = p; t0 = now(); }
 function say(s) { if (cap.textContent !== s) cap.textContent = s; }
-// his eyes at rest, for the drops to land on: drawn but not shown
 function restEyes() { B.form.eyes = 1; showRigEyes(false); return [eyeBox(0), eyeBox(1)]; }
 
 function step(t) {
   const lt = t - t0;
   if (phase === "logo") {
     say("Logo");
-    melt(0, [swoosh(0), swoosh(1)]);
-    if (lt >= LOGO_HOLD && !reduced && (loop || !played)) { played = true; restEyes(); go("wake"); }
+    melt(0, wakeEyes || [eyeBox(0), eyeBox(1)], t);
+    if (lt >= LOGO_HOLD && !reduced && (loop || !played)) { played = true; wakeEyes = restEyes(); go("wake"); }
   } else if (phase === "wake") {
     say("Comes alive");
-    // his tail grows out the way it does at the end of his pop-in
-    B.form.tail = Ease.outBack(seg(lt, 0.12, 0.5), 1.8);
-    melt(Ease.inOutSine(seg(lt, 0, WAKE)), [eyeBox(0), eyeBox(1)]);
-    if (lt >= WAKE) { hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; blinkAt = t + 0.3; go("alive"); }
+    const u = seg(lt, 0, WAKE);
+    // his tail grows out the way it does at the end of his pop-in, while the ball splits
+    B.form.tail = smooth(seg(lt, 0.25, 0.9));
+    // the drops follow his eyes as the rig draws them (he starts to breathe as they land)
+    m.breath = BREATH * smooth(seg(u, 0.6, 1)); m.sway = SWAY * smooth(seg(u, 0.6, 1));
+    melt(u, [eyeBox(0), eyeBox(1)], t);
+    if (lt >= WAKE) { hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t + 0.18; go("alive"); }
   } else if (phase === "alive") {
-    // all him from here: a blink, then the spin from the reference clip
-    if (blinkAt && t >= blinkAt) { blinkAt = 0; m.blink(); }
-    if (lt > 0.95 && spun === 0) { spun = 1; say("Spin!"); B.wander = 0.35; m.spinDemo(t); }
-    if (spun === 1 && lt > 1.4 && !m.demo && !m.busy) { spun = 2; settledAt = t; say("Buddy"); B.wander = 0; blinkAt = t + 0.5; }
-    if (spun === 2 && t - settledAt > 1.3 && !m.busy) {
-      // back to the logo: the drops start exactly on his eyes as drawn now
-      m.breath = 0; m.sway = 0;
-      homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep");
+    say("Buddy");
+    // straight into his spin: a full 3D turn, eyes round the back and home again
+    if (spinT && t >= spinT) { spinT = 0; say("Spin"); m.spin(1, 1, t); }
+    if (!spinT && !m.busy && lt > 0.5) {
+      if (!m.restAt) m.restAt = t;
+      if (t - m.restAt > 0.12) { m.restAt = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep"); }
     }
   } else if (phase === "sleep") {
     say("Logo");
     const u = seg(lt, 0, SLEEP);
-    melt(1 - Ease.inOutSine(u), homeEyes);
-    B.form.tail = 1 - Ease.inOutCubic(seg(lt, 0.1, SLEEP * 0.75));
-    if (lt >= SLEEP) { logoState(); spun = 0; go("logo"); }
+    // the drops follow his eyes as they were; he stops breathing as they melt back in
+    m.breath = BREATH * (1 - smooth(seg(u, 0, 0.4))); m.sway = SWAY * (1 - smooth(seg(u, 0, 0.4)));
+    melt(1 - u, homeEyes, t);
+    B.form.tail = 1 - smooth(seg(u, 0.05, 0.7));
+    if (lt >= SLEEP) { logoState(t); go("logo"); }
   }
 }
 
-logoState();
+logoState(now());
 BuddyLoop((t, dt) => { m.update(t, dt); step(t); }, stage);
 
 function restart() {
   m.demo = null; m.roll = null; m.act = null; B.spin = null; m.set(h.x, h.y);
-  spun = 0; played = false; blinkAt = 0; logoState(); go("logo");
+  played = false; spinT = 0; m.restAt = 0; logoState(now()); go("logo");
 }
-document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO_HOLD + 0.4; };
+document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO_HOLD + 0.5; };
 stage.addEventListener("click", () => { if (phase === "logo") { played = false; t0 = now() - LOGO_HOLD; } });
 const loopBtn = document.getElementById("loop");
 loopBtn.onclick = () => { loop = !loop; loopBtn.setAttribute("aria-pressed", String(loop)); };
-window.__dbg = { m, B, get phase() { return phase; } };
+window.__dbg = { m, B, LOGO, get phase() { return phase; } };
 </script>
 </body>
 </html>
