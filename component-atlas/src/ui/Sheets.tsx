@@ -20,7 +20,7 @@ import type { SourceFile, Viewport } from "../types";
 
 // the app's own light look: white sheet, soft grey fields, green go button
 const C = {
-  sheet: "var(--sheet, var(--surface))",
+  sheet: "var(--surface)",
   field: "var(--raised)",
   handle: "var(--border)",
   text: "var(--ink)",
@@ -61,11 +61,9 @@ export function BottomSheet({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0 }}
-        transition={{ duration: 0.18 }}
-        // the page behind goes soft and dim, like the ☰ menu
-        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.45)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.32)" }}
       />
-      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: z + 1, display: "flex", justifyContent: "center", padding: "8px 8px calc(8px + env(safe-area-inset-bottom))", pointerEvents: "none" }}>
+      <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: z + 1, display: "flex", justifyContent: "center", padding: 10, pointerEvents: "none" }}>
         <motion.form
           role="dialog"
           aria-modal="true"
@@ -74,32 +72,32 @@ export function BottomSheet({
             e.preventDefault();
             primary.run();
           }}
-          initial={{ y: "105%" }}
+          initial={{ y: "110%" }}
           animate={{ y: 0 }}
-          exit={{ y: "105%", transition: { duration: 0.18, ease: [0.4, 0, 1, 1] } }}
-          transition={{ type: "spring", stiffness: 520, damping: 42 }}
+          exit={{ y: "110%" }}
+          transition={{ type: "spring", stiffness: 420, damping: 40 }}
           drag="y"
           dragListener={false}
           dragControls={drag}
           dragConstraints={{ top: 0, bottom: 0 }}
           dragElastic={{ top: 0, bottom: 0.7 }}
-          onDragEnd={(_, i) => (i.offset.y > 90 || i.velocity.y > 500) && onClose()}
+          onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
           style={{
             pointerEvents: "auto",
-            width: "min(440px, 100%)",
-            maxHeight: "calc(100dvh - 40px)",
+            width: "min(520px, 100%)",
+            maxHeight: "min(88vh, 88dvh)",
             display: "flex",
             flexDirection: "column",
             background: C.sheet,
-            borderRadius: 28,
+            borderRadius: 36,
             color: C.text,
             fontFamily: FONT,
-            boxShadow: "var(--sheet-shadow, 0 24px 70px rgba(0,0,0,0.28))",
+            boxShadow: "0 30px 80px rgba(0,0,0,0.25)",
           }}
         >
           {/* handle: grab it to pull the sheet down */}
           <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: "12px 0 4px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
-            <span style={{ width: 38, height: 4, borderRadius: 9, background: "var(--sheet-handle, var(--border))" }} />
+            <span style={{ width: 40, height: 5, borderRadius: 9, background: C.handle }} />
           </div>
           <div style={{ overflowY: "auto", padding: "10px 22px 6px", minHeight: 0 }}>
             {icon && <div style={{ display: "grid", placeItems: "center", margin: "6px 0 14px" }}>{icon}</div>}
