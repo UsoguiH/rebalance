@@ -19,7 +19,7 @@
 </head>
 <body>
 <p class="cap" id="cap">Logo</p>
-<svg class="layer" id="stage" role="img" aria-label="The logo, a blue circle with a soft white diamond, comes alive as Buddy: his tail grows, the diamond melts into one blob and splits into his eyes, he spins round, then he turns back into the logo."></svg>
+<svg class="layer" id="stage" role="img" aria-label="The logo, a blue circle with a soft white diamond, comes alive as Buddy: his tail grows, the diamond melts into one blob and splits into his eyes, he spins round, gets flicked dizzy, then he turns back into the logo."></svg>
 <svg class="layer" id="ov" aria-hidden="true">
   <defs>
     <!-- liquid: blur the marks together, then cut the blur back to a crisp edge, so two shapes
@@ -46,7 +46,8 @@
 // soft white diamond on it that breathes. It comes alive in one smooth run: the diamond's
 // corners round off into a soft blob (a superellipse, its exponent eased from star to circle), the
 // blob splits like liquid into two drops that land exactly on his eyes while his tail grows out,
-// and he does his 3D spin (Mascot.spin: eyes slide round the back of him and come back). Then the
+// and he does his 3D spin (Mascot.spin: eyes slide round the back of him and come back), then gets
+// flicked dizzy (his "give him a spin" move: X X, ^ ^, X X, eyes pop back). Then the
 // same in reverse, back to the logo. No holds, no blinks: every step flows into the next.
 const stage = document.getElementById("stage");
 const ov = document.getElementById("ov");
@@ -250,7 +251,7 @@ function sleep(lt, t, H) {
 }
 
 // ---- the show: logo -> wake -> spin -> sleep -> logo
-let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, spinT = 0;
+let phase = "logo", t0 = now(), loop = true, played = false, homeEyes = null, spinT = 0, dizzyT = 0, sawDizzy = false, popAt = 0;
 const LOGO_HOLD = 1.6;
 function logoState(t) {
   B.form.tail = 0; B.form.eyes = 0; B.wander = 0; m.breath = 0; m.sway = 0;
@@ -273,13 +274,28 @@ function step(t) {
     wake(lt, t, [eyeBox(0), eyeBox(1)]);
     if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t; go("alive"); }
   } else if (phase === "alive") {
-    say("Buddy");
+    if (!dizzyT && !spinT && !m.busy) say("Buddy");
     // straight into his spin: a full 3D turn, eyes round the back and home again
     if (spinT && t >= spinT) { spinT = 0; say("Spin"); m.spin(1, 1, t); }
-    // and home as soon as his eyes are back in front, while he is still settling: never a still beat
+    // then, as the turn settles, a finger flicks his face: it spins round and round him (the
+    // "give him a spin" move from his session): X X eyes, ^ ^, X X, and his eyes pop back
     const A = m.act;
-    if (!spinT && lt > 0.5 && (!A || A.kind !== "spin" || t - A.t0 > A.dur - 0.4)) {
-      homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep");
+    if (!spinT && !dizzyT && lt > 0.5 && (!m.busy || (A && A.kind === "spin" && t - A.t0 > A.dur - 0.45))) {
+      m.act = null; dizzyT = t; say("Dizzy");
+      sawDizzy = false; popAt = 0;
+      m.demo = { t0: t, i: 0, keys: [[0, "grab", 0.1, -0.2], [0.2, "drag", 0.5, 2.6, "in"], [0.21, "release"]] };
+    }
+    // home as his eyes pop back, while his face is still wobbling: never a still beat
+    if (dizzyT) {
+      const r = m.roll;
+      if (r && r.dizzy) sawDizzy = true;
+      // (his face spins, comes round to the front with ^ ^, goes X X, then his eyes pop back)
+      if (r && r.react && r.react.done && !popAt) popAt = t;
+      if ((sawDizzy && !m.demo && (!r || (popAt && t - popAt > 0.3))) || t - dizzyT > 5) {
+        dizzyT = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false);
+        m.roll = null; B.spin = null; B.spinGhosts = null; m.popEyes = null; B.setExpression("neutral", t, 0);
+        go("sleep");
+      }
     }
   } else if (phase === "sleep") {
     say("Logo");
@@ -295,7 +311,7 @@ BuddyLoop((t, dt) => { m.update(t, dt); (window.__hold || step)(t); }, stage);
 
 function restart() {
   m.demo = null; m.roll = null; m.act = null; B.spin = null; m.set(h.x, h.y);
-  played = false; spinT = 0; m.restAt = 0; logoState(now()); go("logo");
+  played = false; spinT = 0; dizzyT = 0; m.restAt = 0; logoState(now()); go("logo");
 }
 document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO_HOLD + 0.5; };
 stage.addEventListener("click", () => { if (phase === "logo") { played = false; t0 = now() - LOGO_HOLD; } });
