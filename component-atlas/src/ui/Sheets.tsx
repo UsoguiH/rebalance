@@ -413,9 +413,8 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 
   return (
     <BottomSheet
-      icon={<Badge><J name="upload" size={32} /></Badge>}
       title="Add a component"
-      text={multi ? "We keep the files together and run them as one." : "Paste the code, choose files, or add a video of the screen."}
+      text={multi ? "We keep the files together and run them as one." : "Code, files, or a video of the screen."}
       primary={{ label: separate ? `Add ${scripts.length} components` : roomInfo ? `Add to ${roomInfo.name}` : "Add", run: submit }}
       onClose={close}
     >
@@ -434,7 +433,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           if (vid) return void takeVideo(vid);
           readDrop(e.dataTransfer).then(takeFiles, () => oops("Couldn't read that", "Try choosing the files instead."));
         }}
-        style={{ position: "relative", marginTop: 22, borderRadius: 18, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}
+        style={{ position: "relative", marginTop: 18, borderRadius: 18, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}
       >
         {multi ? (
           <FileList files={files} error={codeError} onRemove={removeFile} onMain={makeMain} onClear={() => (setFiles([]), setCode(""), setPath(""))} />
@@ -547,7 +546,7 @@ function AddTile({ glyph, label, sub, onClick }: { glyph: string; label: string;
       onClick={onClick}
       whileTap={{ scale: 0.96 }}
       transition={{ type: "spring", stiffness: 600, damping: 30 }}
-      style={{ height: 118, borderRadius: 22, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", padding: 16, display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between", textAlign: "left" }}
+      style={{ height: 104, borderRadius: 22, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", padding: "14px 16px", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between", textAlign: "left" }}
     >
       <Glyph name={glyph} size={26} stroke={2} />
       <span style={{ display: "block", minWidth: 0, width: "100%" }}>
@@ -605,7 +604,7 @@ function CodeEditor({
             <Glyph name="close" size={14} stroke={2.4} />
           </button>
         </div>
-        <div style={{ position: "relative", display: "flex", height: 232 }}>
+        <div style={{ position: "relative", display: "flex", height: "clamp(116px, calc(88dvh - 405px), 232px)" }}>
           <div ref={gutter} aria-hidden style={{ width: 40, flex: "none", overflow: "hidden", padding: "6px 0 12px", textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontSize: 12.5, lineHeight: `${LH}px`, color: "var(--faint)", userSelect: "none", fontVariantNumeric: "tabular-nums" }}>
             {Array.from({ length: lines }, (_, i) => (
               <div key={i} style={{ paddingRight: 10 }}>{i + 1}</div>
