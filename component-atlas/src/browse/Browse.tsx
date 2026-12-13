@@ -1226,6 +1226,9 @@ const ScreenCard = memo(function ScreenCard({
   // fades in, and until then the frame it will appear in shimmers
   const [hadPic] = useState(() => !!pic);
   const waiting = !poster.failed && !(pic && (shown || hadPic));
+  useEffect(() => {
+    if (waiting) requestAnimationFrame(inStep);
+  }, [waiting]);
 
   return (
     <div
@@ -1317,6 +1320,7 @@ const ScreenCard = memo(function ScreenCard({
             position: "relative",
           }}
         >
+          {waiting && !logo && <SkUi kind={mobile ? skKind(item.id) : "w"} />}
           {pic ? (
             <img
               src={pic}
@@ -1613,4 +1617,32 @@ function Empty({ text, onAdd, addLabel = "Add a component" }: { text: string; on
       )}
     </div>
   );
+}
+
+// The outline of a screen inside a frame whose picture is on its way: the same markup the start
+// page draws (index.html keeps the one copy of it), one of a few kinds so the grid looks varied.
+type SkWin = Window & { __atlasSkUi?: (v: number | "w") => string };
+const skHtml = new Map<number | "w", string>();
+function SkUi({ kind }: { kind: number | "w" }) {
+  let html = skHtml.get(kind);
+  if (html === undefined) {
+    html = (window as SkWin).__atlasSkUi?.(kind) ?? "";
+    skHtml.set(kind, html);
+  }
+  return <div style={{ display: "contents" }} dangerouslySetInnerHTML={{ __html: html }} />;
+}
+function skKind(id: string) {
+  let h = 0;
+  for (let i = 0; i < id.length; i++) h = (h * 31 + id.charCodeAt(i)) | 0;
+  return Math.abs(h) % 3;
+}
+// every frame's shine on one clock, so they sweep together instead of each from when it appeared
+let stepQueued = false;
+function inStep() {
+  if (stepQueued) return;
+  stepQueued = true;
+  requestAnimationFrame(() => {
+    stepQueued = false;
+    for (const a of document.getAnimations()) if ((a as CSSAnimation).animationName === "atlas-shimmer" && a.startTime !== 0) a.startTime = 0;
+  });
 }

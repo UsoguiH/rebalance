@@ -57,6 +57,28 @@
       .sk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 12px; margin-top: 16px; }
       .sk-card { aspect-ratio: .74; border-radius: 20px; background: var(--well, #f3f3f3); display: grid; place-items: center; }
       .sk-frame { width: 58%; aspect-ratio: 390 / 844; border-radius: 16px; background: var(--placeholder, #e6e6e6); box-shadow: var(--poster-ring, none); }
+      /* a screen's outline inside a frame (header, avatar, text, rows...), the shine sweeping over all of it */
+      .sk-ui { position: absolute; inset: 0; container-type: size; background: var(--sk-screen, #fff); }
+      .sk-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 3.5cqw; padding: 0 8cqw; }
+      .sk-in i { display: block; flex: none; width: 100%; height: 3.6cqw; border-radius: 1.8cqw; background: var(--sk-shape, #ececee); }
+      .sk-in b { display: flex; flex: none; align-items: center; gap: 3.5cqw; width: 100%; }
+      .sk-in u { display: block; flex: 1; }
+      .sk-in .l { align-self: flex-start; }
+      .sk-in .hd { width: calc(100% + 16cqw); height: 24cqw; border-radius: 0; background: var(--sk-band, #e4e4e7); }
+      .sk-in .av { width: 26cqw; height: 26cqw; border-radius: 50%; margin-top: -16cqw; box-shadow: 0 0 0 2cqw var(--sk-screen, #fff); }
+      .sk-in .t { height: 5.4cqw; border-radius: 2.7cqw; }
+      .sk-in .dot { width: 12cqw; height: 12cqw; border-radius: 50%; }
+      .sk-in .col { flex: 1; flex-direction: column; align-items: flex-start; gap: 2.4cqw; }
+      .sk-in .col i:last-child { width: 45%; }
+      .sk-in .pill { width: 16cqw; height: 6.5cqw; border-radius: 3.3cqw; }
+      .sk-in .blk { height: 34cqw; border-radius: 5cqw; }
+      .sk-in .ic { width: 30cqw; height: 30cqw; border-radius: 8cqw; }
+      .sk-in .btn { height: 12cqw; border-radius: 6cqw; }
+      .sk-in.v-w { gap: 2.4cqw; padding: 0 5cqw; }
+      .sk-in.v-w i { height: 2.2cqw; border-radius: 1.1cqw; }
+      .sk-in.v-w .t { height: 4cqw; border-radius: 2cqw; }
+      .sk-in.v-w .blk { height: 17cqw; border-radius: 2cqw; }
+      .sk-in.v-w .btn { width: 16cqw; height: 5cqw; border-radius: 2.5cqw; }
       .sk-t { margin: 17px 4px 0; width: 72%; height: 13px; }
       .sk-c { margin: 11px 4px 0; width: 42%; height: 10px; }
       @media (min-width: 900px) {
@@ -92,6 +114,17 @@
     <script>
       // The start page as you last saw it (kept by the app), drawn at once and left still; the very
       // first time, or on a screen of another width, its outline with the content shimmering in.
+      // the outline of a screen, drawn inside a card's frame until its picture is there (also used by the app)
+      window.__atlasSkUi = function (v) {
+        var w = function (n, c) { return '<i' + (c ? ' class="' + c + '"' : "") + (n ? ' style="width:' + n + '%"' : "") + "></i>"; };
+        var row = '<b>' + w(0, "dot") + '<b class="col">' + w(70) + w() + "</b>" + w(0, "pill") + "</b>";
+        var html =
+          v === "w" ? '<u style="flex:none;height:2cqw"></u><b>' + w(12) + "<u></u>" + w(8) + w(8) + w(0, "btn") + '</b><u style="flex:none;height:3cqw"></u>' + w(50, "t") + w(36) + w(0, "btn") + '<u style="flex:none;height:2cqw"></u><b>' + w(0, "blk") + w(0, "blk") + w(0, "blk") + "</b>" :
+          v === 1 ? '<u style="flex:none;height:12cqw"></u><b>' + w(45, "t") + "<u></u>" + w(0, "pill") + "</b>" + w(0, "blk") + w(0, "blk") + w(0, "blk") + w(0, "blk") :
+          v === 2 ? "<u></u>" + w(0, "ic") + '<u style="flex:none;height:4cqw"></u>' + w(70, "t") + w(86) + w(60) + "<u></u>" + w(0, "btn") + w(22) + '<u style="flex:none;height:6cqw"></u>' :
+          w(0, "hd") + w(0, "av") + w(60, "t") + w(84) + w(66) + '<u style="flex:none;height:3cqw"></u>' + w(40, "l") + row + row + row + row + row;
+        return '<div class="sk-ui"><div class="sk-in' + (v === "w" ? " v-w" : "") + '">' + html + "</div></div>";
+      };
       (function () {
         var root = document.getElementById("root");
         // a short settle-in on the very first frame; the live page takes over once it has ended
@@ -135,7 +168,7 @@
         }).join("");
         var colsN = wide ? Math.max(1, Math.floor((Math.min(innerWidth, 1360) - 80 + 24) / 284)) : 2;
         var cards = "";
-        for (var i = 0; i < colsN * 2; i++) cards += '<div><div class="sk-card"><div class="sk-frame sk-shim"></div></div><div class="sk-b sk-t sk-shim"></div><div class="sk-b sk-c sk-shim"></div></div>';
+        for (var i = 0; i < colsN * 2; i++) cards += '<div><div class="sk-card"><div class="sk-frame sk-shim">' + window.__atlasSkUi(i % 3) + '</div></div><div class="sk-b sk-t sk-shim"></div><div class="sk-b sk-c sk-shim"></div></div>';
         root.innerHTML =
           '<div class="atlas-shell" aria-hidden="true">' +
           '<div class="sk-bar"><div class="sk-mark">' + mark + "<b>Atlas</b></div>" +
