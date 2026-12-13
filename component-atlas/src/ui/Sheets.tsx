@@ -7,7 +7,7 @@ import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
 import { FONT, Glyph, W_UI } from "./kit";
-import { MdField, type MdTextField } from "./MdField";
+import { MdField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
 import { isVideoFile, readVideo, type PickedVideo } from "../lib/media";
@@ -236,7 +236,8 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const [tried, setTried] = useState(false);
   const [dupe, setDupe] = useState<string | null>(null);
   const [over, setOver] = useState(false);
-  const box = useRef<MdTextField | null>(null);
+  const box = useRef<HTMLTextAreaElement | null>(null);
+  const [editing, setEditing] = useState(false); // the Code tile was opened
   const pickFiles = useRef<HTMLInputElement>(null);
   const pickFolder = useRef<HTMLInputElement>(null);
   const pickVideo = useRef<HTMLInputElement>(null);
@@ -311,7 +312,8 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
       if (text.trim()) takeText(text);
       else oops("Nothing copied yet", "Copy the code first, then press Paste again.");
     } catch {
-      box.current?.focus();
+      setEditing(true);
+      setTimeout(() => box.current?.focus(), 250);
       oops("Paste it by hand", "Press and hold the Code box, then choose Paste.");
     }
   };
@@ -360,8 +362,6 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     } else setFiles(i === 0 ? orderFiles(next) : next);
   };
   const makeMain = (i: number) => setFiles([files[i], ...files.filter((_, j) => j !== i)]);
-
-  const smallBtn = { flex: 1, minWidth: 0, height: 52, borderRadius: 16, border: "none", background: C.field, color: C.text, fontSize: 16, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer", display: "flex", alignItems: "center", justifyContent: "center", gap: 8 } as const;
 
   if (video)
     return (
@@ -439,43 +439,48 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         {multi ? (
           <FileList files={files} error={codeError} onRemove={removeFile} onMain={makeMain} onClear={() => (setFiles([]), setCode(""), setPath(""))} />
         ) : (
-          <MdField
-            label="Code"
-            value={code}
-            onChange={(v) => {
-              // a paste that holds several files turns into the file list at once
-              if (v.length - code.length > 40 && splitPaste(v).length > 1) takeText(v);
-              else {
-                setCode(v);
-                setDupe(null);
-              }
-            }}
-            error={codeError}
-            multiline
-            rows={5}
-            mono
-            autoFocus={!touch && !presetCode}
-            inputRef={box}
-          />
+          <AnimatePresence mode="wait" initial={false}>
+            {editing || code ? (
+              <motion.div key="editor" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
+                <CodeEditor
+                  value={code}
+                  file={path}
+                  kind={code.trim() ? (kindOf(current) ?? null) : null}
+                  onChange={(v) => {
+                    // a paste that holds several files turns into the file list at once
+                    if (v.length - code.length > 40 && splitPaste(v).length > 1) takeText(v);
+                    else {
+                      setCode(v);
+                      setDupe(null);
+                    }
+                  }}
+                  onPaste={paste}
+                  onClose={() => (setCode(""), setPath(""), setDupe(null), setTried(false), setEditing(false))}
+                  error={codeError}
+                  autoFocus={!presetCode && !code}
+                  inputRef={box}
+                />
+              </motion.div>
+            ) : (
+              <motion.div key="tiles" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
+                <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
+                  <AddTile glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
+                  <AddTile glyph="paste" label="Paste" sub="From the clipboard" onClick={paste} />
+                  <AddTile glyph="file" label="Files" sub=".tsx, .html or a .zip" onClick={() => pickFiles.current?.click()} />
+                  <AddTile glyph="video" label="Video" sub="A recording of a screen" onClick={() => pickVideo.current?.click()} />
+                </div>
+                {canPickFolder && (
+                  <button type="button" onClick={() => pickFolder.current?.click()} style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 0", border: "none", background: "none", color: C.sub, fontSize: 14, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}>
+                    <Glyph name="folder" size={16} stroke={2.1} /> Or choose a folder
+                  </button>
+                )}
+                {codeError && <div style={{ marginTop: 10, color: C.red, fontSize: 14, textAlign: "center" }}>{codeError}</div>}
+              </motion.div>
+            )}
+          </AnimatePresence>
         )}
       </div>
 
-      <div style={{ display: "flex", gap: 8, marginTop: 10 }}>
-        <motion.button type="button" onClick={paste} whileTap={{ scale: 0.97 }} style={smallBtn}>
-          <Glyph name="paste" size={19} stroke={2.1} /> Paste
-        </motion.button>
-        <motion.button type="button" onClick={() => pickFiles.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
-          <Glyph name="file" size={19} stroke={2.1} /> Files
-        </motion.button>
-        <motion.button type="button" onClick={() => pickVideo.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
-          <Glyph name="video" size={19} stroke={2.1} /> Video
-        </motion.button>
-        {canPickFolder && (
-          <motion.button type="button" onClick={() => pickFolder.current?.click()} whileTap={{ scale: 0.97 }} style={smallBtn}>
-            <Glyph name="folder" size={19} stroke={2.1} /> Folder
-          </motion.button>
-        )}
-      </div>
       <input
         ref={pickFiles}
         type="file"
@@ -524,13 +529,107 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           </div>
         </>
       )}
-      {!separate && (
+      {!separate && (multi || editing || !!code) && (
         <>
           {gap}
           <MdField label="Name" value={name} onChange={setName} hint={autoName ? `Leave empty to use “${autoName}”` : "You can leave this empty"} />
         </>
       )}
     </BottomSheet>
+  );
+}
+
+/** One of the four ways to add: a big tile with its picture, name and a short line. */
+function AddTile({ glyph, label, sub, onClick }: { glyph: string; label: string; sub: string; onClick: () => void }) {
+  return (
+    <motion.button
+      type="button"
+      onClick={onClick}
+      whileTap={{ scale: 0.96 }}
+      transition={{ type: "spring", stiffness: 600, damping: 30 }}
+      style={{ height: 118, borderRadius: 22, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", padding: 16, display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between", textAlign: "left" }}
+    >
+      <span style={{ width: 40, height: 40, borderRadius: 12, background: "var(--inv)", color: "var(--on-inv)", display: "grid", placeItems: "center" }}>
+        <Glyph name={glyph} size={21} stroke={2.1} />
+      </span>
+      <span style={{ display: "block", minWidth: 0, width: "100%" }}>
+        <span style={{ display: "block", fontSize: 17, fontWeight: W_UI }}>{label}</span>
+        <span style={{ display: "block", fontSize: 13, color: C.sub, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
+      </span>
+    </motion.button>
+  );
+}
+
+/** The Code tile opened: a small editor with line numbers, the kind of code it found, and its size. */
+function CodeEditor({
+  value,
+  file,
+  kind,
+  onChange,
+  onPaste,
+  onClose,
+  error,
+  autoFocus,
+  inputRef,
+}: {
+  value: string;
+  file: string;
+  kind: "react" | "html" | null;
+  onChange: (v: string) => void;
+  onPaste: () => void;
+  onClose: () => void;
+  error: string | null;
+  autoFocus?: boolean;
+  inputRef: { current: HTMLTextAreaElement | null };
+}) {
+  const gutter = useRef<HTMLDivElement>(null);
+  const lines = Math.max(1, value.split("\n").length);
+  const LH = 21;
+  useEffect(() => {
+    if (autoFocus) setTimeout(() => inputRef.current?.focus({ preventScroll: true }), 220);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps
+  const chip = { height: 30, padding: "0 11px", borderRadius: 999, border: "none", background: C.field, color: C.text, fontSize: 13, fontWeight: W_UI, fontFamily: FONT, display: "inline-flex", alignItems: "center", gap: 6, cursor: "pointer" } as const;
+  return (
+    <div>
+      <div style={{ borderRadius: 20, background: "var(--editor)", overflow: "hidden", boxShadow: error ? `inset 0 0 0 1.5px ${C.red}` : "inset 0 0 0 1px var(--line)" }}>
+        <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "10px 10px 8px 14px" }}>
+          <Glyph name="code" size={17} stroke={2.2} style={{ color: C.sub }} />
+          <span style={{ flex: 1, minWidth: 0, fontSize: 14, fontWeight: W_UI, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>
+            {file ? file.split("/").pop() : kind === "html" ? "HTML" : kind === "react" ? "React" : "Code"}
+          </span>
+          {!value && (
+            <button type="button" onClick={onPaste} style={chip}>
+              <Glyph name="paste" size={14} stroke={2.2} /> Paste
+            </button>
+          )}
+          {value && <span style={{ fontSize: 12, color: C.sub, fontVariantNumeric: "tabular-nums" }}>{lines} lines</span>}
+          <button type="button" aria-label="Close the code" onClick={onClose} style={{ ...chip, width: 30, padding: 0, justifyContent: "center" }}>
+            <Glyph name="close" size={14} stroke={2.4} />
+          </button>
+        </div>
+        <div style={{ position: "relative", display: "flex", height: 232 }}>
+          <div ref={gutter} aria-hidden style={{ width: 40, flex: "none", overflow: "hidden", padding: "6px 0 12px", textAlign: "right", fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontSize: 12.5, lineHeight: `${LH}px`, color: "var(--faint)", userSelect: "none", fontVariantNumeric: "tabular-nums" }}>
+            {Array.from({ length: lines }, (_, i) => (
+              <div key={i} style={{ paddingRight: 10 }}>{i + 1}</div>
+            ))}
+          </div>
+          <textarea
+            ref={inputRef}
+            value={value}
+            onChange={(e) => onChange(e.target.value)}
+            onScroll={(e) => gutter.current && (gutter.current.scrollTop = e.currentTarget.scrollTop)}
+            placeholder={"Paste or type your component here…"}
+            spellCheck={false}
+            autoCapitalize="off"
+            autoCorrect="off"
+            aria-label="Code"
+            wrap="off"
+            style={{ flex: 1, minWidth: 0, resize: "none", border: "none", outline: "none", background: "transparent", color: C.text, caretColor: C.green, padding: "6px 14px 12px 4px", fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace", fontSize: 13.5, lineHeight: `${LH}px`, whiteSpace: "pre", overflow: "auto", tabSize: 2 }}
+          />
+        </div>
+      </div>
+      {error && <div style={{ marginTop: 8, padding: "0 6px", color: C.red, fontSize: 14 }}>{error}</div>}
+    </div>
   );
 }
 

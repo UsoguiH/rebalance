@@ -121,6 +121,7 @@ const G: Record<string, string> = {
   zip: "M14 3H6v18h12V7zM14 3v4h4M11 6h1M11 9h1M11 12h1M10.5 15h2v3h-2z",
   paste: "M9 4h6v3H9zM15 5.5h3V21H6V5.5h3",
   video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
+  code: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16",
 };
 
 export function Glyph({
