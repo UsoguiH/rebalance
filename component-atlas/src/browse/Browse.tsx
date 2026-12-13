@@ -283,6 +283,7 @@ export function Browse() {
             colGap={wide ? 24 : 12}
             rowGap={wide ? 36 : 24}
             keyOf={(it) => it.id}
+            tail={savedOnly ? undefined : <AddCard shape={shown} wide={wide} caption={logoRoom ? "New logo" : room ? `New in ${room.name}` : "New component"} onAdd={() => openAdd(roomId ?? undefined)} />}
             render={(it, i) => (
               <ScreenCard
                 item={it}
@@ -1522,6 +1523,39 @@ const ScreenCard = memo(function ScreenCard({
     </div>
   );
 });
+
+/** The last card of every list: add one more, same size as the cards before it. */
+function AddCard({ shape, wide, caption, onAdd }: { shape: string; wide: boolean; caption: string; onAdd: () => void }) {
+  return (
+    <div className="atlas-card">
+      <button
+        aria-label="Add a component"
+        className="atlas-press"
+        onClick={onAdd}
+        style={{
+          width: "100%",
+          aspectRatio: shape === "logos" ? "1" : shape === "mobile" ? "0.74" : "1.45",
+          borderRadius: wide ? 28 : 20,
+          border: "none",
+          background: C.card,
+          display: "grid",
+          placeItems: "center",
+          cursor: "pointer",
+          padding: 0,
+          fontFamily: FONT,
+        }}
+      >
+        <span style={{ width: 52, height: 52, borderRadius: 999, background: "var(--inv)", display: "grid", placeItems: "center" }}>
+          <Ico name="plus" size={22} color="var(--on-inv)" stroke={2.2} />
+        </span>
+      </button>
+      <div style={{ padding: "12px 4px 0", minWidth: 0 }}>
+        <div style={{ fontSize: 15, fontWeight: W_UI }}>Add</div>
+        <div style={{ fontSize: 13, color: C.faint, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{caption}</div>
+      </div>
+    </div>
+  );
+}
 
 /** Press and hold a card: everything you can do with it, in the dark menu. */
 function CardMenu({

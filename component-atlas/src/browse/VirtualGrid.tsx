@@ -13,9 +13,11 @@ type Props<T> = {
   rowGap: number;
   keyOf: (it: T) => string;
   render: (it: T, index: number) => ReactNode;
+  /** One more card after the last one (the Add card). */
+  tail?: ReactNode;
 };
 
-export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf, render }: Props<T>) {
+export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf, render, tail }: Props<T>) {
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
@@ -24,7 +26,8 @@ export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf,
 
   const cols = Math.max(1, Math.floor((width + colGap) / (minCol + colGap)));
   const rowH = (cardH || 340) + rowGap;
-  const rows = Math.ceil(items.length / cols);
+  const count = items.length + (tail ? 1 : 0);
+  const rows = Math.ceil(count / cols);
 
   // width of the grid → columns
   useLayoutEffect(() => {
@@ -44,7 +47,7 @@ export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf,
     ro.observe(el);
     if (el.offsetHeight) setCardH(el.offsetHeight);
     return () => ro.disconnect();
-  }, [range.start, cols, items.length]);
+  }, [range.start, cols, count]);
 
   // which rows are near the screen
   useEffect(() => {
@@ -75,7 +78,9 @@ export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf,
   }, [scroller, rowH, rows]);
 
   const first = range.start * cols;
-  const slice = items.slice(first, Math.max(first, range.end * cols));
+  const last = Math.max(first, range.end * cols);
+  const slice = items.slice(first, last);
+  const showTail = tail && items.length >= first && items.length < last;
 
   return (
     <div ref={box} style={{ position: "relative", height: rows ? rows * rowH - rowGap : 0 }}>
@@ -96,6 +101,7 @@ export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf,
         {slice.map((it, i) => (
           <div key={keyOf(it)}>{render(it, first + i)}</div>
         ))}
+        {showTail && <div key="__tail">{tail}</div>}
       </div>
     </div>
   );

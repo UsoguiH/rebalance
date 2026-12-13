@@ -148,6 +148,15 @@ export async function boot() {
       await db.setMeta("extra:real-v1", true);
       if (added.length) toast("Real components", "Duolingo, Phantom, Revolut and Cash App. The demo ones are gone.", "info");
     }
+    // once: the nameless, pictureless "Untitled component" you asked to have removed
+    if (!(await db.getMeta<boolean>("extra:untitled-v1"))) {
+      const gone = state.items.filter((i) => i.name === "Untitled component").map((i) => i.id);
+      if (gone.length) {
+        deleteItems(gone);
+        dropFromKits(new Set(gone));
+      }
+      await db.setMeta("extra:untitled-v1", true);
+    }
     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
     setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
   } catch (e) {
