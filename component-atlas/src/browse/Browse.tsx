@@ -355,7 +355,7 @@ function TopBar({
       if (idle && "cancelIdleCallback" in window) cancelIdleCallback(idle);
     };
   }, []);
-  // then again 5 seconds after each time he is back in the logo; while the header is covered (a
+  // then again 4 seconds after each time he is back in the logo; while the header is covered (a
   // component open, a sheet up) or the app is in the background he waits, so nothing runs unseen
   const again = useRef(0);
   const playAgain = useCallback(() => {
@@ -365,7 +365,7 @@ function TopBar({
       if (document.hidden || overlayOpen()) again.current = window.setTimeout(go, 1000);
       else setMarkPlay((n) => n + 1);
     };
-    again.current = window.setTimeout(go, 3600); // he takes about 1.4s to load: the logo rests about 5s
+    again.current = window.setTimeout(go, 2700); // he takes about 1.4s to load: the logo rests about 4s
   }, []);
   useEffect(() => () => clearTimeout(again.current), []);
   return (

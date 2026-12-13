@@ -28,7 +28,7 @@ export function Mark({ size = 20 }: { size?: number }) {
 /**
  * The mark in the top bar, alive: Buddy comes out of it (he jumps, the diamond melts into his eyes,
  * he spins, gets dizzy, shakes it off, hops) and melts back into it. A little after the app
- * opens, then again 5 seconds after each time he becomes the logo, and on every tap. He plays in a small transparent frame laid exactly over the mark,
+ * opens, then again 4 seconds after each time he becomes the logo, and on every tap. He plays in a small transparent frame laid exactly over the mark,
  * loaded only when he is needed, so the app's start is not slowed by him.
  */
 export function LiveMark({ size = 26, play, onDone }: { size?: number; play: number; onDone?: () => void }) {
