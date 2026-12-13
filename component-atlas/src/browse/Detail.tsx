@@ -78,22 +78,21 @@ function Page({ item }: { item: Item }) {
       transition={{ duration: 0.18, ease: "easeOut" }}
       style={{ position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
-      <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "0 0 40px" }}>
+      <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}
         <div
           style={{
             display: "flex",
             flexDirection: wide ? "row" : "column",
-            // on a phone the stage runs edge to edge: no margin and no ring around it
-            gap: wide ? 6 : 10,
-            padding: wide ? 6 : 0,
-            borderRadius: wide ? 40 : 0,
-            background: wide ? C.stage : "none",
-            boxShadow: wide ? "inset 0 0 0 1px rgba(0,0,0,0.035)" : "none",
+            // one rounded box: the stage is its own colour (no ring inside it), the panel sits in it
+            gap: 6,
+            padding: 6,
+            borderRadius: wide ? 40 : 30,
+            background: C.stage,
             height: wide ? "min(780px, calc(100vh - 56px))" : undefined,
           }}
         >
-          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 0, overflow: "hidden" }}>
+          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
@@ -157,7 +156,7 @@ function Page({ item }: { item: Item }) {
                 animate={{ width: wide ? 300 : "auto", opacity: 1 }}
                 exit={{ width: 0, opacity: 0 }}
                 transition={{ type: "spring", stiffness: 520, damping: 44 }}
-                style={{ flex: "none", overflow: wide ? "hidden" : "visible", margin: wide ? 0 : "0 10px" }}
+                style={{ flex: "none", overflow: wide ? "hidden" : "visible" }}
               >
                 <Panel item={item} wide={wide} bg={bg} setBg={setBg} device={device} setDevice={setDevice} size={size} setSize={setSize} frame={frame} setFrame={setFrame} onHide={() => setPanel(false)} />
               </motion.div>
@@ -165,7 +164,7 @@ function Page({ item }: { item: Item }) {
           </AnimatePresence>
         </div>
 
-        <div className="atlas-rise-in" style={{ padding: wide ? 0 : "0 10px" }}>
+        <div className="atlas-rise-in">
           <Details item={item} wide={wide} />
         </div>
       </div>
@@ -282,7 +281,7 @@ function Stage({
   const covered = hold ? !settled : !ready;
 
   return (
-    <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
+    <div ref={box} style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
       {room && (
       <div
         key={device}
@@ -333,7 +332,7 @@ function CodeView({ item, files, wide }: { item: Item; files: SourceFile[] | nul
   const lines = useMemo(() => highlight(cur?.code ?? ""), [cur]);
   const file = list.length > 1 ? `${list.length} files` : (cur?.path.split("/").pop() ?? "");
   return (
-    <div style={{ position: "absolute", inset: 0, background: C.stage, padding: wide ? "68px 18px 18px" : "60px 8px 8px" }}>
+    <div style={{ position: "absolute", inset: 0, padding: wide ? "68px 18px 18px" : "60px 8px 8px" }}>
       <div style={{ height: "100%", borderRadius: wide ? 24 : 18, background: "var(--surface)", boxShadow: "var(--ring)", display: "flex", flexDirection: "column", overflow: "hidden" }}>
         <div style={{ display: "flex", alignItems: "center", gap: 10, height: 50, padding: "0 10px 0 18px", borderBottom: `1px solid ${C.line}`, flex: "none" }}>
           <span style={{ fontFamily: MONO, fontSize: 13, color: C.sub, flex: 1, minWidth: 0, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{file}</span>
@@ -448,7 +447,7 @@ function Panel({
   const rooms = useMemo(() => allRooms().all, [custom]); // eslint-disable-line react-hooks/exhaustive-deps
   const roomOptions = [...rooms.map((r) => ({ id: r.id, label: r.name })), { id: LOBBY_ID, label: "Unsorted" }];
   return (
-    <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "var(--surface)", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
+    <div style={{ width: wide ? 300 : "auto", height: "100%", borderRadius: wide ? 34 : 24, background: "var(--bg)", padding: wide ? "20px 18px 18px" : "18px 14px 14px", display: "flex", flexDirection: "column", boxSizing: "border-box" }}>
       <div style={{ display: "flex", alignItems: "center", gap: 8, marginBottom: 16 }}>
         <div style={{ flex: 1, minWidth: 0, fontSize: 18, fontWeight: W_UI, letterSpacing: -0.3, overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{item.name}</div>
         {wide && (
