@@ -92,7 +92,7 @@ function Page({ item }: { item: Item }) {
             height: wide ? "min(780px, calc(100vh - 56px))" : undefined,
           }}
         >
-          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(68vh, 620px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
+          <div style={{ position: "relative", flex: wide ? 1 : "none", minWidth: 0, height: wide ? "100%" : "min(80vh, 760px)", borderRadius: wide ? 34 : 24, overflow: "hidden" }}>
             <AnimatePresence mode="wait" initial={false}>
               {tab === "preview" ? (
                 <motion.div key="p" initial={{ opacity: 0 }} animate={{ opacity: 1 }} exit={{ opacity: 0 }} transition={{ duration: 0.1 }} style={{ position: "absolute", inset: 0 }}>
@@ -262,7 +262,9 @@ function Stage({
   const vp = POSTER_DIMS[device];
   const bezel = frame && (device === "mobile" || device === "tablet") ? (device === "mobile" ? 10 : 12) : 0;
   const top = wide ? 70 : 60;
-  const fit = room ? Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 96) / (vp.h + bezel * 2), 1) : 0;
+    // on a phone the preview gets the most room: just clear of the buttons under it
+  const below = wide ? 96 : 70;
+  const fit = room ? Math.min((room.w - (wide ? 48 : 28)) / (vp.w + bezel * 2), (room.h - top - below) / (vp.h + bezel * 2), 1) : 0;
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : device === "square" ? 28 : 12;
   const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
@@ -281,7 +283,7 @@ function Stage({
   const covered = hold ? !settled : !ready;
 
   return (
-    <div ref={box} style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
+    <div ref={box} style={{ position: "absolute", inset: 0, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: below - 32 }}>
       {room && (
       <div
         key={device}

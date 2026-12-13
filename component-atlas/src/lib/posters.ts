@@ -9,6 +9,7 @@ import { allCode, getSource } from "./source";
 import type { Item, Viewport } from "../types";
 import { cores, isLite } from "./perf";
 import { videoIdOf, videoPoster } from "./media";
+import { PREBAKED } from "./prebaked";
 
 export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
   mobile: { w: 390, h: 844 },
@@ -20,7 +21,7 @@ export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
 const OUT_W: Record<Viewport, number> = { mobile: 520, tablet: 640, desktop: 960, square: 560 };
 // fast mode: half-size pictures, a shorter wait, one at a time
 const outW = (v: Viewport) => (isLite() ? OUT_W[v] / 2 : OUT_W[v]);
-const settleMs = () => (isLite() ? 900 : 1300); // let entrance animations finish before the shutter
+const settleMs = () => (isLite() ? 900 : 1300); // the longest wait for entrance animations to finish
 const concurrency = () => (isLite() ? 1 : Math.max(1, Math.min(3, cores - 2)));
 const VERSION = "v5";
 
@@ -84,9 +85,19 @@ export function requestPoster(item: Item, bg: PreviewBg, priority = 0) {
   }
   if (queued.has(key)) return;
   queued.add(key);
-  queue.push({ key, item, bg, priority });
-  pump();
+  // a picture already made (or shipped with the app) is read at once: it never waits in line
+  // behind pictures still being made
+  void saved(item, bg).then((found) => {
+    if (found) {
+      queued.delete(key);
+      cache.set(key, { url: URL.createObjectURL(found.blob), crop: found.crop });
+      return notify(key);
+    }
+    queue.push({ key, item, bg, priority });
+    pump();
+  });
 }
+const saved = async (item: Item, bg: PreviewBg) => (await readBlob(keyOf(item, bg))) ?? (await baked(item, bg));
 
 // While the user drags, scrolls or zooms, no new shoot starts: the frame budget is theirs.
 let quietAt = 0;
@@ -176,15 +187,25 @@ function pump() {
 }
 
 async function run(job: Job) {
-  const stored = await readBlob(job.key);
+  const stored = await saved(job.item, job.bg);
   if (stored?.blob) {
     cache.set(job.key, { url: URL.createObjectURL(stored.blob), crop: stored.crop });
     return notify(job.key);
   }
   try {
-    const shot = await shoot(job.item, job.bg);
+    let early: Stored | null = null;
+    const shot = await shoot(job.item, job.bg, (first) => {
+      // the quick picture shows at once; the final one replaces it if the screen changed after
+      early = first;
+      cache.set(job.key, { url: URL.createObjectURL(first.blob), crop: first.crop });
+      notify(job.key);
+    });
     if (shot) {
-      cache.set(job.key, { url: URL.createObjectURL(shot.blob), crop: shot.crop });
+      if (shot !== early) {
+        const prev = cache.get(job.key)?.url;
+        cache.set(job.key, { url: URL.createObjectURL(shot.blob), crop: shot.crop });
+        if (prev) setTimeout(() => URL.revokeObjectURL(prev), 5000);
+      }
       writeBlob(job.key, shot);
     } else cache.set(job.key, { url: null, failed: true });
   } catch {
@@ -193,8 +214,23 @@ async function run(job: Job) {
   notify(job.key);
 }
 
+/** A component the app ships with has its picture in the app already: fetched, then kept like any other. */
+async function baked(item: Item, bg: PreviewBg): Promise<Stored | null> {
+  const crop = PREBAKED[`${item.hash}:${item.viewport}:${bg}`];
+  if (!crop) return null;
+  try {
+    const r = await fetch(`posters/${item.hash}-${item.viewport}-${bg}.webp`);
+    if (!r.ok) return null;
+    const value = { blob: await r.blob(), crop };
+    writeBlob(keyOf(item, bg), value);
+    return value;
+  } catch {
+    return null;
+  }
+}
+
 let seq = 0;
-async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
+async function shoot(item: Item, bg: PreviewBg, early?: (s: Stored) => void): Promise<Stored | null> {
   const dims = POSTER_DIMS[item.viewport];
   const src = await getSource(item.id);
   // a video's picture is one of its own frames (a page snapshot can't see inside a video)
@@ -240,18 +276,78 @@ async function shoot(item: Item, bg: PreviewBg): Promise<Stored | null> {
   try {
     const ok = await ready;
     if (!ok) return null;
-    await new Promise((r) => setTimeout(r, settleMs()));
     const doc = frame.contentDocument;
     if (!doc) return null;
-    // full-screen designs keep the whole screen; only small widgets are cropped to themselves
-    let crop = item.layout === "full" ? null : contentBox(doc, dims.w, dims.h);
-    // a logo's card is square: grow the crop to a square around it so nothing gets cut off
-    if (crop && item.viewport === "square") crop = squareAround(crop, dims.w, dims.h);
-    const blob = await rasterise(doc, dims.w, dims.h, outW(item.viewport), crop);
-    return blob ? { blob, crop: crop ?? { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
+    const snap = async (): Promise<Stored | null> => {
+      // full-screen designs keep the whole screen; only small widgets are cropped to themselves
+      let crop = item.layout === "full" ? null : contentBox(doc, dims.w, dims.h);
+      // a logo's card is square: grow the crop to a square around it so nothing gets cut off
+      if (crop && item.viewport === "square") crop = squareAround(crop, dims.w, dims.h);
+      const blob = await rasterise(doc, dims.w, dims.h, outW(item.viewport), crop);
+      return blob ? { blob, crop: crop ?? { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
+    };
+    const max = settleMs();
+    const t0 = performance.now();
+    const w = watch(doc);
+    try {
+      await w.still(max);
+      let shot = await snap();
+      const at = performance.now();
+      // still before the usual wait was over: show this picture now, then look once more at the
+      // usual time, because some screens sit unchanged for a moment and then animate in
+      if (early && shot && at - t0 < max) {
+        early(shot);
+        await new Promise((r) => setTimeout(r, Math.max(0, max - (performance.now() - t0))));
+        if (w.changedSince(at)) shot = (await snap()) ?? shot;
+      }
+      return shot;
+    } finally {
+      w.stop();
+    }
   } finally {
     frame.remove();
   }
+}
+
+/**
+ * Watches a frame for movement, so the shutter can go as soon as the screen is still instead of
+ * after a fixed wait: most screens are still within a few hundred milliseconds. Moving means the
+ * page is still changing (Framer Motion writes styles every frame), a CSS animation that ends is
+ * still playing, or a picture or font is still loading. Endless loops never stop, so `max` caps it.
+ */
+function watch(doc: Document) {
+  const QUIET = 140;
+  const t0 = performance.now();
+  let last = t0;
+  const mo = new MutationObserver(() => (last = performance.now()));
+  mo.observe(doc, { subtree: true, childList: true, attributes: true, characterData: true });
+  const busy = () => {
+    const anims = doc.getAnimations ? doc.getAnimations() : [];
+    if (anims.some((a) => a.playState === "running" && Number.isFinite(Number(a.effect?.getComputedTiming().endTime)))) return true;
+    if (Array.from(doc.images).some((i) => !i.complete)) return true;
+    return doc.fonts?.status === "loading";
+  };
+  // the frame's own animation frames: a screen only counts as still once they have been running
+  let frames = 0;
+  const win = doc.defaultView;
+  const count = () => {
+    frames++;
+    if (frames < 8) win?.requestAnimationFrame(count);
+  };
+  win?.requestAnimationFrame(count);
+  return {
+    still: (max: number) =>
+      new Promise<void>((done) => {
+        const tick = () => {
+          const now = performance.now();
+          if (now - t0 >= max || (frames >= 8 && now - last >= QUIET && !busy())) return done();
+          setTimeout(tick, 40);
+        };
+        setTimeout(tick, QUIET);
+      }),
+    changedSince: (t: number) => last > t || busy(),
+    stop: () => mo.disconnect(),
+  };
 }
 
 type Box = { x: number; y: number; w: number; h: number };
