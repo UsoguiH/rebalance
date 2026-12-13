@@ -126,6 +126,13 @@ export async function boot(seed: () => Promise<Draft[]>) {
       await db.setMeta("seeded", true);
       set({ seeded: true });
     }
+    // components that arrived after your first visit: added once each, newest first
+    if (!(await db.getMeta<boolean>("extra:buddy-logo"))) {
+      const { buddyLogo } = await import("../extras/buddy");
+      const { added } = addItems([buddyLogo()], { silent: true });
+      await db.setMeta("extra:buddy-logo", true);
+      if (added.length) toast("New in Logos", "Buddy logo comes alive", "info");
+    }
   } catch (e) {
     console.error(e);
     set({ ready: true, seeded: true });
