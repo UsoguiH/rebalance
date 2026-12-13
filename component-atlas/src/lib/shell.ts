@@ -19,8 +19,20 @@ function atRest() {
   return !!scroller && scroller.scrollTop === 0;
 }
 
-/** A small still of a picture on screen: sharp enough for a few hundred milliseconds, tiny to keep. */
+/** A small still of a picture on screen: sharp enough for a few hundred milliseconds, tiny to keep.
+ *  Each picture is shrunk once: saving the copy again reuses it. */
+const shrunk = new Map<string, string>();
 function shrink(img: HTMLImageElement, cssWidth: number) {
+  const key = img.src + "@" + Math.round(cssWidth);
+  let still = shrunk.get(key);
+  if (still === undefined) {
+    still = encode(img, cssWidth);
+    if (shrunk.size > 60) shrunk.clear();
+    shrunk.set(key, still);
+  }
+  return still;
+}
+function encode(img: HTMLImageElement, cssWidth: number) {
   try {
     const w = Math.min(img.naturalWidth, Math.round(cssWidth * Math.min(devicePixelRatio || 1, 2)));
     const h = Math.round((img.naturalHeight * w) / img.naturalWidth);
@@ -35,11 +47,34 @@ function shrink(img: HTMLImageElement, cssWidth: number) {
   }
 }
 
+/** Pictures on screen that have no still yet. */
+function unshrunk() {
+  return [...document.querySelectorAll<HTMLImageElement>("#app img")].filter((img) => {
+    const r = img.getBoundingClientRect();
+    return r.bottom > 0 && r.top < innerHeight && r.width > 0 && img.complete && img.naturalWidth && !img.src.startsWith("data:") && !shrunk.has(img.src + "@" + Math.round(r.width));
+  });
+}
+const idle = () => new Promise<IdleDeadline | null>((res) => ("requestIdleCallback" in window ? requestIdleCallback(res, { timeout: 4000 }) : setTimeout(() => res(null), 300)));
+
+/** The calm way: one picture per idle moment (a still costs a few tens of ms on a phone), then the copy. */
+async function saveShellSoon() {
+  for (let n = 0; n < 40; n++) {
+    const d = await idle();
+    if (!atRest()) return;
+    const next = unshrunk()[0];
+    if (!next) break;
+    if (d && d.timeRemaining() < 12) continue; // not enough quiet right now
+    shrink(next, next.getBoundingClientRect().width);
+  }
+  await idle();
+  saveShell();
+}
+
 export function saveShell() {
   try {
     if (!atRest()) return;
     const root = document.getElementById("app");
-    if (!root || root.querySelector(".atlas-intro, .tw-on") || root.classList.contains("atlas-intro")) return; // mid-intro: next time
+    if (!root || root.querySelector(".atlas-intro, .tw-ov, .tw-hide, .in-sheen") || root.classList.contains("atlas-intro")) return; // mid-intro: next time
     const copy = root.cloneNode(true) as HTMLElement;
     // pictures on screen come along as small stills, so the copy shows them from the first frame
     const live = [...root.querySelectorAll("img")];
@@ -76,7 +111,7 @@ export function saveShell() {
 
 /** Keep the copy fresh: after the start page settles, and when the page is put away. */
 export function keepShell() {
-  const soon = () => ("requestIdleCallback" in window ? requestIdleCallback(() => saveShell(), { timeout: 2500 }) : setTimeout(saveShell, 1200));
+  const soon = () => void saveShellSoon();
   setTimeout(soon, 1500);
   setTimeout(soon, 6000); // posters and counts have certainly arrived by now
   addEventListener("visibilitychange", () => document.visibilityState === "hidden" && saveShell());

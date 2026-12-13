@@ -12,6 +12,13 @@
         var t = localStorage.getItem("atlas.theme");
         if (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("atlas-dark");
       } catch (e) {}
+      // fast mode, decided here (same test as src/lib/perf.ts) and not later by the app: switching it
+      // on mid-intro would swap the intro's animations for their light versions and replay them
+      try {
+        var n = navigator, c = n.connection || {}, l = localStorage.getItem("atlas.lite");
+        var weak = (n.deviceMemory || 8) <= 4 || (n.hardwareConcurrency || 4) <= 4 || !!c.saveData || /(^|-)2g$/.test(c.effectiveType || "") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (l === null ? weak : l === "1") document.documentElement.classList.add("atlas-lite");
+      } catch (e) {}
     </script>
     <style>
       html { background: #fff; }
@@ -21,31 +28,39 @@
       .atlas-shell.sk { animation: atlas-shell-in .18s cubic-bezier(.2,0,0,1) both; }
       @keyframes atlas-shell-in { from { opacity: 0; transform: translateY(6px); } }
 
-      /* ---- the intro: under a second, never in the way (taps work from the first frame) ----
-         Rules are !important so they play even in fast mode, which otherwise stops animations. */
-      html .atlas-intro [data-intro="mark"] rect { transform-box: fill-box; transform-origin: 50% 100%; animation: in-drop .5s cubic-bezier(.34,1.56,.64,1) both !important; }
+      /* ---- the intro: about a second, never in the way (taps work from the first frame) ----
+         Everything moves on the compositor (transform, opacity, filter), so it stays smooth while the
+         app is still being built underneath. Rules are !important so they play even in fast mode. */
+      html .atlas-intro [data-intro="mark"] rect { transform-box: fill-box; transform-origin: 50% 100%; animation: in-drop .56s cubic-bezier(.34,1.56,.64,1) both !important; }
       html .atlas-intro [data-intro="mark"] rect:nth-child(2) { animation-delay: .07s !important; }
       html .atlas-intro [data-intro="mark"] rect:nth-child(3) { animation-delay: .14s !important; }
-      html .atlas-intro [data-intro="mark"] rect:nth-child(4) { transform-origin: 50% 50%; animation: in-shelf .42s cubic-bezier(.2,.8,.2,1) both !important; }
-      @keyframes in-drop { from { opacity: 0; transform: translateY(-14px) scale(.6); } 60% { opacity: 1; } }
+      html .atlas-intro [data-intro="mark"] rect:nth-child(4) { transform-origin: 50% 50%; animation: in-shelf .5s cubic-bezier(.2,.8,.2,1) both !important; }
+      @keyframes in-drop { from { opacity: 0; transform: translateY(-16px) scale(.5) rotate(-12deg); } 55% { opacity: 1; } }
       @keyframes in-shelf { from { transform: scaleX(0); } }
-      html .atlas-intro [data-intro="pop"] { animation: in-pop .46s cubic-bezier(.34,1.56,.64,1) .12s both !important; }
-      @keyframes in-pop { from { opacity: 0; transform: scale(.82); } }
-      html .atlas-intro [data-intro="pill"] { transform-origin: 0 50%; animation: in-pill .5s cubic-bezier(.2,.8,.2,1) .04s both !important; }
-      @keyframes in-pill { from { opacity: 0; transform: scaleX(.6); } }
-      html .atlas-intro [data-intro="rise"] { animation: in-rise .5s cubic-bezier(.2,.8,.2,1) .34s both !important; }
-      @keyframes in-rise { from { opacity: 0; transform: translateY(10px); } }
-      html .atlas-intro [data-intro="card"] { animation: in-card .64s cubic-bezier(.2,.8,.2,1) both !important; animation-delay: calc(.36s + var(--i, 0) * .07s) !important; }
-      @keyframes in-card { from { opacity: 0; transform: translateY(26px) scale(.94); filter: blur(6px); } 70% { filter: blur(0); } }
+      html .atlas-intro [data-intro="pop"] { animation: in-pop .5s cubic-bezier(.34,1.56,.64,1) .14s both !important; }
+      @keyframes in-pop { from { opacity: 0; transform: scale(.6); filter: blur(4px); } 60% { filter: blur(0); } }
+      html .atlas-intro [data-intro="pill"] { transform-origin: 0 50%; animation: in-pill .56s cubic-bezier(.2,.9,.1,1) .04s both !important; }
+      @keyframes in-pill { from { opacity: 0; transform: scaleX(.35) scaleY(.8); } 40% { opacity: 1; } }
+      html .atlas-intro [data-intro="rise"] { animation: in-rise .56s cubic-bezier(.2,.9,.1,1) .3s both !important; }
+      @keyframes in-rise { from { opacity: 0; transform: translateY(14px); filter: blur(4px); } }
+      /* cards tip up out of the page in a diagonal wave, then a light runs over them */
+      html .atlas-intro [data-intro="card"] { transform-origin: 50% 100%; animation: in-card .72s cubic-bezier(.16,.9,.12,1) both !important; animation-delay: var(--in-d, .3s) !important; }
+      @keyframes in-card { from { opacity: 0; transform: perspective(900px) translateY(46px) rotateX(28deg) scale(.88); filter: blur(10px); } 35% { opacity: 1; } 65% { filter: blur(0); } }
       html.atlas-lite .atlas-intro [data-intro="card"] { animation-name: in-card-lite !important; }
-      @keyframes in-card-lite { from { opacity: 0; transform: translateY(26px) scale(.94); } }
-      /* typewriter: the line is uncovered letter by letter, a caret riding its edge */
-      html .atlas-intro [data-intro="after"]:not(.tw-done) { opacity: 0 !important; }
-      html .atlas-intro [data-intro="after"].tw-done { opacity: 1; transition: opacity .28s ease !important; }
-      .tw-on { position: relative; }
-      .tw-on::after { content: ""; position: absolute; left: var(--tw-x, 0); top: 12%; bottom: 8%; width: 2px; border-radius: 1px; background: var(--ink, #111); }
-      .tw-hold::after { animation: tw-blink .5s steps(1) 2 !important; }
-      @keyframes tw-blink { 50% { opacity: 0; } }
+      @keyframes in-card-lite { from { opacity: 0; transform: perspective(900px) translateY(46px) rotateX(28deg) scale(.88); } 35% { opacity: 1; } }
+      html .in-sheen { position: absolute; inset: -10% -60%; z-index: 3; pointer-events: none; background: linear-gradient(100deg, transparent 38%, rgba(255,255,255,.34) 50%, transparent 62%); transform: translateX(-100%); animation: in-sheen .72s cubic-bezier(.4,0,.2,1) both !important; animation-delay: var(--in-d, .6s) !important; }
+      @keyframes in-sheen { to { transform: translateX(100%); } }
+      /* typewriter: each letter rises out of a soft blur just behind a gliding caret */
+      .tw-hide { -webkit-text-fill-color: transparent !important; }
+      .tw-ov { position: absolute; left: 0; top: 0; width: 0; height: 0; overflow: visible; pointer-events: none; -webkit-text-fill-color: currentColor; }
+      .tw-l { position: absolute; white-space: pre; line-height: normal; -webkit-text-fill-color: currentColor; }
+      html .tw-l { animation: tw-in .5s cubic-bezier(.2,.9,.1,1) both !important; animation-delay: var(--d) !important; }
+      @keyframes tw-in { from { opacity: 0; transform: translateY(.5em) scale(.7); filter: blur(5px); } 45% { opacity: 1; } 70% { filter: blur(0); } }
+      html.atlas-lite .tw-l { animation-name: tw-in-lite !important; }
+      @keyframes tw-in-lite { from { opacity: 0; transform: translateY(.5em) scale(.7); } 45% { opacity: 1; } }
+      .tw-caret { position: absolute; left: 0; top: 0; width: 2px; border-radius: 2px; background: currentColor; box-shadow: 0 0 10px currentColor; opacity: 0; will-change: transform, opacity; }
+      html .tw-after { animation: tw-after .42s cubic-bezier(.34,1.56,.64,1) both !important; animation-delay: var(--d) !important; }
+      @keyframes tw-after { from { opacity: 0; transform: translateY(4px) scale(.6); } }
       .sk-bar { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; max-width: 1360px; margin: 0 auto; box-sizing: border-box; }
       .sk-search { flex: 1; height: 40px; border-radius: 999px; background: var(--raised, #f1f1f1); }
       .sk-menu { width: 40px; height: 40px; display: grid; place-items: center; }
@@ -67,68 +82,122 @@
     <div id="root"></div>
     <script>
       // The intro. Plays on whatever page is on screen first: the copied start page, or the live
-      // app on a first start. Text is uncovered by clipping (no letters are added or removed),
-      // so nothing moves and the app's own text is never touched.
+      // app on a first start. It only adds things on top (letters, carets, a light) and takes them
+      // away again; the page's own text is hidden for the moment, never changed. All movement is
+      // CSS or Web Animations, worked out once at the start: nothing is redrawn by script per frame.
       window.__atlasIntro = function (root) {
         window.__atlasIntroEnd = 0;
         if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
-        var W = innerWidth, H = innerHeight, t0 = performance.now();
+        var W = innerWidth, H = innerHeight, t0 = performance.now(), added = [], hidden = [], moved = [];
         var seen = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W; };
-        root.classList.add("atlas-intro");
-        var cards = [].filter.call(root.querySelectorAll('[data-intro="card"]'), seen);
-        cards.forEach(function (c, i) { c.style.setProperty("--i", i); });
+        // cards: a diagonal wave from the top left, then a light over each picture
+        var cards = [].filter.call(root.querySelectorAll('[data-intro="card"]'), seen), cardAt = new Map(), lastCard = 0;
+        if (cards.length) {
+          var r0 = cards[0].getBoundingClientRect();
+          cards.forEach(function (c) {
+            var r = c.getBoundingClientRect();
+            var d = 280 + Math.min(360, Math.max(0, (r.top - r0.top) / r.height) * 90 + Math.max(0, (r.left - r0.left) / r.width) * 60);
+            cardAt.set(c, d); lastCard = Math.max(lastCard, d);
+            c.style.setProperty("--in-d", d + "ms");
+            var pic = c.querySelector("[data-poster]");
+            if (pic && pic.querySelector("img")) {
+              var sh = document.createElement("span");
+              sh.className = "in-sheen"; sh.style.setProperty("--in-d", d + 300 + "ms");
+              pic.appendChild(sh); added.push(sh);
+            }
+          });
+        }
         // lines in reading order: header, warehouse list column by column, then card titles
-        var CH = 17, GAP = 26, lines = [], at = 60, cardTitle = 0;
+        var CH = 14, GAP = 24, LETTERS = 900, lines = [], at = 80, count = 0;
         [].forEach.call(root.querySelectorAll("[data-type]"), function (el) {
           if (!seen(el)) return;
           var node = el.firstChild;
           if (!node || node.nodeType !== 3 || !node.data.trim()) return;
-          var n = node.data.length;
           var card = el.closest('[data-intro="card"]'), start;
-          if (card) start = 420 + Math.max(0, cards.indexOf(card)) * 70 + 140 + cardTitle++ * 10;
+          if (card) start = (cardAt.get(card) || 300) + 260;
           else { start = at; at += GAP; }
-          lines.push({ el: el, node: node, n: n, start: start, after: el.nextElementSibling && el.nextElementSibling.getAttribute("data-intro") === "after" ? el.nextElementSibling : null, done: false });
+          var next = el.nextElementSibling;
+          lines.push({ el: el, node: node, n: node.data.length, start: start, caret: el.getAttribute("data-type") !== "plain", after: next && next.getAttribute("data-intro") === "after" ? next : null });
+          el.classList.add("tw-hide"); hidden.push(el);
+          if (next && next.getAttribute("data-intro") === "after") { next.style.opacity = "0"; hidden.push(next); }
         });
-        // measured as it types, so a font that arrives mid-intro still lines up
-        var range = document.createRange();
-        var paint = function (l, k) {
-          var x = 0;
-          if (k > 0) { range.setStart(l.node, 0); range.setEnd(l.node, Math.min(k, l.n)); x = range.getBoundingClientRect().right - l.el.getBoundingClientRect().left; }
-          l.el.style.clipPath = k >= l.n ? "" : "inset(-4px calc(100% - " + (x + 3) + "px) -6px -4px)";
-          l.el.style.setProperty("--tw-x", x + 0.5 + "px");
-        };
-        lines.forEach(function (l) { l.el.classList.add("tw-on"); paint(l, 0); l.el.style.visibility = "hidden"; });
-        var last = lines.reduce(function (m, l) { return Math.max(m, l.start + l.n * CH); }, 0);
-        // the line that finishes last keeps its caret for two blinks
-        var final = lines.reduce(function (m, l) { return !m || l.start + l.n * CH >= m.start + m.n * CH ? l : m; }, null);
-        var end = Math.max(last + 120, 420 + cards.length * 70 + 640);
-        window.__atlasIntroEnd = t0 + end;
-        var tick = function () {
-          var t = performance.now() - t0, busy = false;
+        var typed = function (l) { return l.start + l.n * CH; };
+        var last = lines.reduce(function (m, l) { return Math.max(m, typed(l)); }, 0);
+        var final = lines.reduce(function (m, l) { return l.caret && (!m || typed(l) >= typed(m)) ? l : m; }, null);
+        var end = Math.max(last + 600, lastCard + 1020);
+        window.__atlasIntroEnd = t0 + end + 120; // the letters are cleared a few frames after the end
+        // letters are measured where the page put them, once the typeface is in (a short wait at most)
+        var build = function () {
+          var now = performance.now() - t0, range = document.createRange();
           lines.forEach(function (l) {
-            if (l.done) return;
-            if (t < l.start) { busy = true; return; }
-            l.el.style.visibility = "";
-            var k = Math.min(l.n, Math.floor((t - l.start) / CH) + 1);
-            paint(l, k);
-            if (k >= l.n) {
-              l.done = true;
-              if (l.after) l.after.classList.add("tw-done");
-              // the caret lingers on the last line for two blinks, then goes
-              if (l === final) { l.el.classList.add("tw-hold"); setTimeout(function () { l.el.classList.remove("tw-on", "tw-hold"); }, 520); }
-              else l.el.classList.remove("tw-on");
-            } else busy = true;
+            var el = l.el, box = el.getBoundingClientRect(), cs = getComputedStyle(el);
+            if (cs.position === "static") { el.style.position = "relative"; moved.push(el); }
+            // in the line's own space: if it is mid-animation (scaled, moved), that is taken back out
+            var sx = el.offsetWidth ? box.width / el.offsetWidth : 1, sy = el.offsetHeight ? box.height / el.offsetHeight : 1;
+            var ov = document.createElement("span");
+            ov.className = "tw-ov"; ov.setAttribute("aria-hidden", "true");
+            var frames = [], h = 0, y0 = 0;
+            for (var i = 0; i < l.n; i++) {
+              range.setStart(l.node, i); range.setEnd(l.node, i + 1);
+              var r = range.getClientRects()[0];
+              if (!r) continue;
+              var ch = l.node.data[i], x = (r.left - box.left) / sx - el.clientLeft, y = (r.top - box.top) / sy - el.clientTop, rh = r.height / sy;
+              if (!h) { h = rh; y0 = y; }
+              frames.push({ transform: "translate(" + ((r.right - box.left) / sx - el.clientLeft + 1).toFixed(1) + "px," + (y + rh * 0.14).toFixed(1) + "px)", offset: (i + 1) / l.n });
+              if (!ch.trim() || count > LETTERS) continue;
+              count++;
+              var s = document.createElement("span");
+              s.className = "tw-l"; s.textContent = ch;
+              s.style.cssText = "left:" + x + "px;top:" + y + "px;--d:" + (l.start + i * CH - now) + "ms";
+              ov.appendChild(s);
+            }
+            if (count > LETTERS) { el.classList.remove("tw-hide"); if (l.after) l.after.style.opacity = ""; return; } // a very long page: the rest just appears
+            el.appendChild(ov); added.push(ov);
+            var dur = l.n * CH, delay = l.start - now;
+            if (l.after) {
+              l.after.style.opacity = "";
+              l.after.classList.add("tw-after");
+              l.after.style.setProperty("--d", l.start + dur - now - 40 + "ms");
+            }
+            // lists ripple in without a caret: a dozen at once would only flicker
+            if (!l.caret) return;
+            // the caret glides along the line as it types, then fades (the last line blinks twice first)
+            var c = document.createElement("span");
+            c.className = "tw-caret"; c.style.height = (h * 0.72).toFixed(1) + "px";
+            ov.appendChild(c);
+            frames.unshift({ transform: "translate(0px," + (y0 + h * 0.14).toFixed(1) + "px)", offset: 0 });
+            c.animate(frames, { duration: dur, delay: delay, easing: "linear", fill: "both" });
+            var tail = l === final ? [{ opacity: 1 }, { opacity: 1, offset: 0.2 }, { opacity: 0, offset: 0.21 }, { opacity: 0, offset: 0.4 }, { opacity: 1, offset: 0.41 }, { opacity: 1, offset: 0.6 }, { opacity: 0, offset: 0.61 }, { opacity: 0 }] : [{ opacity: 1 }, { opacity: 0 }];
+            c.animate([{ opacity: 0 }, { opacity: 1 }], { duration: 60, delay: delay, fill: "forwards" }).finished.then(function () {
+              c.animate(tail, { duration: l === final ? 560 : 180, delay: Math.max(0, l.start + dur - (performance.now() - t0)), fill: "forwards" });
+            }, function () {});
           });
-          if (busy || t < end) requestAnimationFrame(tick);
-          else finish();
         };
-        var finish = function () {
+        // the page's own text back, as it always was: drawn first underneath the letters (which sit
+        // exactly on it), and only a few frames later are the letters taken away, so no frame is blank
+        var unveil = function (now) {
+          hidden.forEach(function (e) { e.classList.remove("tw-hide"); e.style.opacity = ""; });
+          lines.forEach(function (l) { if (l.after) { l.after.classList.remove("tw-after"); l.after.style.removeProperty("--d"); } });
+          var clear = function () {
+            added.forEach(function (e) { e.remove(); });
+            moved.forEach(function (e) { e.style.position = ""; });
+          };
+          if (now) clear(); else setTimeout(clear, 90);
+        };
+        var built = false, fontsIn = !document.fonts || document.fonts.status === "loaded";
+        var go = function () { if (!built && root.isConnected) { built = true; build(); } };
+        if (fontsIn) go(); // measured before anything moves
+        root.classList.add("atlas-intro");
+        if (!fontsIn) {
+          // measured with a stand-in typeface: when the real one lands, the letters would sit wrong
+          document.fonts.ready.then(function () { if (built) unveil(true); else go(); });
+          setTimeout(go, 280);
+        }
+        setTimeout(function () {
           root.classList.remove("atlas-intro");
-          lines.forEach(function (l) { l.el.style.clipPath = ""; l.el.style.visibility = ""; if (!l.el.classList.contains("tw-hold")) l.el.classList.remove("tw-on"); });
-          [].forEach.call(root.querySelectorAll(".tw-done"), function (e) { e.classList.remove("tw-done"); });
-          cards.forEach(function (c) { c.style.removeProperty("--i"); });
-        };
-        requestAnimationFrame(tick);
+          unveil();
+          cards.forEach(function (c) { c.style.removeProperty("--in-d"); });
+        }, end);
       };
     </script>
     <script>

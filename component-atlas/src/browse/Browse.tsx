@@ -31,8 +31,9 @@ import {
   useUi,
 } from "../lib/ui";
 import { holdPosters, usePoster, warmPosters } from "../lib/posters";
-import { tailwindFor } from "../lib/tailwind";
-import { allCode, getSource } from "../lib/source";
+import { getSource } from "../lib/source";
+import { takeOff } from "../lib/flight";
+import { introPlaying, stills } from "../lib/intro";
 import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
@@ -168,10 +169,12 @@ export function Browse() {
     const out = tags.length
       ? onPlatform.filter((i) => tags.every((t) => i.tags.includes(t)))
       : [...onPlatform];
-    if (sort === "latest") out.sort((a, b) => b.createdAt - a.createdAt);
+    // ties are broken by id, so the order is the same on every start (items added together share a time)
+    const byId = (a: Item, b: Item) => (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+    if (sort === "latest") out.sort((a, b) => b.createdAt - a.createdAt || byId(a, b));
     else if (sort === "opened")
-      out.sort((a, b) => b.openedAt - a.openedAt || b.createdAt - a.createdAt);
-    else out.sort((a, b) => a.name.localeCompare(b.name));
+      out.sort((a, b) => b.openedAt - a.openedAt || b.createdAt - a.createdAt || byId(a, b));
+    else out.sort((a, b) => a.name.localeCompare(b.name) || byId(a, b));
     return out;
   }, [onPlatform, tags, sort]);
 
@@ -560,7 +563,7 @@ function Directory({
                   key={d.id}
                   style={{ minWidth: wide ? 0 : 150, flex: "none" }}
                 >
-                  <div data-type style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
+                  <div data-type="plain" style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
                     {d.id === "custom" ? "Your warehouses" : d.name}
                   </div>
                   <div
@@ -728,7 +731,7 @@ function DirLink({
         gap: 6,
       }}
     >
-      <span data-type>{label}</span>
+      <span data-type="plain">{label}</span>
       {count !== undefined && (
         <span data-intro="after" style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
           {count}
@@ -1207,6 +1210,8 @@ const ScreenCard = memo(function ScreenCard({
     return () => io.disconnect();
   }, []);
   const poster = usePoster(seen ? item : undefined, bg, 1);
+  // until its own picture is read, a card shows the one from the start page copy (no blank flash)
+  const pic = poster.url ?? stills.get(item.id) ?? null;
   // live play: hover a moment on a computer, or the play button on a phone
   const [live, setLive] = useState(false);
   const hoverT = useRef(0);
@@ -1216,13 +1221,19 @@ const ScreenCard = memo(function ScreenCard({
   useEffect(() => () => clearTimeout(hoverT.current), []);
   const mobile = item.viewport === "mobile";
   const logo = item.viewport === "square"; // a plain square: no device, no play
-  const open = () => setUi({ fullId: item.id });
+  const open = () => {
+    takeOff(item.id, ref.current?.querySelector<HTMLElement>("[data-poster]") ?? null);
+    setUi({ fullId: item.id });
+  };
+  // cards that are there from the start were brought in by the intro: they never rise again
+  const [still] = useState(introPlaying);
 
   return (
     <div
       ref={ref}
-      className="atlas-card"
+      className={still ? "atlas-card atlas-still" : "atlas-card"}
       data-intro="card"
+      data-card={item.id}
       style={{ animationDelay: `${Math.min(index, 8) * 12}ms` }}
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
@@ -1245,7 +1256,7 @@ const ScreenCard = memo(function ScreenCard({
         aria-label={`Open ${item.name}`}
         className="atlas-press"
         onPointerDown={(e) => {
-          getSource(item.id).then((s) => tailwindFor(allCode(s))); // warm the page up before the finger lifts
+          void getSource(item.id); // read the code before the finger lifts
           if (e.button !== 0) return;
           const x = e.clientX,
             y = e.clientY;
@@ -1293,6 +1304,7 @@ const ScreenCard = memo(function ScreenCard({
         }}
       >
         <div
+          data-poster
           style={{
             transform: hover ? "scale(1.025)" : "none",
             transition: "transform .25s cubic-bezier(.2,0,0,1)",
@@ -1300,7 +1312,7 @@ const ScreenCard = memo(function ScreenCard({
             aspectRatio: logo ? "1 / 1" : mobile ? "390 / 844" : "1280 / 800",
             borderRadius: logo ? (wide ? 24 : 18) : mobile ? (wide ? 26 : 16) : 10,
             overflow: "hidden",
-            background: poster.url
+            background: pic
               ? "var(--well)"
               : "var(--placeholder)",
             boxShadow:
@@ -1308,9 +1320,9 @@ const ScreenCard = memo(function ScreenCard({
             position: "relative",
           }}
         >
-          {poster.url ? (
+          {pic ? (
             <img
-              src={poster.url}
+              src={pic}
               alt=""
               draggable={false}
               loading="lazy"

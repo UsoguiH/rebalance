@@ -14,7 +14,7 @@ export const weakDevice =
   /(^|-)2g$/.test(nav.connection?.effectiveType ?? "") ||
   (typeof matchMedia !== "undefined" && matchMedia("(prefers-reduced-motion: reduce)").matches);
 
-const KEY = "atlas.lite";
+const KEY = "atlas.lite"; // index.html applies the same choice before the first paint
 let lite = (() => {
   try {
     const v = localStorage.getItem(KEY);

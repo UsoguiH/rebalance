@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
 import { setUi, useUi } from "../lib/ui";
@@ -13,6 +13,7 @@ import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
 import { J, type JName } from "../ui/icons";
 import { PlayPause } from "../ui/pika";
+import { flyBack, land } from "../lib/flight";
 
 // One component's page:
 //   a big grey stage with Preview / Code on top and replay · save · open below,
@@ -26,12 +27,23 @@ type Tab = "preview" | "code";
 export function Detail() {
   const id = useUi((u) => u.fullId);
   const item = useStore((s) => s.items.find((i) => i.id === id));
+  const now = useRef(id);
+  now.current = id;
   useEffect(() => {
     if (!id) return;
-    markOpened(id);
     const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setUi({ fullId: null }));
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
+  }, [id]);
+  // closing: the picture flies back into its card; "recently opened" is noted once it has landed,
+  // so the grid isn't redrawn mid-flight
+  useLayoutEffect(() => {
+    if (!id) return;
+    return () => {
+      const screen = document.querySelector<HTMLElement>("[data-stage-screen]");
+      if (!now.current && screen) flyBack(id, screen, parseFloat(getComputedStyle(screen).borderTopLeftRadius) || 0);
+      setTimeout(() => markOpened(id), 480);
+    };
   }, [id]);
   return <AnimatePresence>{item && <Page key="detail" item={item} />}</AnimatePresence>;
 }
@@ -61,17 +73,13 @@ function Page({ item }: { item: Item }) {
     <motion.div
       initial={{ opacity: 0 }}
       animate={{ opacity: 1 }}
-      exit={{ opacity: 0 }}
-      transition={{ duration: 0.12 }}
+      exit={{ opacity: 0, transition: { duration: 0.16 } }}
+      transition={{ duration: 0.18, ease: "easeOut" }}
       style={{ position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}
-        <motion.div
-          initial={{ y: 12, scale: 0.985, opacity: 0 }}
-          animate={{ y: 0, scale: 1, opacity: 1 }}
-          exit={{ y: 8, opacity: 0, transition: { duration: 0.1 } }}
-          transition={{ type: "spring", stiffness: 600, damping: 42 }}
+        <div
           style={{
             display: "flex",
             flexDirection: wide ? "row" : "column",
@@ -153,11 +161,11 @@ function Page({ item }: { item: Item }) {
               </motion.div>
             )}
           </AnimatePresence>
-        </motion.div>
+        </div>
 
-        <motion.div initial={{ y: 16, opacity: 0 }} animate={{ y: 0, opacity: 1 }} transition={{ type: "spring", stiffness: 500, damping: 42, delay: 0.03 }}>
+        <div className="atlas-rise-in">
           <Details item={item} wide={wide} />
-        </motion.div>
+        </div>
       </div>
     </motion.div>
   );
@@ -195,26 +203,42 @@ function Stage({
 }) {
   const frameEl = useRef<HTMLIFrameElement>(null);
   const box = useRef<HTMLDivElement>(null);
-  const [room, setRoom] = useState({ w: 600, h: 600 });
+  const deviceEl = useRef<HTMLDivElement>(null);
+  const screenEl = useRef<HTMLDivElement>(null);
+  const [room, setRoom] = useState<{ w: number; h: number } | null>(null);
+  // the live preview is heavy (its own React, Tailwind, the component itself): it starts only
+  // once the page has finished coming in, and the picture holds the place until then
+  const [go, setGo] = useState(false);
+  const [flew, setFlew] = useState(false);
   const [css, setCss] = useState<string | null>(null);
   const [ready, setReady] = useState(false);
   const token = useMemo(() => "detail" + Math.random().toString(36).slice(2), [item.id, run]); // eslint-disable-line react-hooks/exhaustive-deps
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const el = box.current;
     if (!el) return;
+    setRoom({ w: el.clientWidth, h: el.clientHeight }); // measured before the first paint: no jump
     const ro = new ResizeObserver(() => setRoom({ w: el.clientWidth, h: el.clientHeight }));
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  const measured = room !== null;
+  useLayoutEffect(() => {
+    if (!measured || !screenEl.current) return;
+    const ms = land(item.id, screenEl.current, deviceEl.current, parseFloat(getComputedStyle(screenEl.current).borderTopLeftRadius) || 0);
+    if (ms) setFlew(true);
+    // wait for the flight (or the fade) to finish, then one more frame, before the heavy work
+    const t = setTimeout(() => requestAnimationFrame(() => setGo(true)), ms ? ms + 20 : 200);
+    return () => clearTimeout(t);
+  }, [measured]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     let on = true;
     setCss(null);
-    if (files) Promise.all([tailwindFor(allCode({ id: item.id, files })), compilerReady]).then(([c]) => on && setCss(c));
+    if (files && go) Promise.all([tailwindFor(allCode({ id: item.id, files })), compilerReady]).then(([c]) => on && setCss(c));
     return () => {
       on = false;
     };
-  }, [files]); // eslint-disable-line react-hooks/exhaustive-deps
+  }, [files, go]); // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
     setReady(false);
     const on = (e: MessageEvent) => {
@@ -232,7 +256,7 @@ function Stage({
   const vp = POSTER_DIMS[device];
   const bezel = frame && (device === "mobile" || device === "tablet") ? (device === "mobile" ? 10 : 12) : 0;
   const top = wide ? 70 : 60;
-  const fit = Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 96) / (vp.h + bezel * 2), 1);
+  const fit = room ? Math.min((room.w - 48) / (vp.w + bezel * 2), (room.h - top - 96) / (vp.h + bezel * 2), 1) : 0;
   const s = Math.max(0.1, fit * (size / 100));
   const radius = device === "mobile" ? 46 : device === "tablet" ? 26 : device === "square" ? 28 : 12;
   const srcDoc = useMemo(() => (css === null || !files ? "" : buildSrcDoc(item, files, { bg, css, token })), [item, files, bg, css, token]);
@@ -244,11 +268,11 @@ function Stage({
 
   return (
     <div ref={box} style={{ position: "absolute", inset: 0, background: C.stage, display: "grid", placeItems: "center", paddingTop: top - 36, paddingBottom: 64 }}>
-      <motion.div
+      {room && (
+      <div
         key={device}
-        initial={{ scale: 0.97, opacity: 0 }}
-        animate={{ scale: 1, opacity: 1 }}
-        transition={{ type: "spring", stiffness: 600, damping: 40 }}
+        ref={deviceEl}
+        className={flew ? undefined : "atlas-pop-in"}
         style={{
           width: (vp.w + bezel * 2) * s,
           height: (vp.h + bezel * 2) * s,
@@ -259,7 +283,7 @@ function Stage({
           transition: "width .35s cubic-bezier(.2,0,0,1), height .35s cubic-bezier(.2,0,0,1)",
         }}
       >
-        <div style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : device === "square" ? 28 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
+        <div ref={screenEl} data-stage-screen style={{ position: "relative", width: vp.w * s, height: vp.h * s, borderRadius: (bezel ? radius : device === "desktop" ? 10 : device === "square" ? 28 : 18) * s, overflow: "hidden", background: bg === "light" ? "#fff" : "#0b0d14" }}>
           {srcDoc && (
             <iframe
               ref={frameEl}
@@ -279,7 +303,8 @@ function Stage({
             </div>
           )}
         </div>
-      </motion.div>
+      </div>
+      )}
     </div>
   );
 }
@@ -579,6 +604,12 @@ function SliderRow({ label, value, min, max, unit, onChange }: { label: string; 
 }
 
 // ---------- details under the stage ----------
+// written by hand: the first Intl date format of a session costs a noticeable moment on a phone
+const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
+const day = (t: number) => {
+  const d = new Date(t);
+  return `${d.getDate()} ${MONTHS[d.getMonth()]} ${d.getFullYear()}`;
+};
 function Details({ item, wide }: { item: Item; wide: boolean }) {
   const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
   const remove = () => {
@@ -612,7 +643,7 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
           {fact("Warehouse", room)}
           {fact("Type", kindLabel(item.kind))}
           {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : item.viewport === "square" ? "Logo" : "Desktop")}
-          {fact("Added", new Date(item.createdAt).toLocaleDateString(undefined, { day: "numeric", month: "short", year: "numeric" }))}
+          {fact("Added", day(item.createdAt))}
           {fact("Copied", `${item.uses} time${item.uses === 1 ? "" : "s"}`)}
           <button onClick={remove} style={{ marginTop: 10, display: "flex", alignItems: "center", gap: 6, border: "none", background: "none", padding: "6px 0", color: "#d4342c", fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}>
             <Ico name="trash" size={16} color="#d4342c" /> Delete component
