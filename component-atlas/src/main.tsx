@@ -48,22 +48,19 @@ function draw() {
       <App />
     </StrictMode>,
   );
-  // first start (no copy yet): the intro plays on the live page as soon as it is drawn.
-  // Cards drawn until it is over stay still afterwards (the intro already brought them in).
-  const calm = () => (win.__atlasCalm = Math.max(win.__atlasIntroEnd ?? 0, performance.now()) + 300);
-  if (!fromCopy) requestAnimationFrame(() => requestAnimationFrame(() => (intro()?.(mount), calm())));
-  else calm();
+  // the first page is simply there: cards drawn in the next moments don't rise in
+  win.__atlasCalm = performance.now() + 400;
   if (shell) handOver(shell, fromCopy, mount);
   setTimeout(() => html.classList.remove("atlas-snap"), 900);
   keepShell();
 }
 
-/** The copy steps aside once the live page shows the same pictures (or after a short wait). */
+/** The start page steps aside once the live page shows the same pictures (or after a short wait). */
 function handOver(shell: HTMLElement, fromCopy: boolean, mount: HTMLElement) {
   const want = fromCopy ? shell.querySelectorAll("img").length : 0;
   const start = performance.now();
-  // the live page matches the copy (same pictures, same order, nothing rises again); a short
-  // cross-fade covers the frame the browser needs to draw text it is showing for the first time
+  // the live page matches the copy (same pictures, same order, nothing rises); from the outline,
+  // the shimmering shapes turn into the real ones. A short cross-fade either way.
   const go = () => {
     shell.style.transition = "opacity .16s linear";
     shell.style.opacity = "0";
@@ -71,20 +68,15 @@ function handOver(shell: HTMLElement, fromCopy: boolean, mount: HTMLElement) {
   };
   let frames = 0;
   const check = () => {
-    // the copy is showing the intro: it stays until the intro has played out
-    const introEnd = win.__atlasIntroEnd ?? 0;
-    if (performance.now() < introEnd || !mount.firstElementChild) return requestAnimationFrame(check);
+    if (!mount.firstElementChild) return requestAnimationFrame(check);
     const shown = [...mount.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth).length;
     // ...and the live page has had a few frames to settle underneath
-    if (++frames >= 4 && (shown >= want || performance.now() - Math.max(start, introEnd) > 700)) return go();
+    if (++frames >= 4 && (shown >= want || performance.now() - start > 700)) return go();
     requestAnimationFrame(check);
   };
   requestAnimationFrame(check);
 }
-type IntroWindow = Window & { __atlasIntro?: (root: Element) => void; __atlasIntroEnd?: number; __atlasCalm?: number };
-const win = window as IntroWindow;
+const win = window as Window & { __atlasCalm?: number };
 win.__atlasCalm = Infinity;
-/** The intro lives in index.html, so it can play before this code has even arrived. */
-const intro = () => win.__atlasIntro;
 const stop = subscribe(draw);
 draw();

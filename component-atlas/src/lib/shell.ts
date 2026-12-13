@@ -8,8 +8,6 @@ import { getUi } from "./ui";
 const KEY = "atlas.shell";
 const MAX = 300_000; // characters: a start page is far smaller; anything bigger isn't worth keeping
 
-/** The app's own script: a new version of the app never shows an old copy. */
-const build = () => document.querySelector('script[type="module"][src]')?.getAttribute("src") ?? "";
 
 function atRest() {
   const u = getUi();
@@ -74,7 +72,7 @@ export function saveShell() {
   try {
     if (!atRest()) return;
     const root = document.getElementById("app");
-    if (!root || root.querySelector(".atlas-intro, .tw-ov, .tw-hide, .in-sheen") || root.classList.contains("atlas-intro")) return; // mid-intro: next time
+    if (!root) return;
     const copy = root.cloneNode(true) as HTMLElement;
     // pictures on screen come along as small stills, so the copy shows them from the first frame
     const live = [...root.querySelectorAll("img")];
@@ -103,7 +101,7 @@ export function saveShell() {
     copy.querySelectorAll("iframe,script,video,audio,canvas,[data-atlas-skip]").forEach((e) => e.remove());
     const html = copy.innerHTML;
     if (html.length > MAX) return;
-    localStorage.setItem(KEY, JSON.stringify({ v: build(), w: innerWidth, h: innerHeight, html }));
+    localStorage.setItem(KEY, JSON.stringify({ w: innerWidth, h: innerHeight, html }));
   } catch {
     /* storage full or blocked: the next start is simply a little less instant */
   }

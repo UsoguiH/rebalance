@@ -1,8 +1,8 @@
-// The start of the app: index.html plays the intro, main.tsx says when it is over.
+// The start of the app. main.tsx says when it is over.
 type W = Window & { __atlasCalm?: number };
 
-/** True while the start is still playing: cards drawn now arrived with the intro and never rise again. */
-export const introPlaying = () => performance.now() < ((window as W).__atlasCalm ?? 0);
+/** True while the app is starting: cards drawn now are part of the first page and never rise. */
+export const starting = () => performance.now() < ((window as W).__atlasCalm ?? 0);
 
 /** Pictures from the start page copy, by item id: cards show them until their own are read. */
 export const stills = new Map<string, string>();

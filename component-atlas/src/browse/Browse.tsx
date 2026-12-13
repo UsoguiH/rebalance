@@ -33,7 +33,7 @@ import {
 import { holdPosters, usePoster, warmPosters } from "../lib/posters";
 import { getSource } from "../lib/source";
 import { takeOff } from "../lib/flight";
-import { introPlaying, stills } from "../lib/intro";
+import { starting, stills } from "../lib/intro";
 import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { Mark } from "./Mark";
@@ -372,7 +372,6 @@ function TopBar({
             <button
               onClick={openSearch}
               aria-label="Search"
-              data-intro="pill"
               style={{
                 width: wide ? "min(360px, 100%)" : "100%",
                 height: wide ? 42 : 40,
@@ -390,7 +389,7 @@ function TopBar({
               }}
             >
               <Ico name="search" size={18} color="var(--ink)" />
-              <span data-type style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <span style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {wide ? `Search ${platform === "mobile" ? "mobile" : "web"} components…` : "Search"}
               </span>
               {wide && (
@@ -401,11 +400,10 @@ function TopBar({
             </button>
           }
         </div>
-        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} intro="pop" />
+        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} />
         <motion.button
           whileTap={{ scale: 0.96 }}
           onClick={onAdd}
-          data-intro="pop"
           style={{
             height: 40,
             padding: "0 16px 0 12px",
@@ -435,17 +433,14 @@ function IconBtn({
   label,
   onClick,
   active,
-  intro,
 }: {
   name: string;
   label: string;
   onClick: () => void;
   active?: boolean;
-  intro?: string;
 }) {
   return (
     <button
-      data-intro={intro}
       aria-label={label}
       title={label}
       onClick={onClick}
@@ -507,10 +502,9 @@ function Directory({
           cursor: "pointer",
         }}
       >
-        <span data-type>Warehouses</span>
-        <span data-intro="after" style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
+        <span>Warehouses</span>
+        <span style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
         <span
-          data-intro="pop"
           style={{
             height: 26,
             padding: "0 10px 0 8px",
@@ -563,7 +557,7 @@ function Directory({
                   key={d.id}
                   style={{ minWidth: wide ? 0 : 150, flex: "none" }}
                 >
-                  <div data-type="plain" style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
+                  <div style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
                     {d.id === "custom" ? "Your warehouses" : d.name}
                   </div>
                   <div
@@ -731,9 +725,9 @@ function DirLink({
         gap: 6,
       }}
     >
-      <span data-type="plain">{label}</span>
+      <span>{label}</span>
       {count !== undefined && (
-        <span data-intro="after" style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
+        <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
           {count}
         </span>
       )}
@@ -946,7 +940,7 @@ function Toolbar({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div data-intro="rise" style={{ position: "relative", marginBottom: wide ? 24 : 16 }}>
+    <div style={{ position: "relative", marginBottom: wide ? 24 : 16 }}>
       <div
         style={{
           display: "flex",
@@ -1225,14 +1219,18 @@ const ScreenCard = memo(function ScreenCard({
     takeOff(item.id, ref.current?.querySelector<HTMLElement>("[data-poster]") ?? null);
     setUi({ fullId: item.id });
   };
-  // cards that are there from the start were brought in by the intro: they never rise again
-  const [still] = useState(introPlaying);
+  // cards that are there from the start are simply there, like the rest of the page (no rise)
+  const [still] = useState(starting);
+  const [shown, setShown] = useState(false);
+  // a picture there from the first moment (the start page copy) just shows; one that arrives later
+  // fades in, and until then the frame it will appear in shimmers
+  const [hadPic] = useState(() => !!pic);
+  const waiting = !poster.failed && !(pic && (shown || hadPic));
 
   return (
     <div
       ref={ref}
       className={still ? "atlas-card atlas-still" : "atlas-card"}
-      data-intro="card"
       data-card={item.id}
       style={{ animationDelay: `${Math.min(index, 8) * 12}ms` }}
       onPointerEnter={(e) => {
@@ -1305,6 +1303,7 @@ const ScreenCard = memo(function ScreenCard({
       >
         <div
           data-poster
+          className={waiting ? "atlas-shimmer" : undefined}
           style={{
             transform: hover ? "scale(1.025)" : "none",
             transition: "transform .25s cubic-bezier(.2,0,0,1)",
@@ -1312,9 +1311,7 @@ const ScreenCard = memo(function ScreenCard({
             aspectRatio: logo ? "1 / 1" : mobile ? "390 / 844" : "1280 / 800",
             borderRadius: logo ? (wide ? 24 : 18) : mobile ? (wide ? 26 : 16) : 10,
             overflow: "hidden",
-            background: pic
-              ? "var(--well)"
-              : "var(--placeholder)",
+            background: waiting ? "var(--placeholder)" : "var(--well)",
             boxShadow:
               "var(--poster-ring)",
             position: "relative",
@@ -1326,6 +1323,7 @@ const ScreenCard = memo(function ScreenCard({
               alt=""
               draggable={false}
               loading="lazy"
+              onLoad={() => setShown(true)}
               style={{
                 position: "absolute",
                 inset: 0,
@@ -1333,9 +1331,12 @@ const ScreenCard = memo(function ScreenCard({
                 height: "100%",
                 objectFit: "cover",
                 objectPosition: "50% 0%",
+                // the picture fades in where its frame already is
+                opacity: shown || hadPic ? 1 : 0,
+                transition: hadPic ? undefined : "opacity .2s ease-out",
               }}
             />
-          ) : (
+          ) : poster.failed ? (
             <div
               style={{
                 position: "absolute",
@@ -1351,7 +1352,7 @@ const ScreenCard = memo(function ScreenCard({
             >
               {item.name}
             </div>
-          )}
+          ) : null}
           {live && <LiveThumb item={item} bg={bg} onStop={() => setLive(false)} />}
         </div>
         {touchOnly && poster.url && !logo && (
@@ -1448,12 +1449,10 @@ const ScreenCard = memo(function ScreenCard({
             overflow: "hidden",
             textOverflow: "ellipsis",
           }}
-          data-type
         >
           {item.name}
         </div>
         <div
-          data-intro="after"
           style={{
             fontSize: 13,
             color: C.faint,
