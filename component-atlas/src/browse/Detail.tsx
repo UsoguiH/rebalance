@@ -1,14 +1,15 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
-import { setUi, useUi } from "../lib/ui";
+import { getUi, openKitSheet, setUi, useUi } from "../lib/ui";
+import { useKits } from "../lib/kits";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "../lib/actions";
 import { isVideoItem } from "../lib/media";
 import { LOBBY_ID } from "../rooms";
-import { FONT, useWide, W_UI } from "../ui/kit";
+import { FONT, Glyph, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
@@ -32,7 +33,7 @@ export function Detail() {
   now.current = id;
   useEffect(() => {
     if (!id) return;
-    const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), setUi({ fullId: null }));
+    const k = (e: KeyboardEvent) => e.key === "Escape" && !getUi().kitSheet && (e.stopImmediatePropagation(), setUi({ fullId: null }));
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
   }, [id]);
@@ -139,6 +140,7 @@ function Page({ item }: { item: Item }) {
                 </motion.button>
                 )}
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
+                <KitBtn id={item.id} />
                 {item.viewport === "square" || isVideoItem(item) ? (
                   <StageBtn label="Download" onClick={() => (isVideoItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
                 ) : (
@@ -670,7 +672,13 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-function StageBtn({ name, label, onClick, on, outline }: { name: JName; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
+/** In a kit already: the button is green, like Save. */
+function KitBtn({ id }: { id: string }) {
+  const inKits = useKits().some((k) => k.items.includes(id));
+  return <StageBtn label="Add to kit" onClick={() => openKitSheet({ kind: "pick", item: id })} glyph="layers" on={inKits} />;
+}
+
+function StageBtn({ name, glyph, label, onClick, on, outline }: { name?: JName; glyph?: string; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.88 }}
@@ -680,7 +688,7 @@ function StageBtn({ name, label, onClick, on, outline }: { name: JName; label: s
       onClick={onClick}
       style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--surface)", boxShadow: "var(--ring), 0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      <J name={name} size={22} outline={outline} />
+      {glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
     </motion.button>
   );
 }

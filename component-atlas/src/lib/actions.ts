@@ -1,5 +1,6 @@
-import type { Item } from "../types";
-import { addItems, allRooms, markUsed, toast } from "./store";
+import type { Item, Source } from "../types";
+import { kitFlows, type Kit } from "./kits";
+import { addItems, allRooms, getState, markUsed, toast } from "./store";
 import { allCode, copyText, getSource, peekSource } from "./source";
 import { copyLogo, downloadLogo, logoFile } from "./logos";
 import { guidedText } from "./guide";
@@ -120,4 +121,67 @@ export async function addVideos(videos: PickedVideo[], room: string, names: stri
     });
   }
   return addItems(drafts);
+}
+
+// ---------- kits ----------
+
+/** One prompt for a whole app: every screen of the kit, flow by flow, with its code. */
+function kitPrompt(kit: Kit, sources: Map<string, Source>) {
+  const items = new Map(getState().items.map((i) => [i.id, i]));
+  const rooms = allRooms().map;
+  const flows = kitFlows(kit, items, (id) => rooms.get(id)?.name ?? "Other");
+  const n = flows.reduce((a, f) => a + f.items.length, 0);
+  const out: string[] = [
+    `I'm building "${kit.name}"${kit.tagline ? ` (${kit.tagline})` : ""}. Below are its ${n} screens from my UI library, grouped into flows in the order a user meets them.`,
+    "Build them inside this project as one app: match our stack, folder structure, design tokens and naming; keep each screen's layout and motion feel (timings, springs, easing); pull shared pieces (buttons, inputs, headers) into common components instead of repeating them; and wire the screens together in this order.",
+    "",
+    "Flows:",
+    ...flows.map((f, i) => `${i + 1}. ${f.name}: ${f.items.map((it) => it.name).join(" → ")}`),
+  ];
+  flows.forEach((f, fi) =>
+    f.items.forEach((it, si) => {
+      const head = `\n## ${fi + 1}.${si + 1} ${f.name} · ${it.name}`;
+      const src = sources.get(it.id);
+      if (isVideoItem(it)) {
+        out.push(head, "This screen is a screen recording (a video), not code: rebuild it from its name and the flow around it, and ask me for a still if you need one.");
+        return;
+      }
+      if (!src) return void out.push(head, "(code not available)");
+      if (it.viewport === "square") {
+        const svg = src.files.find((x) => /^\s*<svg/i.test(x.code));
+        out.push(head, svg ? "The app's logo:\n```svg\n" + svg.code.trim() + "\n```" : "The app's logo is a picture; I'll add the file myself.");
+        return;
+      }
+      out.push(head, ...(it.notes ? [`Notes: ${it.notes}`] : []));
+      for (const file of src.files) out.push(src.files.length > 1 ? file.path : "", "```" + fenceFor(file.path, it.kind), file.code.trimEnd(), "```");
+    }),
+  );
+  return out.filter((l, i, a) => l !== "" || a[i - 1] !== "").join("\n");
+}
+
+/** Read every screen's code ahead of time, so the copy itself happens straight on the tap. */
+export function warmKit(kit: Kit) {
+  for (const id of kit.items) if (!peekSource(id)) void getSource(id).catch(() => {});
+}
+
+export async function copyKitForClaude(kit: Kit) {
+  const sources = new Map<string, Source>();
+  const missing: string[] = [];
+  for (const id of kit.items) {
+    const s = peekSource(id);
+    if (s) sources.set(id, s);
+    else missing.push(id);
+  }
+  for (const id of missing) {
+    try {
+      sources.set(id, await getSource(id));
+    } catch {
+      /* left out */
+    }
+  }
+  if (!kit.items.length) return toast("This kit is empty", "Add screens to it first.", "warn");
+  if (await writeClipboard(kitPrompt(kit, sources))) {
+    kit.items.forEach((id) => getState().items.some((i) => i.id === id) && markUsed(id));
+    toast("Kit copied for Claude", "Paste it into Claude Code to build the whole app.");
+  } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
 }

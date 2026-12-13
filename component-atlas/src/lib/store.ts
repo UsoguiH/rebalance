@@ -6,6 +6,7 @@ import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewpo
 import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
 import { isVideoItem, pruneMedia, wipeMedia } from "./media";
+import { createKit, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
 
 export interface Toast {
   id: number;
@@ -118,6 +119,7 @@ export async function boot(seed: () => Promise<Draft[]>) {
       db.getAll<Room>("rooms"),
       db.getMeta<Settings>("settings"),
       db.getMeta<boolean>("seeded"),
+      loadKits(),
     ]);
     const items = await migrate(stored);
     set({ items, customRooms, settings: { ...state.settings, ...settings }, seeded: !!seeded, ready: true });
@@ -133,6 +135,21 @@ export async function boot(seed: () => Promise<Draft[]>) {
       const { added } = addItems([buddyLogo()], { silent: true });
       await db.setMeta("extra:buddy-logo", true);
       if (added.length) toast("New in Logos", "Buddy logo comes alive", "info");
+    }
+    // one example kit, once: an app's screens from splash to paywall, so Kits isn't an empty page
+    if (!(await db.getMeta<boolean>("extra:starter-kit"))) {
+      await db.setMeta("extra:starter-kit", true);
+      if (!getKits().length) {
+        const pick = (room: string, n: number) =>
+          state.items
+            .filter((i) => i.room === room && i.viewport === "mobile" && !/curtain|reveal/i.test(i.name))
+            .sort((a, b) => (a.id < b.id ? -1 : 1))
+            .slice(0, n)
+            .map((i) => i.id);
+        // (no splash: its picture is taken before its animation draws anything)
+        const ids = [...pick("onboarding", 3), ...pick("auth", 2), ...pick("paywall", 2)];
+        if (ids.length >= 4) createKit({ name: "Starter kit", tagline: "An example app, from welcome to paywall", items: ids });
+      }
     }
     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
     setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
@@ -356,6 +373,7 @@ export interface Backup {
   exportedAt: string;
   rooms: Room[];
   items: Draft[];
+  kits?: Kit[];
 }
 
 export async function exportBackup(items = state.items) {
@@ -364,7 +382,7 @@ export async function exportBackup(items = state.items) {
     const { files: _n, words: _w, ...rest } = i;
     return { ...rest, files: all.get(i.id)?.files ?? [] };
   });
-  const data: Backup = { app: "component-atlas", version: 2, exportedAt: new Date().toISOString(), rooms: state.customRooms, items: full };
+  const data: Backup = { app: "component-atlas", version: 2, exportedAt: new Date().toISOString(), rooms: state.customRooms, items: full, kits: getKits().filter((k) => k.items.some((id) => items.some((i) => i.id === id))) };
   const blob = new Blob([JSON.stringify(data)], { type: "application/json" });
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
@@ -380,11 +398,14 @@ export function importBackup(data: Backup) {
     set({ customRooms: [...state.customRooms, ...newRooms] });
     db.putMany("rooms", newRooms).catch(saveFailed);
   }
-  return addItems(data.items ?? []);
+  const res = addItems(data.items ?? []);
+  mergeKits(data.kits);
+  return res;
 }
 
 export async function wipeAll() {
   set({ items: [], customRooms: [], broken: new Set() });
+  wipeKits();
   await Promise.all([db.clear("items"), db.clear("rooms"), db.clear("code"), wipeMedia()]);
 }
 

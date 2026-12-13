@@ -25,6 +25,7 @@ import {
   enterRoom,
   goHome,
   openAdd,
+  openKitSheet,
   openSearch,
   setUi,
   startBuild,
@@ -44,6 +45,7 @@ import { LiveThumb } from "./LiveThumb";
 // phones and tablets: no hover, so cards get a small play button instead
 const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
+import { KitPage, KitsPage, KitsRow } from "./Kits";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 import { J } from "../ui/icons";
@@ -85,6 +87,7 @@ export function Browse() {
   const screen = useUi((u) => u.screen);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const focusId = useUi((u) => u.focusId);
+  const kitId = useUi((u) => (u.screen === "kit" ? u.kitId : null));
   const savedOnly = useUi(
     (u) => u.screen === "home" && u.collection === "saved",
   );
@@ -149,7 +152,7 @@ export function Browse() {
   useEffect(() => {
     setTags([]);
     scroller.current?.scrollTo({ top: 0 });
-  }, [roomId, savedOnly]);
+  }, [roomId, savedOnly, screen, kitId]);
 
   // the logo warehouse only holds logos: no Mobile / Web to choose between
   const logoRoom = room?.viewport === "square";
@@ -219,6 +222,12 @@ export function Browse() {
       <div
         style={{ maxWidth: 1360, margin: "0 auto", padding: `0 ${pad}px 80px` }}
       >
+        {screen === "kits" ? (
+          <KitsPage wide={wide} />
+        ) : screen === "kit" && kitId ? (
+          <KitPage kitId={kitId} wide={wide} />
+        ) : (
+        <>
         {room ? (
           <RoomHead
             room={room}
@@ -233,7 +242,10 @@ export function Browse() {
             sub={`${scope.length} saved component${scope.length === 1 ? "" : "s"}`}
           />
         ) : (
-          <Directory rooms={rooms} counts={roomCounts} wide={wide} />
+          <>
+            <KitsRow wide={wide} />
+            <Directory rooms={rooms} counts={roomCounts} wide={wide} />
+          </>
         )}
 
         <Toolbar
@@ -287,6 +299,8 @@ export function Browse() {
               />
             )}
           />
+        )}
+        </>
         )}
         <CardMenu menu={menu} inRoom={screen === "room"} onClose={closeMenu} />
         <div style={{ height: wide ? 48 : 32 }} />
@@ -1528,6 +1542,7 @@ function CardMenu({
           icon: "star",
           run: () => toggleFavorite(it.id),
         },
+        { label: "Add to kit", icon: "layers", run: () => openKitSheet({ kind: "pick", item: it.id }) },
         ...(inRoom
           ? []
           : [

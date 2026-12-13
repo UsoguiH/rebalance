@@ -1,8 +1,10 @@
 import { useSyncExternalStore } from "react";
 
-export type Screen = "home" | "room";
+export type Screen = "home" | "room" | "kits" | "kit";
 /** How a shelf is shown: the curved grid, or the bending vertical slider. */
 export type View = "grid" | "slider";
+/** The kit sheets: add one component to kits, make or edit a kit, add screens to a kit. */
+export type KitSheet = null | { kind: "pick"; item: string } | { kind: "edit"; kit?: string; add?: string[] } | { kind: "screens"; kit: string };
 export type Sheet = null | { kind: "build"; edit?: string } | { kind: "add"; room?: string; code?: string };
 
 export interface Ui {
@@ -26,6 +28,9 @@ export interface Ui {
   /** The ☰ menu sheet, and the library insights sheet. */
   menu: boolean;
   insights: boolean;
+  /** The kit being shown (screen "kit"), and the kit sheet that's open. */
+  kitId: string | null;
+  kitSheet: KitSheet;
 }
 export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
 
@@ -37,7 +42,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -70,6 +75,10 @@ export function setView(view: View) {
     /* remembered for this visit only */
   }
 }
+/** Kits: all of them, or one kit's page. */
+export const openKits = () => setUi({ screen: "kits", kitId: null, focusId: null, fullId: null, drawer: false, menu: false, search: false, collection: null, collections: [] });
+export const openKit = (kitId: string) => setUi({ screen: "kit", kitId, focusId: null, fullId: null, drawer: false, menu: false, search: false, sheet: null, kitSheet: null, collection: null, collections: [] });
+export const openKitSheet = (kitSheet: KitSheet) => setUi({ kitSheet, menu: false });
 export const openSearch = () => setUi({ search: true });
 export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
 /** New warehouse: straight to its sheet, no fanfare. */
@@ -77,7 +86,7 @@ export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false,
 export const editRoom = (id: string) => setUi({ sheet: { kind: "build", edit: id }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet);
 
 export const showAlert = (alert: Alert) => setUi({ alert });
 export const closeAlert = () => setUi({ alert: null });

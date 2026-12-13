@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { allRooms, getState, toast, useStore } from "../lib/store";
-import { enterRoom, goHome, openAdd, setUi, startBuild, useUi } from "../lib/ui";
+import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
 import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
@@ -129,7 +129,8 @@ function MenuBody() {
         </motion.button>
       }
     >
-      <div style={{ display: "grid", gridTemplateColumns: "repeat(3, minmax(0, 1fr))", gap: 8 }}>
+      <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
+        <Tile icon="layers" label="Kits" onClick={openKits} />
         <Tile icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} />
         <Tile icon="bookmark" label="Saved" onClick={() => (close(), goHome("saved"))} />
         <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />

@@ -7,6 +7,7 @@ import { Detail } from "./browse/Detail";
 import { InsightsSheet, MenuSheet } from "./browse/Menu";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
+import { KitSheets } from "./browse/Kits";
 import { Toasts } from "./ui/Toasts";
 import { FONT } from "./ui/kit";
 import { useLite } from "./lib/perf";
@@ -132,6 +133,7 @@ export default function App() {
         <MenuSheet />
         <InsightsSheet />
         <Sheets />
+        <KitSheets />
         <Toasts />
       </div>
     </MotionConfig>
