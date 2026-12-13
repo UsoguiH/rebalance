@@ -1,8 +1,7 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion } from "framer-motion";
 import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
-import { getUi, openKitSheet, setUi, useUi } from "../lib/ui";
-import { useKits } from "../lib/kits";
+import { getUi, setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
@@ -140,7 +139,6 @@ function Page({ item }: { item: Item }) {
                 </motion.button>
                 )}
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
-                <KitBtn id={item.id} />
                 {item.viewport === "square" || isVideoItem(item) ? (
                   <StageBtn label="Download" onClick={() => (isVideoItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
                 ) : (
@@ -672,12 +670,6 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-/** In a kit already: the button is green, like Save. */
-function KitBtn({ id }: { id: string }) {
-  const inKits = useKits().some((k) => k.items.includes(id));
-  return <StageBtn label="Add to kit" onClick={() => openKitSheet({ kind: "pick", item: id })} glyph="layers" on={inKits} />;
-}
-
 function StageBtn({ name, glyph, label, onClick, on, outline }: { name?: JName; glyph?: string; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button

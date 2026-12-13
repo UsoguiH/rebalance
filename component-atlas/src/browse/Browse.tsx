@@ -45,7 +45,7 @@ import { LiveThumb } from "./LiveThumb";
 // phones and tablets: no hover, so cards get a small play button instead
 const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 import { DarkMenu, FONT, useWide, type MenuItem, W_UI } from "../ui/kit";
-import { KitPage, KitsPage, KitsRow } from "./Kits";
+import { KitPage, KitsPage } from "./Kits";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 import { J } from "../ui/icons";
@@ -242,10 +242,7 @@ export function Browse() {
             sub={`${scope.length} saved component${scope.length === 1 ? "" : "s"}`}
           />
         ) : (
-          <>
-            <KitsRow wide={wide} />
-            <Directory rooms={rooms} counts={roomCounts} wide={wide} />
-          </>
+          <Directory rooms={rooms} counts={roomCounts} wide={wide} />
         )}
 
         <Toolbar

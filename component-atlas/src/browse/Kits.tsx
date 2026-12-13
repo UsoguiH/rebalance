@@ -148,50 +148,6 @@ function NewKitCard({ hint }: { hint?: boolean }) {
   );
 }
 
-// ---------- on the start page ----------
-
-export function KitsRow({ wide }: { wide: boolean }) {
-  const kits = useKits();
-  const items = useItemMap();
-  return (
-    <section style={{ paddingTop: wide ? 24 : 14 }}>
-      <div style={{ display: "flex", alignItems: "center", gap: 8, padding: "6px 0" }}>
-        <button onClick={openKits} style={{ border: "none", background: "none", padding: 0, display: "flex", alignItems: "center", gap: 8, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, color: C.ink, cursor: "pointer" }}>
-          <span>Kits</span>
-          <span style={{ color: C.faint }}>{kits.length}</span>
-        </button>
-        <span style={{ flex: 1 }} />
-        {kits.length > 0 && (
-          <button onClick={openKits} style={{ border: "none", background: "none", padding: "4px 0", display: "flex", alignItems: "center", gap: 2, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, color: C.sub, cursor: "pointer" }}>
-            See all <Ico name="chevronRight" size={16} color="var(--sub)" />
-          </button>
-        )}
-      </div>
-      <div
-        style={{
-          display: wide ? "grid" : "flex",
-          gridTemplateColumns: wide ? "repeat(auto-fill, minmax(260px, 1fr))" : undefined,
-          gridAutoRows: wide ? "auto" : undefined,
-          gap: wide ? 24 : 14,
-          overflowX: wide ? undefined : "auto",
-          margin: wide ? "12px 0 0" : "10px -16px 0",
-          padding: wide ? 0 : "0 16px 4px",
-          scrollbarWidth: "none",
-        }}
-      >
-        {(wide ? kits.slice(0, 3) : kits.slice(0, 8)).map((k) => (
-          <div key={k.id} style={{ width: wide ? undefined : 250, flex: "none" }}>
-            <KitCard kit={k} items={items} onOpen={() => openKit(k.id)} />
-          </div>
-        ))}
-        <div style={{ width: wide ? undefined : 250, flex: "none" }}>
-          <NewKitCard hint={!kits.length} />
-        </div>
-      </div>
-    </section>
-  );
-}
-
 function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>

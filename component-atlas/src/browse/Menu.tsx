@@ -130,10 +130,10 @@ function MenuBody() {
       }
     >
       <div style={{ display: "grid", gridTemplateColumns: "repeat(2, minmax(0, 1fr))", gap: 8 }}>
-        <Tile icon="layers" label="Kits" onClick={openKits} />
         <Tile icon="folderPlus" label="New warehouse" onClick={() => (close(), startBuild())} />
         <Tile icon="bookmark" label="Saved" onClick={() => (close(), goHome("saved"))} />
         <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />
+        <Tile icon="layers" label="Kits" onClick={openKits} />
       </div>
 
       <div style={{ marginTop: 8 }}>
