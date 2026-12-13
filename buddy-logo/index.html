@@ -165,7 +165,7 @@ const vol = (sy) => 1 / Math.sqrt(sy);
 
 // the logo: a soft diamond, a squircle pinched a touch at the sides (p 2.15) and tilted, its
 // corners rounded by the same liquid filter that later splits it. At rest it breathes a little.
-const LOGO = { R: 0.41, p: 2.15, rot: 0.4, goo: 1 };
+const LOGO = { R: 0.52, p: 2.15, rot: 0.4, goo: 1 };
 const idle = (t) => ({ rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
 const ballAt = () => ({ x: m.x + 0.06 * m.radius, y: m.y - 0.05 * m.radius });
 const logoAt = () => ({ x: m.x + 0.01 * m.radius, y: m.y - 0.01 * m.radius });
