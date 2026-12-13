@@ -73,7 +73,8 @@ button {
 
 /* ---------- colour (light, and dark taken from Mobbin's dark theme values) ----------
    Every screen reads these; html.atlas-dark switches them. Green stays green, no blue. */
-:root {
+:root,
+.atlas-light {
   color-scheme: light;
   --bg: #fff; /* page */
   --surface: #fff; /* panels, sheets, dropdowns, round buttons */
@@ -308,4 +309,11 @@ textarea:focus-visible {
   50% {
     transform: scale(1.015);
   }
+}
+
+/* the preview stage is light grey in both themes, with no dark ring around it */
+html.atlas-dark .atlas-stagebox {
+  background: none !important;
+  padding: 0 !important;
+  box-shadow: none !important;
 }
