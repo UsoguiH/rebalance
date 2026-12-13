@@ -39,7 +39,7 @@ export function saveShell() {
   try {
     if (!atRest()) return;
     const root = document.getElementById("app");
-    if (!root) return;
+    if (!root || root.querySelector(".atlas-intro, .tw-on") || root.classList.contains("atlas-intro")) return; // mid-intro: next time
     const copy = root.cloneNode(true) as HTMLElement;
     // pictures on screen come along as small stills, so the copy shows them from the first frame
     const live = [...root.querySelectorAll("img")];

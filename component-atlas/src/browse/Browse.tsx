@@ -369,6 +369,7 @@ function TopBar({
             <button
               onClick={openSearch}
               aria-label="Search"
+              data-intro="pill"
               style={{
                 width: wide ? "min(360px, 100%)" : "100%",
                 height: wide ? 42 : 40,
@@ -386,7 +387,7 @@ function TopBar({
               }}
             >
               <Ico name="search" size={18} color="var(--ink)" />
-              <span style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
+              <span data-type style={{ flex: 1, minWidth: 0, textAlign: "left", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>
                 {wide ? `Search ${platform === "mobile" ? "mobile" : "web"} components…` : "Search"}
               </span>
               {wide && (
@@ -397,10 +398,11 @@ function TopBar({
             </button>
           }
         </div>
-        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} />
+        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} intro="pop" />
         <motion.button
           whileTap={{ scale: 0.96 }}
           onClick={onAdd}
+          data-intro="pop"
           style={{
             height: 40,
             padding: "0 16px 0 12px",
@@ -430,14 +432,17 @@ function IconBtn({
   label,
   onClick,
   active,
+  intro,
 }: {
   name: string;
   label: string;
   onClick: () => void;
   active?: boolean;
+  intro?: string;
 }) {
   return (
     <button
+      data-intro={intro}
       aria-label={label}
       title={label}
       onClick={onClick}
@@ -499,9 +504,10 @@ function Directory({
           cursor: "pointer",
         }}
       >
-        Warehouses
-        <span style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
+        <span data-type>Warehouses</span>
+        <span data-intro="after" style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
         <span
+          data-intro="pop"
           style={{
             height: 26,
             padding: "0 10px 0 8px",
@@ -554,7 +560,7 @@ function Directory({
                   key={d.id}
                   style={{ minWidth: wide ? 0 : 150, flex: "none" }}
                 >
-                  <div style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
+                  <div data-type style={{ fontSize: 13, color: C.sub, marginBottom: 10 }}>
                     {d.id === "custom" ? "Your warehouses" : d.name}
                   </div>
                   <div
@@ -722,9 +728,9 @@ function DirLink({
         gap: 6,
       }}
     >
-      <span>{label}</span>
+      <span data-type>{label}</span>
       {count !== undefined && (
-        <span style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
+        <span data-intro="after" style={{ fontSize: 12, fontWeight: W_UI, color: C.faint }}>
           {count}
         </span>
       )}
@@ -937,7 +943,7 @@ function Toolbar({
 }) {
   const [open, setOpen] = useState(false);
   return (
-    <div style={{ position: "relative", marginBottom: wide ? 24 : 16 }}>
+    <div data-intro="rise" style={{ position: "relative", marginBottom: wide ? 24 : 16 }}>
       <div
         style={{
           display: "flex",
@@ -1216,6 +1222,7 @@ const ScreenCard = memo(function ScreenCard({
     <div
       ref={ref}
       className="atlas-card"
+      data-intro="card"
       style={{ animationDelay: `${Math.min(index, 8) * 12}ms` }}
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
@@ -1429,10 +1436,12 @@ const ScreenCard = memo(function ScreenCard({
             overflow: "hidden",
             textOverflow: "ellipsis",
           }}
+          data-type
         >
           {item.name}
         </div>
         <div
+          data-intro="after"
           style={{
             fontSize: 13,
             color: C.faint,

@@ -17,8 +17,35 @@
       html { background: #fff; }
       html.atlas-dark { background: #141414; }
       /* the start page, drawn before the app arrives: in at once, with a short soft rise */
-      .atlas-shell { position: fixed; inset: 0; z-index: 900; background: var(--bg, #fff); pointer-events: none; animation: atlas-shell-in .18s cubic-bezier(.2,0,0,1) both; }
+      .atlas-shell { position: fixed; inset: 0; z-index: 900; background: var(--bg, #fff); pointer-events: none; }
+      .atlas-shell.sk { animation: atlas-shell-in .18s cubic-bezier(.2,0,0,1) both; }
       @keyframes atlas-shell-in { from { opacity: 0; transform: translateY(6px); } }
+
+      /* ---- the intro: under a second, never in the way (taps work from the first frame) ----
+         Rules are !important so they play even in fast mode, which otherwise stops animations. */
+      html .atlas-intro [data-intro="mark"] rect { transform-box: fill-box; transform-origin: 50% 100%; animation: in-drop .5s cubic-bezier(.34,1.56,.64,1) both !important; }
+      html .atlas-intro [data-intro="mark"] rect:nth-child(2) { animation-delay: .07s !important; }
+      html .atlas-intro [data-intro="mark"] rect:nth-child(3) { animation-delay: .14s !important; }
+      html .atlas-intro [data-intro="mark"] rect:nth-child(4) { transform-origin: 50% 50%; animation: in-shelf .42s cubic-bezier(.2,.8,.2,1) both !important; }
+      @keyframes in-drop { from { opacity: 0; transform: translateY(-14px) scale(.6); } 60% { opacity: 1; } }
+      @keyframes in-shelf { from { transform: scaleX(0); } }
+      html .atlas-intro [data-intro="pop"] { animation: in-pop .46s cubic-bezier(.34,1.56,.64,1) .12s both !important; }
+      @keyframes in-pop { from { opacity: 0; transform: scale(.82); } }
+      html .atlas-intro [data-intro="pill"] { transform-origin: 0 50%; animation: in-pill .5s cubic-bezier(.2,.8,.2,1) .04s both !important; }
+      @keyframes in-pill { from { opacity: 0; transform: scaleX(.6); } }
+      html .atlas-intro [data-intro="rise"] { animation: in-rise .5s cubic-bezier(.2,.8,.2,1) .34s both !important; }
+      @keyframes in-rise { from { opacity: 0; transform: translateY(10px); } }
+      html .atlas-intro [data-intro="card"] { animation: in-card .64s cubic-bezier(.2,.8,.2,1) both !important; animation-delay: calc(.36s + var(--i, 0) * .07s) !important; }
+      @keyframes in-card { from { opacity: 0; transform: translateY(26px) scale(.94); filter: blur(6px); } 70% { filter: blur(0); } }
+      html.atlas-lite .atlas-intro [data-intro="card"] { animation-name: in-card-lite !important; }
+      @keyframes in-card-lite { from { opacity: 0; transform: translateY(26px) scale(.94); } }
+      /* typewriter: the line is uncovered letter by letter, a caret riding its edge */
+      html .atlas-intro [data-intro="after"]:not(.tw-done) { opacity: 0 !important; }
+      html .atlas-intro [data-intro="after"].tw-done { opacity: 1; transition: opacity .28s ease !important; }
+      .tw-on { position: relative; }
+      .tw-on::after { content: ""; position: absolute; left: var(--tw-x, 0); top: 12%; bottom: 8%; width: 2px; border-radius: 1px; background: var(--ink, #111); }
+      .tw-hold::after { animation: tw-blink .5s steps(1) 2 !important; }
+      @keyframes tw-blink { 50% { opacity: 0; } }
       .sk-bar { display: flex; align-items: center; gap: 12px; height: 60px; padding: 0 16px; max-width: 1360px; margin: 0 auto; box-sizing: border-box; }
       .sk-search { flex: 1; height: 40px; border-radius: 999px; background: var(--raised, #f1f1f1); }
       .sk-menu { width: 40px; height: 40px; display: grid; place-items: center; }
@@ -39,6 +66,72 @@
   <body>
     <div id="root"></div>
     <script>
+      // The intro. Plays on whatever page is on screen first: the copied start page, or the live
+      // app on a first start. Text is uncovered by clipping (no letters are added or removed),
+      // so nothing moves and the app's own text is never touched.
+      window.__atlasIntro = function (root) {
+        window.__atlasIntroEnd = 0;
+        if (!root || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+        var W = innerWidth, H = innerHeight, t0 = performance.now();
+        var seen = function (el) { var r = el.getBoundingClientRect(); return r.width > 0 && r.bottom > 0 && r.top < H && r.right > 0 && r.left < W; };
+        root.classList.add("atlas-intro");
+        var cards = [].filter.call(root.querySelectorAll('[data-intro="card"]'), seen);
+        cards.forEach(function (c, i) { c.style.setProperty("--i", i); });
+        // lines in reading order: header, warehouse list column by column, then card titles
+        var CH = 17, GAP = 26, lines = [], at = 60, cardTitle = 0;
+        [].forEach.call(root.querySelectorAll("[data-type]"), function (el) {
+          if (!seen(el)) return;
+          var node = el.firstChild;
+          if (!node || node.nodeType !== 3 || !node.data.trim()) return;
+          var n = node.data.length;
+          var card = el.closest('[data-intro="card"]'), start;
+          if (card) start = 420 + Math.max(0, cards.indexOf(card)) * 70 + 140 + cardTitle++ * 10;
+          else { start = at; at += GAP; }
+          lines.push({ el: el, node: node, n: n, start: start, after: el.nextElementSibling && el.nextElementSibling.getAttribute("data-intro") === "after" ? el.nextElementSibling : null, done: false });
+        });
+        // measured as it types, so a font that arrives mid-intro still lines up
+        var range = document.createRange();
+        var paint = function (l, k) {
+          var x = 0;
+          if (k > 0) { range.setStart(l.node, 0); range.setEnd(l.node, Math.min(k, l.n)); x = range.getBoundingClientRect().right - l.el.getBoundingClientRect().left; }
+          l.el.style.clipPath = k >= l.n ? "" : "inset(-4px calc(100% - " + (x + 3) + "px) -6px -4px)";
+          l.el.style.setProperty("--tw-x", x + 0.5 + "px");
+        };
+        lines.forEach(function (l) { l.el.classList.add("tw-on"); paint(l, 0); l.el.style.visibility = "hidden"; });
+        var last = lines.reduce(function (m, l) { return Math.max(m, l.start + l.n * CH); }, 0);
+        // the line that finishes last keeps its caret for two blinks
+        var final = lines.reduce(function (m, l) { return !m || l.start + l.n * CH >= m.start + m.n * CH ? l : m; }, null);
+        var end = Math.max(last + 120, 420 + cards.length * 70 + 640);
+        window.__atlasIntroEnd = t0 + end;
+        var tick = function () {
+          var t = performance.now() - t0, busy = false;
+          lines.forEach(function (l) {
+            if (l.done) return;
+            if (t < l.start) { busy = true; return; }
+            l.el.style.visibility = "";
+            var k = Math.min(l.n, Math.floor((t - l.start) / CH) + 1);
+            paint(l, k);
+            if (k >= l.n) {
+              l.done = true;
+              if (l.after) l.after.classList.add("tw-done");
+              // the caret lingers on the last line for two blinks, then goes
+              if (l === final) { l.el.classList.add("tw-hold"); setTimeout(function () { l.el.classList.remove("tw-on", "tw-hold"); }, 520); }
+              else l.el.classList.remove("tw-on");
+            } else busy = true;
+          });
+          if (busy || t < end) requestAnimationFrame(tick);
+          else finish();
+        };
+        var finish = function () {
+          root.classList.remove("atlas-intro");
+          lines.forEach(function (l) { l.el.style.clipPath = ""; l.el.style.visibility = ""; if (!l.el.classList.contains("tw-hold")) l.el.classList.remove("tw-on"); });
+          [].forEach.call(root.querySelectorAll(".tw-done"), function (e) { e.classList.remove("tw-done"); });
+          cards.forEach(function (c) { c.style.removeProperty("--i"); });
+        };
+        requestAnimationFrame(tick);
+      };
+    </script>
+    <script>
       // A copy of the start page as you last saw it, kept by the app; a plain outline the very first time.
       (function () {
         var root = document.getElementById("root");
@@ -48,13 +141,14 @@
           if (s && app && s.v === app.getAttribute("src") && s.w === innerWidth) {
             root.innerHTML = '<div class="atlas-shell" aria-hidden="true">' + s.html + "</div>";
             document.documentElement.classList.add("atlas-snap");
+            window.__atlasIntro(root.firstChild);
             return;
           }
         } catch (e) {}
         var mark = '<svg width="26" height="26" viewBox="0 0 26 26" style="color:var(--ink,#111)"><rect x="2" y="9" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="9.75" y="4" width="6.5" height="11.5" rx="1.6" fill="currentColor"/><rect x="17.5" y="9" width="6.5" height="6.5" rx="1.6" fill="currentColor"/><rect x="2" y="18.5" width="22" height="3.5" rx="1.75" fill="currentColor"/></svg>';
         var menu = '<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="var(--ink,#111)" stroke-width="2.2" stroke-linecap="round"><path d="M4 7h16M4 12h16M4 17h16"/></svg>';
         root.innerHTML =
-          '<div class="atlas-shell" aria-hidden="true"><div class="sk-bar">' + mark + '<div class="sk-search"></div><div class="sk-menu">' + menu + '</div><div class="sk-add"></div></div>' +
+          '<div class="atlas-shell sk" aria-hidden="true"><div class="sk-bar">' + mark + '<div class="sk-search"></div><div class="sk-menu">' + menu + '</div><div class="sk-add"></div></div>' +
           '<div class="sk-body"><div class="sk-line" style="width:38%"></div><div class="sk-line" style="width:62%"></div><div class="sk-line" style="width:54%"></div>' +
           '<div class="sk-grid"><div class="sk-card"></div><div class="sk-card"></div><div class="sk-card"></div><div class="sk-card"></div></div></div></div>';
       })();

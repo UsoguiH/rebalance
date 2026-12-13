@@ -187,16 +187,7 @@ label {
 .atlas-snap .atlas-card {
   animation: none;
 }
-/* the very first start (no copy yet): the page rises in once, quickly */
-@keyframes atlas-app-in {
-  from {
-    opacity: 0;
-    transform: translateY(6px);
-  }
-}
-.atlas-reveal .atlas-app {
-  animation: atlas-app-in 0.2s cubic-bezier(0.2, 0, 0, 1) both;
-}
+
 /* only cards near the screen exist at all (VirtualGrid), so no content-visibility tricks needed */
 
 /* fast mode */

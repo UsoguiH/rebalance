@@ -37,7 +37,6 @@ function draw() {
   const host = document.getElementById("root")!;
   const shell = host.querySelector<HTMLElement>(".atlas-shell");
   const fromCopy = html.classList.contains("atlas-snap");
-  if (!fromCopy) html.classList.add("atlas-reveal"); // first start: the page rises in once
   // the app draws underneath the copy, so the two swap without a gap
   const mount = document.createElement("div");
   mount.id = "app";
@@ -47,6 +46,8 @@ function draw() {
       <App />
     </StrictMode>,
   );
+  // first start (no copy yet): the intro plays on the live page as soon as it is drawn
+  if (!fromCopy) requestAnimationFrame(() => requestAnimationFrame(() => intro()?.(mount)));
   if (shell) handOver(shell, fromCopy, mount);
   setTimeout(() => html.classList.remove("atlas-snap"), 900);
   keepShell();
@@ -62,12 +63,17 @@ function handOver(shell: HTMLElement, fromCopy: boolean, mount: HTMLElement) {
     setTimeout(() => shell.remove(), 140);
   };
   const check = () => {
+    // the copy is showing the intro: it stays until the intro has played out
+    const introEnd = (window as IntroWindow).__atlasIntroEnd ?? 0;
+    if (performance.now() < introEnd || !mount.firstElementChild) return requestAnimationFrame(check);
     const shown = [...mount.querySelectorAll("img")].filter((i) => i.complete && i.naturalWidth).length;
-    if (!mount.firstElementChild) return requestAnimationFrame(check);
-    if (shown >= want || performance.now() - start > 700) return go();
+    if (shown >= want || performance.now() - Math.max(start, introEnd) > 700) return go();
     requestAnimationFrame(check);
   };
   requestAnimationFrame(check);
 }
+type IntroWindow = Window & { __atlasIntro?: (root: Element) => void; __atlasIntroEnd?: number };
+/** The intro lives in index.html, so it can play before this code has even arrived. */
+const intro = () => (window as IntroWindow).__atlasIntro;
 const stop = subscribe(draw);
 draw();
