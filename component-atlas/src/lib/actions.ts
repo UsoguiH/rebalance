@@ -2,6 +2,7 @@ import type { Item } from "../types";
 import { allRooms, markUsed, toast } from "./store";
 import { allCode, copyText, getSource, peekSource } from "./source";
 import { copyLogo, downloadLogo, logoFile } from "./logos";
+import { guidedText } from "./guide";
 
 export async function writeClipboard(text: string) {
   try {
@@ -25,9 +26,10 @@ export async function copyCode(item: Item) {
   if (item.viewport === "square") return copyLogoItem(item);
   // The card's touch already read the code, so this is normally instant (Safari wants the copy close to the tap).
   const src = peekSource(item.id) ?? (await getSource(item.id));
-  if (await writeClipboard(copyText(src))) {
+  const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
+  if (await writeClipboard(guidedText(item, src, room, copyText(src)))) {
     markUsed(item.id);
-    toast("Code copied", item.name);
+    toast("Code copied", "With how to install and use it, above and below the code.");
   } else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
 }
 
