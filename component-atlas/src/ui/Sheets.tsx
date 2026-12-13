@@ -549,9 +549,7 @@ function AddTile({ glyph, label, sub, onClick }: { glyph: string; label: string;
       transition={{ type: "spring", stiffness: 600, damping: 30 }}
       style={{ height: 118, borderRadius: 22, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", padding: 16, display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between", textAlign: "left" }}
     >
-      <span style={{ width: 40, height: 40, borderRadius: 12, background: "var(--inv)", color: "var(--on-inv)", display: "grid", placeItems: "center" }}>
-        <Glyph name={glyph} size={21} stroke={2.1} />
-      </span>
+      <Glyph name={glyph} size={26} stroke={2} />
       <span style={{ display: "block", minWidth: 0, width: "100%" }}>
         <span style={{ display: "block", fontSize: 17, fontWeight: W_UI }}>{label}</span>
         <span style={{ display: "block", fontSize: 13, color: C.sub, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
