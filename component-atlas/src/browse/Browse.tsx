@@ -27,6 +27,7 @@ import {
   openAdd,
   openKitSheet,
   openSearch,
+  overlayOpen,
   setUi,
   startBuild,
   useUi,
@@ -354,6 +355,19 @@ function TopBar({
       if (idle && "cancelIdleCallback" in window) cancelIdleCallback(idle);
     };
   }, []);
+  // then again 5 seconds after each time he is back in the logo; while the header is covered (a
+  // component open, a sheet up) or the app is in the background he waits, so nothing runs unseen
+  const again = useRef(0);
+  const playAgain = useCallback(() => {
+    clearTimeout(again.current);
+    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    const go = () => {
+      if (document.hidden || overlayOpen()) again.current = window.setTimeout(go, 1000);
+      else setMarkPlay((n) => n + 1);
+    };
+    again.current = window.setTimeout(go, 3600); // he takes about 1.4s to load: the logo rests about 5s
+  }, []);
+  useEffect(() => () => clearTimeout(again.current), []);
   return (
     <div
       style={{
@@ -393,7 +407,7 @@ function TopBar({
             color: C.ink,
           }}
         >
-          <LiveMark size={26} play={markPlay} />
+          <LiveMark size={26} play={markPlay} onDone={playAgain} />
           {wide && (
             <span
               style={{ fontSize: 17, fontWeight: W_UI, letterSpacing: -0.3 }}

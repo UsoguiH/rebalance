@@ -27,11 +27,13 @@ export function Mark({ size = 20 }: { size?: number }) {
 
 /**
  * The mark in the top bar, alive: Buddy comes out of it (he jumps, the diamond melts into his eyes,
- * he spins, gets dizzy, shakes it off, hops) and melts back into it. Once a little after the app
- * opens, and again on every tap. He plays in a small transparent frame laid exactly over the mark,
+ * he spins, gets dizzy, shakes it off, hops) and melts back into it. A little after the app
+ * opens, then again 5 seconds after each time he becomes the logo, and on every tap. He plays in a small transparent frame laid exactly over the mark,
  * loaded only when he is needed, so the app's start is not slowed by him.
  */
-export function LiveMark({ size = 26, play }: { size?: number; play: number }) {
+export function LiveMark({ size = 26, play, onDone }: { size?: number; play: number; onDone?: () => void }) {
+  const done = useRef(onDone);
+  done.current = onDone;
   const [doc, setDoc] = useState<string | null>(null);
   const [shown, setShown] = useState(false); // his first frame is up: the still mark steps aside
   const frame = useRef<HTMLIFrameElement>(null);
@@ -54,10 +56,11 @@ export function LiveMark({ size = 26, play }: { size?: number; play: number }) {
       if (e.data.buddy === "done") {
         setShown(false);
         setDoc(null);
+        done.current?.();
       }
     };
     addEventListener("message", on);
-    const stuck = setTimeout(() => (setShown(false), setDoc(null)), 20000); // never leave him hanging
+    const stuck = setTimeout(() => (setShown(false), setDoc(null), done.current?.()), 20000); // never leave him hanging
     return () => {
       removeEventListener("message", on);
       clearTimeout(stuck);
