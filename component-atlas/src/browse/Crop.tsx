@@ -47,7 +47,7 @@ type Grip = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Full screen, black: drag the frame, its corners or its sides; pick a shape; Done keeps it. */
-export function CropEditor({ src, initial, onDone, onCancel }: { src: string | null; initial?: Crop | null; onDone: (crop: Crop | null, w: number, h: number) => void; onCancel: () => void }) {
+export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: string | null; initial?: Crop | null; onDone: (crop: Crop | null, w: number, h: number) => void; onCancel: () => void; picture?: boolean }) {
   const stage = useRef<HTMLDivElement>(null);
   const [box, setBox] = useState({ w: 0, h: 0 });
   const [dims, setDims] = useState({ w: 0, h: 0 });
@@ -168,7 +168,13 @@ export function CropEditor({ src, initial, onDone, onCancel }: { src: string | n
       exit={{ opacity: 0 }}
       transition={{ duration: 0.15 }}
       role="dialog"
-      aria-label="Crop video"
+      aria-label={picture ? "Crop picture" : "Crop video"}
+      // it lives in a portal: touches here must not reach the page it was opened from
+      onPointerDown={(e) => e.stopPropagation()}
+      onPointerMove={(e) => e.stopPropagation()}
+      onPointerUp={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      onKeyDown={(e) => e.stopPropagation()}
       style={{ position: "fixed", inset: 0, zIndex: 560, background: "#000", color: "#fff", display: "flex", flexDirection: "column", fontFamily: FONT, userSelect: "none", WebkitUserSelect: "none" }}
     >
       <div style={{ display: "flex", alignItems: "center", gap: 10, padding: "max(12px, env(safe-area-inset-top)) 14px 8px" }}>
@@ -182,7 +188,16 @@ export function CropEditor({ src, initial, onDone, onCancel }: { src: string | n
       </div>
 
       <div ref={stage} style={{ flex: 1, minHeight: 0, position: "relative", margin: "8px 22px", overflow: "hidden", touchAction: "none" }}>
-        {src && (
+        {src && picture && (
+          <img
+            src={src}
+            alt=""
+            draggable={false}
+            onLoad={(e) => setDims({ w: e.currentTarget.naturalWidth, h: e.currentTarget.naturalHeight })}
+            style={{ position: "absolute", left: ox, top: oy, width: dw || "100%", height: dh || "100%", objectFit: "fill", pointerEvents: "none" }}
+          />
+        )}
+        {src && !picture && (
           <video
             src={src}
             muted
@@ -230,7 +245,7 @@ export function CropEditor({ src, initial, onDone, onCancel }: { src: string | n
             </motion.button>
           ))}
         </div>
-        <div style={{ textAlign: "center", fontSize: 13, opacity: 0.6 }}>{dims.w ? `${Math.round(crop.w * dims.w)} × ${Math.round(crop.h * dims.h)}` : "Loading the video…"}</div>
+        <div style={{ textAlign: "center", fontSize: 13, opacity: 0.6 }}>{dims.w ? `${Math.round(crop.w * dims.w)} × ${Math.round(crop.h * dims.h)}` : picture ? "Loading the picture…" : "Loading the video…"}</div>
         <motion.button
           whileTap={{ scale: 0.97 }}
           onClick={() => onDone(isCropped(crop) ? crop : null, dims.w, dims.h)}

@@ -1,12 +1,14 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
-import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
+import { allRooms, deleteItems, markOpened, replaceCode, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
 import { getUi, setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
 import { POSTER_DIMS, usePoster } from "../lib/posters";
 import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "../lib/actions";
-import { isImageItem, isMediaItem } from "../lib/media";
+import { cropOf, getMedia, imageIdOf, imagePage, isImageItem, isMediaItem, videoIdOf, videoPage } from "../lib/media";
+import { CropEditor } from "./Crop";
+import { RI } from "../ui/reicon";
 import { LOBBY_ID } from "../rooms";
 import { FONT, Glyph, useAway, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
@@ -64,6 +66,27 @@ function Page({ item }: { item: Item }) {
   useEffect(() => setPaused(false), [item.id, run]);
   const src = useSource(item);
   const files = src?.files ?? null;
+  // a video or picture screen can be cropped: its page is re-made to show only that part
+  const [cropSrc, setCropSrc] = useState<string | null>(null);
+  const [cropping, setCropping] = useState(false);
+  const mediaCode = isMediaItem(item) ? (files?.[0]?.code ?? "") : "";
+  const mediaId = videoIdOf(mediaCode) ?? imageIdOf(mediaCode);
+  useEffect(() => () => void (cropSrc && URL.revokeObjectURL(cropSrc)), [cropSrc]);
+  const startCrop = async () => {
+    if (!mediaId) return;
+    setCropping(true);
+    const blob = await getMedia(mediaId);
+    if (blob) setCropSrc(URL.createObjectURL(blob));
+    else (setCropping(false), toast("Couldn't open it", "This file isn't on this device any more.", "warn"));
+  };
+  const finishCrop = async (c: { x: number; y: number; w: number; h: number } | null, W: number, H: number) => {
+    setCropping(false);
+    if (!mediaId || !files) return;
+    const pc = c && W && H ? { ...c, W, H } : null;
+    const code = isImageItem(item) ? imagePage(mediaId, item.name, pc) : videoPage(mediaId, item.name, pc);
+    await replaceCode(item.id, [{ path: files[0].path, code }, ...files.slice(1)]);
+    toast(pc ? "Cropped" : "Crop removed", undefined, "ok");
+  };
   useEffect(() => {
     setDevice(item.viewport);
     setTab("preview");
@@ -139,6 +162,12 @@ function Page({ item }: { item: Item }) {
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
                 )}
+                {mediaId && <StageBtn label="Crop" onClick={startCrop} ri="crop" on={!!cropOf(mediaCode)} />}
+                <AnimatePresence>
+                  {cropping && (
+                    <CropEditor key="crop" picture={isImageItem(item)} src={cropSrc} initial={cropOf(mediaCode)} onCancel={() => setCropping(false)} onDone={finishCrop} />
+                  )}
+                </AnimatePresence>
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
                 {item.viewport === "square" || isMediaItem(item) ? (
                   <StageBtn label="Download" onClick={() => (isMediaItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
@@ -663,7 +692,7 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-function StageBtn({ name, glyph, label, onClick, on, outline }: { name?: JName; glyph?: string; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
+function StageBtn({ name, glyph, ri, label, onClick, on, outline }: { name?: JName; glyph?: string; ri?: string; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.88 }}
@@ -673,7 +702,7 @@ function StageBtn({ name, glyph, label, onClick, on, outline }: { name?: JName; 
       onClick={onClick}
       style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--stage-btn)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      {glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
+      {ri ? <RI name={ri} size={22} /> : glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
     </motion.button>
   );
 }

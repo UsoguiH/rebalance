@@ -8,7 +8,7 @@ import { tailwindFor } from "./tailwind";
 import { allCode, getSource } from "./source";
 import type { Item, Viewport } from "../types";
 import { cores, isLite } from "./perf";
-import { imageIdOf, imagePoster, videoIdOf, videoPoster } from "./media";
+import { cropOf, imageIdOf, imagePoster, videoIdOf, videoPoster } from "./media";
 import { PREBAKED } from "./prebaked";
 
 export const POSTER_DIMS: Record<Viewport, { w: number; h: number }> = {
@@ -237,7 +237,8 @@ async function shoot(item: Item, bg: PreviewBg, early?: (s: Stored) => void): Pr
   const vid = videoIdOf(src.files[0]?.code ?? "");
   const pic = imageIdOf(src.files[0]?.code ?? "");
   if (vid || pic) {
-    const blob = vid ? await videoPoster(vid, dims.w, dims.h, outW(item.viewport)) : await imagePoster(pic!, dims.w, dims.h, outW(item.viewport));
+    const crop = cropOf(src.files[0]?.code ?? "");
+    const blob = vid ? await videoPoster(vid, dims.w, dims.h, outW(item.viewport), crop) : await imagePoster(pic!, dims.w, dims.h, outW(item.viewport), crop);
     return blob ? { blob, crop: { x: 0, y: 0, w: dims.w, h: dims.h } } : null;
   }
   const css = await tailwindFor(allCode(src));

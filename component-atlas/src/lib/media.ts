@@ -115,19 +115,22 @@ export const isMediaItem = (it: Pick<Item, "tags">) => isVideoItem(it) || isImag
 export const imageIdOf = (code: string) => code.match(/<meta name="atlas-image" content="([\w-]+)">/)?.[1] ?? null;
 
 /** The component: a page that shows its picture from the library's own storage; a long one scrolls. */
-export function imagePage(id: string, name: string) {
+export function imagePage(id: string, name: string, crop?: PageCrop | null) {
   const title = name.replace(/[<&"]/g, " ");
+  const css = crop
+    ? `html,body{margin:0;min-height:100%;background:#000}.f{position:relative;width:100%;aspect-ratio:${ratioOf(crop)};overflow:hidden}img{${inner(crop)}}`
+    : `html,body{margin:0;min-height:100%;background:#000}img{display:block;width:100%;height:auto}`;
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="atlas-image" content="${id}">
+<meta name="atlas-image" content="${id}">${cropMeta(crop)}
 <title>${title}</title>
-<style>html,body{margin:0;min-height:100%;background:#000}img{display:block;width:100%;height:auto}</style>
+<style>${css}</style>
 </head>
 <body>
-<img id="i" alt="">
+${crop ? '<div class="f"><img id="i" alt=""></div>' : '<img id="i" alt="">'}
 <script>
 // the picture lives in this library's storage (component-atlas-media), not in this file
 (function () {
@@ -175,7 +178,7 @@ export async function readImage(file: File): Promise<PickedImage | null> {
 }
 
 /** The card's picture: the top of the screenshot, filling the card. */
-export async function imagePoster(id: string, W: number, H: number, outW: number): Promise<Blob | null> {
+export async function imagePoster(id: string, W: number, H: number, outW: number, crop?: PageCrop | null): Promise<Blob | null> {
   const blob = await getMedia(id);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
@@ -187,12 +190,15 @@ export async function imagePoster(id: string, W: number, H: number, outW: number
     c.height = outH;
     const g = c.getContext("2d");
     if (!g || !im.naturalWidth) return null;
-    const k = Math.max(outW / im.naturalWidth, outH / im.naturalHeight);
-    const dw = im.naturalWidth * k;
+    // the part to show: the crop, or the whole picture
+    const sx = crop ? crop.x * im.naturalWidth : 0, sy = crop ? crop.y * im.naturalHeight : 0;
+    const sw = crop ? crop.w * im.naturalWidth : im.naturalWidth, sh = crop ? crop.h * im.naturalHeight : im.naturalHeight;
+    const k = Math.max(outW / sw, outH / sh);
+    const dw = sw * k;
     g.fillStyle = "#000";
     g.fillRect(0, 0, outW, outH);
     g.imageSmoothingQuality = "high";
-    g.drawImage(im, (outW - dw) / 2, 0, dw, im.naturalHeight * k); // from the top: a long screenshot starts where the screen does
+    g.drawImage(im, sx, sy, sw, sh, (outW - dw) / 2, 0, dw, sh * k); // from the top: a long screenshot starts where the screen does
     return await new Promise((res) => c.toBlob((b) => res(b), "image/webp", 0.88));
   } catch {
     return null;
@@ -201,20 +207,38 @@ export async function imagePoster(id: string, W: number, H: number, outW: number
   }
 }
 
-/** The component: a page that plays its video from the library's own storage. */
-export function videoPage(id: string, name: string) {
+/** A crop kept in a screen's own page: the part shown, as fractions of the frame, and the frame's size. */
+export type PageCrop = { x: number; y: number; w: number; h: number; W: number; H: number };
+const n4 = (v: number) => Math.round(v * 10000) / 10000;
+export function cropOf(code: string): PageCrop | null {
+  const m = code.match(/<meta name="atlas-crop" content="([\d.,]+)">/);
+  if (!m) return null;
+  const [x, y, w, h, W, H] = m[1].split(",").map(Number);
+  return w > 0 && h > 0 && W > 0 && H > 0 ? { x, y, w, h, W, H } : null;
+}
+const cropMeta = (c?: PageCrop | null) => (c ? `\n<meta name="atlas-crop" content="${[n4(c.x), n4(c.y), n4(c.w), n4(c.h), c.W, c.H].join(",")}">` : "");
+/** Where the media sits inside its frame so that only the cropped part shows. */
+const inner = (c: PageCrop) => `position:absolute;display:block;left:${n4((-c.x / c.w) * 100)}%;top:${n4((-c.y / c.h) * 100)}%;width:${n4(100 / c.w)}%;height:${n4(100 / c.h)}%;max-width:none;object-fit:fill`;
+const ratioOf = (c: PageCrop) => n4((c.w * c.W) / (c.h * c.H));
+
+/** The component: a page that plays its video from the library's own storage. Cropped, it shows exactly the part chosen, whole. */
+export function videoPage(id: string, name: string, crop?: PageCrop | null) {
   const title = name.replace(/[<&"]/g, " ");
+  const r = crop ? ratioOf(crop) : 0;
+  const css = crop
+    ? `html,body{margin:0;height:100%;background:#000;overflow:hidden}.f{position:fixed;left:50%;top:50%;transform:translate(-50%,-50%);overflow:hidden;width:min(100vw,calc(100vh * ${r}));height:min(100vh,calc(100vw / ${r}))}video{${inner(crop)}}`
+    : `html,body{margin:0;height:100%;background:#000;overflow:hidden}video{display:block;width:100%;height:100%;object-fit:cover}`;
   return `<!doctype html>
 <html>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<meta name="atlas-video" content="${id}">
+<meta name="atlas-video" content="${id}">${cropMeta(crop)}
 <title>${title}</title>
-<style>html,body{margin:0;height:100%;background:#000;overflow:hidden}video{display:block;width:100%;height:100%;object-fit:cover}</style>
+<style>${css}</style>
 </head>
 <body>
-<video id="v" autoplay muted loop playsinline></video>
+${crop ? '<div class="f"><video id="v" autoplay muted loop playsinline></video></div>' : '<video id="v" autoplay muted loop playsinline></video>'}
 <script>
 // the video lives in this library's storage (component-atlas-media), not in this file
 (function () {
@@ -288,7 +312,7 @@ export function viewportOf(w: number, h: number): Viewport {
 }
 
 /** The card's picture: one frame from a little way in (the first is often still black), cropped to fill. */
-export async function videoPoster(id: string, W: number, H: number, outW: number): Promise<Blob | null> {
+export async function videoPoster(id: string, W: number, H: number, outW: number, crop?: PageCrop | null): Promise<Blob | null> {
   const blob = await getMedia(id);
   if (!blob) return null;
   const url = URL.createObjectURL(blob);
@@ -309,12 +333,14 @@ export async function videoPoster(id: string, W: number, H: number, outW: number
     c.height = outH;
     const g = c.getContext("2d");
     if (!g || !v.videoWidth) return null;
-    const k = Math.max(outW / v.videoWidth, outH / v.videoHeight);
-    const dw = v.videoWidth * k,
-      dh = v.videoHeight * k;
+    const sx = crop ? crop.x * v.videoWidth : 0, sy = crop ? crop.y * v.videoHeight : 0;
+    const sw = crop ? crop.w * v.videoWidth : v.videoWidth, sh = crop ? crop.h * v.videoHeight : v.videoHeight;
+    const k = Math.max(outW / sw, outH / sh);
+    const dw = sw * k,
+      dh = sh * k;
     g.fillStyle = "#000";
     g.fillRect(0, 0, outW, outH);
-    g.drawImage(v, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
+    g.drawImage(v, sx, sy, sw, sh, (outW - dw) / 2, (outH - dh) / 2, dw, dh);
     return await new Promise((res) => c.toBlob((b) => res(b), "image/jpeg", 0.86));
   } catch {
     return null;

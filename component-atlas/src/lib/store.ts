@@ -301,6 +301,12 @@ export function updateItem(id: string, patch: Partial<Item>) {
   db.putMany("items", [changed]).catch(saveFailed);
 }
 
+/** New code for a component (its page was re-made, e.g. cropped): its picture and preview follow. */
+export async function replaceCode(id: string, files: SourceFile[]) {
+  await putSources([{ id, files }]);
+  updateItem(id, { hash: hashFiles(files), words: wordsOf(files) });
+}
+
 export function deleteItems(ids: string[]) {
   const gone = new Set(ids);
   const removed = state.items.filter((i) => gone.has(i.id));
