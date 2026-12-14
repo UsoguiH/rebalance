@@ -212,7 +212,7 @@ const FolderCard = memo(function FolderCard({ f, inside, onHold }: { f: PromptFo
   );
 });
 
-function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
+export function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
   return (
     <div style={{ display: "flex", alignItems: "center", gap: 12 }}>
       <motion.button whileTap={{ scale: 0.92 }} onClick={onBack} aria-label="Back" style={{ width: 40, height: 40, flex: "none", borderRadius: 999, border: "none", background: C.tile, display: "grid", placeItems: "center", cursor: "pointer" }}>

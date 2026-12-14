@@ -1,6 +1,7 @@
 import { useSyncExternalStore } from "react";
 
-export type Screen = "home" | "room" | "kits" | "kit" | "prompts" | "prompt";
+export type Screen = "home" | "room" | "kits" | "kit" | "prompts" | "prompt" | "clips";
+export type ClipKind = "motion" | "sound";
 /** How a shelf is shown: the curved grid, or the bending vertical slider. */
 export type View = "grid" | "slider";
 /** The kit sheets: add one component to kits, make or edit a kit, add screens to a kit. */
@@ -39,6 +40,10 @@ export interface Ui {
   /** The folder sheet: a new folder (taking a prompt with it), or renaming one; and "move to folder" for a prompt. */
   folderSheet: null | { edit?: string; move?: string };
   moveSheet: string | null;
+  /** Sounds or Motion (screen "clips"), the motion clip playing full screen, and the add/edit sheet. */
+  clipKind: ClipKind;
+  clipView: string | null;
+  clipSheet: null | { kind: ClipKind; edit?: string; file?: File };
 }
 export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
 
@@ -50,7 +55,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null, promptFolder: null, folderSheet: null, moveSheet: null };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null, promptFolder: null, folderSheet: null, moveSheet: null, clipKind: "motion", clipView: null, clipSheet: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -92,6 +97,10 @@ export const openPrompt = (promptId: string) => setUi({ screen: "prompt", prompt
 export const openPromptSheet = (promptSheet: { edit?: string; folder?: string }) => setUi({ promptSheet, menu: false });
 export const openFolderSheet = (folderSheet: { edit?: string; move?: string }) => setUi({ folderSheet, moveSheet: null, menu: false });
 export const openMoveSheet = (promptId: string) => setUi({ moveSheet: promptId, menu: false });
+/** Sounds or Motion: the things for your apps that aren't screens. */
+export const openClips = (clipKind: ClipKind) => setUi({ screen: "clips", clipKind, clipView: null, focusId: null, fullId: null, drawer: false, menu: false, search: false, collection: null, collections: [] });
+export const openClipSheet = (clipSheet: { kind: ClipKind; edit?: string; file?: File }) => setUi({ clipSheet, menu: false });
+export const viewClip = (clipView: string | null) => setUi({ clipView });
 export const openKitSheet = (kitSheet: KitSheet) => setUi({ kitSheet, menu: false });
 export const openSearch = () => setUi({ search: true });
 export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
@@ -100,7 +109,7 @@ export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false,
 export const editRoom = (id: string) => setUi({ sheet: { kind: "build", edit: id }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet || u.folderSheet || u.moveSheet);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet || u.folderSheet || u.moveSheet || u.clipView || u.clipSheet);
 
 export const showAlert = (alert: Alert) => setUi({ alert });
 export const closeAlert = () => setUi({ alert: null });

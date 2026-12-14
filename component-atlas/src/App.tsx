@@ -1,7 +1,7 @@
 import { useEffect } from "react";
 import { MotionConfig } from "framer-motion";
 import { addItems, toast } from "./lib/store";
-import { getUi, openAdd, openSearch, overlayOpen, setUi } from "./lib/ui";
+import { getUi, openAdd, openClipSheet, openSearch, overlayOpen, setUi } from "./lib/ui";
 import { Browse } from "./browse/Browse";
 import { Detail } from "./browse/Detail";
 import { InsightsSheet, MenuSheet } from "./browse/Menu";
@@ -9,6 +9,7 @@ import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { KitSheets } from "./browse/Kits";
 import { PromptSheets } from "./browse/Prompts";
+import { ClipSheets } from "./browse/Clips";
 import { Toasts } from "./ui/Toasts";
 import { FONT } from "./ui/kit";
 import { useLite } from "./lib/perf";
@@ -104,6 +105,8 @@ export default function App() {
       // a sheet that took the drop itself, or one that is open: nothing more to do here
       if (!all.length || e.defaultPrevented || overlayOpen()) return;
       e.preventDefault();
+      // on Sounds or Motion, a dropped file is a new sound or motion clip
+      if (getUi().screen === "clips") return openClipSheet({ kind: getUi().clipKind, file: all[0] });
       const vids = all.filter(isVideoFile);
       if (vids.length) {
         dropVideos(vids);
@@ -140,6 +143,7 @@ export default function App() {
         <Sheets />
         <KitSheets />
         <PromptSheets />
+        <ClipSheets />
         <Toasts />
       </div>
     </MotionConfig>

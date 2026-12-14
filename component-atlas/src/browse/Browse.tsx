@@ -19,7 +19,7 @@ import {
   toggleFavorite,
   useStore,
 } from "../lib/store";
-import { openPrompts,
+import { openClips, openPrompts,
   confirmDanger,
   editRoom,
   enterRoom,
@@ -48,6 +48,8 @@ const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)"
 import { DarkMenu, FONT, menuSpot, useHold, useWide, type MenuItem, W_UI } from "../ui/kit";
 import { KitPage, KitsPage } from "./Kits";
 import { PromptPage, PromptsPage } from "./Prompts";
+import { ClipsPage } from "./Clips";
+import { useAllClips } from "../lib/clips";
 import { usePrompts } from "../lib/prompts";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
@@ -234,6 +236,8 @@ export function Browse() {
           <PromptsPage wide={wide} />
         ) : screen === "prompt" && promptId ? (
           <PromptPage key={promptId} promptId={promptId} wide={wide} />
+        ) : screen === "clips" ? (
+          <ClipsPage wide={wide} />
         ) : (
         <>
         {room ? (
@@ -542,6 +546,9 @@ function Directory({
   const [menu, setMenu] = useState<{ room: Room; x: number; y: number } | null>(null);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
   const promptCount = usePrompts().length;
+  const clips = useAllClips();
+  const soundCount = clips.filter((c) => c.kind === "sound").length;
+  const motionCount = clips.length - soundCount;
   return (
     <div style={{ paddingTop: wide ? 24 : 14 }}>
       <button
@@ -634,6 +641,9 @@ function Directory({
                     ))}
                     {/* prompts live with the flows they make: last in Flows */}
                     {col === 0 && <DirLink label="Prompts" count={promptCount} onClick={() => openPrompts()} wide={wide} />}
+                    {/* what isn't a screen sits with its kind: sounds with feedback, motion videos in the motion lab */}
+                    {d.id === "feedback" && <DirLink label="Sounds" count={soundCount} onClick={() => openClips("sound")} wide={wide} />}
+                    {d.id === "motion" && <DirLink label="Motion" count={motionCount} onClick={() => openClips("motion")} wide={wide} />}
                     {d.id === "custom" && (
                       <DirLink
                         label="+ New warehouse"

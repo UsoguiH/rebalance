@@ -54,7 +54,8 @@ export async function pruneMedia(keep: Set<string>) {
       q.onsuccess = () => res(q.result as string[]);
       q.onerror = () => res([]);
     });
-    const gone = keys.filter((k) => !keep.has(k));
+    // sounds and motion clips (keys "clip-…") look after their own files
+    const gone = keys.filter((k) => !keep.has(k) && !String(k).startsWith("clip-"));
     if (!gone.length) return;
     const tx = d.transaction(STORE, "readwrite");
     for (const k of gone) tx.objectStore(STORE).delete(k);
@@ -63,12 +64,39 @@ export async function pruneMedia(keep: Set<string>) {
   }
 }
 
+/** Starting over empties the components' videos; sounds and motion stay, like prompts. */
 export async function wipeMedia() {
   try {
     const d = await db();
-    d.transaction(STORE, "readwrite").objectStore(STORE).clear();
+    const keys = await mediaKeys();
+    const tx = d.transaction(STORE, "readwrite");
+    for (const k of keys) if (!k.startsWith("clip-")) tx.objectStore(STORE).delete(k);
   } catch {
     /* nothing kept */
+  }
+}
+
+export async function mediaKeys(): Promise<string[]> {
+  try {
+    const d = await db();
+    return await new Promise((res) => {
+      const q = d.transaction(STORE).objectStore(STORE).getAllKeys();
+      q.onsuccess = () => res((q.result as IDBValidKey[]).map(String));
+      q.onerror = () => res([]);
+    });
+  } catch {
+    return [];
+  }
+}
+
+export async function deleteMedia(keys: string[]) {
+  if (!keys.length) return;
+  try {
+    const d = await db();
+    const tx = d.transaction(STORE, "readwrite");
+    for (const k of keys) tx.objectStore(STORE).delete(k);
+  } catch {
+    /* next time */
   }
 }
 
