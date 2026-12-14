@@ -203,12 +203,7 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
   const [rate, setRate] = useState(1);
   const [paused, setPaused] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
-  // Crop from a card's hold menu opens the player straight into cropping
-  const [cropping, setCropping] = useState(() => {
-    const yes = cropOnOpen === id;
-    cropOnOpen = null;
-    return yes;
-  });
+  const [cropping, setCropping] = useState(false);
   const fullUrl = useMediaUrl(c?.file && cropping ? fileKey(id) : null, cropping);
   const toggle = () => {
     const el = v.current;
@@ -269,6 +264,12 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
         <motion.button whileTap={{ scale: 0.9 }} onClick={onClose} aria-label="Close" style={round}>
           <Ico name="x" size={20} color="#fff" stroke={2.2} />
         </motion.button>
+        <span style={{ flex: 1 }} />
+        {c.file && (
+          <motion.button whileTap={{ scale: 0.9 }} onClick={() => setCropping(true)} aria-label="Crop" style={{ ...round, marginRight: 8, background: c.crop ? "#fff" : round.background, color: c.crop ? "#000" : "#fff" }}>
+            <RI name="crop" size={20} />
+          </motion.button>
+        )}
         <motion.button
           whileTap={{ scale: 0.9 }}
           aria-label="More"
@@ -370,7 +371,7 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
           </motion.a>
         )}
       </div>
-      <ClipMenu held={menu ? { c, ...menu } : null} onClose={() => setMenu(null)} inViewer onDeleted={onClose} onCrop={() => setCropping(true)} />
+      <ClipMenu held={menu ? { c, ...menu } : null} onClose={() => setMenu(null)} inViewer onDeleted={onClose} />
       <AnimatePresence>
         {cropping && (
           <CropEditor
@@ -498,9 +499,7 @@ const SoundRow = memo(function SoundRow({ c, onHold }: { c: Clip; onHold: (c: Cl
 
 // ---------- hold menu ----------
 
-let cropOnOpen: string | null = null;
-
-function ClipMenu({ held, onClose, inViewer, onDeleted, onCrop }: { held: { c: Clip; x: number; y: number } | null; onClose: () => void; inViewer?: boolean; onDeleted?: () => void; onCrop?: () => void }) {
+function ClipMenu({ held, onClose, inViewer, onDeleted }: { held: { c: Clip; x: number; y: number } | null; onClose: () => void; inViewer?: boolean; onDeleted?: () => void }) {
   const c = held?.c;
   const items: MenuItem[] = c
     ? [
@@ -513,7 +512,6 @@ function ClipMenu({ held, onClose, inViewer, onDeleted, onCrop }: { held: { c: C
             ]
           : []),
         { label: "Edit", icon: "edit", run: () => openClipSheet({ kind: c.kind, edit: c.id }) },
-        ...(c.kind === "motion" && c.file ? [{ label: "Crop", icon: "crop", run: () => (onCrop ? onCrop() : ((cropOnOpen = c.id), viewClip(c.id))) }] : []),
         ...(c.file ? [{ label: "Download", icon: "download", run: () => downloadClip(c).then((ok) => !ok && toast("Couldn't save it", "The file isn't on this device any more.", "warn")) }] : []),
         {
           label: "Delete",
