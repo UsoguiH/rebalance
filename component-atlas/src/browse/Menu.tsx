@@ -1,4 +1,4 @@
-import { useEffect, useMemo, type ReactNode } from "react";
+import { useEffect, useMemo, type ReactNode, type Ref } from "react";
 import { AnimatePresence, motion, useDragControls, useIsPresent } from "framer-motion";
 import { allRooms, getState, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "../lib/ui";
@@ -46,7 +46,7 @@ function todaysPick(items: Item[]): Item | undefined {
 // light or dark look; the one thing they add is the blurred page behind
 const D = { sheet: "var(--surface)", tile: "var(--raised)", text: "var(--ink)", icon: "var(--sub)", chevron: "var(--faint)", handle: "var(--border)" };
 
-export function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
+export function FloatSheet({ label, onClose, children, footer, dark, bodyRef }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean; /** set: the body never scrolls; the caller makes its content fit */ bodyRef?: Ref<HTMLDivElement> }) {
   const drag = useDragControls();
   const leaving = !useIsPresent(); // going away: taps go straight to the page
   useEffect(() => {
@@ -96,7 +96,7 @@ export function FloatSheet({ label, onClose, children, footer, dark }: { label: 
           <div onPointerDown={(e) => drag.start(e)} style={{ flex: "none", padding: dark ? "12px 0 18px" : "12px 0 4px", display: "grid", placeItems: "center", cursor: "grab", touchAction: "none" }}>
             <span style={{ width: 40, height: 5, borderRadius: 9, background: D.handle }} />
           </div>
-          <div style={{ overflowY: "auto", minHeight: 0, padding: dark ? "6px 22px 0" : "10px 22px 6px" }}>{children}</div>
+          <div ref={bodyRef} style={{ overflowY: bodyRef ? "hidden" : "auto", minHeight: 0, padding: dark ? "6px 22px 0" : "10px 22px 6px" }}>{children}</div>
           {footer && <div style={{ flex: "none", padding: "16px 22px 18px" }}>{footer}</div>}
         </motion.div>
       </div>

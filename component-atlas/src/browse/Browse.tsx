@@ -3,6 +3,7 @@ import {
   useCallback,
   useSyncExternalStore,
   useEffect,
+  useLayoutEffect,
   useMemo,
   useRef,
   useState,
@@ -103,7 +104,6 @@ export function Browse() {
   const wide = useWide();
   const dense = useDense();
   const small = dense && !wide; // 3 per row on a phone
-  const dirOpen = useDirOpen();
   const posterBg = useStore((s) => s.settings.bg);
   // once the app has settled, make the missing pictures for the whole library while it sits idle
   useEffect(() => {
@@ -260,7 +260,7 @@ export function Browse() {
             sub={`${scope.length} saved component${scope.length === 1 ? "" : "s"}`}
           />
         ) : (
-          <div style={{ height: wide ? 24 : 14 }} />
+          <Directory rooms={rooms} counts={roomCounts} wide={wide} />
         )}
 
         <Toolbar
@@ -274,9 +274,7 @@ export function Browse() {
           tags={tags}
           setTags={setTags}
           wide={wide}
-          dir={room || savedOnly ? undefined : { open: dirOpen, toggle: () => setDirOpen(!dirOpen) }}
         />
-        {!room && !savedOnly && <Directory rooms={rooms} counts={roomCounts} wide={wide} />}
 
         {list.length === 0 ? (
           <Empty
@@ -555,6 +553,7 @@ function Directory({
   // custom last
   const order = [...cols.filter((c) => c.d.id !== "custom"), mine];
   const open = useDirOpen();
+  const toggle = () => setDirOpen(!open);
   const [menu, setMenu] = useState<{ room: Room; x: number; y: number } | null>(null);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
   const promptCount = usePrompts().length;
@@ -562,7 +561,50 @@ function Directory({
   const soundCount = clips.filter((c) => c.kind === "sound").length;
   const motionCount = clips.length - soundCount;
   return (
-    <div>
+    <div style={{ paddingTop: wide ? 24 : 14 }}>
+      <button
+        onClick={toggle}
+        aria-expanded={open}
+        style={{
+          border: "none",
+          background: "none",
+          padding: "6px 0",
+          display: "flex",
+          alignItems: "center",
+          gap: 8,
+          fontFamily: FONT,
+          fontSize: 14,
+          fontWeight: W_UI,
+          color: C.ink,
+          cursor: "pointer",
+        }}
+      >
+        <span>Warehouses</span>
+        <span style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
+        <span
+          style={{
+            height: 26,
+            padding: "0 10px 0 8px",
+            borderRadius: 999,
+            background: "var(--raised)",
+            display: "flex",
+            alignItems: "center",
+            gap: 3,
+            fontSize: 12,
+            fontWeight: W_UI,
+            color: C.sub,
+          }}
+        >
+          <motion.span
+            animate={{ rotate: open ? 180 : 0 }}
+            transition={{ type: "spring", stiffness: 400, damping: 30 }}
+            style={{ display: "grid" }}
+          >
+            <Ico name="chevronDown" size={14} color="var(--sub)" stroke={2.2} />
+          </motion.span>
+          {open ? "Hide" : "Show"}
+        </span>
+      </button>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
@@ -571,7 +613,7 @@ function Directory({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.28, ease: [0.3, 0, 0.2, 1] }}
-            style={{ overflow: "hidden", margin: wide ? "-8px 0 0" : "-6px -16px 0" }}
+            style={{ overflow: "hidden", margin: wide ? undefined : "0 -16px" }}
           >
             <div
               style={{
@@ -628,7 +670,7 @@ function Directory({
           </motion.div>
         )}
       </AnimatePresence>
-      {open && <div style={{ height: wide ? 20 : 12 }} />}
+      <div style={{ height: wide ? 28 : 18 }} />
       <RoomMenu menu={menu} count={menu ? (counts.get(menu.room.id) ?? 0) : 0} onClose={() => setMenu(null)} />
     </div>
   );
@@ -901,7 +943,7 @@ function RoomHead({
 }
 
 // ---------- toolbar: platform · sort · filter ----------
-/** One calm row: Mobile / Web, the warehouses, and one View button.
+/** One calm row: Mobile / Web and one View button.
  * Fewer choices on screen, so deciding is quick (Hick's law). Sort, cards per row and tags
  * live in the View sheet; whatever is changed from the usual shows as a chip you can clear. */
 function Toolbar({
@@ -915,7 +957,6 @@ function Toolbar({
   tags,
   setTags,
   wide,
-  dir,
 }: {
   platform: Platform;
   hidePlatform?: boolean;
@@ -927,8 +968,6 @@ function Toolbar({
   tags: string[];
   setTags: (t: string[]) => void;
   wide: boolean;
-  /** on the home page: the button that shows or folds the warehouses */
-  dir?: { open: boolean; toggle: () => void };
 }) {
   const [view, setView] = useState(false);
   const changed = tags.length + (sort !== "latest" ? 1 : 0);
@@ -974,18 +1013,6 @@ function Toolbar({
           ))}
         </div>
         <span style={{ flex: 1 }} />
-        {dir && (
-          <button
-            onClick={dir.toggle}
-            aria-expanded={dir.open}
-            style={{ height: 36, padding: "0 10px 0 14px", flex: "none", borderRadius: 999, border: "none", background: dir.open ? "var(--inv)" : "var(--raised)", color: dir.open ? "var(--on-inv)" : C.ink, display: "flex", alignItems: "center", gap: 4, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
-          >
-            Warehouses
-            <motion.span animate={{ rotate: dir.open ? 180 : 0 }} transition={{ type: "spring", stiffness: 400, damping: 30 }} style={{ display: "grid" }}>
-              <Ico name="chevronDown" size={14} color={dir.open ? "var(--on-inv)" : "var(--sub)"} stroke={2.2} />
-            </motion.span>
-          </button>
-        )}
         <button
           onClick={() => setView(true)}
           aria-label="View: sort, cards per row, tags"
@@ -1029,8 +1056,21 @@ function Toolbar({
 /** Everything about how the grid looks, in one sheet: changes show at once. */
 function ViewSheet({ sort, setSort, topTags, tags, setTags, onClose }: { sort: Sort; setSort: (s: Sort) => void; topTags: string[]; tags: string[]; setTags: (t: string[]) => void; onClose: () => void }) {
   const dense = useDense();
+  // no scrolling: if the tags don't all fit on this screen, the least used ones step aside
+  const body = useRef<HTMLDivElement>(null);
+  const [cap, setCap] = useState(topTags.length);
+  useLayoutEffect(() => {
+    const el = body.current;
+    if (el && cap > 0 && el.scrollHeight > el.clientHeight + 1) setCap(cap - 1);
+  }, [cap]);
+  useEffect(() => {
+    const fit = () => setCap(topTags.length);
+    window.addEventListener("resize", fit);
+    return () => window.removeEventListener("resize", fit);
+  }, [topTags.length]);
+  const shownTags = [...topTags.slice(0, cap), ...tags.filter((t) => !topTags.slice(0, cap).includes(t))];
   const head = (t: string, extra?: ReactNode) => (
-    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", margin: "22px 4px 10px" }}>
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", margin: "18px 4px 9px" }}>
       <span style={{ fontSize: 14, fontWeight: W_UI, color: C.sub }}>{t}</span>
       {extra}
     </div>
@@ -1042,7 +1082,7 @@ function ViewSheet({ sort, setSort, topTags, tags, setTags, onClose }: { sort: S
           key={String(o.id)}
           onClick={() => set(o.id)}
           aria-pressed={on === o.id}
-          style={{ flex: 1, height: 40, borderRadius: 13, border: "none", background: on === o.id ? "var(--thumb)" : "none", boxShadow: on === o.id ? "0 1px 3px rgba(0,0,0,0.12)" : "none", color: on === o.id ? C.ink : C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
+          style={{ flex: 1, height: 38, borderRadius: 13, border: "none", background: on === o.id ? "var(--thumb)" : "none", boxShadow: on === o.id ? "0 1px 3px rgba(0,0,0,0.12)" : "none", color: on === o.id ? C.ink : C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
         >
           {o.label}
         </button>
@@ -1052,6 +1092,7 @@ function ViewSheet({ sort, setSort, topTags, tags, setTags, onClose }: { sort: S
   return (
     <FloatSheet
       label="View"
+      bodyRef={body}
       onClose={onClose}
       footer={
         <button onClick={onClose} style={{ width: "100%", height: 52, borderRadius: 16, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 17, fontWeight: W_UI, cursor: "pointer" }}>
@@ -1074,14 +1115,14 @@ function ViewSheet({ sort, setSort, topTags, tags, setTags, onClose }: { sort: S
       )}
       <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 4 }}>
         {topTags.length === 0 && <span style={{ color: C.faint, fontSize: 14, margin: "0 4px" }}>No tags here yet.</span>}
-        {topTags.map((t) => {
+        {shownTags.map((t) => {
           const on = tags.includes(t);
           return (
             <button
               key={t}
               aria-pressed={on}
               onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])}
-              style={{ height: 34, padding: "0 14px", borderRadius: 999, border: `1px solid ${on ? "var(--inv)" : C.line}`, background: on ? "var(--inv)" : "none", color: on ? "var(--on-inv)" : C.ink, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer" }}
+              style={{ height: 32, padding: "0 13px", borderRadius: 999, border: `1px solid ${on ? "var(--inv)" : C.line}`, background: on ? "var(--inv)" : "none", color: on ? "var(--on-inv)" : C.ink, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer" }}
             >
               {t}
             </button>
