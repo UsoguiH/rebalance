@@ -23,6 +23,7 @@ import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
 import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
 import { Ico } from "./icons";
+import { RI } from "../ui/reicon";
 
 // Prompts are only words, so the words are the picture. Each prompt is a card in the app's own
 // greys: its own text, tiny, fills it like a texture, and its title sits big on top. No colours:
@@ -60,7 +61,7 @@ function Texture({ text, size, fade }: { text: string; size: number; fade: strin
         fontSize: size,
         lineHeight: 1.45,
         color: "var(--ink)",
-        opacity: 0.13,
+        opacity: 0.045,
         whiteSpace: "pre-wrap",
         overflowWrap: "anywhere",
         overflow: "hidden",
@@ -78,7 +79,7 @@ function KindBadge({ kind, size = 30 }: { kind: string; size?: number }) {
   const k = kindOf(kind);
   return (
     <span style={{ height: size, padding: `0 ${size * 0.36}px 0 ${size * 0.26}px`, borderRadius: 999, background: ON_CARD, color: "var(--ink)", display: "inline-flex", alignItems: "center", gap: 6, fontSize: size * 0.43, fontWeight: W_UI, flex: "none" }}>
-      <Glyph name={k.glyph} size={size * 0.52} stroke={2} />
+      <RI name={k.glyph} size={size * 0.52} />
       {k.label}
     </span>
   );
@@ -124,7 +125,7 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
         <div style={{ position: "absolute", inset: 0, padding: 12, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
             <span style={{ width: 32, height: 32, borderRadius: 999, background: ON_CARD, display: "grid", placeItems: "center" }}>
-              <Glyph name={k.glyph} size={17} stroke={2} />
+              <RI name={k.glyph} size={17} />
             </span>
             <motion.button
               aria-label={`Copy ${p.title}`}
@@ -140,7 +141,7 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span key={done ? "y" : "n"} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.14 }} style={{ display: "grid" }}>
-                  <Ico name={done ? "check" : "copy"} size={16} color={done ? C.green : "var(--ink)"} stroke={2.2} />
+                  {done ? <Ico name="check" size={16} color={C.green} stroke={2.2} /> : <RI name="copy" size={17} />}
                 </motion.span>
               </AnimatePresence>
             </motion.button>
@@ -367,7 +368,7 @@ export function PromptPage({ promptId, wide }: { promptId: string; wide: boolean
           onClick={copy}
           style={{ flex: 1, height: 56, borderRadius: 18, border: "none", background: C.green, color: "#fff", fontFamily: FONT, fontSize: 18, fontWeight: W_UI, display: "flex", alignItems: "center", justifyContent: "center", gap: 9, cursor: "pointer" }}
         >
-          <Ico name={copied ? "check" : "copy"} size={19} color="#fff" stroke={2.3} />
+          {copied ? <Ico name="check" size={19} color="#fff" stroke={2.3} /> : <RI name="copy" size={20} />}
           {copied ? "Copied" : blanks.length && done < blanks.length ? `Copy · ${blanks.length - done} to fill` : "Copy prompt"}
         </motion.button>
         <RoundLink href={`https://claude.ai/new?q=${encodeURIComponent(text)}`} label="Open in Claude" onClick={() => markPromptUsed(p.id)}>
@@ -491,14 +492,14 @@ function PromptEditor({ editId, onClose }: { editId?: string; onClose: () => voi
               aria-pressed={kind === x.id}
               style={{ height: 36, padding: "0 13px 0 10px", flex: "none", borderRadius: 999, border: "none", background: kind === x.id ? "var(--inv)" : "var(--raised)", color: kind === x.id ? "var(--on-inv)" : "var(--ink)", display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
             >
-              <Glyph name={x.glyph} size={16} stroke={2} />
+              <RI name={x.glyph} size={16} />
               {x.label}
             </motion.button>
           ))}
         </div>
         <div style={{ borderRadius: 20, background: "var(--editor)", boxShadow: tried && !text.trim() ? "inset 0 0 0 1.5px #d93025" : `inset 0 0 0 1px var(--line)`, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 8px 0 14px", borderBottom: "1px solid var(--line)" }}>
-            <Glyph name={k.glyph} size={16} stroke={2} />
+            <RI name={k.glyph} size={16} />
             <span style={{ flex: 1, fontSize: 14, fontWeight: W_UI }}>{text.trim() ? `${wordCount(text)} words` : "Prompt"}</span>
             <motion.button
               type="button"

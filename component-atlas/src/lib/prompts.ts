@@ -16,14 +16,14 @@ export interface Prompt {
   updatedAt: number;
 }
 
-/** The kinds: told apart by their icon and name. They all wear the app's own greys. */
+/** The kinds: told apart by their icon (Reicon) and name. They all wear the app's own greys. */
 export const KINDS = [
-  { id: "screens", label: "Screens", glyph: "phone" },
-  { id: "components", label: "Components", glyph: "blocks" },
-  { id: "motion", label: "Motion", glyph: "wave" },
-  { id: "polish", label: "Polish", glyph: "sparkle" },
+  { id: "screens", label: "Screens", glyph: "mobile" },
+  { id: "components", label: "Components", glyph: "element3" },
+  { id: "motion", label: "Motion", glyph: "wave-pulse" },
+  { id: "polish", label: "Polish", glyph: "sparkles" },
   { id: "code", label: "Code", glyph: "code" },
-  { id: "words", label: "Writing", glyph: "quote" },
+  { id: "words", label: "Writing", glyph: "quote-down" },
 ] as const;
 export const kindOf = (id: string) => KINDS.find((k) => k.id === id) ?? KINDS[0];
 
