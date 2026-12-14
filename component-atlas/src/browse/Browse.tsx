@@ -42,6 +42,8 @@ import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { LiveMark } from "./Mark";
 import { isBuddyOn, useBuddyOn } from "../lib/perf";
 import { VirtualGrid } from "./VirtualGrid";
+import { useDense } from "../lib/layout";
+import { PerRow } from "../ui/PerRow";
 import { LiveThumb } from "./LiveThumb";
 
 // phones and tablets: no hover, so cards get a small play button instead
@@ -99,6 +101,8 @@ export function Browse() {
     (u) => u.screen === "home" && u.collection === "saved",
   );
   const wide = useWide();
+  const dense = useDense();
+  const small = dense && !wide; // 3 per row on a phone
   const posterBg = useStore((s) => s.settings.bg);
   // once the app has settled, make the missing pictures for the whole library while it sits idle
   useEffect(() => {
@@ -291,11 +295,12 @@ export function Browse() {
           <VirtualGrid
             items={list}
             scroller={scroller}
-            minCol={shown === "logos" ? (wide ? 220 : 150) : shown === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280}
-            colGap={wide ? 24 : 12}
-            rowGap={wide ? 36 : 24}
+            minCol={Math.round((shown === "logos" ? (wide ? 220 : 150) : shown === "mobile" ? (wide ? 260 : 150) : wide ? 380 : 280) * (dense ? 0.68 : 1))}
+            fixedCols={small ? (shown === "web" ? 2 : 3) : undefined}
+            colGap={small ? 8 : wide ? 24 : 12}
+            rowGap={small ? 16 : wide ? 36 : 24}
             keyOf={(it) => it.id}
-            tail={savedOnly ? undefined : <AddCard shape={shown} wide={wide} caption={logoRoom ? "New logo" : room ? `New in ${room.name}` : "New component"} onAdd={() => openAdd(roomId ?? undefined)} />}
+            tail={savedOnly ? undefined : <AddCard shape={shown} wide={wide} small={small} caption={logoRoom ? "New logo" : room ? `New in ${room.name}` : "New component"} onAdd={() => openAdd(roomId ?? undefined)} />}
             render={(it, i) => (
               <ScreenCard
                 item={it}
@@ -306,6 +311,7 @@ export function Browse() {
                     : (roomMap.get(it.room)?.name ?? "Unsorted")
                 }
                 wide={wide}
+                small={small}
                 onMenu={onMenu}
               />
             )}
@@ -1071,6 +1077,7 @@ function Toolbar({
             </button>
           ))}
         </div>
+        <PerRow />
         <button
           onClick={() => setOpen(!open)}
           style={{
@@ -1190,12 +1197,15 @@ const ScreenCard = memo(function ScreenCard({
   index,
   caption,
   wide,
+  small,
   onMenu,
 }: {
   item: Item;
   index: number;
   caption: string;
   wide: boolean;
+  /** 3 per row on a phone: tighter corners, buttons and text */
+  small?: boolean;
   onMenu: (item: Item, x: number, y: number) => void;
 }) {
   const ref = useRef<HTMLDivElement>(null);
@@ -1315,7 +1325,7 @@ const ScreenCard = memo(function ScreenCard({
         style={{
           position: "relative",
           aspectRatio: logo ? "1" : mobile ? "0.74" : "1.45",
-          borderRadius: wide ? 28 : 20,
+          borderRadius: small ? 14 : wide ? 28 : 20,
           background: C.card,
           overflow: "hidden",
           cursor: "pointer",
@@ -1332,9 +1342,9 @@ const ScreenCard = memo(function ScreenCard({
           style={{
             transform: hover ? "scale(1.025)" : "none",
             transition: "transform .25s cubic-bezier(.2,0,0,1)",
-            width: logo ? "64%" : mobile ? "58%" : "84%",
+            width: logo ? (small ? "70%" : "64%") : mobile ? (small ? "66%" : "58%") : small ? "88%" : "84%",
             aspectRatio: logo ? "1 / 1" : mobile ? "390 / 844" : "1280 / 800",
-            borderRadius: logo ? (wide ? 24 : 18) : mobile ? (wide ? 26 : 16) : 10,
+            borderRadius: logo ? (small ? 12 : wide ? 24 : 18) : mobile ? (small ? 10 : wide ? 26 : 16) : small ? 6 : 10,
             overflow: "hidden",
             background: waiting ? "var(--placeholder)" : "var(--well)",
             // no outline while it loads: just the shapes and the shine
@@ -1391,10 +1401,10 @@ const ScreenCard = memo(function ScreenCard({
             }}
             style={{
               position: "absolute",
-              left: 10,
-              bottom: 10,
-              width: 38,
-              height: 38,
+              left: small ? 6 : 10,
+              bottom: small ? 6 : 10,
+              width: small ? 30 : 38,
+              height: small ? 30 : 38,
               borderRadius: 999,
               border: "none",
               background: "var(--surface)",
@@ -1405,7 +1415,7 @@ const ScreenCard = memo(function ScreenCard({
               boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
             }}
           >
-            <PlayPause playing={live} size={18} />
+            <PlayPause playing={live} size={small ? 14 : 18} />
           </button>
         )}
         <AnimatePresence>
@@ -1448,10 +1458,10 @@ const ScreenCard = memo(function ScreenCard({
             }}
             style={{
               position: "absolute",
-              top: 10,
-              right: 10,
-              width: 38,
-              height: 38,
+              top: small ? 6 : 10,
+              right: small ? 6 : 10,
+              width: small ? 30 : 38,
+              height: small ? 30 : 38,
               borderRadius: 999,
               border: "none",
               background: "var(--surface)",
@@ -1462,14 +1472,14 @@ const ScreenCard = memo(function ScreenCard({
               boxShadow: "0 2px 8px rgba(0,0,0,0.12)",
             }}
           >
-            <J name="bookmark" size={20} />
+            <J name="bookmark" size={small ? 16 : 20} />
           </button>
         )}
       </div>
-      <div style={{ padding: "12px 4px 0", minWidth: 0 }}>
+      <div style={{ padding: small ? "8px 2px 0" : "12px 4px 0", minWidth: 0 }}>
         <div
           style={{
-            fontSize: 15,
+            fontSize: small ? 13 : 15,
             fontWeight: W_UI,
             whiteSpace: "nowrap",
             overflow: "hidden",
@@ -1480,9 +1490,9 @@ const ScreenCard = memo(function ScreenCard({
         </div>
         <div
           style={{
-            fontSize: 13,
+            fontSize: small ? 11.5 : 13,
             color: C.faint,
-            marginTop: 2,
+            marginTop: small ? 1 : 2,
             whiteSpace: "nowrap",
             overflow: "hidden",
             textOverflow: "ellipsis",
@@ -1496,7 +1506,7 @@ const ScreenCard = memo(function ScreenCard({
 });
 
 /** The last card of every list: add one more, same size as the cards before it. */
-function AddCard({ shape, wide, caption, onAdd }: { shape: string; wide: boolean; caption: string; onAdd: () => void }) {
+function AddCard({ shape, wide, small, caption, onAdd }: { shape: string; wide: boolean; small?: boolean; caption: string; onAdd: () => void }) {
   return (
     <div className="atlas-card">
       <button
@@ -1506,7 +1516,7 @@ function AddCard({ shape, wide, caption, onAdd }: { shape: string; wide: boolean
         style={{
           width: "100%",
           aspectRatio: shape === "logos" ? "1" : shape === "mobile" ? "0.74" : "1.45",
-          borderRadius: wide ? 28 : 20,
+          borderRadius: small ? 14 : wide ? 28 : 20,
           border: "none",
           background: C.card,
           display: "grid",
@@ -1516,13 +1526,13 @@ function AddCard({ shape, wide, caption, onAdd }: { shape: string; wide: boolean
           fontFamily: FONT,
         }}
       >
-        <span style={{ width: 52, height: 52, borderRadius: 999, background: "var(--inv)", display: "grid", placeItems: "center" }}>
-          <Ico name="plus" size={22} color="var(--on-inv)" stroke={2.2} />
+        <span style={{ width: small ? 40 : 52, height: small ? 40 : 52, borderRadius: 999, background: "var(--inv)", display: "grid", placeItems: "center" }}>
+          <Ico name="plus" size={small ? 18 : 22} color="var(--on-inv)" stroke={2.2} />
         </span>
       </button>
-      <div style={{ padding: "12px 4px 0", minWidth: 0 }}>
-        <div style={{ fontSize: 15, fontWeight: W_UI }}>Add</div>
-        <div style={{ fontSize: 13, color: C.faint, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{caption}</div>
+      <div style={{ padding: small ? "8px 2px 0" : "12px 4px 0", minWidth: 0 }}>
+        <div style={{ fontSize: small ? 13 : 15, fontWeight: W_UI }}>Add</div>
+        <div style={{ fontSize: small ? 11.5 : 13, color: C.faint, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{caption}</div>
       </div>
     </div>
   );

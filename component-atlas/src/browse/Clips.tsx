@@ -37,6 +37,8 @@ import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from ".
 import { Ico } from "./icons";
 import { RI } from "../ui/reicon";
 import { BackRow } from "./Prompts";
+import { gridCols, useDense } from "../lib/layout";
+import { PerRow } from "../ui/PerRow";
 
 // Sounds and Motion: what your apps need that isn't a screen.
 // Motion is a wall of videos that play by themselves as they come into view (only those, so a slow
@@ -72,6 +74,7 @@ function useSeen<T extends HTMLElement>(margin: string, threshold = 0) {
 // ---------- the page ----------
 
 export function ClipsPage({ wide }: { wide: boolean }) {
+  const dense = useDense();
   const kind = useUi((u) => u.clipKind);
   const every = useAllClips();
   const all = useMemo(() => every.filter((c) => c.kind === kind).sort((a, b) => b.createdAt - a.createdAt), [every, kind]);
@@ -82,13 +85,16 @@ export function ClipsPage({ wide }: { wide: boolean }) {
     <div>
       <div style={{ padding: "24px 0 22px" }}>
         <BackRow label="Your library" onBack={() => goHome()} />
-        <h1 className="type-hero" style={{ margin: "16px 0 0" }}>{L.title}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16 }}>
+          <h1 className="type-hero" style={{ margin: 0, flex: 1 }}>{L.title}</h1>
+          {kind === "motion" && <PerRow />}
+        </div>
         <div style={{ marginTop: 8, fontSize: 15, color: C.sub, maxWidth: 540 }}>
           {all.length ? `${all.length} ${L.one}${all.length === 1 ? "" : "s"} · ${L.blurb}` : L.empty}
         </div>
       </div>
       {kind === "motion" ? (
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 230 : 148}px, 1fr))`, gap: wide ? 20 : 12 }}>
+        <div style={{ display: "grid", gridTemplateColumns: gridCols(wide ? 230 : 148, wide, dense), gap: dense && !wide ? 8 : wide ? 20 : 12 }}>
           <AnimatePresence initial={false}>
             {all.map((c) => (
               <MotionCard key={c.id} c={c} onHold={onHold} />

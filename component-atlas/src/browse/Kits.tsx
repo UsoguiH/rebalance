@@ -9,6 +9,8 @@ import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
 import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
 import { Ico } from "./icons";
+import { gridCols, useDense } from "../lib/layout";
+import { PerRow } from "../ui/PerRow";
 import type { Item } from "../types";
 
 // Kits, laid out like a screen library's app pages:
@@ -196,6 +198,7 @@ export function KitsPage({ wide }: { wide: boolean }) {
 type Tab = "screens" | "flows";
 
 export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
+  const dense = useDense();
   const kit = useKit(kitId);
   const items = useItemMap();
   const [tab, setTab] = useState<Tab>("flows");
@@ -275,6 +278,7 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
         <span style={{ paddingBottom: 12, fontSize: 13, color: C.faint, fontVariantNumeric: "tabular-nums" }}>
           {tab === "screens" ? `${all.length} screen${all.length === 1 ? "" : "s"}` : `${flows.length} flow${flows.length === 1 ? "" : "s"}`}
         </span>
+        {tab === "screens" && all.length > 0 && <span style={{ paddingBottom: 4 }}><PerRow size={34} /></span>}
       </div>
 
       {all.length === 0 ? (
@@ -286,7 +290,7 @@ export function KitPage({ kitId, wide }: { kitId: string; wide: boolean }) {
           </Pill>
         </div>
       ) : tab === "screens" ? (
-        <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 210 : 140}px, 1fr))`, gap: wide ? "28px 20px" : "18px 12px", paddingTop: wide ? 28 : 20 }}>
+        <div style={{ display: "grid", gridTemplateColumns: gridCols(wide ? 210 : 140, wide, dense), gap: dense && !wide ? "14px 8px" : wide ? "28px 20px" : "18px 12px", paddingTop: wide ? 28 : 20 }}>
           {all.map((it) => (
             <HoldShot key={it.id} item={it} onOpen={open} onHold={(x, y) => setHeld({ item: it, x, y })} style={{ alignSelf: "start" }}>
               <Shot item={it} radius={it.viewport === "mobile" || it.viewport === "tablet" ? phoneR : 10} priority={2} />

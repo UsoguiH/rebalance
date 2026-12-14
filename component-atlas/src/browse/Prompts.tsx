@@ -32,6 +32,8 @@ import { MdField } from "../ui/MdField";
 import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
 import { Ico } from "./icons";
 import { RI } from "../ui/reicon";
+import { gridCols, useDense } from "../lib/layout";
+import { PerRow } from "../ui/PerRow";
 
 // Prompts are only words, so the title is the picture: each prompt is a plain card in the app's own
 // greys, its title big. No colours: the app is black, white and grey, with green only for the main
@@ -127,7 +129,7 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
             </motion.button>
           </div>
           <div>
-            <div style={{ fontSize: "clamp(17px, 4.6vw, 21px)", lineHeight: 1.08, fontWeight: 650, letterSpacing: "-0.02em", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.title}</div>
+            <div style={{ fontSize: "var(--pc-title, clamp(17px, 4.6vw, 21px))", lineHeight: 1.08, fontWeight: 650, letterSpacing: "-0.02em", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.title}</div>
             <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 12, fontWeight: W_UI, color: C.sub }}>
               {p.favorite && <Ico name="bookmark" size={12} color="var(--sub)" stroke={2.4} />}
               <span>{blanks ? `${blanks} blank${blanks === 1 ? "" : "s"}` : `${wordCount(p.text)} words`}</span>
@@ -151,7 +153,7 @@ function NewPromptCard({ folder }: { folder?: string }) {
       <span style={{ width: 48, height: 48, borderRadius: 999, background: "var(--inv)", display: "grid", placeItems: "center" }}>
         <Ico name="plus" size={22} color="var(--on-inv)" stroke={2.2} />
       </span>
-      <span style={{ fontSize: 16, fontWeight: W_UI }}>New prompt</span>
+      <span style={{ fontSize: "var(--pc-new, 16px)", fontWeight: W_UI }}>New prompt</span>
     </motion.button>
   );
 }
@@ -167,7 +169,7 @@ function NewFolderCard() {
       <span style={{ width: 48, height: 48, borderRadius: 999, background: C.tile, display: "grid", placeItems: "center" }}>
         <RI name="folder-add" size={23} />
       </span>
-      <span style={{ fontSize: 16, fontWeight: W_UI }}>New folder</span>
+      <span style={{ fontSize: "var(--pc-new, 16px)", fontWeight: W_UI }}>New folder</span>
     </motion.button>
   );
 }
@@ -202,7 +204,7 @@ const FolderCard = memo(function FolderCard({ f, inside, onHold }: { f: PromptFo
           })}
         </div>
         <div style={{ padding: "0 4px 2px", minWidth: 0 }}>
-          <div style={{ fontSize: "clamp(16px, 4.3vw, 19px)", lineHeight: 1.1, fontWeight: 650, letterSpacing: "-0.02em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.name}</div>
+          <div style={{ fontSize: "var(--pc-title, clamp(16px, 4.3vw, 19px))", lineHeight: 1.1, fontWeight: 650, letterSpacing: "-0.02em", whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{f.name}</div>
           <div style={{ marginTop: 4, fontSize: 12, fontWeight: W_UI, color: C.sub }}>
             {inside.length} prompt{inside.length === 1 ? "" : "s"}
           </div>
@@ -246,6 +248,7 @@ export function PromptsPage({ wide }: { wide: boolean }) {
 
 function PromptsList({ folderId, wide }: { folderId: string | null; wide: boolean }) {
   const every = usePrompts();
+  const dense = useDense();
   const folders = usePromptFolders();
   const folder = usePromptFolder(folderId);
   const [show, setShow] = useState<string>("all");
@@ -297,7 +300,10 @@ function PromptsList({ folderId, wide }: { folderId: string | null; wide: boolea
             </motion.button>
           )}
         </div>
-        <h1 className="type-hero" style={{ margin: "16px 0 0", overflowWrap: "anywhere" }}>{folder ? folder.name : "Prompts"}</h1>
+        <div style={{ display: "flex", alignItems: "center", gap: 12, marginTop: 16 }}>
+          <h1 className="type-hero" style={{ margin: 0, flex: 1, minWidth: 0, overflowWrap: "anywhere" }}>{folder ? folder.name : "Prompts"}</h1>
+          <PerRow />
+        </div>
         <div style={{ marginTop: 8, fontSize: 15, color: C.sub, maxWidth: 520 }}>
           {folder
             ? all.length
@@ -317,7 +323,7 @@ function PromptsList({ folderId, wide }: { folderId: string | null; wide: boolea
           ))}
         </div>
       )}
-      <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 230 : 148}px, 1fr))`, gap: wide ? 20 : 12 }}>
+      <div style={{ display: "grid", gridTemplateColumns: gridCols(wide ? 230 : 148, wide, dense), gap: dense && !wide ? 8 : wide ? 20 : 12, ...(dense && !wide ? { "--pc-title": "14px", "--pc-new": "13px" } : {}) } as CSSProperties}>
         <AnimatePresence initial={false}>
           {atTop && folders.map((f) => <FolderCard key={f.id} f={f} inside={byFolder.get(f.id) ?? []} onHold={(f, x, y) => setHeldF({ f, x, y })} />)}
           {list.map((p) => (

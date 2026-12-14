@@ -9,6 +9,8 @@ type Props<T> = {
   items: T[];
   scroller: RefObject<HTMLElement | null>;
   minCol: number; // smallest card width before a column is dropped
+  /** A fixed number of columns instead (the 3-per-row choice on a phone). */
+  fixedCols?: number;
   colGap: number;
   rowGap: number;
   keyOf: (it: T) => string;
@@ -17,14 +19,14 @@ type Props<T> = {
   tail?: ReactNode;
 };
 
-export function VirtualGrid<T>({ items, scroller, minCol, colGap, rowGap, keyOf, render, tail }: Props<T>) {
+export function VirtualGrid<T>({ items, scroller, minCol, fixedCols, colGap, rowGap, keyOf, render, tail }: Props<T>) {
   const box = useRef<HTMLDivElement>(null);
   const probe = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const [cardH, setCardH] = useState(0);
   const [range, setRange] = useState({ start: 0, end: 4 });
 
-  const cols = Math.max(1, Math.floor((width + colGap) / (minCol + colGap)));
+  const cols = fixedCols ?? Math.max(1, Math.floor((width + colGap) / (minCol + colGap)));
   const rowH = (cardH || 340) + rowGap;
   const count = items.length + (tail ? 1 : 0);
   const rows = Math.ceil(count / cols);
