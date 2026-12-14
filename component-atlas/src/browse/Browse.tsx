@@ -1020,7 +1020,7 @@ function Toolbar({
           aria-haspopup="dialog"
           style={{ position: "relative", height: 36, minWidth: 36, padding: wide ? "0 14px 0 11px" : 0, flex: "none", borderRadius: 999, border: "none", background: "var(--raised)", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: C.ink, cursor: "pointer" }}
         >
-          <RI name="setting5" size={20} />
+          <RI name="filter" size={19} />
           {wide && "View"}
           {changed > 0 && (
             <span style={{ position: "absolute", top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 9, padding: "0 4px", background: "var(--inv)", color: "var(--on-inv)", fontSize: 10.5, display: "grid", placeItems: "center", boxShadow: "0 0 0 2px var(--bg)" }}>{changed}</span>
