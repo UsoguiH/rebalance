@@ -4,6 +4,7 @@ import { allRooms, getState, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
+import { setBuddyOn, useBuddyOn } from "../lib/perf";
 import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
@@ -111,6 +112,7 @@ function MenuBody() {
   const items = useStore((s) => s.items);
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const dark = useDark();
+  const buddy = useBuddyOn();
   const close = () => setUi({ menu: false });
   const pick = useMemo(() => todaysPick(items), [items]);
 
@@ -139,6 +141,7 @@ function MenuBody() {
       <div style={{ marginTop: 8 }}>
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
         <Row icon="moon" label="Dark mode" toggle={{ on: dark, set: setDark }} />
+        <Row icon="spark" label="Animated logo" toggle={{ on: buddy, set: setBuddyOn }} />
       </div>
     </FloatSheet>
   );

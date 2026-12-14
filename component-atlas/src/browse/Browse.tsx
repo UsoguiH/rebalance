@@ -40,6 +40,7 @@ import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
 import { isVideoItem } from "../lib/media";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { LiveMark } from "./Mark";
+import { isBuddyOn, useBuddyOn } from "../lib/perf";
 import { VirtualGrid } from "./VirtualGrid";
 import { LiveThumb } from "./LiveThumb";
 
@@ -350,7 +351,9 @@ function TopBar({
 }) {
   // Buddy comes out of the mark once, a little after the app has opened (then on every tap of it)
   const [markPlay, setMarkPlay] = useState(0);
+  const buddyOn = useBuddyOn();
   useEffect(() => {
+    if (!buddyOn) return setMarkPlay(0); // switched off in the menu: the still logo, and he stops now
     if (markAutoPlayed || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const w = window as Window & { __atlasIntroEnd?: number };
     const wait = Math.max(0, (w.__atlasIntroEnd ?? 0) - performance.now()) + 900;
@@ -366,14 +369,15 @@ function TopBar({
       clearTimeout(t);
       if (idle && "cancelIdleCallback" in window) cancelIdleCallback(idle);
     };
-  }, []);
+  }, [buddyOn]);
   // then again 4 seconds after each time he is back in the logo; while the header is covered (a
   // component open, a sheet up) or the app is in the background he waits, so nothing runs unseen
   const again = useRef(0);
   const playAgain = useCallback(() => {
     clearTimeout(again.current);
-    if (matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+    if (!isBuddyOn() || matchMedia("(prefers-reduced-motion: reduce)").matches) return;
     const go = () => {
+      if (!isBuddyOn()) return;
       if (document.hidden || overlayOpen()) again.current = window.setTimeout(go, 1000);
       else setMarkPlay((n) => n + 1);
     };
@@ -405,7 +409,7 @@ function TopBar({
         <button
           onClick={() => {
             goHome();
-            setMarkPlay((n) => n + 1);
+            if (isBuddyOn()) setMarkPlay((n) => n + 1);
           }}
           aria-label="All components"
           style={{

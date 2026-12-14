@@ -40,7 +40,7 @@ export function LiveMark({ size = 26, play, onDone }: { size?: number; play: num
   const box = size * 6;
 
   useEffect(() => {
-    if (!play) return;
+    if (!play) return setDoc(null), setShown(false); // switched off: back to the still mark
     let live = true;
     import("../lib/buddyFrame").then(({ buddyDoc }) => live && setDoc(buddyDoc(size / 2)));
     return () => {

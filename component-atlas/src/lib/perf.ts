@@ -43,3 +43,32 @@ export const useLite = () =>
     (l) => (ls.add(l), () => void ls.delete(l)),
     () => lite,
   );
+
+// Buddy, the logo that comes alive in the top bar: on, or a still logo that never runs anything.
+const BUDDY_KEY = "atlas.buddy";
+let buddy = (() => {
+  try {
+    return localStorage.getItem(BUDDY_KEY) !== "0";
+  } catch {
+    return true;
+  }
+})();
+const bls = new Set<() => void>();
+export const isBuddyOn = () => buddy;
+export function setBuddyOn(v: boolean) {
+  buddy = v;
+  try {
+    localStorage.setItem(BUDDY_KEY, v ? "1" : "0");
+  } catch {
+    /* this visit only */
+  }
+  bls.forEach((l) => l());
+}
+export const useBuddyOn = () =>
+  useSyncExternalStore(
+    (l) => {
+      bls.add(l);
+      return () => void bls.delete(l);
+    },
+    () => buddy,
+  );

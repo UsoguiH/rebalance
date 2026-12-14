@@ -1,4 +1,5 @@
 import type { transform as Transform } from "sucrase";
+import { fastBuddy } from "./buddyFast";
 
 // The JSX compiler is its own file: it starts loading at once but never holds up the first screen.
 let transform: typeof Transform | null = null;
@@ -452,6 +453,7 @@ export function buildSrcDoc(item: Pick<Item, "kind" | "layout"> & { viewport?: I
   const tailwind = `<style>${(opts.css ?? "").replace(/<\/style/gi, "<\\/style")}</style>${fit}`;
 
   if (!files.length) files = [{ path: "component.tsx", code: "" }];
+  if (item.kind === "html") files = fastBuddy(files);
   if (item.kind === "html") {
     const code = files.length > 1 ? inlineHtml(files) : files[0].code;
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${bridge(token)}${tailwind}<style>${BASE_CSS(bg, "full", thumb).replace(/#root\{[^}]*\}/, "")}</style>`;

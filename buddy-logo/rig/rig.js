@@ -153,6 +153,16 @@
   const GEO = { ready: false };
   function initGeometry() {
     if (GEO.ready) return GEO;
+    // a host can hand over the outline already measured (the same numbers, measured once): sampling
+    // the path 4096 times is the one slow step on a phone, and the outline never changes
+    const B = window.BUDDY_OUTLINE;
+    if (B && B.n === N && B.bodyChars === G.body.length) {
+      const theta = Float64Array.from(B.theta), rho = Float64Array.from(B.rho);
+      GEO.theta = theta; GEO.rho = rho; GEO.cos = theta.map(Math.cos); GEO.sin = theta.map(Math.sin);
+      GEO.shapes = buildShapes(theta);
+      GEO.ready = true;
+      return GEO;
+    }
     const svg = document.createElementNS(NS, 'svg');
     svg.setAttribute('width', '0'); svg.setAttribute('height', '0');
     svg.style.cssText = 'position:absolute;width:0;height:0;overflow:hidden';
