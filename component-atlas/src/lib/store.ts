@@ -5,7 +5,7 @@ import * as db from "./db";
 import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewport, hashCode, normaliseTag } from "./classify";
 import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
-import { isMediaItem, pruneMedia, wipeMedia } from "./media";
+import { isImageItem, isMediaItem, pruneMedia, wipeMedia } from "./media";
 import { dropFromKits, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
 import { loadPrompts } from "./prompts";
 import { loadClips } from "./clips";
@@ -160,6 +160,12 @@ export async function boot() {
         dropFromKits(new Set(gone));
       }
       await db.setMeta("extra:untitled-v1", true);
+    }
+    // once: pictures kept before the Mobile/Web rule changed. A squarish one was put under Web, out of
+    // sight of the main screen's Mobile tab; it's a phone screen, so it moves to Mobile
+    if (!(await db.getMeta<boolean>("extra:pictures-v1"))) {
+      for (const i of state.items) if (isImageItem(i) && i.viewport === "tablet") updateItem(i.id, { viewport: "mobile" });
+      await db.setMeta("extra:pictures-v1", true);
     }
     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
     setTimeout(() => pruneMedia(new Set(state.items.filter(isMediaItem).map((i) => i.id))), 4000);

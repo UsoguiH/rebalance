@@ -11,7 +11,7 @@ import { MdField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
 import { isPictureFile, isVideoFile, readImage, readVideo, type PickedImage, type PickedVideo } from "../lib/media";
-import { addImages, addVideos } from "../lib/actions";
+import { addImages, addVideos, pictureIsWeb } from "../lib/actions";
 import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
@@ -249,6 +249,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const [busy, setBusy] = useState(false);
   useEffect(() => () => void (video && URL.revokeObjectURL(video.url)), [video]);
   const [pics, setPics] = useState<PickedImage[]>([]);
+  const [picWeb, setPicWeb] = useState(false); // Mobile or Web: which tab of the library it shows under
   useEffect(() => () => pics.forEach((p) => URL.revokeObjectURL(p.url)), [pics]);
   /** Pictures arrived: each is kept as the screen it shows (a screenshot). */
   const takePictures = async (list: File[]) => {
@@ -257,6 +258,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     if (got.length < list.length) toast(`Skipped ${list.length - got.length} file${list.length - got.length === 1 ? "" : "s"}`, "Only pictures this browser can show are kept.", "warn");
     setDupe(null);
     setPics(got);
+    setPicWeb(got.every((g) => pictureIsWeb(g.w, g.h)));
     setVideoRoom(guessVideoRoom(got[0].file.name, preset, rooms.map((r) => r.id)));
   };
   /** Files chosen or dropped: pictures, a video, or code. */
@@ -362,7 +364,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     if (!pics.length || !videoRoom || busy) return;
     setBusy(true);
     try {
-      const { added } = await addImages(pics, videoRoom, pics.length === 1 ? [name] : []);
+      const { added } = await addImages(pics, videoRoom, pics.length === 1 ? [name] : [], picWeb);
       if (!added.length) return;
       toast(added.length === 1 ? `${added[0].name} added` : `${added.length} pictures added`, added.length === 1 ? "Picture" : undefined, "ok");
       enterRoom(videoRoom, added.length === 1 ? added[0].id : undefined);
@@ -448,6 +450,21 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
                 {r.name}
               </motion.button>
             ))}
+        </div>
+        <Label>Shows under</Label>
+        <div style={{ display: "flex", gap: 8 }}>
+          {[false, true].map((web) => (
+            <motion.button
+              key={String(web)}
+              type="button"
+              whileTap={{ scale: 0.96 }}
+              onClick={() => setPicWeb(web)}
+              aria-pressed={picWeb === web}
+              style={{ height: 40, padding: "0 16px", borderRadius: 999, border: "none", background: picWeb === web ? "var(--inv)" : C.field, color: picWeb === web ? "var(--on-inv)" : C.text, fontSize: 15, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
+            >
+              {web ? "Web" : "Mobile"}
+            </motion.button>
+          ))}
         </div>
         {pics.length === 1 && (
           <>

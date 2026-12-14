@@ -124,7 +124,10 @@ export async function addVideos(videos: PickedVideo[], room: string, names: stri
 }
 
 /** Keep chosen pictures (screenshots) as components, the same way: the file in media storage, a tiny page shows it. */
-export async function addImages(images: PickedImage[], room: string, names: string[] = []) {
+/** A picture is a phone screen unless it is clearly wide (a website, a desktop app). */
+export const pictureIsWeb = (w: number, h: number) => !!w && !!h && w / h > 1.3;
+
+export async function addImages(images: PickedImage[], room: string, names: string[] = [], web?: boolean) {
   const drafts = [];
   for (let i = 0; i < images.length; i++) {
     const im = images[i];
@@ -136,7 +139,7 @@ export async function addImages(images: PickedImage[], room: string, names: stri
       name,
       room,
       kind: "html" as const,
-      viewport: viewportOf(im.w, Math.min(im.h, im.w * 2.2)), // a long scrolling screenshot is still a phone screen
+      viewport: (web ?? pictureIsWeb(im.w, im.h)) ? ("desktop" as const) : ("mobile" as const),
       layout: "full" as const,
       tags: ["image", (im.file.type.split("/")[1] || "png").replace("jpeg", "jpg")],
       files: [{ path: kebab(name) + ".html", code: imagePage(id, name) }],
