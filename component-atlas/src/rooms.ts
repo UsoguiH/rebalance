@@ -17,10 +17,8 @@ export const DEFAULT_ROOMS: Room[] = [
     keywords: ["onboarding", "onboard", "welcome", "walkthrough", "get started", "getstarted", "intro", "slides", "step", "steps", "tour", "carousel", "swipe", "skip"] },
   { id: "splash", name: "Splash Screens", icon: "sparkles", color: "#ff5ca8", district: "flows", viewport: "mobile",
     keywords: ["splash", "launch", "boot", "logo", "intro screen", "app start", "brand reveal", "launch screen"] },
-  { id: "auth", name: "Auth", icon: "key", color: "#38bdf8", district: "flows", viewport: "mobile",
-    keywords: ["login", "log in", "sign in", "signin", "signup", "sign up", "register", "password", "otp", "verify", "auth", "forgot", "magic link"] },
-  { id: "paywall", name: "Paywalls", icon: "crown", color: "#fbbf24", district: "flows", viewport: "mobile",
-    keywords: ["paywall", "premium", "subscribe", "subscription", "upgrade", "pro plan", "unlock", "trial"] },
+  { id: "logos", name: "Logos", icon: "sparkles", color: "#4cc95e", district: "flows", viewport: "square",
+    keywords: ["logo", "logomark", "logotype", "wordmark", "monogram", "emblem", "brand mark", "brandmark", "favicon", "app icon"] },
 
   // Feedback
   { id: "empty", name: "Empty States", icon: "inbox", color: "#34d399", district: "feedback", viewport: "desktop",
@@ -33,8 +31,8 @@ export const DEFAULT_ROOMS: Room[] = [
     keywords: ["404", "error", "not found", "500", "oops", "something went wrong", "offline", "maintenance", "glitch"] },
 
   // Building blocks
-  { id: "logos", name: "Logos", icon: "sparkles", color: "#4cc95e", district: "blocks", viewport: "square",
-    keywords: ["logo", "logomark", "logotype", "wordmark", "monogram", "emblem", "brand mark", "brandmark", "favicon", "app icon"] },
+  { id: "auth", name: "Auth", icon: "key", color: "#38bdf8", district: "blocks", viewport: "mobile",
+    keywords: ["login", "log in", "sign in", "signin", "signup", "sign up", "register", "password", "otp", "verify", "auth", "forgot", "magic link"] },
   { id: "buttons", name: "Buttons", icon: "pointer", color: "#a78bfa", district: "blocks", viewport: "desktop",
     keywords: ["button", "btn", "cta", "click", "magnetic", "ripple", "toggle", "switch"] },
   { id: "cards", name: "Cards", icon: "cards", color: "#60a5fa", district: "blocks", viewport: "desktop",
@@ -59,6 +57,8 @@ export const DEFAULT_ROOMS: Room[] = [
     keywords: ["hero", "landing", "headline", "above the fold", "saas", "section", "marketing", "home page"] },
   { id: "pricing", name: "Pricing", icon: "tag", color: "#fde047", district: "pages", viewport: "desktop",
     keywords: ["pricing", "price", "plan", "plans", "billing", "monthly", "yearly", "annual", "per month", "/mo", "tier"] },
+  { id: "paywall", name: "Paywalls", icon: "crown", color: "#fbbf24", district: "pages", viewport: "mobile",
+    keywords: ["paywall", "premium", "subscribe", "subscription", "upgrade", "pro plan", "unlock", "trial"] },
   { id: "dashboards", name: "Dashboards", icon: "chart", color: "#38bdf8", district: "pages", viewport: "desktop",
     keywords: ["dashboard", "stats", "chart", "analytics", "kpi", "metric", "table", "admin", "graph", "revenue"] },
   { id: "overlays", name: "Modals & Sheets", icon: "layers", color: "#c084fc", district: "pages", viewport: "mobile",

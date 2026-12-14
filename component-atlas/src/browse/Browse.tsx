@@ -632,7 +632,7 @@ function Directory({
                         wide={wide}
                       />
                     ))}
-                    {/* prompts live with the flows they make: under Paywalls */}
+                    {/* prompts live with the flows they make: last in Flows */}
                     {col === 0 && <DirLink label="Prompts" count={promptCount} onClick={() => openPrompts()} wide={wide} />}
                     {d.id === "custom" && (
                       <DirLink
