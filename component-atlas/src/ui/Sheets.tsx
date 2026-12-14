@@ -1,3 +1,4 @@
+import { RI } from "./reicon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls, useIsPresent } from "framer-motion";
 import { addItems, addRoom, allRooms, updateRoom, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
@@ -574,10 +575,10 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
             ) : (
               <motion.div key="tiles" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  <AddTile glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
-                  <AddTile glyph="paste" label="Paste" sub="From the clipboard" onClick={paste} />
-                  <AddTile glyph="file" label="Files" sub="Code, a .zip or pictures" onClick={() => pickFiles.current?.click()} />
-                  <AddTile glyph="video" label="Video" sub="A recording of a screen" onClick={() => pickVideo.current?.click()} />
+                  <AddTile ri="code-square" glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
+                  <AddTile ri="clipboard-import" glyph="paste" label="Paste" sub="From the clipboard" onClick={paste} />
+                  <AddTile ri="folder-2" glyph="file" label="Files" sub="Code, a .zip or pictures" onClick={() => pickFiles.current?.click()} />
+                  <AddTile ri="video-play" glyph="video" label="Video" sub="A recording of a screen" onClick={() => pickVideo.current?.click()} />
                 </div>
                 {canPickFolder && (
                   <button type="button" onClick={() => pickFolder.current?.click()} style={{ display: "flex", alignItems: "center", gap: 6, margin: "12px auto 0", border: "none", background: "none", color: C.sub, fontSize: 14, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}>
@@ -648,7 +649,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 }
 
 /** One of the four ways to add: a big tile with its picture, name and a short line. */
-function AddTile({ glyph, label, sub, onClick }: { glyph: string; label: string; sub: string; onClick: () => void }) {
+function AddTile({ ri, glyph, label, sub, onClick }: { ri?: string; glyph: string; label: string; sub: string; onClick: () => void }) {
   return (
     <motion.button
       type="button"
@@ -657,7 +658,7 @@ function AddTile({ glyph, label, sub, onClick }: { glyph: string; label: string;
       transition={{ type: "spring", stiffness: 600, damping: 30 }}
       style={{ height: 104, borderRadius: 22, border: "none", background: C.field, color: C.text, fontFamily: FONT, cursor: "pointer", padding: "14px 16px", display: "flex", flexDirection: "column", alignItems: "flex-start", justifyContent: "space-between", textAlign: "left" }}
     >
-      <Glyph name={glyph} size={26} stroke={2} />
+      {ri ? <RI name={ri} size={28} /> : <Glyph name={glyph} size={26} stroke={2} />}
       <span style={{ display: "block", minWidth: 0, width: "100%" }}>
         <span style={{ display: "block", fontSize: 17, fontWeight: W_UI }}>{label}</span>
         <span style={{ display: "block", fontSize: 13, color: C.sub, marginTop: 2, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{sub}</span>
