@@ -1,5 +1,5 @@
 import type { transform as Transform } from "sucrase";
-import { fastBuddy } from "./buddyFast";
+import { fastBuddy, pathShim } from "./buddyFast";
 
 // The JSX compiler is its own file: it starts loading at once but never holds up the first screen.
 let transform: typeof Transform | null = null;
@@ -457,7 +457,7 @@ export function buildSrcDoc(item: Pick<Item, "kind" | "layout"> & { viewport?: I
   if (item.kind === "html") {
     const code = files.length > 1 ? inlineHtml(files) : files[0].code;
     const head = `<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">${bridge(token)}${tailwind}<style>${BASE_CSS(bg, "full", thumb).replace(/#root\{[^}]*\}/, "")}</style>`;
-    const ready = `<script>window.addEventListener("load",function(){window.__atlasSend&&window.__atlasSend("ready")})</script>`;
+    const ready = `<script>window.addEventListener("load",function(){window.__atlasSend&&window.__atlasSend("ready")})</script>${pathShim(files)}`;
     if (/<html[\s>]/i.test(code)) {
       // Full document: inject our bridge as early as possible.
       return code.replace(/<head([^>]*)>/i, `<head$1>${bridge(token)}${ready}`).replace(/^(?![\s\S]*<head)/, bridge(token) + ready);

@@ -7,7 +7,9 @@ import type { Kind, SourceFile } from "../types";
 const CODE = /\.(tsx|ts|jsx|js|mjs|cjs|css|html?|json|svg)$/i;
 const SKIP_DIR = /(^|\/)(node_modules|\.git|\.next|\.turbo|\.cache|dist|build|out|coverage|__tests__|__mocks__|public)\//i;
 const SKIP_FILE = /(\.d\.ts|\.(test|spec|stories)\.[jt]sx?|(^|\/)(package(-lock)?|tsconfig[\w.-]*|jsconfig|components|vercel|\.eslintrc|\.prettierrc)\.json|(^|\/)[\w.-]+\.config\.[cm]?[jt]s|(^|\/)(pnpm-lock|yarn\.lock|bun\.lockb?))$/i;
-export const MAX_FILE = 300 * 1024;
+export const MAX_FILE = 1024 * 1024;
+const MAX_HTML = 3 * 1024 * 1024; // one-file pages (a whole app bundled into index.html) run larger
+const tooBig = (path: string, size: number) => size > (/\.html?$/i.test(path) ? MAX_HTML : MAX_FILE);
 export const MAX_FILES = 200;
 
 export interface Picked {
@@ -36,7 +38,7 @@ async function unzip(file: File, into: SourceFile[], skip: { n: number }) {
   const data = new Uint8Array(await file.arrayBuffer());
   const entries = unzipSync(data, {
     filter: (f) => {
-      const ok = keep(f.name) && f.originalSize <= MAX_FILE && !/(^|\/)__MACOSX\//.test(f.name);
+      const ok = keep(f.name) && !tooBig(f.name, f.originalSize) && !/(^|\/)__MACOSX\//.test(f.name);
       if (!ok && !f.name.endsWith("/")) skip.n++;
       return ok;
     },
@@ -61,7 +63,7 @@ export async function readPicked(list: Iterable<File | { file: File; path: strin
       }
       continue;
     }
-    if (!keep(path) || file.size > MAX_FILE) {
+    if (!keep(path) || tooBig(path, file.size)) {
       skip.n++;
       continue;
     }
@@ -165,7 +167,17 @@ function dedupePaths(files: SourceFile[]): SourceFile[] {
 // ---------- which file is the component ----------
 
 const isScript = (p: string) => /\.(tsx|ts|jsx|js|mjs|cjs)$/i.test(p);
-const importsOf = (code: string) => [...code.matchAll(/(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["']/g)].map((m) => m[1]);
+const isHtml = (p: string) => /\.html?$/i.test(p);
+/** Local files a page loads: <script src="rig.js">, <link href="style.css"> (web addresses left out). */
+const pageRefs = (code: string) =>
+  [...code.matchAll(/<(?:script|link)\b[^>]*?\s(?:src|href)\s*=\s*["']([^"'#?]+)/gi)]
+    .map((m) => m[1])
+    .filter((u) => !/^([a-z][\w+.-]*:|\/\/)/i.test(u))
+    .map((u) => (/^(\.|\/)/.test(u) ? u : "./" + u));
+const importsOf = (code: string, path = "") => [
+  ...[...code.matchAll(/(?:from\s*|import\s*\(\s*|require\s*\(\s*|import\s+)["']([^"']+)["']/g)].map((m) => m[1]),
+  ...(isHtml(path) ? pageRefs(code) : []),
+];
 const base = (p: string) => p.replace(/\.\w+$/, "").replace(/\/index$/, "");
 
 /** Does `spec`, imported from `from`, point at `target`? A loose match is enough here. */
@@ -187,7 +199,7 @@ function pointsAt(spec: string, from: string, target: string) {
 
 /** Files that import one another belong together. */
 export function connected(files: SourceFile[]) {
-  for (const f of files) for (const spec of importsOf(f.code)) if (files.some((g) => g !== f && pointsAt(spec, f.path, g.path))) return true;
+  for (const f of files) for (const spec of importsOf(f.code, f.path)) if (files.some((g) => g !== f && pointsAt(spec, f.path, g.path))) return true;
   return false;
 }
 
@@ -195,10 +207,12 @@ export function connected(files: SourceFile[]) {
 export function orderFiles(files: SourceFile[]): SourceFile[] {
   if (files.length < 2) return files;
   const scripts = files.filter((f) => isScript(f.path));
-  const pool = scripts.length ? scripts : files.filter((f) => /\.html?$/i.test(f.path));
+  // A page that loads the other files (<script src="app.js">) is the thing to run.
+  const pages = files.filter((f) => isHtml(f.path) && importsOf(f.code, f.path).some((spec) => files.some((g) => g !== f && pointsAt(spec, f.path, g.path))));
+  const pool = pages.length ? pages : scripts.length ? scripts : files.filter((f) => isHtml(f.path));
   if (!pool.length) return files;
   const importedBy = new Map<SourceFile, number>();
-  for (const f of files) for (const spec of importsOf(f.code)) for (const g of files) if (g !== f && pointsAt(spec, f.path, g.path)) importedBy.set(g, (importedBy.get(g) ?? 0) + 1);
+  for (const f of files) for (const spec of importsOf(f.code, f.path)) for (const g of files) if (g !== f && pointsAt(spec, f.path, g.path)) importedBy.set(g, (importedBy.get(g) ?? 0) + 1);
   const score = (f: SourceFile) => {
     const name = f.path.split("/").pop()!.replace(/\.\w+$/, "");
     let s = 0;
