@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { allRooms, deleteItems, markOpened, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
 import { getUi, setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
@@ -50,6 +50,7 @@ export function Detail() {
 }
 
 function Page({ item }: { item: Item }) {
+  const leaving = !useIsPresent(); // going away: taps go straight to the page
   const wide = useWide();
   const globalBg = useStore((s) => s.settings.bg);
   const [tab, setTab] = useState<Tab>("preview");
@@ -76,7 +77,7 @@ function Page({ item }: { item: Item }) {
       animate={{ opacity: 1 }}
       exit={{ opacity: 0, transition: { duration: 0.16 } }}
       transition={{ duration: 0.18, ease: "easeOut" }}
-      style={{ position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
+      style={{ pointerEvents: leaving ? "none" : undefined, position: "fixed", inset: 0, zIndex: 380, background: "var(--bg)", overflowY: "auto", fontFamily: FONT, color: C.ink }}
     >
       <div style={{ maxWidth: 1180, margin: "0 auto", padding: wide ? "28px 32px 60px" : "10px 10px 40px" }}>
         {/* the stage + panel */}

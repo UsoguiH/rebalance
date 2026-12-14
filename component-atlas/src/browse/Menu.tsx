@@ -1,11 +1,11 @@
 import { useEffect, useMemo, type ReactNode } from "react";
-import { AnimatePresence, motion, useDragControls } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useIsPresent } from "framer-motion";
 import { allRooms, getState, toast, useStore } from "../lib/store";
 import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
 import { setBuddyOn, useBuddyOn } from "../lib/perf";
-import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
+import { FONT, OUT, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
 
@@ -48,20 +48,22 @@ const D = { sheet: "var(--surface)", tile: "var(--raised)", text: "var(--ink)", 
 
 function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
   const drag = useDragControls();
+  const leaving = !useIsPresent(); // going away: taps go straight to the page
   useEffect(() => {
+    if (leaving) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), onClose());
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
-  }, [onClose]);
+  }, [onClose, leaving]);
   return (
     <>
       {/* the page behind goes soft and dim */}
       <motion.div
-        onPointerDown={onClose}
+        onPointerDown={leaving ? undefined : onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        style={{ position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.32)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
+        exit={{ opacity: 0, transition: { duration: 0.14 } }}
+        style={{ pointerEvents: leaving ? "none" : "auto", position: "fixed", inset: 0, zIndex: 420, background: "rgba(0,0,0,0.32)", backdropFilter: "blur(14px)", WebkitBackdropFilter: "blur(14px)" }}
       />
       <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: 421, display: "flex", justifyContent: "center", padding: 10, pointerEvents: "none" }}>
         <motion.div
@@ -70,7 +72,7 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
           aria-label={label}
           initial={{ y: "110%" }}
           animate={{ y: 0 }}
-          exit={{ y: "110%" }}
+          exit={{ y: "110%", transition: OUT }}
           transition={{ type: "spring", stiffness: 420, damping: 40 }}
           drag="y"
           dragListener={false}
@@ -79,7 +81,7 @@ function FloatSheet({ label, onClose, children, footer, dark }: { label: string;
           dragElastic={{ top: 0, bottom: 0.7 }}
           onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
           style={{
-            pointerEvents: "auto",
+            pointerEvents: leaving ? "none" : "auto",
             width: "min(520px, 100%)",
             maxHeight: "min(88vh, 88dvh)",
             display: "flex",

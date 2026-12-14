@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion } from "framer-motion";
+import { AnimatePresence, motion, useIsPresent } from "framer-motion";
 import { allRooms, getState, updateItem, useStore } from "../lib/store";
 import { enterRoom, setUi, useUi } from "../lib/ui";
 import { search } from "../lib/search";
@@ -23,6 +23,7 @@ export function Search() {
 const openItem = (it: Item) => setUi({ search: false, fullId: it.id });
 
 function Panel() {
+  const leaving = !useIsPresent(); // going away: taps go straight to the page
   const items = useStore((s) => s.items);
   const custom = useStore((s) => s.customRooms);
   const [q, setQ] = useState("");
@@ -76,7 +77,7 @@ function Panel() {
   const itemRows = rows.filter((r): r is Extract<Row, { kind: "item" }> => r.kind === "item");
 
   return (
-    <div style={{ position: "fixed", inset: 0, zIndex: 350, fontFamily: FONT, color: C.ink }}>
+    <div style={{ position: "fixed", inset: 0, zIndex: 350, fontFamily: FONT, color: C.ink, pointerEvents: leaving ? "none" : undefined }}>
       <motion.div
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}

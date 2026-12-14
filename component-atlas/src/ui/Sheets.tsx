@@ -1,12 +1,12 @@
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { AnimatePresence, motion, useDragControls } from "framer-motion";
+import { AnimatePresence, motion, useDragControls, useIsPresent } from "framer-motion";
 import { addItems, addRoom, allRooms, updateRoom, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
 import { compileProblem } from "../lib/preview";
 import { connected, eachOnItsOwn, genericName, kindOf, prettyLabel, orderFiles, readDrop, readPicked, sizeLabel, splitPaste, type Picked } from "../lib/files";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
-import { FONT, Glyph, W_UI } from "./kit";
+import { FONT, Glyph, OUT, W_UI } from "./kit";
 import { MdField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
@@ -49,19 +49,22 @@ export function BottomSheet({
   z?: number;
 }) {
   const drag = useDragControls();
+  // once it starts going away it lets every tap through: the page is usable at once
+  const leaving = !useIsPresent();
   useEffect(() => {
+    if (leaving) return;
     const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopPropagation(), onClose());
     window.addEventListener("keydown", k, true);
     return () => window.removeEventListener("keydown", k, true);
-  }, [onClose]);
+  }, [onClose, leaving]);
   return (
     <>
       <motion.div
-        onPointerDown={onClose}
+        onPointerDown={leaving ? undefined : onClose}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
-        exit={{ opacity: 0 }}
-        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.32)" }}
+        exit={{ opacity: 0, transition: { duration: 0.14 } }}
+        style={{ position: "fixed", inset: 0, zIndex: z, background: "rgba(0,0,0,0.32)", pointerEvents: leaving ? "none" : "auto" }}
       />
       <div style={{ position: "fixed", left: 0, right: 0, bottom: 0, zIndex: z + 1, display: "flex", justifyContent: "center", padding: 10, pointerEvents: "none" }}>
         <motion.form
@@ -74,7 +77,7 @@ export function BottomSheet({
           }}
           initial={{ y: "110%" }}
           animate={{ y: 0 }}
-          exit={{ y: "110%" }}
+          exit={{ y: "110%", transition: OUT }}
           transition={{ type: "spring", stiffness: 420, damping: 40 }}
           drag="y"
           dragListener={false}
@@ -83,7 +86,7 @@ export function BottomSheet({
           dragElastic={{ top: 0, bottom: 0.7 }}
           onDragEnd={(_, i) => (i.offset.y > 110 || i.velocity.y > 600) && onClose()}
           style={{
-            pointerEvents: "auto",
+            pointerEvents: leaving ? "none" : "auto",
             width: "min(520px, 100%)",
             maxHeight: "min(88vh, 88dvh)",
             display: "flex",

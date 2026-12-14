@@ -7,6 +7,9 @@ import { J, type JName } from "./icons";
 // glyphs, and soft grey status pills. Motion is springy with a short blur on the way in.
 
 /** Type tokens: the CSS variables in index.css, so every inline style reads the same system. */
+/** How a sheet leaves: a quick slide, no spring tail. */
+export const OUT = { duration: 0.2, ease: [0.4, 0, 1, 1] } as const;
+
 export const FONT = "var(--font-sans)";
 export const W_TEXT = "var(--weight-text)";
 export const W_UI = "var(--weight-ui)";
