@@ -42,8 +42,8 @@ import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { LiveMark } from "./Mark";
 import { isBuddyOn, useBuddyOn } from "../lib/perf";
 import { VirtualGrid } from "./VirtualGrid";
-import { useDense } from "../lib/layout";
-import { PerRow } from "../ui/PerRow";
+import { setDense, useDense } from "../lib/layout";
+import { FloatSheet } from "./Menu";
 import { LiveThumb } from "./LiveThumb";
 
 // phones and tablets: no hover, so cards get a small play button instead
@@ -103,6 +103,7 @@ export function Browse() {
   const wide = useWide();
   const dense = useDense();
   const small = dense && !wide; // 3 per row on a phone
+  const dirOpen = useDirOpen();
   const posterBg = useStore((s) => s.settings.bg);
   // once the app has settled, make the missing pictures for the whole library while it sits idle
   useEffect(() => {
@@ -259,7 +260,7 @@ export function Browse() {
             sub={`${scope.length} saved component${scope.length === 1 ? "" : "s"}`}
           />
         ) : (
-          <Directory rooms={rooms} counts={roomCounts} wide={wide} />
+          <div style={{ height: wide ? 24 : 14 }} />
         )}
 
         <Toolbar
@@ -273,7 +274,9 @@ export function Browse() {
           tags={tags}
           setTags={setTags}
           wide={wide}
+          dir={room || savedOnly ? undefined : { open: dirOpen, toggle: () => setDirOpen(!dirOpen) }}
         />
+        {!room && !savedOnly && <Directory rooms={rooms} counts={roomCounts} wide={wide} />}
 
         {list.length === 0 ? (
           <Empty
@@ -552,7 +555,6 @@ function Directory({
   // custom last
   const order = [...cols.filter((c) => c.d.id !== "custom"), mine];
   const open = useDirOpen();
-  const toggle = () => setDirOpen(!open);
   const [menu, setMenu] = useState<{ room: Room; x: number; y: number } | null>(null);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
   const promptCount = usePrompts().length;
@@ -560,50 +562,7 @@ function Directory({
   const soundCount = clips.filter((c) => c.kind === "sound").length;
   const motionCount = clips.length - soundCount;
   return (
-    <div style={{ paddingTop: wide ? 24 : 14 }}>
-      <button
-        onClick={toggle}
-        aria-expanded={open}
-        style={{
-          border: "none",
-          background: "none",
-          padding: "6px 0",
-          display: "flex",
-          alignItems: "center",
-          gap: 8,
-          fontFamily: FONT,
-          fontSize: 14,
-          fontWeight: W_UI,
-          color: C.ink,
-          cursor: "pointer",
-        }}
-      >
-        <span>Warehouses</span>
-        <span style={{ fontWeight: W_UI, color: C.faint }}>{total}</span>
-        <span
-          style={{
-            height: 26,
-            padding: "0 10px 0 8px",
-            borderRadius: 999,
-            background: "var(--raised)",
-            display: "flex",
-            alignItems: "center",
-            gap: 3,
-            fontSize: 12,
-            fontWeight: W_UI,
-            color: C.sub,
-          }}
-        >
-          <motion.span
-            animate={{ rotate: open ? 180 : 0 }}
-            transition={{ type: "spring", stiffness: 400, damping: 30 }}
-            style={{ display: "grid" }}
-          >
-            <Ico name="chevronDown" size={14} color="var(--sub)" stroke={2.2} />
-          </motion.span>
-          {open ? "Hide" : "Show"}
-        </span>
-      </button>
+    <div>
       <AnimatePresence initial={false}>
         {open && (
           <motion.div
@@ -612,7 +571,7 @@ function Directory({
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
             transition={{ duration: 0.28, ease: [0.3, 0, 0.2, 1] }}
-            style={{ overflow: "hidden", margin: wide ? undefined : "0 -16px" }}
+            style={{ overflow: "hidden", margin: wide ? "-8px 0 0" : "-6px -16px 0" }}
           >
             <div
               style={{
@@ -669,7 +628,7 @@ function Directory({
           </motion.div>
         )}
       </AnimatePresence>
-      <div style={{ height: wide ? 28 : 18 }} />
+      {open && <div style={{ height: wide ? 20 : 12 }} />}
       <RoomMenu menu={menu} count={menu ? (counts.get(menu.room.id) ?? 0) : 0} onClose={() => setMenu(null)} />
     </div>
   );
@@ -942,6 +901,9 @@ function RoomHead({
 }
 
 // ---------- toolbar: platform · sort · filter ----------
+/** One calm row: Mobile / Web, the warehouses, and one View button.
+ * Fewer choices on screen, so deciding is quick (Hick's law). Sort, cards per row and tags
+ * live in the View sheet; whatever is changed from the usual shows as a chip you can clear. */
 function Toolbar({
   platform,
   hidePlatform,
@@ -953,6 +915,7 @@ function Toolbar({
   tags,
   setTags,
   wide,
+  dir,
 }: {
   platform: Platform;
   hidePlatform?: boolean;
@@ -964,230 +927,168 @@ function Toolbar({
   tags: string[];
   setTags: (t: string[]) => void;
   wide: boolean;
+  /** on the home page: the button that shows or folds the warehouses */
+  dir?: { open: boolean; toggle: () => void };
 }) {
-  const [open, setOpen] = useState(false);
+  const [view, setView] = useState(false);
+  const changed = tags.length + (sort !== "latest" ? 1 : 0);
+  const chip = (label: string, clear: () => void) => (
+    <motion.button
+      key={label}
+      layout
+      initial={{ opacity: 0, scale: 0.9 }}
+      animate={{ opacity: 1, scale: 1 }}
+      exit={{ opacity: 0, scale: 0.9, transition: { duration: 0.1 } }}
+      aria-label={`Clear ${label}`}
+      onClick={clear}
+      style={{ height: 32, padding: "0 8px 0 13px", flex: "none", borderRadius: 999, border: "none", background: "var(--inv)", color: "var(--on-inv)", display: "flex", alignItems: "center", gap: 5, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
+    >
+      {label}
+      <Ico name="x" size={13} color="var(--on-inv)" stroke={2.4} />
+    </motion.button>
+  );
   return (
     <div style={{ position: "relative", marginBottom: wide ? 24 : 16 }}>
-      <div
-        style={{
-          display: "flex",
-          alignItems: "center",
-          gap: wide ? 20 : 12,
-          minHeight: 44,
-        }}
-      >
-        <div
-          style={{
-            display: hidePlatform ? "none" : "flex",
-            padding: 3,
-            borderRadius: 999,
-            background: "var(--raised)",
-            flex: "none",
-          }}
-        >
+      <div style={{ display: "flex", alignItems: "center", gap: wide ? 12 : 8, minHeight: 44 }}>
+        <div style={{ display: hidePlatform ? "none" : "flex", padding: 3, borderRadius: 999, background: "var(--raised)", flex: "none" }}>
           {/* logos live in their own warehouse: the switch is only Mobile / Web */}
           {(["mobile", "web"] as const).map((p) => (
             <button
               key={p}
               onClick={() => setPlatform(p)}
-              style={{
-                position: "relative",
-                height: 30,
-                padding: "0 12px",
-                borderRadius: 999,
-                border: "none",
-                background: "none",
-                fontFamily: FONT,
-                fontSize: 13,
-                fontWeight: W_UI,
-                color: platform === p ? C.ink : C.faint,
-                cursor: "pointer",
-              }}
+              aria-pressed={platform === p}
+              style={{ position: "relative", height: 30, padding: "0 12px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: platform === p ? C.ink : C.faint, cursor: "pointer" }}
             >
               {platform === p && (
                 <motion.span
                   layoutId="plat"
                   transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                  style={{
-                    position: "absolute",
-                    inset: 0,
-                    borderRadius: 999,
-                    background: "var(--thumb)",
-                    boxShadow: "0 1px 3px rgba(0,0,0,0.1)",
-                  }}
+                  style={{ position: "absolute", inset: 0, borderRadius: 999, background: "var(--thumb)", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
               )}
               <span style={{ position: "relative" }}>
                 {PLATFORM_LABEL[p]}
-                {wide && (
-                  <span
-                    style={{ fontWeight: W_UI, color: C.faint, marginLeft: 5 }}
-                  >
-                    {counts[p]}
-                  </span>
-                )}
+                {wide && <span style={{ fontWeight: W_UI, color: C.faint, marginLeft: 5 }}>{counts[p]}</span>}
               </span>
             </button>
           ))}
         </div>
-        {wide && <span style={{ width: 1, height: 22, background: C.line }} />}
-        <div
-          style={{
-            display: "flex",
-            gap: wide ? 22 : 16,
-            overflowX: "auto",
-            scrollbarWidth: "none",
-            flex: 1,
-            minWidth: 0,
-          }}
-        >
-          {SORTS.map((s) => (
-            <button
-              key={s.id}
-              onClick={() => setSort(s.id)}
-              style={{
-                position: "relative",
-                border: "none",
-                background: "none",
-                padding: "10px 0",
-                fontFamily: FONT,
-                fontSize: 14,
-                fontWeight: W_UI,
-                color: sort === s.id ? C.ink : C.faint,
-                whiteSpace: "nowrap",
-                cursor: "pointer",
-              }}
-            >
-              {s.label}
-              {sort === s.id && (
-                <motion.span
-                  layoutId="sortline"
-                  transition={{ type: "spring", stiffness: 500, damping: 38 }}
-                  style={{
-                    position: "absolute",
-                    left: 0,
-                    right: 0,
-                    bottom: 4,
-                    height: 2,
-                    borderRadius: 2,
-                    background: "var(--ink)",
-                  }}
-                />
-              )}
-            </button>
-          ))}
-        </div>
-        <PerRow />
+        <span style={{ flex: 1 }} />
+        {dir && (
+          <button
+            onClick={dir.toggle}
+            aria-expanded={dir.open}
+            style={{ height: 36, padding: "0 10px 0 14px", flex: "none", borderRadius: 999, border: "none", background: dir.open ? "var(--inv)" : "var(--raised)", color: dir.open ? "var(--on-inv)" : C.ink, display: "flex", alignItems: "center", gap: 4, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
+          >
+            Warehouses
+            <motion.span animate={{ rotate: dir.open ? 180 : 0 }} transition={{ type: "spring", stiffness: 400, damping: 30 }} style={{ display: "grid" }}>
+              <Ico name="chevronDown" size={14} color={dir.open ? "var(--on-inv)" : "var(--sub)"} stroke={2.2} />
+            </motion.span>
+          </button>
+        )}
         <button
-          onClick={() => setOpen(!open)}
-          style={{
-            flex: "none",
-            height: 36,
-            padding: "0 12px",
-            borderRadius: 999,
-            border: "none",
-            background: open || tags.length ? "var(--raised)" : "none",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontFamily: FONT,
-            fontSize: 14,
-            fontWeight: W_UI,
-            color: C.ink,
-            cursor: "pointer",
-          }}
+          onClick={() => setView(true)}
+          aria-label="View: sort, cards per row, tags"
+          aria-haspopup="dialog"
+          style={{ position: "relative", height: 36, minWidth: 36, padding: wide ? "0 14px 0 11px" : 0, flex: "none", borderRadius: 999, border: "none", background: "var(--raised)", display: "flex", alignItems: "center", justifyContent: "center", gap: 6, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: C.ink, cursor: "pointer" }}
         >
           <Ico name="filter" size={17} color="var(--ink)" />
-          {wide && "Filter"}
-          {tags.length > 0 && (
-            <span
-              style={{
-                minWidth: 18,
-                height: 18,
-                borderRadius: 9,
-                background: "var(--inv)",
-                color: "var(--on-inv)",
-                fontSize: 11,
-                display: "grid",
-                placeItems: "center",
-                padding: "0 5px",
-              }}
-            >
-              {tags.length}
-            </span>
+          {wide && "View"}
+          {changed > 0 && (
+            <span style={{ position: "absolute", top: -3, right: -3, minWidth: 17, height: 17, borderRadius: 9, padding: "0 4px", background: "var(--inv)", color: "var(--on-inv)", fontSize: 10.5, display: "grid", placeItems: "center", boxShadow: "0 0 0 2px var(--bg)" }}>{changed}</span>
           )}
         </button>
       </div>
+      {/* only what's changed from the usual: one tap clears it */}
       <AnimatePresence initial={false}>
-        {open && (
+        {changed > 0 && (
           <motion.div
+            key="changed"
             initial={{ height: 0, opacity: 0 }}
             animate={{ height: "auto", opacity: 1 }}
             exit={{ height: 0, opacity: 0 }}
-            transition={{ duration: 0.22, ease: [0.3, 0, 0.2, 1] }}
+            transition={{ duration: 0.2, ease: [0.3, 0, 0.2, 1] }}
             style={{ overflow: "hidden" }}
           >
-            <div
-              style={{
-                display: "flex",
-                flexWrap: "wrap",
-                gap: 8,
-                padding: "14px 0 4px",
-              }}
-            >
-              {topTags.length === 0 && (
-                <span style={{ color: C.faint, fontSize: 14 }}>
-                  No tags here yet.
-                </span>
-              )}
-              {topTags.map((t) => {
-                const on = tags.includes(t);
-                return (
-                  <button
-                    key={t}
-                    onClick={() =>
-                      setTags(on ? tags.filter((x) => x !== t) : [...tags, t])
-                    }
-                    style={{
-                      height: 32,
-                      padding: "0 13px",
-                      borderRadius: 999,
-                      border: `1px solid ${on ? "var(--inv)" : C.line}`,
-                      background: on ? "var(--inv)" : "var(--bg)",
-                      color: on ? "var(--on-inv)" : C.ink,
-                      fontFamily: FONT,
-                      fontSize: 13,
-                      fontWeight: W_UI,
-                      cursor: "pointer",
-                    }}
-                  >
-                    {t}
-                  </button>
-                );
-              })}
-              {tags.length > 0 && (
-                <button
-                  onClick={() => setTags([])}
-                  style={{
-                    height: 32,
-                    padding: "0 10px",
-                    border: "none",
-                    background: "none",
-                    color: C.sub,
-                    fontFamily: FONT,
-                    fontSize: 13,
-                    cursor: "pointer",
-                    textDecoration: "underline",
-                  }}
-                >
-                  Clear
-                </button>
-              )}
+            <div style={{ display: "flex", gap: 6, overflowX: "auto", scrollbarWidth: "none", padding: "10px 0 2px" }}>
+              <AnimatePresence initial={false} mode="popLayout">
+                {sort !== "latest" && chip(SORTS.find((x) => x.id === sort)!.label, () => setSort("latest"))}
+                {tags.map((t) => chip(t, () => setTags(tags.filter((x) => x !== t))))}
+              </AnimatePresence>
             </div>
           </motion.div>
         )}
       </AnimatePresence>
+      <AnimatePresence>
+        {view && <ViewSheet sort={sort} setSort={setSort} topTags={topTags} tags={tags} setTags={setTags} onClose={() => setView(false)} />}
+      </AnimatePresence>
     </div>
+  );
+}
+
+/** Everything about how the grid looks, in one sheet: changes show at once. */
+function ViewSheet({ sort, setSort, topTags, tags, setTags, onClose }: { sort: Sort; setSort: (s: Sort) => void; topTags: string[]; tags: string[]; setTags: (t: string[]) => void; onClose: () => void }) {
+  const dense = useDense();
+  const head = (t: string, extra?: ReactNode) => (
+    <div style={{ display: "flex", alignItems: "baseline", justifyContent: "space-between", margin: "22px 4px 10px" }}>
+      <span style={{ fontSize: 14, fontWeight: W_UI, color: C.sub }}>{t}</span>
+      {extra}
+    </div>
+  );
+  const seg = <T extends string | number>(opts: { id: T; label: string }[], on: T, set: (v: T) => void) => (
+    <div style={{ display: "flex", padding: 3, borderRadius: 16, background: "var(--raised)" }}>
+      {opts.map((o) => (
+        <button
+          key={String(o.id)}
+          onClick={() => set(o.id)}
+          aria-pressed={on === o.id}
+          style={{ flex: 1, height: 40, borderRadius: 13, border: "none", background: on === o.id ? "var(--thumb)" : "none", boxShadow: on === o.id ? "0 1px 3px rgba(0,0,0,0.12)" : "none", color: on === o.id ? C.ink : C.sub, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
+        >
+          {o.label}
+        </button>
+      ))}
+    </div>
+  );
+  return (
+    <FloatSheet
+      label="View"
+      onClose={onClose}
+      footer={
+        <button onClick={onClose} style={{ width: "100%", height: 52, borderRadius: 16, border: "none", background: "var(--inv)", color: "var(--on-inv)", fontFamily: FONT, fontSize: 17, fontWeight: W_UI, cursor: "pointer" }}>
+          Done
+        </button>
+      }
+    >
+      <h2 className="type-section" style={{ margin: "2px 4px 0" }}>View</h2>
+      {head("Sort by")}
+      {seg(SORTS.map((x) => ({ id: x.id, label: x.id === "opened" ? "Opened" : x.label })), sort, setSort)}
+      {head("Cards per row")}
+      {seg([{ id: 2, label: "2" }, { id: 3, label: "3" }], dense ? 3 : 2, (n) => setDense(n === 3))}
+      {head(
+        "Tags",
+        tags.length > 0 && (
+          <button onClick={() => setTags([])} style={{ border: "none", background: "none", padding: 0, color: C.sub, fontFamily: FONT, fontSize: 13, textDecoration: "underline", cursor: "pointer" }}>
+            Clear
+          </button>
+        ),
+      )}
+      <div style={{ display: "flex", flexWrap: "wrap", gap: 8, paddingBottom: 4 }}>
+        {topTags.length === 0 && <span style={{ color: C.faint, fontSize: 14, margin: "0 4px" }}>No tags here yet.</span>}
+        {topTags.map((t) => {
+          const on = tags.includes(t);
+          return (
+            <button
+              key={t}
+              aria-pressed={on}
+              onClick={() => setTags(on ? tags.filter((x) => x !== t) : [...tags, t])}
+              style={{ height: 34, padding: "0 14px", borderRadius: 999, border: `1px solid ${on ? "var(--inv)" : C.line}`, background: on ? "var(--inv)" : "none", color: on ? "var(--on-inv)" : C.ink, fontFamily: FONT, fontSize: 13, fontWeight: W_UI, cursor: "pointer" }}
+            >
+              {t}
+            </button>
+          );
+        })}
+      </div>
+    </FloatSheet>
   );
 }
 

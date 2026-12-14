@@ -3,9 +3,9 @@ import { useSyncExternalStore } from "react";
 // shown or folded away; remembered, and shared with the menu
 let dirOpen = (() => {
   try {
-    return localStorage.getItem("atlas.dir") !== "0";
+    return localStorage.getItem("atlas.dir") === "1"; // folded until asked: fewer choices on first sight
   } catch {
-    return true;
+    return false;
   }
 })();
 const dirLs = new Set<() => void>();

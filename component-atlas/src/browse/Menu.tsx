@@ -46,7 +46,7 @@ function todaysPick(items: Item[]): Item | undefined {
 // light or dark look; the one thing they add is the blurred page behind
 const D = { sheet: "var(--surface)", tile: "var(--raised)", text: "var(--ink)", icon: "var(--sub)", chevron: "var(--faint)", handle: "var(--border)" };
 
-function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
+export function FloatSheet({ label, onClose, children, footer, dark }: { label: string; onClose: () => void; children: ReactNode; footer?: ReactNode; dark?: boolean }) {
   const drag = useDragControls();
   const leaving = !useIsPresent(); // going away: taps go straight to the page
   useEffect(() => {
