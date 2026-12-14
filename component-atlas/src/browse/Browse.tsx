@@ -997,9 +997,7 @@ function Toolbar({
               key={p}
               onClick={() => setPlatform(p)}
               aria-pressed={platform === p}
-              aria-label={PLATFORM_LABEL[p]}
-              title={PLATFORM_LABEL[p]}
-              style={{ position: "relative", height: 34, padding: wide ? "0 14px" : "0 16px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: platform === p ? C.ink : C.faint, cursor: "pointer" }}
+              style={{ position: "relative", height: 30, padding: "0 12px", borderRadius: 999, border: "none", background: "none", fontFamily: FONT, fontSize: 13, fontWeight: W_UI, color: platform === p ? C.ink : C.faint, cursor: "pointer" }}
             >
               {platform === p && (
                 <motion.span
@@ -1008,9 +1006,9 @@ function Toolbar({
                   style={{ position: "absolute", inset: 0, borderRadius: 999, background: "var(--thumb)", boxShadow: "0 1px 3px rgba(0,0,0,0.1)" }}
                 />
               )}
-              <span style={{ position: "relative", display: "flex", alignItems: "center", gap: 6 }}>
-                <RI name={p === "mobile" ? "iphone" : "desktop"} size={20} />
-                {wide && <span style={{ fontWeight: W_UI, color: C.faint }}>{counts[p]}</span>}
+              <span style={{ position: "relative" }}>
+                {PLATFORM_LABEL[p]}
+                {wide && <span style={{ fontWeight: W_UI, color: C.faint, marginLeft: 5 }}>{counts[p]}</span>}
               </span>
             </button>
           ))}
