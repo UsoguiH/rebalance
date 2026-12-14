@@ -568,6 +568,7 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
       title={editing ? `Edit ${LABEL[kind].one}` : isMotion ? "Add motion" : "Add sound"}
       primary={{ label: busy ? (isMotion ? "Reading the video…" : "Adding…") : editing ? "Save" : isMotion ? "Add motion" : "Add sound", run: submit }}
       onClose={onClose}
+      z={510} /* above the full-screen player, where Edit is also offered */
     >
       <div style={{ marginTop: 18, display: "grid", gap: 14 }}>
         <input
