@@ -575,7 +575,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
             ) : (
               <motion.div key="tiles" initial={{ opacity: 0, scale: 0.98 }} animate={{ opacity: 1, scale: 1 }} exit={{ opacity: 0, scale: 0.98 }} transition={{ duration: 0.16 }}>
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
-                  <AddTile ri="code" glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
+                  <AddTile ri="code-square" glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
                   <AddTile ri="clipboard" glyph="paste" label="Paste" sub="From the clipboard" onClick={paste} />
                   <AddTile ri="folder" glyph="file" label="Files" sub="Code, a .zip or pictures" onClick={() => pickFiles.current?.click()} />
                   <AddTile ri="video-lib" glyph="video" label="Video" sub="A recording of a screen" onClick={() => pickVideo.current?.click()} />
