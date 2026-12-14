@@ -1,7 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { allRooms, getState, toast, useStore } from "../lib/store";
-import { KINDS, usePrompts } from "../lib/prompts";
+import { usePrompts } from "../lib/prompts";
 import { enterRoom, goHome, openAdd, openKits, openPrompts, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
@@ -146,7 +146,7 @@ function MenuBody() {
   );
 }
 
-/** Prompts: a wide tile with three little posters fanned out in their colours. */
+/** Prompts: a wide tile with three little cards fanned out, in greys. */
 function PromptsTile() {
   const n = usePrompts().length;
   return (
@@ -157,8 +157,8 @@ function PromptsTile() {
       style={{ width: "100%", height: 76, marginTop: 8, padding: "0 16px 0 14px", borderRadius: 18, border: "none", background: D.tile, display: "flex", alignItems: "center", gap: 14, textAlign: "left", fontFamily: FONT, color: D.text, cursor: "pointer" }}
     >
       <span aria-hidden style={{ position: "relative", width: 52, height: 44, flex: "none" }}>
-        {[KINDS[3], KINDS[2], KINDS[0]].map((k, i) => (
-          <span key={k.id} style={{ position: "absolute", left: i * 12, top: i === 1 ? 0 : 4, width: 26, height: 34, borderRadius: 7, background: k.bg, transform: `rotate(${(i - 1) * 9}deg)`, boxShadow: "0 2px 6px rgba(0,0,0,0.3)" }} />
+        {["#5a5a5e", "#9a9a9e", "#f2f2f2"].map((c, i) => (
+          <span key={c} style={{ position: "absolute", left: i * 12, top: i === 1 ? 0 : 4, width: 26, height: 34, borderRadius: 7, background: c, transform: `rotate(${(i - 1) * 9}deg)`, boxShadow: "0 2px 6px rgba(0,0,0,0.3)" }} />
         ))}
       </span>
       <span style={{ flex: 1, minWidth: 0 }}>

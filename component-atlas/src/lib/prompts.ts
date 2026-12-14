@@ -16,14 +16,14 @@ export interface Prompt {
   updatedAt: number;
 }
 
-/** The kinds, each with its poster colour and the ink that reads on it. No blue. */
+/** The kinds: told apart by their icon and name. They all wear the app's own greys. */
 export const KINDS = [
-  { id: "screens", label: "Screens", bg: "#ff5a36", fg: "#ffffff", glyph: "phone" },
-  { id: "components", label: "Components", bg: "#7c5cff", fg: "#ffffff", glyph: "blocks" },
-  { id: "motion", label: "Motion", bg: "#ff4f9a", fg: "#ffffff", glyph: "wave" },
-  { id: "polish", label: "Polish", bg: "#2fbf71", fg: "#052914", glyph: "sparkle" },
-  { id: "code", label: "Code", bg: "#1d1d1f", fg: "#ffffff", glyph: "code" },
-  { id: "words", label: "Writing", bg: "#ffb020", fg: "#2b1a00", glyph: "quote" },
+  { id: "screens", label: "Screens", glyph: "phone" },
+  { id: "components", label: "Components", glyph: "blocks" },
+  { id: "motion", label: "Motion", glyph: "wave" },
+  { id: "polish", label: "Polish", glyph: "sparkle" },
+  { id: "code", label: "Code", glyph: "code" },
+  { id: "words", label: "Writing", glyph: "quote" },
 ] as const;
 export const kindOf = (id: string) => KINDS.find((k) => k.id === id) ?? KINDS[0];
 

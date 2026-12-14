@@ -24,16 +24,17 @@ import { MdField } from "../ui/MdField";
 import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
 import { Ico } from "./icons";
 
-// Prompts are only words, so the words are the picture. Each prompt is a poster in its kind's
-// colour: its own text, tiny, fills the card like a texture, and its title sits big on top.
+// Prompts are only words, so the words are the picture. Each prompt is a card in the app's own
+// greys: its own text, tiny, fills it like a texture, and its title sits big on top. No colours:
+// the app is black, white and grey, with green only for the main action.
 // A tap opens its page, where the blanks ({{like this}}) become fields and the prompt reads like
 // a page of a book, the blanks lit up in place; copy it, or open it straight in Claude.
 
 const C = { ink: "var(--ink)", sub: "var(--sub)", faint: "var(--faint)", tile: "var(--raised)", line: "var(--line)", green: "#4cc95e" };
 const MONO = "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace";
 
-/** The poster's light: its colour, a touch brighter at the top, like a lit sheet of card. */
-const posterBg = (bg: string) => `linear-gradient(165deg, color-mix(in srgb, ${bg} 80%, #fff) 0%, ${bg} 52%, color-mix(in srgb, ${bg} 88%, #000) 100%)`;
+/** Round things that sit on a card: a step lighter (or darker) than it. */
+const ON_CARD = "var(--surface)";
 
 async function copyPrompt(p: Prompt, text = p.text) {
   const ok = await writeClipboard(text);
@@ -47,7 +48,7 @@ async function copyPrompt(p: Prompt, text = p.text) {
 // ---------- the poster ----------
 
 /** The prompt's own words, small, as the card's texture; they fade out before the title. */
-function Texture({ text, fg, size, fade }: { text: string; fg: string; size: number; fade: string }) {
+function Texture({ text, size, fade }: { text: string; size: number; fade: string }) {
   return (
     <div
       aria-hidden
@@ -58,8 +59,8 @@ function Texture({ text, fg, size, fade }: { text: string; fg: string; size: num
         fontFamily: MONO,
         fontSize: size,
         lineHeight: 1.45,
-        color: fg,
-        opacity: 0.2,
+        color: "var(--ink)",
+        opacity: 0.13,
         whiteSpace: "pre-wrap",
         overflowWrap: "anywhere",
         overflow: "hidden",
@@ -76,7 +77,7 @@ function Texture({ text, fg, size, fade }: { text: string; fg: string; size: num
 function KindBadge({ kind, size = 30 }: { kind: string; size?: number }) {
   const k = kindOf(kind);
   return (
-    <span style={{ height: size, padding: `0 ${size * 0.36}px 0 ${size * 0.26}px`, borderRadius: 999, background: "rgba(255,255,255,0.22)", color: k.fg, display: "inline-flex", alignItems: "center", gap: 6, fontSize: size * 0.43, fontWeight: W_UI, flex: "none", backdropFilter: "blur(6px)" }}>
+    <span style={{ height: size, padding: `0 ${size * 0.36}px 0 ${size * 0.26}px`, borderRadius: 999, background: ON_CARD, color: "var(--ink)", display: "inline-flex", alignItems: "center", gap: 6, fontSize: size * 0.43, fontWeight: W_UI, flex: "none" }}>
       <Glyph name={k.glyph} size={size * 0.52} stroke={2} />
       {k.label}
     </span>
@@ -110,9 +111,8 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
           aspectRatio: "4 / 5",
           borderRadius: 24,
           overflow: "hidden",
-          background: posterBg(k.bg),
-          color: k.fg,
-          boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08), 0 1px 2px rgba(0,0,0,0.06)",
+          background: "var(--raised)",
+          color: "var(--ink)",
           cursor: "pointer",
           userSelect: "none",
           WebkitUserSelect: "none",
@@ -120,10 +120,10 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
           fontFamily: FONT,
         }}
       >
-        <Texture text={p.text} fg={k.fg} size={8.5} fade="62%" />
+        <Texture text={p.text} size={8.5} fade="62%" />
         <div style={{ position: "absolute", inset: 0, padding: 12, display: "flex", flexDirection: "column", justifyContent: "space-between" }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 8 }}>
-            <span style={{ width: 32, height: 32, borderRadius: 999, background: "rgba(255,255,255,0.22)", display: "grid", placeItems: "center", backdropFilter: "blur(6px)" }}>
+            <span style={{ width: 32, height: 32, borderRadius: 999, background: ON_CARD, display: "grid", placeItems: "center" }}>
               <Glyph name={k.glyph} size={17} stroke={2} />
             </span>
             <motion.button
@@ -136,19 +136,19 @@ const PromptCard = memo(function PromptCard({ p, onHold }: { p: Prompt; onHold: 
                 setDone(true);
                 setTimeout(() => setDone(false), 1400);
               }}
-              style={{ width: 34, height: 34, borderRadius: 999, border: "none", background: "rgba(0,0,0,0.22)", color: "#fff", display: "grid", placeItems: "center", cursor: "pointer", backdropFilter: "blur(6px)" }}
+              style={{ width: 34, height: 34, borderRadius: 999, border: "none", background: ON_CARD, color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
             >
               <AnimatePresence mode="wait" initial={false}>
                 <motion.span key={done ? "y" : "n"} initial={{ scale: 0.5, opacity: 0 }} animate={{ scale: 1, opacity: 1 }} exit={{ scale: 0.5, opacity: 0 }} transition={{ duration: 0.14 }} style={{ display: "grid" }}>
-                  <Ico name={done ? "check" : "copy"} size={16} color="#fff" stroke={2.2} />
+                  <Ico name={done ? "check" : "copy"} size={16} color={done ? C.green : "var(--ink)"} stroke={2.2} />
                 </motion.span>
               </AnimatePresence>
             </motion.button>
           </div>
           <div>
             <div style={{ fontSize: "clamp(17px, 4.6vw, 21px)", lineHeight: 1.08, fontWeight: 650, letterSpacing: "-0.02em", display: "-webkit-box", WebkitLineClamp: 4, WebkitBoxOrient: "vertical", overflow: "hidden" }}>{p.title}</div>
-            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 12, fontWeight: W_UI, opacity: 0.78 }}>
-              {p.favorite && <Ico name="bookmark" size={12} color={k.fg} stroke={2.4} />}
+            <div style={{ display: "flex", alignItems: "center", gap: 6, marginTop: 8, fontSize: 12, fontWeight: W_UI, color: C.sub }}>
+              {p.favorite && <Ico name="bookmark" size={12} color="var(--sub)" stroke={2.4} />}
               <span>{blanks ? `${blanks} blank${blanks === 1 ? "" : "s"}` : `${wordCount(p.text)} words`}</span>
               {p.uses > 0 && <span>· used {p.uses}×</span>}
             </div>
@@ -186,7 +186,7 @@ function BackRow({ label, onBack }: { label: string; onBack: () => void }) {
   );
 }
 
-function Chip({ on, label, n, dot, onClick }: { on: boolean; label: string; n: number; dot?: string; onClick: () => void }) {
+function Chip({ on, label, n, onClick }: { on: boolean; label: string; n: number; onClick: () => void }) {
   return (
     <motion.button
       whileTap={{ scale: 0.95 }}
@@ -194,7 +194,6 @@ function Chip({ on, label, n, dot, onClick }: { on: boolean; label: string; n: n
       aria-pressed={on}
       style={{ height: 38, padding: "0 14px", flex: "none", borderRadius: 999, border: "none", background: on ? "var(--inv)" : C.tile, color: on ? "var(--on-inv)" : C.ink, display: "flex", alignItems: "center", gap: 7, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer", whiteSpace: "nowrap" }}
     >
-      {dot && <span style={{ width: 9, height: 9, borderRadius: 999, background: dot }} />}
       {label}
       <span style={{ opacity: 0.5 }}>{n}</span>
     </motion.button>
@@ -230,7 +229,7 @@ export function PromptsPage({ wide }: { wide: boolean }) {
         <Chip on={show === "all"} label="All" n={all.length} onClick={() => setShow("all")} />
         {saved > 0 && <Chip on={show === "saved"} label="Saved" n={saved} onClick={() => setShow("saved")} />}
         {KINDS.filter((k) => counts.get(k.id)).map((k) => (
-          <Chip key={k.id} on={show === k.id} label={k.label} n={counts.get(k.id) ?? 0} dot={k.bg} onClick={() => setShow(k.id)} />
+          <Chip key={k.id} on={show === k.id} label={k.label} n={counts.get(k.id) ?? 0} onClick={() => setShow(k.id)} />
         ))}
       </div>
       <div style={{ display: "grid", gridTemplateColumns: `repeat(auto-fill, minmax(${wide ? 230 : 148}px, 1fr))`, gap: wide ? 20 : 12 }}>
@@ -310,19 +309,19 @@ export function PromptPage({ promptId, wide }: { promptId: string; wide: boolean
         initial={{ opacity: 0, y: 10, scale: 0.98 }}
         animate={{ opacity: 1, y: 0, scale: 1 }}
         transition={{ type: "spring", stiffness: 420, damping: 36 }}
-        style={{ position: "relative", minHeight: wide ? 320 : 260, borderRadius: wide ? 36 : 30, overflow: "hidden", background: posterBg(k.bg), color: k.fg, boxShadow: "inset 0 0 0 1px rgba(255,255,255,0.08)" }}
+        style={{ position: "relative", minHeight: wide ? 320 : 260, borderRadius: wide ? 36 : 30, overflow: "hidden", background: "var(--raised)", color: "var(--ink)" }}
       >
-        <Texture text={p.text} fg={k.fg} size={wide ? 12 : 10} fade="70%" />
+        <Texture text={p.text} size={wide ? 12 : 10} fade="70%" />
         <div style={{ position: "relative", minHeight: "inherit", padding: wide ? 28 : 18, display: "flex", flexDirection: "column", justifyContent: "space-between", gap: 28 }}>
           <div style={{ display: "flex", alignItems: "center", justifyContent: "space-between", gap: 10 }}>
-            <motion.button whileTap={{ scale: 0.9 }} onClick={openPrompts} aria-label="Back to prompts" style={{ width: 42, height: 42, borderRadius: 999, border: "none", background: "rgba(255,255,255,0.22)", color: k.fg, display: "grid", placeItems: "center", cursor: "pointer", backdropFilter: "blur(6px)" }}>
-              <Ico name="back" size={19} color={k.fg} stroke={2.2} />
+            <motion.button whileTap={{ scale: 0.9 }} onClick={openPrompts} aria-label="Back to prompts" style={{ width: 42, height: 42, borderRadius: 999, border: "none", background: ON_CARD, color: "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}>
+              <Ico name="back" size={19} color="var(--ink)" stroke={2.2} />
             </motion.button>
             <KindBadge kind={p.kind} size={32} />
           </div>
           <div>
             <h1 style={{ margin: 0, fontSize: wide ? 52 : "clamp(30px, 8.4vw, 40px)", lineHeight: 1.02, fontWeight: 650, letterSpacing: "-0.03em", maxWidth: 760, overflowWrap: "anywhere" }}>{p.title}</h1>
-            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 12, fontSize: 14, fontWeight: W_UI, opacity: 0.82 }}>
+            <div style={{ display: "flex", flexWrap: "wrap", gap: "4px 12px", marginTop: 12, fontSize: 14, fontWeight: W_UI, color: C.sub }}>
               <span>{wordCount(p.text)} words</span>
               {blanks.length > 0 && <span>{blanks.length} blank{blanks.length === 1 ? "" : "s"}</span>}
               {p.uses > 0 && <span>used {p.uses}×</span>}
@@ -356,7 +355,7 @@ export function PromptPage({ promptId, wide }: { promptId: string; wide: boolean
         <section style={{ marginTop: !wide && blanks.length ? 26 : 0 }}>
           <h2 style={{ margin: "0 4px 12px", fontSize: 19, fontWeight: W_UI }}>The prompt</h2>
           <div style={{ borderRadius: 26, background: C.tile, padding: wide ? "26px 28px" : "20px 18px", fontSize: wide ? 17 : 16, lineHeight: 1.62, whiteSpace: "pre-wrap", overflowWrap: "anywhere", color: C.ink }}>
-            {renderText(p.text, vals, k.bg, (name) => focusBlank(blanks.indexOf(name)))}
+            {renderText(p.text, vals, (name) => focusBlank(blanks.indexOf(name)))}
           </div>
         </section>
       </div>
@@ -394,15 +393,15 @@ export function PromptPage({ promptId, wide }: { promptId: string; wide: boolean
 const cap = (s: string) => s.charAt(0).toUpperCase() + s.slice(1);
 
 /** The prompt's text with each blank as a pill: what you typed, or its name waiting to be filled. */
-function renderText(text: string, vals: Record<string, string>, tint: string, onBlank: (name: string) => void): ReactNode[] {
+function renderText(text: string, vals: Record<string, string>, onBlank: (name: string) => void): ReactNode[] {
   return text.split(/(\{\{\s*[^{}]{1,40}?\s*\}\})/g).map((part, i) => {
     const m = part.match(/^\{\{\s*([^{}]{1,40}?)\s*\}\}$/);
     if (!m) return <span key={i}>{part}</span>;
     const name = m[1];
     const v = vals[name]?.trim();
     const pill: CSSProperties = v
-      ? { background: `color-mix(in srgb, ${tint} 22%, transparent)`, color: "var(--ink)" }
-      : { background: "transparent", color: "var(--sub)", boxShadow: `inset 0 0 0 1.5px color-mix(in srgb, ${tint} 70%, transparent)` };
+      ? { background: "var(--inv)", color: "var(--on-inv)" }
+      : { background: "transparent", color: "var(--sub)", boxShadow: "inset 0 0 0 1.5px var(--faint)" };
     return (
       <button
         key={i}
@@ -490,7 +489,7 @@ function PromptEditor({ editId, onClose }: { editId?: string; onClose: () => voi
               whileTap={{ scale: 0.95 }}
               onClick={() => setKind(x.id)}
               aria-pressed={kind === x.id}
-              style={{ height: 36, padding: "0 13px 0 10px", flex: "none", borderRadius: 999, border: "none", background: kind === x.id ? x.bg : "var(--raised)", color: kind === x.id ? x.fg : "var(--ink)", display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
+              style={{ height: 36, padding: "0 13px 0 10px", flex: "none", borderRadius: 999, border: "none", background: kind === x.id ? "var(--inv)" : "var(--raised)", color: kind === x.id ? "var(--on-inv)" : "var(--ink)", display: "flex", alignItems: "center", gap: 6, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}
             >
               <Glyph name={x.glyph} size={16} stroke={2} />
               {x.label}
@@ -499,7 +498,7 @@ function PromptEditor({ editId, onClose }: { editId?: string; onClose: () => voi
         </div>
         <div style={{ borderRadius: 20, background: "var(--editor)", boxShadow: tried && !text.trim() ? "inset 0 0 0 1.5px #d93025" : `inset 0 0 0 1px var(--line)`, overflow: "hidden" }}>
           <div style={{ display: "flex", alignItems: "center", gap: 8, height: 44, padding: "0 8px 0 14px", borderBottom: "1px solid var(--line)" }}>
-            <span style={{ width: 10, height: 10, borderRadius: 999, background: k.bg }} />
+            <Glyph name={k.glyph} size={16} stroke={2} />
             <span style={{ flex: 1, fontSize: 14, fontWeight: W_UI }}>{text.trim() ? `${wordCount(text)} words` : "Prompt"}</span>
             <motion.button
               type="button"
@@ -527,7 +526,7 @@ function PromptEditor({ editId, onClose }: { editId?: string; onClose: () => voi
             <>
               <span>Blanks:</span>
               {blanks.map((b) => (
-                <span key={b} style={{ padding: "2px 9px", borderRadius: 999, background: `color-mix(in srgb, ${k.bg} 20%, transparent)`, color: "var(--ink)", fontWeight: 600 }}>
+                <span key={b} style={{ padding: "2px 9px", borderRadius: 999, background: "var(--raised-2)", color: "var(--ink)", fontWeight: 600 }}>
                   {b}
                 </span>
               ))}
