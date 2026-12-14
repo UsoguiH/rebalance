@@ -33,7 +33,12 @@ export interface Ui {
   kitSheet: KitSheet;
   /** The prompt being shown (screen "prompt"), and the prompt sheet that's open (new, or edit one). */
   promptId: string | null;
-  promptSheet: null | { edit?: string };
+  promptSheet: null | { edit?: string; folder?: string };
+  /** The prompt folder that's open on the prompts screen (null: all of them). */
+  promptFolder: string | null;
+  /** The folder sheet: a new folder (taking a prompt with it), or renaming one; and "move to folder" for a prompt. */
+  folderSheet: null | { edit?: string; move?: string };
+  moveSheet: string | null;
 }
 export type Alert = { tone: "error" | "ok" | "danger"; title: string; text?: string; confirm?: { label: string; run: () => void } };
 
@@ -45,7 +50,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null, promptFolder: null, folderSheet: null, moveSheet: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -81,10 +86,12 @@ export function setView(view: View) {
 /** Kits: all of them, or one kit's page. */
 export const openKits = () => setUi({ screen: "kits", kitId: null, focusId: null, fullId: null, drawer: false, menu: false, search: false, collection: null, collections: [] });
 export const openKit = (kitId: string) => setUi({ screen: "kit", kitId, focusId: null, fullId: null, drawer: false, menu: false, search: false, sheet: null, kitSheet: null, collection: null, collections: [] });
-/** Prompts: all of them, or one prompt's page. */
-export const openPrompts = () => setUi({ screen: "prompts", promptId: null, focusId: null, fullId: null, drawer: false, menu: false, search: false, collection: null, collections: [] });
+/** Prompts: all of them (or one folder of them), or one prompt's page. */
+export const openPrompts = (promptFolder: string | null = null) => setUi({ screen: "prompts", promptFolder, promptId: null, focusId: null, fullId: null, drawer: false, menu: false, search: false, collection: null, collections: [] });
 export const openPrompt = (promptId: string) => setUi({ screen: "prompt", promptId, focusId: null, fullId: null, drawer: false, menu: false, search: false, sheet: null, promptSheet: null, collection: null, collections: [] });
-export const openPromptSheet = (promptSheet: { edit?: string }) => setUi({ promptSheet, menu: false });
+export const openPromptSheet = (promptSheet: { edit?: string; folder?: string }) => setUi({ promptSheet, menu: false });
+export const openFolderSheet = (folderSheet: { edit?: string; move?: string }) => setUi({ folderSheet, moveSheet: null, menu: false });
+export const openMoveSheet = (promptId: string) => setUi({ moveSheet: promptId, menu: false });
 export const openKitSheet = (kitSheet: KitSheet) => setUi({ kitSheet, menu: false });
 export const openSearch = () => setUi({ search: true });
 export const openAdd = (room?: string, code?: string) => setUi({ sheet: { kind: "add", room, code }, drawer: false, search: false });
@@ -93,7 +100,7 @@ export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false,
 export const editRoom = (id: string) => setUi({ sheet: { kind: "build", edit: id }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet || u.folderSheet || u.moveSheet);
 
 export const showAlert = (alert: Alert) => setUi({ alert });
 export const closeAlert = () => setUi({ alert: null });
