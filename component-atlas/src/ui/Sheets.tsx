@@ -10,8 +10,8 @@ import { FONT, Glyph, OUT, W_UI } from "./kit";
 import { MdField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
-import { isVideoFile, readVideo, type PickedVideo } from "../lib/media";
-import { addVideos } from "../lib/actions";
+import { isPictureFile, isVideoFile, readImage, readVideo, type PickedImage, type PickedVideo } from "../lib/media";
+import { addImages, addVideos } from "../lib/actions";
 import type { SourceFile, Viewport } from "../types";
 
 // Every form and every message is the same dark bottom sheet: a handle, one big icon,
@@ -248,6 +248,28 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const [videoRoom, setVideoRoom] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => () => void (video && URL.revokeObjectURL(video.url)), [video]);
+  const [pics, setPics] = useState<PickedImage[]>([]);
+  useEffect(() => () => pics.forEach((p) => URL.revokeObjectURL(p.url)), [pics]);
+  /** Pictures arrived: each is kept as the screen it shows (a screenshot). */
+  const takePictures = async (list: File[]) => {
+    const got = (await Promise.all(list.map(readImage))).filter((x): x is PickedImage => !!x);
+    if (!got.length) return oops("Can't show that picture", "Try a PNG, JPG or WebP.");
+    if (got.length < list.length) toast(`Skipped ${list.length - got.length} file${list.length - got.length === 1 ? "" : "s"}`, "Only pictures this browser can show are kept.", "warn");
+    setDupe(null);
+    setPics(got);
+    setVideoRoom(guessVideoRoom(got[0].file.name, preset, rooms.map((r) => r.id)));
+  };
+  /** Files chosen or dropped: pictures, a video, or code. */
+  const takeAny = (list: File[], code: () => void) => {
+    const vid = list.find(isVideoFile);
+    if (vid) return void takeVideo(vid);
+    const images = list.filter(isPictureFile);
+    if (images.length) {
+      if (images.length < list.length) toast("Pictures first", "Add the code files on their own.", "warn");
+      return void takePictures(images);
+    }
+    code();
+  };
   /** A video arrived: keep it as the screen it shows (onboarding, splash, login…). */
   const takeVideo = async (file: File) => {
     const v = await readVideo(file);
@@ -336,7 +358,23 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     }
   };
 
+  const submitPictures = async () => {
+    if (!pics.length || !videoRoom || busy) return;
+    setBusy(true);
+    try {
+      const { added } = await addImages(pics, videoRoom, pics.length === 1 ? [name] : []);
+      if (!added.length) return;
+      toast(added.length === 1 ? `${added[0].name} added` : `${added.length} pictures added`, added.length === 1 ? "Picture" : undefined, "ok");
+      enterRoom(videoRoom, added.length === 1 ? added[0].id : undefined);
+    } catch {
+      oops("Couldn't keep that picture", "The device may be out of space.");
+    } finally {
+      setBusy(false);
+    }
+  };
+
   const submit = () => {
+    if (pics.length) return void submitPictures();
     if (video) return void submitVideo();
     setTried(true);
     if (empty || !room) return;
@@ -365,6 +403,60 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     } else setFiles(i === 0 ? orderFiles(next) : next);
   };
   const makeMain = (i: number) => setFiles([files[i], ...files.filter((_, j) => j !== i)]);
+
+  if (pics.length)
+    return (
+      <BottomSheet
+        icon={<Badge><Glyph name="image" size={30} stroke={2.1} /></Badge>}
+        title={pics.length === 1 ? "Add a picture" : `Add ${pics.length} pictures`}
+        text={pics.length === 1 ? "Kept as the screen it shows. A long screenshot scrolls when you open it." : "Each one is kept as its own screen."}
+        primary={{ label: busy ? "Adding…" : `Add to ${rooms.find((r) => r.id === videoRoom)?.name ?? "warehouse"}`, run: submit }}
+        onClose={close}
+      >
+        <div style={{ marginTop: 22, display: "flex", gap: 10, overflowX: "auto", justifyContent: pics.length === 1 ? "center" : "flex-start", paddingBottom: 4 }}>
+          {pics.map((p, i) => (
+            <div key={p.url} style={{ position: "relative", flex: "none" }}>
+              <img src={p.url} alt="" style={{ display: "block", height: pics.length === 1 ? 260 : 170, maxWidth: pics.length === 1 ? "100%" : 220, aspectRatio: `${p.w} / ${Math.min(p.h, p.w * 2.2)}`, objectFit: "cover", objectPosition: "top", borderRadius: 18, background: "#000" }} />
+              {pics.length > 1 && (
+                <button type="button" aria-label="Remove picture" onClick={() => setPics(pics.filter((_, j) => j !== i))} style={{ position: "absolute", top: 6, right: 6, width: 28, height: 28, borderRadius: 999, border: "none", background: "rgba(0,0,0,0.55)", color: "#fff", display: "grid", placeItems: "center", cursor: "pointer" }}>
+                  <Glyph name="close" size={14} stroke={2.6} />
+                </button>
+              )}
+            </div>
+          ))}
+        </div>
+        <div style={{ marginTop: 8, textAlign: "center", fontSize: 14, color: C.sub }}>
+          {pics.length === 1 ? `${pics[0].w}×${pics[0].h} · ${pics[0].file.size > 1e6 ? `${(pics[0].file.size / 1e6).toFixed(1)} MB` : `${Math.max(1, Math.round(pics[0].file.size / 1e3))} KB`}` : `${pics.length} pictures`}
+          {" · "}
+          <button type="button" onClick={() => setPics([])} style={{ border: "none", background: "none", padding: 0, color: C.text, font: "inherit", textDecoration: "underline", cursor: "pointer" }}>
+            Change
+          </button>
+        </div>
+        <Label>Which warehouse?</Label>
+        <div style={{ display: "flex", flexWrap: "wrap", gap: 8 }}>
+          {rooms
+            .filter((r) => r.viewport !== "square")
+            .map((r) => (
+              <motion.button
+                key={r.id}
+                type="button"
+                whileTap={{ scale: 0.96 }}
+                onClick={() => setVideoRoom(r.id)}
+                aria-pressed={r.id === videoRoom}
+                style={{ height: 40, padding: "0 14px", borderRadius: 999, border: "none", background: r.id === videoRoom ? "var(--inv)" : C.field, color: r.id === videoRoom ? "var(--on-inv)" : C.text, fontSize: 15, fontWeight: W_UI, fontFamily: FONT, cursor: "pointer" }}
+              >
+                {r.name}
+              </motion.button>
+            ))}
+        </div>
+        {pics.length === 1 && (
+          <>
+            {gap}
+            <MdField label="Name" value={name} onChange={setName} hint={`Leave empty to use “${pics[0].name}”`} />
+          </>
+        )}
+      </BottomSheet>
+    );
 
   if (video)
     return (
@@ -432,9 +524,8 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           if (!e.dataTransfer.files.length && !e.dataTransfer.items.length) return;
           e.preventDefault();
           setOver(false);
-          const vid = [...e.dataTransfer.files].find(isVideoFile);
-          if (vid) return void takeVideo(vid);
-          readDrop(e.dataTransfer).then(takeFiles, () => oops("Couldn't read that", "Try choosing the files instead."));
+          const dt = e.dataTransfer;
+          takeAny([...dt.files], () => readDrop(dt).then(takeFiles, () => oops("Couldn't read that", "Try choosing the files instead.")));
         }}
         style={{ position: "relative", marginTop: 18, borderRadius: 18, outline: over ? `2px dashed ${C.green}` : "none", outlineOffset: 4 }}
       >
@@ -468,7 +559,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
                 <div style={{ display: "grid", gridTemplateColumns: "1fr 1fr", gap: 10 }}>
                   <AddTile glyph="code" label="Code" sub="Type or paste it" onClick={() => setEditing(true)} />
                   <AddTile glyph="paste" label="Paste" sub="From the clipboard" onClick={paste} />
-                  <AddTile glyph="file" label="Files" sub=".tsx, .html or a .zip" onClick={() => pickFiles.current?.click()} />
+                  <AddTile glyph="file" label="Files" sub="Code, a .zip or pictures" onClick={() => pickFiles.current?.click()} />
                   <AddTile glyph="video" label="Video" sub="A recording of a screen" onClick={() => pickVideo.current?.click()} />
                 </div>
                 {canPickFolder && (
@@ -488,13 +579,11 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         type="file"
         multiple
         hidden
-        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.svg,.zip,.mp4,.mov,.m4v,.webm,text/*,image/svg+xml,application/zip,video/*"
+        accept=".tsx,.ts,.jsx,.js,.mjs,.css,.html,.htm,.json,.svg,.zip,.mp4,.mov,.m4v,.webm,.png,.jpg,.jpeg,.webp,.gif,.avif,.heic,text/*,image/*,application/zip,video/*"
         onChange={(e) => {
           const list = [...(e.target.files ?? [])];
           e.target.value = "";
-          const vid = list.find(isVideoFile);
-          if (vid) takeVideo(vid);
-          else if (list.length) readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another file."));
+          if (list.length) takeAny(list, () => readPicked(list).then(takeFiles, () => oops("Couldn't read that", "Try another file.")));
         }}
       />
       <input

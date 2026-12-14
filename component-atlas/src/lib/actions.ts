@@ -4,7 +4,7 @@ import { addItems, allRooms, getState, markUsed, toast } from "./store";
 import { allCode, copyText, getSource, peekSource } from "./source";
 import { copyLogo, downloadLogo, logoFile } from "./logos";
 import { guidedText } from "./guide";
-import { downloadVideo, isVideoItem, putMedia, videoPage, viewportOf, type PickedVideo } from "./media";
+import { downloadVideo, imagePage, isImageItem, isMediaItem, isVideoItem, putMedia, videoPage, viewportOf, type PickedImage, type PickedVideo } from "./media";
 
 export async function writeClipboard(text: string) {
   try {
@@ -26,7 +26,7 @@ export async function writeClipboard(text: string) {
 
 export async function copyCode(item: Item) {
   if (item.viewport === "square") return copyLogoItem(item);
-  if (isVideoItem(item)) return downloadVideoItem(item);
+  if (isMediaItem(item)) return downloadVideoItem(item);
   // The card's touch already read the code, so this is normally instant (Safari wants the copy close to the tap).
   const src = peekSource(item.id) ?? (await getSource(item.id));
   const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
@@ -94,8 +94,8 @@ export async function downloadVideoItem(item: Item) {
   const src = peekSource(item.id) ?? (await getSource(item.id));
   if (await downloadVideo(item, src.files[0]?.code ?? "")) {
     markUsed(item.id);
-    toast("Video saved", item.name);
-  } else toast("Couldn't save it", "This video isn't on this device any more.", "warn");
+    toast(isImageItem(item) ? "Picture saved" : "Video saved", item.name);
+  } else toast("Couldn't save it", `This ${isImageItem(item) ? "picture" : "video"} isn't on this device any more.`, "warn");
 }
 
 const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
@@ -123,6 +123,28 @@ export async function addVideos(videos: PickedVideo[], room: string, names: stri
   return addItems(drafts);
 }
 
+/** Keep chosen pictures (screenshots) as components, the same way: the file in media storage, a tiny page shows it. */
+export async function addImages(images: PickedImage[], room: string, names: string[] = []) {
+  const drafts = [];
+  for (let i = 0; i < images.length; i++) {
+    const im = images[i];
+    const id = uid();
+    const name = (names[i] ?? "").trim() || im.name;
+    await putMedia(id, im.file);
+    drafts.push({
+      id,
+      name,
+      room,
+      kind: "html" as const,
+      viewport: viewportOf(im.w, Math.min(im.h, im.w * 2.2)), // a long scrolling screenshot is still a phone screen
+      layout: "full" as const,
+      tags: ["image", (im.file.type.split("/")[1] || "png").replace("jpeg", "jpg")],
+      files: [{ path: kebab(name) + ".html", code: imagePage(id, name) }],
+    });
+  }
+  return addItems(drafts);
+}
+
 // ---------- kits ----------
 
 /** One prompt for a whole app: every screen of the kit, flow by flow, with its code. */
@@ -142,8 +164,8 @@ function kitPrompt(kit: Kit, sources: Map<string, Source>) {
     f.items.forEach((it, si) => {
       const head = `\n## ${fi + 1}.${si + 1} ${f.name} · ${it.name}`;
       const src = sources.get(it.id);
-      if (isVideoItem(it)) {
-        out.push(head, "This screen is a screen recording (a video), not code: rebuild it from its name and the flow around it, and ask me for a still if you need one.");
+      if (isMediaItem(it)) {
+        out.push(head, isVideoItem(it) ? "This screen is a screen recording (a video), not code: rebuild it from its name and the flow around it, and ask me for a still if you need one." : "This screen is a screenshot (a picture), not code: rebuild it from its name and the flow around it, and ask me for the picture if you need it.");
         return;
       }
       if (!src) return void out.push(head, "(code not available)");

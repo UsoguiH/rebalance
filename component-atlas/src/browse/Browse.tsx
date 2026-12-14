@@ -37,7 +37,7 @@ import { getSource } from "../lib/source";
 import { takeOff } from "../lib/flight";
 import { starting, stills } from "../lib/intro";
 import { copyCode, copyForClaude, downloadLogoItem } from "../lib/actions";
-import { isVideoItem } from "../lib/media";
+import { isImageItem, isMediaItem } from "../lib/media";
 import { DISTRICTS, LOBBY_ID } from "../rooms";
 import { LiveMark } from "./Mark";
 import { isBuddyOn, useBuddyOn } from "../lib/perf";
@@ -1227,7 +1227,8 @@ const ScreenCard = memo(function ScreenCard({
   const poster = usePoster(seen ? item : undefined, bg, 1);
   // until its own picture is read, a card shows the one from the start page copy (no blank flash)
   const pic = poster.url ?? stills.get(item.id) ?? null;
-  // live play: hover a moment on a computer, or the play button on a phone
+  // live play: hover a moment on a computer, or the play button on a phone (a picture has nothing to play)
+  const picture = isImageItem(item);
   const [live, setLive] = useState(false);
   const hoverT = useRef(0);
   useEffect(() => {
@@ -1260,7 +1261,7 @@ const ScreenCard = memo(function ScreenCard({
       onPointerEnter={(e) => {
         if (e.pointerType !== "mouse") return;
         setHover(true);
-        if (logo) return;
+        if (logo || picture) return;
         clearTimeout(hoverT.current);
         hoverT.current = window.setTimeout(() => setLive(true), 350);
       }}
@@ -1380,7 +1381,7 @@ const ScreenCard = memo(function ScreenCard({
           ) : null}
           {live && <LiveThumb item={item} bg={bg} onStop={() => setLive(false)} />}
         </div>
-        {touchOnly && poster.url && !logo && (
+        {touchOnly && poster.url && !logo && !picture && (
           <button
             aria-label={live ? `Stop ${item.name}` : `Play ${item.name}`}
             onPointerDown={(e) => e.stopPropagation()}
@@ -1423,8 +1424,8 @@ const ScreenCard = memo(function ScreenCard({
               }}
             >
               <HoverBtn
-                label={logo ? "Copy logo" : isVideoItem(item) ? "Download video" : "Copy code"}
-                name={isVideoItem(item) ? "download" : "copy"}
+                label={logo ? "Copy logo" : isMediaItem(item) ? (isImageItem(item) ? "Download picture" : "Download video") : "Copy code"}
+                name={isMediaItem(item) ? "download" : "copy"}
                 onClick={() => copyCode(item)}
               />
               <HoverBtn
@@ -1546,8 +1547,8 @@ function CardMenu({
               { label: "Copy logo", icon: "copy", run: () => copyCode(it) },
               { label: "Download", icon: "download", run: () => downloadLogoItem(it) },
             ]
-          : isVideoItem(it)
-            ? [{ label: "Download video", icon: "download", run: () => copyCode(it) }]
+          : isMediaItem(it)
+            ? [{ label: isImageItem(it) ? "Download picture" : "Download video", icon: "download", run: () => copyCode(it) }]
             : [
                 { label: "Copy code", icon: "copy", run: () => copyCode(it) },
                 { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },

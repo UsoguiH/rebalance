@@ -105,6 +105,102 @@ export const isVideoFile = (f: File | Blob) => /^video\//.test(f.type) || /\.(mp
 export const isVideoItem = (it: Pick<Item, "tags">) => it.tags.includes(VIDEO_TAG);
 export const videoIdOf = (code: string) => code.match(/<meta name="atlas-video" content="([\w-]+)">/)?.[1] ?? null;
 
+// ---------- pictures: a screenshot of a screen, kept like a video ----------
+export const IMAGE_TAG = "image";
+/** A picture of a screen (not a vector: an .svg is code). */
+export const isPictureFile = (f: File | Blob) => /^image\/(png|jpe?g|webp|gif|avif|heic|heif|bmp)$/.test(f.type) || /\.(png|jpe?g|webp|gif|avif|heic|heif|bmp)$/i.test((f as File).name ?? "");
+export const isImageItem = (it: Pick<Item, "tags">) => it.tags.includes(IMAGE_TAG);
+/** Kept in this device's media storage: a video or a picture. */
+export const isMediaItem = (it: Pick<Item, "tags">) => isVideoItem(it) || isImageItem(it);
+export const imageIdOf = (code: string) => code.match(/<meta name="atlas-image" content="([\w-]+)">/)?.[1] ?? null;
+
+/** The component: a page that shows its picture from the library's own storage; a long one scrolls. */
+export function imagePage(id: string, name: string) {
+  const title = name.replace(/[<&"]/g, " ");
+  return `<!doctype html>
+<html>
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<meta name="atlas-image" content="${id}">
+<title>${title}</title>
+<style>html,body{margin:0;min-height:100%;background:#000}img{display:block;width:100%;height:auto}</style>
+</head>
+<body>
+<img id="i" alt="">
+<script>
+// the picture lives in this library's storage (component-atlas-media), not in this file
+(function () {
+  var r = indexedDB.open("${DB}", 1);
+  r.onupgradeneeded = function () { r.result.createObjectStore("${STORE}"); };
+  r.onsuccess = function () {
+    var q = r.result.transaction("${STORE}").objectStore("${STORE}").get("${id}");
+    q.onsuccess = function () { if (q.result) document.getElementById("i").src = URL.createObjectURL(q.result); };
+  };
+})();
+</script>
+</body>
+</html>
+`;
+}
+
+export interface PickedImage {
+  file: File;
+  name: string;
+  url: string;
+  w: number;
+  h: number;
+}
+
+function loadImage(url: string) {
+  return new Promise<HTMLImageElement>((res, rej) => {
+    const im = new Image();
+    im.onload = () => res(im);
+    im.onerror = () => rej(new Error("not a picture this browser can show"));
+    im.src = url;
+  });
+}
+
+/** Read a chosen picture: its size, and whether this browser can show it at all. */
+export async function readImage(file: File): Promise<PickedImage | null> {
+  if (!isPictureFile(file) || file.size > 60 * 1024 * 1024) return null;
+  const url = URL.createObjectURL(file);
+  try {
+    const im = await loadImage(url);
+    return { file, name: prettyName(file.name || "Screenshot").replace(/^Video$/, "Screenshot"), url, w: im.naturalWidth, h: im.naturalHeight };
+  } catch {
+    URL.revokeObjectURL(url);
+    return null;
+  }
+}
+
+/** The card's picture: the top of the screenshot, filling the card. */
+export async function imagePoster(id: string, W: number, H: number, outW: number): Promise<Blob | null> {
+  const blob = await getMedia(id);
+  if (!blob) return null;
+  const url = URL.createObjectURL(blob);
+  try {
+    const im = await loadImage(url);
+    const outH = Math.round((outW * H) / W);
+    const c = document.createElement("canvas");
+    c.width = outW;
+    c.height = outH;
+    const g = c.getContext("2d");
+    if (!g || !im.naturalWidth) return null;
+    const k = Math.max(outW / im.naturalWidth, outH / im.naturalHeight);
+    const dw = im.naturalWidth * k;
+    g.fillStyle = "#000";
+    g.fillRect(0, 0, outW, outH);
+    g.imageSmoothingQuality = "high";
+    g.drawImage(im, (outW - dw) / 2, 0, dw, im.naturalHeight * k); // from the top: a long screenshot starts where the screen does
+    return await new Promise((res) => c.toBlob((b) => res(b), "image/webp", 0.88));
+  } catch {
+    return null;
+  } finally {
+    URL.revokeObjectURL(url);
+  }
+}
+
 /** The component: a page that plays its video from the library's own storage. */
 export function videoPage(id: string, name: string) {
   const title = name.replace(/[<&"]/g, " ");
@@ -229,10 +325,11 @@ export async function videoPoster(id: string, W: number, H: number, outW: number
 
 /** Save the video itself to the device. */
 export async function downloadVideo(item: Item, code: string) {
-  const id = videoIdOf(code);
+  const id = videoIdOf(code) ?? imageIdOf(code);
   const blob = id ? await getMedia(id) : null;
   if (!blob) return false;
-  const ext = /webm/.test(blob.type) ? "webm" : /quicktime/.test(blob.type) ? "mov" : "mp4";
+  const pic = /^image\//.test(blob.type) ? (blob.type.split("/")[1] || "png").replace("jpeg", "jpg").replace(/\+.*/, "") : null;
+  const ext = pic ?? (/webm/.test(blob.type) ? "webm" : /quicktime/.test(blob.type) ? "mov" : "mp4");
   const a = document.createElement("a");
   a.href = URL.createObjectURL(blob);
   a.download = `${item.name.replace(/[\\/:*?"<>|]+/g, " ").trim() || "video"}.${ext}`;

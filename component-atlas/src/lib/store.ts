@@ -5,7 +5,7 @@ import * as db from "./db";
 import { detectKind, detectName, guessLayout, guessRooms, guessTags, guessViewport, hashCode, normaliseTag } from "./classify";
 import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
-import { isVideoItem, pruneMedia, wipeMedia } from "./media";
+import { isMediaItem, pruneMedia, wipeMedia } from "./media";
 import { dropFromKits, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
 import { loadPrompts } from "./prompts";
 import { loadClips } from "./clips";
@@ -162,7 +162,7 @@ export async function boot() {
       await db.setMeta("extra:untitled-v1", true);
     }
     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
-    setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
+    setTimeout(() => pruneMedia(new Set(state.items.filter(isMediaItem).map((i) => i.id))), 4000);
   } catch (e) {
     console.error(e);
     set({ ready: true, seeded: true });
