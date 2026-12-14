@@ -1,8 +1,7 @@
 import { useEffect, useMemo, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls } from "framer-motion";
 import { allRooms, getState, toast, useStore } from "../lib/store";
-import { usePrompts } from "../lib/prompts";
-import { enterRoom, goHome, openAdd, openKits, openPrompts, setUi, startBuild, useUi } from "../lib/ui";
+import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "../lib/ui";
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
 import { FONT, useWide, W_UI, W_TEXT } from "../ui/kit";
@@ -136,37 +135,12 @@ function MenuBody() {
         <Tile icon="chart" label="Insights" onClick={() => setUi({ menu: false, insights: true })} />
         <Tile icon="layers" label="Kits" onClick={openKits} />
       </div>
-      <PromptsTile />
 
       <div style={{ marginTop: 8 }}>
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
         <Row icon="moon" label="Dark mode" toggle={{ on: dark, set: setDark }} />
       </div>
     </FloatSheet>
-  );
-}
-
-/** Prompts: a wide tile with three little cards fanned out, in greys. */
-function PromptsTile() {
-  const n = usePrompts().length;
-  return (
-    <motion.button
-      whileTap={{ scale: 0.98 }}
-      onClick={openPrompts}
-      className="atlas-tile"
-      style={{ width: "100%", height: 76, marginTop: 8, padding: "0 16px 0 14px", borderRadius: 18, border: "none", background: D.tile, display: "flex", alignItems: "center", gap: 14, textAlign: "left", fontFamily: FONT, color: D.text, cursor: "pointer" }}
-    >
-      <span aria-hidden style={{ position: "relative", width: 52, height: 44, flex: "none" }}>
-        {["#5a5a5e", "#9a9a9e", "#f2f2f2"].map((c, i) => (
-          <span key={c} style={{ position: "absolute", left: i * 12, top: i === 1 ? 0 : 4, width: 26, height: 34, borderRadius: 7, background: c, transform: `rotate(${(i - 1) * 9}deg)`, boxShadow: "0 2px 6px rgba(0,0,0,0.3)" }} />
-        ))}
-      </span>
-      <span style={{ flex: 1, minWidth: 0 }}>
-        <span style={{ display: "block", fontSize: 16, fontWeight: W_TEXT }}>Prompts</span>
-        <span style={{ display: "block", fontSize: 13, color: D.icon }}>{n ? `${n} ready to copy` : "Words that make screens"}</span>
-      </span>
-      <Ico name="chevronRight" size={18} color={D.icon} stroke={1.8} />
-    </motion.button>
   );
 }
 

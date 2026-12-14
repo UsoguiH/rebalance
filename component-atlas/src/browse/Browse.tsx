@@ -19,7 +19,7 @@ import {
   toggleFavorite,
   useStore,
 } from "../lib/store";
-import {
+import { openPrompts,
   confirmDanger,
   editRoom,
   enterRoom,
@@ -48,6 +48,7 @@ const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)"
 import { DarkMenu, FONT, menuSpot, useHold, useWide, type MenuItem, W_UI } from "../ui/kit";
 import { KitPage, KitsPage } from "./Kits";
 import { PromptPage, PromptsPage } from "./Prompts";
+import { usePrompts } from "../lib/prompts";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 import { J } from "../ui/icons";
@@ -540,6 +541,7 @@ function Directory({
   const toggle = () => setDirOpen(!open);
   const [menu, setMenu] = useState<{ room: Room; x: number; y: number } | null>(null);
   const total = order.reduce((n, c) => n + c.rooms.length, 0);
+  const promptCount = usePrompts().length;
   return (
     <div style={{ paddingTop: wide ? 24 : 14 }}>
       <button
@@ -609,7 +611,7 @@ function Directory({
                 scrollbarWidth: "none",
               }}
             >
-              {order.map(({ d, rooms }) => (
+              {order.map(({ d, rooms }, col) => (
                 <div
                   key={d.id}
                   style={{ minWidth: wide ? 0 : 150, flex: "none" }}
@@ -630,6 +632,8 @@ function Directory({
                         wide={wide}
                       />
                     ))}
+                    {/* prompts live with the flows they make: under Paywalls */}
+                    {col === 0 && <DirLink label="Prompts" count={promptCount} onClick={openPrompts} wide={wide} />}
                     {d.id === "custom" && (
                       <DirLink
                         label="+ New warehouse"
