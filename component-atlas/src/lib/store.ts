@@ -7,6 +7,7 @@ import type { PreviewBg } from "./preview";
 import { dropSources, putSources, wordsOf } from "./source";
 import { isVideoItem, pruneMedia, wipeMedia } from "./media";
 import { dropFromKits, getKits, loadKits, mergeKits, wipeKits, type Kit } from "./kits";
+import { loadPrompts } from "./prompts";
 
 export interface Toast {
   id: number;
@@ -120,6 +121,7 @@ export async function boot() {
       db.getMeta<Settings>("settings"),
       db.getMeta<boolean>("seeded"),
       loadKits(),
+      loadPrompts(),
     ]);
     const items = await migrate(stored);
     set({ items, customRooms, settings: { ...state.settings, ...settings }, seeded: !!seeded, ready: true });

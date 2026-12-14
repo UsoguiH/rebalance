@@ -8,6 +8,7 @@ import { InsightsSheet, MenuSheet } from "./browse/Menu";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { KitSheets } from "./browse/Kits";
+import { PromptSheets } from "./browse/Prompts";
 import { Toasts } from "./ui/Toasts";
 import { FONT } from "./ui/kit";
 import { useLite } from "./lib/perf";
@@ -37,6 +38,10 @@ async function addLogos(files: File[]) {
 }
 
 
+/** The event comes from a text field, including one inside a Material field's shadow root. */
+const typing = (e: Event) =>
+  e.composedPath().some((n) => n instanceof HTMLElement && (n.matches("input,textarea,select,[contenteditable]") || n.tagName === "MD-OUTLINED-TEXT-FIELD"));
+
 export default function App() {
   const lite = useLite();
   // main.tsx draws the app only once the library is read, so there is no loading state here
@@ -50,7 +55,7 @@ export default function App() {
         return;
       }
       if (overlayOpen() || e.metaKey || e.ctrlKey || e.altKey) return;
-      if ((e.target as HTMLElement)?.closest("input,textarea,select,[contenteditable]")) return;
+      if (typing(e)) return;
       if (e.key === "/") {
         e.preventDefault();
         openSearch();
@@ -67,7 +72,7 @@ export default function App() {
   // paste code anywhere: straight into the add form
   useEffect(() => {
     const onPaste = (e: ClipboardEvent) => {
-      if (overlayOpen() || (e.target as HTMLElement)?.closest?.("input,textarea,[contenteditable]")) return;
+      if (overlayOpen() || typing(e)) return;
       const vids = [...(e.clipboardData?.files ?? [])].filter(isVideoFile);
       if (vids.length) {
         e.preventDefault();
@@ -134,6 +139,7 @@ export default function App() {
         <InsightsSheet />
         <Sheets />
         <KitSheets />
+        <PromptSheets />
         <Toasts />
       </div>
     </MotionConfig>

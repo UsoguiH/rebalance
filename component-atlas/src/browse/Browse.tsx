@@ -47,6 +47,7 @@ import { LiveThumb } from "./LiveThumb";
 const touchOnly = typeof matchMedia === "function" && matchMedia("(hover: none)").matches;
 import { DarkMenu, FONT, menuSpot, useHold, useWide, type MenuItem, W_UI } from "../ui/kit";
 import { KitPage, KitsPage } from "./Kits";
+import { PromptPage, PromptsPage } from "./Prompts";
 import type { Item, Room } from "../types";
 import { Ico } from "./icons";
 import { J } from "../ui/icons";
@@ -89,6 +90,7 @@ export function Browse() {
   const roomId = useUi((u) => (u.screen === "room" ? u.roomId : null));
   const focusId = useUi((u) => u.focusId);
   const kitId = useUi((u) => (u.screen === "kit" ? u.kitId : null));
+  const promptId = useUi((u) => (u.screen === "prompt" ? u.promptId : null));
   const savedOnly = useUi(
     (u) => u.screen === "home" && u.collection === "saved",
   );
@@ -227,6 +229,10 @@ export function Browse() {
           <KitsPage wide={wide} />
         ) : screen === "kit" && kitId ? (
           <KitPage kitId={kitId} wide={wide} />
+        ) : screen === "prompts" ? (
+          <PromptsPage wide={wide} />
+        ) : screen === "prompt" && promptId ? (
+          <PromptPage key={promptId} promptId={promptId} wide={wide} />
         ) : (
         <>
         {room ? (

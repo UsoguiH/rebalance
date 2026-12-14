@@ -122,6 +122,11 @@ const G: Record<string, string> = {
   paste: "M9 4h6v3H9zM15 5.5h3V21H6V5.5h3",
   video: "M3 6h13v12H3zM16 10l5-3v10l-5-3",
   code: "M8 7l-5 5 5 5M16 7l5 5-5 5M13.5 4l-3 16",
+  blocks: "M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 16.5h7M16.5 13v7",
+  wave: "M3 12c2-5 4-5 6 0s4 5 6 0 4-5 6 0",
+  sparkle: "M12 3l1.8 5.4L19 10l-5.2 1.6L12 17l-1.8-5.4L5 10l5.2-1.6zM19 16l.7 2 2 .7-2 .7-.7 2-.7-2-2-.7 2-.7z",
+  quote: "M5 17c2-1 3-3 3-6H5V7h5v4c0 4-2 7-5 8zM14 17c2-1 3-3 3-6h-3V7h5v4c0 4-2 7-5 8z",
+  prompt: "M4 5h16v11H9l-5 4zM8 9h8M8 12h5",
 };
 
 export function Glyph({
