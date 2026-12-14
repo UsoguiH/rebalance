@@ -16,6 +16,8 @@ import {
   readSound,
   restoreClip,
   saveClip,
+  seekSound,
+  stopSound,
   timeOf,
   toggleSound,
   useAllClips,
@@ -360,13 +362,55 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
 
 // ---------- sounds ----------
 
-function Wave({ peaks, at, h = 22 }: { peaks?: number[]; at: number; h?: number }) {
+/** A sound's waveform, filled in as far as it has played. With onSeek, tap or slide along it to go
+ *  forward or back; a slide up or down still scrolls the page. */
+function Wave({ peaks, at, h = 22, onSeek }: { peaks?: number[]; at: number; h?: number; onSeek?: (at: number) => void }) {
   const bars = peaks?.length ? peaks : Array.from({ length: 48 }, (_, i) => 0.25 + 0.2 * Math.abs(Math.sin(i * 0.7)));
+  const drag = useRef<{ x: number; y: number; on: boolean } | null>(null);
+  const frac = (e: React.PointerEvent<HTMLDivElement>) => {
+    const r = e.currentTarget.getBoundingClientRect();
+    return (e.clientX - r.left) / r.width;
+  };
+  const seekable = onSeek
+    ? {
+        role: "slider",
+        "aria-label": "Go forward or back",
+        "aria-valuemin": 0,
+        "aria-valuemax": 100,
+        "aria-valuenow": Math.round(at * 100),
+        tabIndex: 0,
+        onPointerDown: (e: React.PointerEvent<HTMLDivElement>) => {
+          e.stopPropagation();
+          drag.current = { x: e.clientX, y: e.clientY, on: e.pointerType === "mouse" };
+          if (e.pointerType === "mouse") e.currentTarget.setPointerCapture(e.pointerId), onSeek(frac(e));
+        },
+        onPointerMove: (e: React.PointerEvent<HTMLDivElement>) => {
+          const d = drag.current;
+          if (!d) return;
+          if (!d.on && Math.abs(e.clientX - d.x) > 6 && Math.abs(e.clientX - d.x) > Math.abs(e.clientY - d.y)) {
+            d.on = true;
+            e.currentTarget.setPointerCapture(e.pointerId);
+          }
+          if (d.on) onSeek(frac(e));
+        },
+        onPointerUp: (e: React.PointerEvent<HTMLDivElement>) => {
+          const d = drag.current;
+          drag.current = null;
+          if (d && !d.on && Math.hypot(e.clientX - d.x, e.clientY - d.y) < 8) onSeek(frac(e)); // a tap
+        },
+        onPointerCancel: () => void (drag.current = null),
+        onClick: (e: React.MouseEvent) => e.stopPropagation(),
+        onKeyDown: (e: React.KeyboardEvent) => {
+          if (e.key === "ArrowRight" || e.key === "ArrowLeft") e.preventDefault(), e.stopPropagation(), onSeek(at + (e.key === "ArrowRight" ? 0.05 : -0.05));
+        },
+      }
+    : { "aria-hidden": true };
   return (
-    <div aria-hidden style={{ display: "flex", alignItems: "center", gap: 2, height: h, minWidth: 0 }}>
+    <div {...seekable} style={{ position: "relative", display: "flex", alignItems: "center", gap: 2, height: h, minWidth: 0, ...(onSeek ? { padding: "9px 0", margin: "-9px 0", boxSizing: "content-box", touchAction: "pan-y", cursor: "pointer", outline: "none" } : {}) }}>
       {bars.map((p, i) => (
-        <span key={i} style={{ flex: 1, minWidth: 1, height: Math.max(3, p * h), borderRadius: 2, background: (i + 0.5) / bars.length <= at ? "var(--ink)" : "var(--faint)", transition: "background 0.08s" }} />
+        <span key={i} style={{ flex: 1, minWidth: 1, height: Math.max(3, p * h), borderRadius: 2, background: (i + 0.5) / bars.length <= at ? "var(--ink)" : "var(--faint)", transition: "background 0.08s", pointerEvents: "none" }} />
       ))}
+      {onSeek && at > 0 && at < 1 && <span style={{ position: "absolute", left: `${at * 100}%`, top: 4, bottom: 4, width: 3, marginLeft: -1.5, borderRadius: 3, background: "var(--ink)", pointerEvents: "none" }} />}
     </div>
   );
 }
@@ -402,7 +446,7 @@ const SoundRow = memo(function SoundRow({ c, onHold }: { c: Clip; onHold: (c: Cl
             <span style={{ flex: 1, minWidth: 0, fontSize: 16, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{c.title}</span>
             <span style={{ flex: "none", fontSize: 12.5, fontWeight: W_UI, color: C.sub, fontVariantNumeric: "tabular-nums" }}>{c.file ? (on && pl.at > 0 && pl.at < 1 ? timeOf(secs * (1 - pl.at)) : timeOf(secs)) : host}</span>
           </span>
-          {c.file ? <Wave peaks={c.peaks} at={on ? pl.at : 0} /> : <span style={{ fontSize: 13, color: C.sub }}>Just a link · tap to open it</span>}
+          {c.file ? <Wave peaks={c.peaks} at={on ? pl.at : 0} onSeek={(at) => seekSound(c, at)} /> : <span style={{ fontSize: 13, color: C.sub }}>Just a link · tap to open it</span>}
         </span>
         {c.file && c.link && (
           <a
@@ -514,6 +558,8 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
     onClose();
     toast(editing ? "Saved" : `Added to ${LABEL[kind].title}`, undefined, "ok");
   };
+  const kept = useMediaUrl(!isMotion && !file && editing?.file ? fileKey(editing.id) : null);
+  const pv = usePreview(isMotion ? null : (preview ?? kept));
   const current = editing?.file;
   const shownName = file?.name ?? current?.name;
   const shownSecs = sound?.seconds ?? (file ? undefined : current?.seconds);
@@ -539,14 +585,20 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
             {isMotion ? (
               <FileThumb url={preview} clipId={file ? null : (editing?.id ?? null)} />
             ) : (
-              <span style={{ width: 52, height: 52, flex: "none", borderRadius: 14, background: ON_CARD, display: "grid", placeItems: "center" }}>
-                <RI name="music-note" size={22} />
-              </span>
+              <motion.button
+                type="button"
+                whileTap={{ scale: 0.9 }}
+                onClick={pv.toggle}
+                aria-label={pv.playing ? "Pause" : "Play"}
+                style={{ width: 52, height: 52, flex: "none", borderRadius: 999, border: "none", background: "var(--inv)", color: "var(--on-inv)", display: "grid", placeItems: "center", cursor: "pointer" }}
+              >
+                <RI name={pv.playing ? "pause" : "play"} size={22} />
+              </motion.button>
             )}
             <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 5 }}>
               <span style={{ fontSize: 15, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shownName}</span>
               {!isMotion && (sound?.peaks || (!file && editing?.peaks)) ? (
-                <Wave peaks={sound?.peaks ?? editing?.peaks} at={0} h={16} />
+                <Wave peaks={sound?.peaks ?? editing?.peaks} at={pv.at} h={16} onSeek={pv.seek} />
               ) : (
                 <span style={{ fontSize: 13, color: C.sub }}>{shownSecs ? timeOf(shownSecs) : file ? "Ready" : ""}</span>
               )}
@@ -592,6 +644,52 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
       </div>
     </BottomSheet>
   );
+}
+
+/** Hear the sound in the sheet before you keep it: play, pause, and go forward or back. */
+function usePreview(src: string | null) {
+  const a = useRef<HTMLAudioElement | null>(null);
+  const [playing, setPlaying] = useState(false);
+  const [at, setAt] = useState(0);
+  useEffect(() => {
+    if (!src) return;
+    const el = new Audio(src);
+    a.current = el;
+    let raf = 0;
+    const tick = () => {
+      setAt(el.duration ? el.currentTime / el.duration : 0);
+      if (!el.paused) raf = requestAnimationFrame(tick);
+    };
+    el.onplay = () => (setPlaying(true), tick());
+    el.onpause = () => (setPlaying(false), tick());
+    el.onended = () => (setPlaying(false), setAt(1));
+    el.onseeked = tick;
+    return () => {
+      cancelAnimationFrame(raf);
+      el.pause();
+      a.current = null;
+      setPlaying(false);
+      setAt(0);
+    };
+  }, [src]);
+  const toggle = () => {
+    const el = a.current;
+    if (!el) return;
+    if (el.paused) {
+      stopSound(); // one sound at a time
+      if (el.ended) el.currentTime = 0;
+      el.play().catch(() => {});
+    } else el.pause();
+  };
+  const seek = (to: number) => {
+    const el = a.current;
+    if (!el) return;
+    const go = () => (el.currentTime = Math.max(0, Math.min(1, to)) * el.duration * 0.999);
+    if (el.duration) go();
+    else el.addEventListener("loadedmetadata", go, { once: true });
+    if (el.paused) toggle();
+  };
+  return { playing, at, toggle, seek };
 }
 
 /** The video you picked (or the one already kept), small and playing. */

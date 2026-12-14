@@ -289,6 +289,22 @@ export function stopSound() {
   tell({ id: null, playing: false, at: 0 });
 }
 
+/** Open a sound in the player (not playing yet). */
+async function load(c: Clip) {
+  stopSound();
+  const blob = await getMedia(fileKey(c.id));
+  if (!blob) return null;
+  audioUrl = URL.createObjectURL(blob);
+  const a = new Audio(audioUrl);
+  audio = a;
+  a.onplay = () => (tell({ playing: true }), tick());
+  a.onpause = () => (tell({ playing: false }), tick());
+  a.onended = () => tell({ playing: false, at: 1 });
+  a.onseeked = () => tick();
+  tell({ id: c.id, playing: false, at: 0 });
+  return a;
+}
+
 /** Play a sound; the same one again pauses it (or plays it again from the start once it ended). */
 export async function toggleSound(c: Clip) {
   if (!c.file) return false;
@@ -296,27 +312,42 @@ export async function toggleSound(c: Clip) {
     if (audio.paused) {
       if (audio.ended) audio.currentTime = 0;
       await audio.play().catch(() => {});
-      tick();
     } else audio.pause();
     return true;
   }
-  stopSound();
-  const blob = await getMedia(fileKey(c.id));
-  if (!blob) return false;
-  audioUrl = URL.createObjectURL(blob);
-  const a = new Audio(audioUrl);
-  audio = a;
-  a.onplay = () => tell({ playing: true });
-  a.onpause = () => (tell({ playing: false }), tick());
-  a.onended = () => tell({ playing: false, at: 1 });
-  tell({ id: c.id, playing: true, at: 0 });
+  const a = await load(c);
+  if (!a) return false;
   try {
     await a.play();
     markPlayed(c.id);
-    tick();
   } catch {
     stopSound();
     return false;
   }
   return true;
+}
+
+/** Jump to a point in a sound (0–1): forward or back. A sound that isn't open starts playing from there. */
+export async function seekSound(c: Clip, at: number) {
+  if (!c.file) return;
+  const to = Math.max(0, Math.min(1, at));
+  let a = player.id === c.id ? audio : null;
+  const fresh = !a;
+  if (!a) a = await load(c);
+  if (!a) return;
+  const go = () => {
+    if (!a || !a.duration) return;
+    a.currentTime = Math.min(a.duration - 0.01, to * a.duration);
+    tell({ at: to });
+  };
+  if (a.duration) go();
+  else a.addEventListener("loadedmetadata", go, { once: true });
+  if (fresh) a.play().then(() => markPlayed(c.id)).catch(() => {});
+}
+
+/** Back or forward a few seconds in the sound that's open. */
+export function skipSound(seconds: number) {
+  if (!audio || !audio.duration) return;
+  audio.currentTime = Math.max(0, Math.min(audio.duration - 0.01, audio.currentTime + seconds));
+  tell({ at: audio.currentTime / audio.duration });
 }
