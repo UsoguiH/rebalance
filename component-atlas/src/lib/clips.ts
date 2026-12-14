@@ -19,6 +19,15 @@ export interface ClipFile {
   h?: number;
 }
 
+/** The part of the video that's shown, as fractions of the frame (0–1). The file stays whole. */
+export interface Crop {
+  x: number;
+  y: number;
+  w: number;
+  h: number;
+}
+export const isCropped = (c?: Crop | null): c is Crop => !!c && (c.x > 0.002 || c.y > 0.002 || c.w < 0.998 || c.h < 0.998);
+
 export interface Clip {
   id: string;
   kind: ClipKind;
@@ -28,6 +37,8 @@ export interface Clip {
   file?: ClipFile;
   /** Motion: a still from the video, kept as its own small picture. */
   poster?: boolean;
+  /** Motion: shown cropped to this. */
+  crop?: Crop;
   /** Sound: its loudness in 48 bars, 0–1. */
   peaks?: number[];
   plays: number;
@@ -157,7 +168,7 @@ function peaksOf(buf: AudioBuffer, bars = 48) {
 
 // ---------- add, change, remove ----------
 
-export type ClipInput = { kind: ClipKind; title: string; link?: string | null; file?: File | null; sound?: PickedSound | null };
+export type ClipInput = { kind: ClipKind; title: string; link?: string | null; file?: File | null; sound?: PickedSound | null; crop?: Crop | null };
 
 /** Keep a new clip (or give an old one a new file). Returns the clip, or an error to show. */
 export async function saveClip(input: ClipInput, editId?: string): Promise<Clip | string> {
@@ -188,11 +199,16 @@ export async function saveClip(input: ClipInput, editId?: string): Promise<Clip 
   const link = input.link || undefined;
   if (!file && !link) return input.kind === "motion" ? "Add a video or a link." : "Add a sound file or a link.";
   const title = input.title.trim() || (file ? prettyName(file.name) : "") || (link ? hostOf(link) : "") || (input.kind === "motion" ? "Motion" : "Sound");
-  const clip: Clip = { id, kind: input.kind, title, link, file, poster, peaks, plays: old?.plays ?? 0, createdAt: old?.createdAt ?? now, updatedAt: now };
+  // a new video starts uncropped unless a crop came with it
+  const crop = input.crop !== undefined ? input.crop ?? undefined : input.file ? undefined : old?.crop;
+  const clip: Clip = { id, kind: input.kind, title, link, file, poster, peaks, crop: isCropped(crop) ? crop : undefined, plays: old?.plays ?? 0, createdAt: old?.createdAt ?? now, updatedAt: now };
   set(old ? clips.map((c) => (c.id === id ? clip : c)) : [clip, ...clips]);
   if (old) bump(id);
   return clip;
 }
+
+export const setClipCrop = (id: string, crop: Crop | null) =>
+  set(clips.map((c) => (c.id === id ? { ...c, crop: isCropped(crop) ? crop : undefined, updatedAt: Date.now() } : c)));
 
 export function deleteClip(id: string) {
   const gone = clips.find((c) => c.id === id);

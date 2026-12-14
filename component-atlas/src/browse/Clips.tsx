@@ -17,6 +17,7 @@ import {
   restoreClip,
   saveClip,
   seekSound,
+  setClipCrop,
   stopSound,
   timeOf,
   toggleSound,
@@ -26,8 +27,10 @@ import {
   usePlayer,
   type Clip,
   type ClipKind,
+  type Crop,
   type PickedSound,
 } from "../lib/clips";
+import { CropEditor, Framed } from "./Crop";
 import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
 import { DarkMenu, FONT, Glyph, menuSpot, useHold, W_UI, type MenuItem } from "../ui/kit";
@@ -161,8 +164,8 @@ const MotionCard = memo(function MotionCard({ c, onHold }: { c: Clip; onHold: (c
       >
         {c.file ? (
           <>
-            {poster && <img src={poster} alt="" draggable={false} style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
-            {video && <video src={video} muted loop autoPlay playsInline preload="auto" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "cover" }} />}
+            {poster && <Framed crop={c.crop} w={c.file.w} h={c.file.h} fit="cover">{(st) => <img src={poster} alt="" draggable={false} style={st} />}</Framed>}
+            {video && <Framed crop={c.crop} w={c.file.w} h={c.file.h} fit="cover">{(st) => <video src={video} muted loop autoPlay playsInline preload="auto" style={st} />}</Framed>}
             <div style={{ position: "absolute", inset: "45% 0 0", background: "linear-gradient(transparent, rgba(0,0,0,0.72))", pointerEvents: "none" }} />
           </>
         ) : (
@@ -200,6 +203,13 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
   const [rate, setRate] = useState(1);
   const [paused, setPaused] = useState(false);
   const [menu, setMenu] = useState<{ x: number; y: number } | null>(null);
+  // Crop from a card's hold menu opens the player straight into cropping
+  const [cropping, setCropping] = useState(() => {
+    const yes = cropOnOpen === id;
+    cropOnOpen = null;
+    return yes;
+  });
+  const fullUrl = useMediaUrl(c?.file && cropping ? fileKey(id) : null, cropping);
   const toggle = () => {
     const el = v.current;
     if (!el) return;
@@ -208,6 +218,7 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
   };
   useEffect(() => {
     const k = (e: KeyboardEvent) => {
+      if (cropping) return; // the crop screen answers its own keys
       if (e.key === "Escape") e.stopPropagation(), onClose();
       if (e.key === " " && v.current) e.preventDefault(), toggle();
     };
@@ -275,21 +286,25 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
         {c.file ? (
           <>
             {url ? (
-              <video
-                ref={v}
-                src={url}
-                poster={poster ?? undefined}
-                autoPlay
-                loop
-                muted
-                playsInline
-                onPlay={() => setPaused(false)}
-                onPause={() => setPaused(true)}
-                onLoadedMetadata={(e) => (e.currentTarget.playbackRate = rate)}
-                style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }}
-              />
+              <Framed crop={c.crop} w={c.file.w} h={c.file.h} fit="contain">
+                {(st) => (
+                  <video
+                    ref={v}
+                    src={url}
+                    poster={poster ?? undefined}
+                    autoPlay
+                    loop
+                    muted
+                    playsInline
+                    onPlay={() => setPaused(false)}
+                    onPause={() => setPaused(true)}
+                    onLoadedMetadata={(e) => (e.currentTarget.playbackRate = rate)}
+                    style={st}
+                  />
+                )}
+              </Framed>
             ) : (
-              poster && <img src={poster} alt="" style={{ position: "absolute", inset: 0, width: "100%", height: "100%", objectFit: "contain" }} />
+              poster && <Framed crop={c.crop} w={c.file.w} h={c.file.h} fit="contain">{(st) => <img src={poster} alt="" style={st} />}</Framed>
             )}
             <AnimatePresence>
               {paused && (
@@ -340,7 +355,7 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
         )}
         <div>
           <div style={{ fontSize: 22, lineHeight: 1.15, fontWeight: 650, letterSpacing: "-0.02em", overflowWrap: "anywhere" }}>{c.title}</div>
-          <div style={{ marginTop: 4, fontSize: 14, opacity: 0.6 }}>{[c.file ? timeOf(c.file.seconds) : null, c.file?.w ? `${c.file.w}×${c.file.h}` : null, host].filter(Boolean).join(" · ")}</div>
+          <div style={{ marginTop: 4, fontSize: 14, opacity: 0.6 }}>{[c.file ? timeOf(c.file.seconds) : null, c.file?.w ? (c.crop ? `${Math.round(c.crop.w * c.file.w)}×${Math.round(c.crop.h * c.file.h!)} · cropped` : `${c.file.w}×${c.file.h}`) : null, host].filter(Boolean).join(" · ")}</div>
         </div>
         {c.link && (
           <motion.a
@@ -355,7 +370,22 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
           </motion.a>
         )}
       </div>
-      <ClipMenu held={menu ? { c, ...menu } : null} onClose={() => setMenu(null)} inViewer onDeleted={onClose} />
+      <ClipMenu held={menu ? { c, ...menu } : null} onClose={() => setMenu(null)} inViewer onDeleted={onClose} onCrop={() => setCropping(true)} />
+      <AnimatePresence>
+        {cropping && (
+          <CropEditor
+            key="crop"
+            src={fullUrl}
+            initial={c.crop}
+            onCancel={() => setCropping(false)}
+            onDone={(crop) => {
+              setClipCrop(c.id, crop);
+              setCropping(false);
+              toast(crop ? "Cropped" : "Crop removed", undefined, "ok");
+            }}
+          />
+        )}
+      </AnimatePresence>
     </motion.div>
   );
 }
@@ -468,7 +498,9 @@ const SoundRow = memo(function SoundRow({ c, onHold }: { c: Clip; onHold: (c: Cl
 
 // ---------- hold menu ----------
 
-function ClipMenu({ held, onClose, inViewer, onDeleted }: { held: { c: Clip; x: number; y: number } | null; onClose: () => void; inViewer?: boolean; onDeleted?: () => void }) {
+let cropOnOpen: string | null = null;
+
+function ClipMenu({ held, onClose, inViewer, onDeleted, onCrop }: { held: { c: Clip; x: number; y: number } | null; onClose: () => void; inViewer?: boolean; onDeleted?: () => void; onCrop?: () => void }) {
   const c = held?.c;
   const items: MenuItem[] = c
     ? [
@@ -481,6 +513,7 @@ function ClipMenu({ held, onClose, inViewer, onDeleted }: { held: { c: Clip; x: 
             ]
           : []),
         { label: "Edit", icon: "edit", run: () => openClipSheet({ kind: c.kind, edit: c.id }) },
+        ...(c.kind === "motion" && c.file ? [{ label: "Crop", icon: "crop", run: () => (onCrop ? onCrop() : ((cropOnOpen = c.id), viewClip(c.id))) }] : []),
         ...(c.file ? [{ label: "Download", icon: "download", run: () => downloadClip(c).then((ok) => !ok && toast("Couldn't save it", "The file isn't on this device any more.", "warn")) }] : []),
         {
           label: "Delete",
@@ -522,6 +555,9 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
   const [err, setErr] = useState<string | null>(null);
   const [linkErr, setLinkErr] = useState<string | null>(null);
   const [busy, setBusy] = useState(false);
+  const [crop, setCrop] = useState<Crop | null>(editing?.crop ?? null);
+  const [dims, setDims] = useState({ w: editing?.file?.w ?? 0, h: editing?.file?.h ?? 0 });
+  const [cropping, setCropping] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   useEffect(() => () => void (preview && URL.revokeObjectURL(preview)), [preview]);
   const pick = async (f: File | undefined) => {
@@ -530,6 +566,8 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
     if (isMotion ? !isVideoFile(f) : !isAudioFile(f)) return setErr(isMotion ? "That isn't a video. Choose an MP4, MOV or WebM." : "That isn't a sound. Choose an MP3, WAV or M4A.");
     setFile(f);
     setPreview(URL.createObjectURL(f));
+    setCrop(null); // a new video starts whole
+    setDims({ w: 0, h: 0 });
     if (!title.trim()) setTitle(prettyName(f.name));
     if (!isMotion) {
       const s = await readSound(f);
@@ -552,13 +590,14 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
     if (link.trim() && !clean) return setLinkErr("That doesn't look like a link.");
     if (!file && !editing?.file && !clean) return setErr(isMotion ? "Add a video, a link, or both." : "Add a sound file, a link, or both.");
     setBusy(true);
-    const res = await saveClip({ kind, title, link: clean, file, sound }, editing?.id);
+    const res = await saveClip({ kind, title, link: clean, file, sound, crop: isMotion ? crop : undefined }, editing?.id);
     setBusy(false);
     if (typeof res === "string") return setErr(res);
     onClose();
     toast(editing ? "Saved" : `Added to ${LABEL[kind].title}`, undefined, "ok");
   };
   const kept = useMediaUrl(!isMotion && !file && editing?.file ? fileKey(editing.id) : null);
+  const keptVideo = useMediaUrl(isMotion && cropping && !file && editing?.file ? fileKey(editing.id) : null, cropping);
   const pv = usePreview(isMotion ? null : (preview ?? kept));
   const current = editing?.file;
   const shownName = file?.name ?? current?.name;
@@ -584,7 +623,7 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
         {shownName ? (
           <div style={{ display: "flex", alignItems: "center", gap: 12, padding: 10, borderRadius: 20, background: "var(--raised)" }}>
             {isMotion ? (
-              <FileThumb url={preview} clipId={file ? null : (editing?.id ?? null)} />
+              <FileThumb url={preview} clipId={file ? null : (editing?.id ?? null)} crop={crop} w={dims.w} h={dims.h} />
             ) : (
               <motion.button
                 type="button"
@@ -598,12 +637,18 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
             )}
             <span style={{ flex: 1, minWidth: 0, display: "grid", gap: 5 }}>
               <span style={{ fontSize: 15, fontWeight: W_UI, whiteSpace: "nowrap", overflow: "hidden", textOverflow: "ellipsis" }}>{shownName}</span>
+              {isMotion && crop && <span style={{ fontSize: 13, color: C.sub }}>Cropped{dims.w ? ` · ${Math.round(crop.w * dims.w)}×${Math.round(crop.h * dims.h)}` : ""}</span>}
               {!isMotion && (sound?.peaks || (!file && editing?.peaks)) ? (
                 <Wave peaks={sound?.peaks ?? editing?.peaks} at={pv.at} h={16} onSeek={pv.seek} />
               ) : (
                 <span style={{ fontSize: 13, color: C.sub }}>{shownSecs ? timeOf(shownSecs) : file ? "Ready" : ""}</span>
               )}
             </span>
+            {isMotion && (
+              <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => setCropping(true)} aria-label="Crop" style={{ width: 34, height: 34, flex: "none", borderRadius: 999, border: "none", background: "var(--stage-btn)", color: C.ink, display: "grid", placeItems: "center", cursor: "pointer" }}>
+                <RI name="crop" size={18} />
+              </motion.button>
+            )}
             <motion.button type="button" whileTap={{ scale: 0.94 }} onClick={() => input.current?.click()} style={{ height: 34, padding: "0 13px", flex: "none", borderRadius: 999, border: "none", background: "var(--stage-btn)", color: C.ink, fontFamily: FONT, fontSize: 14, fontWeight: W_UI, cursor: "pointer" }}>
               Change
             </motion.button>
@@ -635,6 +680,21 @@ function ClipEditor({ kind, editId, dropped, onClose }: { kind: ClipKind; editId
           hint={isMotion ? "The post or video where you saw it" : "Where it came from"}
           onKeyDown={(e) => e.key === "Enter" && (e.preventDefault(), submit())}
         />
+        <AnimatePresence>
+          {cropping && (
+            <CropEditor
+              key="crop"
+              src={preview ?? keptVideo}
+              initial={crop}
+              onCancel={() => setCropping(false)}
+              onDone={(next, w, h) => {
+                setCrop(next);
+                if (w) setDims({ w, h });
+                setCropping(false);
+              }}
+            />
+          )}
+        </AnimatePresence>
         <AnimatePresence>
           {err && (
             <motion.div initial={{ opacity: 0, height: 0 }} animate={{ opacity: 1, height: "auto" }} exit={{ opacity: 0, height: 0 }} style={{ fontSize: 14, color: "#d93025", fontWeight: W_UI }}>
@@ -694,10 +754,17 @@ function usePreview(src: string | null) {
 }
 
 /** The video you picked (or the one already kept), small and playing. */
-function FileThumb({ url, clipId }: { url: string | null; clipId: string | null }) {
+function FileThumb({ url, clipId, crop, w, h }: { url: string | null; clipId: string | null; crop?: Crop | null; w?: number; h?: number }) {
   const kept = useMediaUrl(clipId ? posterKey(clipId) : null);
-  const box: React.CSSProperties = { width: 52, height: 64, flex: "none", borderRadius: 12, overflow: "hidden", background: "#000" };
-  if (url) return <video src={url} muted loop autoPlay playsInline style={{ ...box, objectFit: "cover", display: "block" }} />;
-  return <span style={box}>{kept && <img src={kept} alt="" style={{ width: "100%", height: "100%", objectFit: "cover" }} />}</span>;
+  const box: React.CSSProperties = { position: "relative", display: "block", width: 52, height: 64, flex: "none", borderRadius: 12, overflow: "hidden", background: "#000" };
+  return (
+    <span style={box}>
+      {url ? (
+        <Framed crop={crop} w={w} h={h} fit="cover">{(st) => <video src={url} muted loop autoPlay playsInline style={st} />}</Framed>
+      ) : (
+        kept && <Framed crop={crop} w={w} h={h} fit="cover">{(st) => <img src={kept} alt="" style={st} />}</Framed>
+      )}
+    </span>
+  );
 }
 
