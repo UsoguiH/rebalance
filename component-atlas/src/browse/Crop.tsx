@@ -43,7 +43,9 @@ const RATIOS: { label: string; a: number | null }[] = [
   { label: "1:1", a: 1 },
   { label: "16:9", a: 16 / 9 },
 ];
-type Grip = "move" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
+type Grip = "move" | "draw" | "nw" | "ne" | "sw" | "se" | "n" | "s" | "e" | "w";
+const PAD = 22; // room around the picture, so a corner at its edge can still be grabbed
+const REACH = 34; // how near (px) a finger must land to a corner or a side to grab it
 const clamp = (v: number, lo: number, hi: number) => Math.max(lo, Math.min(hi, v));
 
 /** Full screen, black: drag the frame, its corners or its sides; pick a shape; Done keeps it. */
@@ -54,7 +56,7 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
   const [crop, setCrop] = useState<Crop>(initial ?? FULL);
   const [ratio, setRatio] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
-  const start = useRef<{ grip: Grip; px: number; py: number; c: Crop } | null>(null);
+  const start = useRef<{ grip: Grip; px: number; py: number; c: Crop; fx: number; fy: number } | null>(null);
 
   useLayoutEffect(() => {
     const el = stage.current;
@@ -63,6 +65,18 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
     ro.observe(el);
     return () => ro.disconnect();
   }, []);
+  // a phone app around the page (a sheet that pulls down, a swipe back) must not take the finger
+  useEffect(() => {
+    const el = stage.current;
+    if (!el) return;
+    const stop = (e: TouchEvent) => e.cancelable && e.preventDefault();
+    el.addEventListener("touchstart", stop, { passive: false });
+    el.addEventListener("touchmove", stop, { passive: false });
+    return () => {
+      el.removeEventListener("touchstart", stop);
+      el.removeEventListener("touchmove", stop);
+    };
+  }, []);
   useEffect(() => {
     const k = (e: KeyboardEvent) => e.key === "Escape" && (e.stopImmediatePropagation(), onCancel());
     window.addEventListener("keydown", k, true);
@@ -70,7 +84,7 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
   }, [onCancel]);
 
   // where the video sits on screen
-  const s = dims.w && box.w ? Math.min(box.w / dims.w, box.h / dims.h) : 0;
+  const s = dims.w && box.w ? Math.min((box.w - PAD * 2) / dims.w, (box.h - PAD * 2) / dims.h) : 0;
   const dw = dims.w * s;
   const dh = dims.h * s;
   const ox = (box.w - dw) / 2;
@@ -91,11 +105,40 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
     setCrop({ x: clamp(cx - w / 2, 0, 1 - w), y: clamp(cy - h / 2, 0, 1 - h), w, h });
   };
 
-  const down = (grip: Grip) => (e: React.PointerEvent) => {
-    e.stopPropagation();
+  // One surface takes every touch: near a corner it resizes from there, near a side it stretches that
+  // side, inside it moves the frame; on a whole (uncropped) picture a drag draws a new frame.
+  const gripAt = (x: number, y: number): Grip | null => {
+    const L = ox + crop.x * dw, T = oy + crop.y * dh, R = L + crop.w * dw, B = T + crop.h * dh;
+    const corners: [Grip, number, number][] = [["nw", L, T], ["ne", R, T], ["sw", L, B], ["se", R, B]];
+    let best: Grip | null = null;
+    let bestD = REACH;
+    for (const [g, cx, cy] of corners) {
+      const d = Math.hypot(x - cx, y - cy);
+      if (d < bestD) (bestD = d), (best = g);
+    }
+    if (best) return best;
+    const inX = x > L - REACH && x < R + REACH;
+    const inY = y > T - REACH && y < B + REACH;
+    if (!ratio) {
+      if (inY && Math.abs(x - L) < REACH * 0.8) return "w";
+      if (inY && Math.abs(x - R) < REACH * 0.8) return "e";
+      if (inX && Math.abs(y - T) < REACH * 0.8) return "n";
+      if (inX && Math.abs(y - B) < REACH * 0.8) return "s";
+    }
+    if (x > L && x < R && y > T && y < B) return isCropped(crop) ? "move" : "draw";
+    if (x > ox && x < ox + dw && y > oy && y < oy + dh) return "draw";
+    return null;
+  };
+  const down = (e: React.PointerEvent<HTMLDivElement>) => {
+    if (!dw || (e.pointerType === "mouse" && e.button !== 0)) return;
+    const r = e.currentTarget.getBoundingClientRect();
+    const x = e.clientX - r.left;
+    const y = e.clientY - r.top;
+    const grip = gripAt(x, y);
+    if (!grip) return;
     e.preventDefault();
-    (e.currentTarget as HTMLElement).setPointerCapture(e.pointerId);
-    start.current = { grip, px: e.clientX, py: e.clientY, c: crop };
+    e.currentTarget.setPointerCapture(e.pointerId);
+    start.current = { grip, px: e.clientX, py: e.clientY, c: crop, fx: clamp((x - ox) / dw, 0, 1), fy: clamp((y - oy) / dh, 0, 1) };
     setDragging(true);
   };
   const move = (e: React.PointerEvent) => {
@@ -106,6 +149,26 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
     const c = st.c;
     const g = st.grip;
     if (g === "move") return setCrop({ ...c, x: clamp(c.x + dx, 0, 1 - c.w), y: clamp(c.y + dy, 0, 1 - c.h) });
+    if (g === "draw") {
+      // from where the finger landed to where it is now
+      const px = clamp(st.fx + dx, 0, 1);
+      const py = clamp(st.fy + dy, 0, 1);
+      if (Math.abs(px - st.fx) < 0.02 && Math.abs(py - st.fy) < 0.02) return;
+      const left = px < st.fx;
+      const top = py < st.fy;
+      let w = Math.max(MIN, Math.abs(px - st.fx));
+      let h = Math.max(MIN, Math.abs(py - st.fy));
+      const roomW = left ? st.fx : 1 - st.fx;
+      const roomH = top ? st.fy : 1 - st.fy;
+      if (k) {
+        w = clamp(Math.max(w, h / k), MIN, Math.min(roomW, roomH / k));
+        h = w * k;
+      } else {
+        w = Math.min(w, roomW);
+        h = Math.min(h, roomH);
+      }
+      return setCrop({ x: clamp(left ? st.fx - w : st.fx, 0, 1 - w), y: clamp(top ? st.fy - h : st.fy, 0, 1 - h), w, h });
+    }
     if (g.length === 2) {
       // a corner: the opposite one stays put
       const left = g.includes("w");
@@ -146,14 +209,14 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
 
   const rect = { left: ox + crop.x * dw, top: oy + crop.y * dh, width: crop.w * dw, height: crop.h * dh };
   const corner = (g: Grip, at: CSSProperties, bars: CSSProperties[]) => (
-    <div key={g} aria-label={`Drag ${g} corner`} onPointerDown={down(g)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{ position: "absolute", width: 44, height: 44, ...at, touchAction: "none", cursor: `${g}-resize` }}>
+    <div key={g} aria-hidden style={{ position: "absolute", width: 44, height: 44, ...at, pointerEvents: "none" }}>
       {bars.map((b, i) => (
         <span key={i} style={{ position: "absolute", background: "#fff", borderRadius: 2, ...b }} />
       ))}
     </div>
   );
   const side = (g: Grip, at: CSSProperties, bar: CSSProperties) => (
-    <div key={g} aria-label={`Drag ${g} side`} onPointerDown={down(g)} onPointerMove={move} onPointerUp={up} onPointerCancel={up} style={{ position: "absolute", ...at, touchAction: "none", cursor: g === "n" || g === "s" ? "ns-resize" : "ew-resize", display: "grid", placeItems: "center" }}>
+    <div key={g} aria-hidden style={{ position: "absolute", ...at, pointerEvents: "none", display: "grid", placeItems: "center" }}>
       <span style={{ background: "#fff", borderRadius: 3, ...bar }} />
     </div>
   );
@@ -187,7 +250,22 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
         </motion.button>
       </div>
 
-      <div ref={stage} style={{ flex: 1, minHeight: 0, position: "relative", margin: "8px 22px", overflow: "hidden", touchAction: "none" }}>
+      <div
+        ref={stage}
+        aria-label="Crop area"
+        onPointerDown={down}
+        onPointerMove={(e) => {
+          move(e);
+          if (!start.current && e.pointerType === "mouse" && dw) {
+            const r = e.currentTarget.getBoundingClientRect();
+            const g = gripAt(e.clientX - r.left, e.clientY - r.top);
+            e.currentTarget.style.cursor = !g ? "default" : g === "move" ? "move" : g === "draw" ? "crosshair" : g === "n" || g === "s" ? "ns-resize" : g === "e" || g === "w" ? "ew-resize" : `${g}-resize`;
+          }
+        }}
+        onPointerUp={up}
+        onPointerCancel={up}
+        style={{ flex: 1, minHeight: 0, position: "relative", margin: "8px 0", overflow: "hidden", touchAction: "none", overscrollBehavior: "contain" }}
+      >
         {src && picture && (
           <img
             src={src}
@@ -211,11 +289,7 @@ export function CropEditor({ src, initial, onDone, onCancel, picture }: { src: s
         {dw > 0 && (
           <div
             aria-label="Crop frame"
-            onPointerDown={down("move")}
-            onPointerMove={move}
-            onPointerUp={up}
-            onPointerCancel={up}
-            style={{ position: "absolute", ...rect, boxShadow: "0 0 0 9999px rgba(0,0,0,0.62)", outline: "1.5px solid rgba(255,255,255,0.9)", cursor: "move", touchAction: "none" }}
+            style={{ position: "absolute", ...rect, boxShadow: "0 0 0 9999px rgba(0,0,0,0.62)", outline: "1.5px solid rgba(255,255,255,0.9)", pointerEvents: "none" }}
           >
             {/* thirds, while you move it */}
             {dragging &&
