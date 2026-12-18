@@ -14,7 +14,7 @@ import { cleanLink, hostOf } from "../lib/clips";
 import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
 import { LOBBY_ID } from "../rooms";
-import { FONT, Glyph, useAway, useWide, W_UI } from "../ui/kit";
+import { DarkMenu, FONT, Glyph, menuSpot, useAway, useWide, W_UI, type MenuItem } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
 import { allCode, useSource } from "../lib/source";
 import { Ico } from "./icons";
@@ -73,6 +73,8 @@ function Page({ item }: { item: Item }) {
   // a video or picture screen can be cropped: its page is re-made to show only that part
   const [cropSrc, setCropSrc] = useState<string | null>(null);
   const [cropping, setCropping] = useState(false);
+  // the ••• on the stage: the less-used actions, out of sight until asked for
+  const [more, setMore] = useState<{ left: number; top: number; above: boolean } | null>(null);
   const mediaCode = isMediaItem(item) ? (files?.[0]?.code ?? "") : "";
   const mediaId = videoIdOf(mediaCode) ?? imageIdOf(mediaCode);
   useEffect(() => () => void (cropSrc && URL.revokeObjectURL(cropSrc)), [cropSrc]);
@@ -166,19 +168,38 @@ function Page({ item }: { item: Item }) {
                   <PlayPause playing={!paused} size={24} />
                 </motion.button>
                 )}
-                {mediaId && <StageBtn label="Crop" onClick={startCrop} ri="crop" on={!!cropOf(mediaCode)} />}
                 <AnimatePresence>
                   {cropping && (
                     <CropEditor key="crop" picture={isImageItem(item)} src={cropSrc} initial={cropOf(mediaCode)} onCancel={() => setCropping(false)} onDone={finishCrop} />
                   )}
                 </AnimatePresence>
                 <StageBtn label="Build with Claude" onClick={() => setUi({ build: { item: item.id } })} claude />
-                <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
-                {item.viewport === "square" || isMediaItem(item) ? (
-                  <StageBtn label="Download" onClick={() => (isMediaItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
-                ) : (
-                  <StageBtn label="Open on its own" onClick={() => files && openInNewTab(item, files, bg)} name="send" />
-                )}
+                <StageBtn
+                  label="More"
+                  glyph="more"
+                  on={!!more}
+                  onClick={(e) => {
+                    if (more) return setMore(null);
+                    const r = e.currentTarget.getBoundingClientRect();
+                    const rows = (mediaId ? 1 : 0) + 2;
+                    setMore(menuSpot(r.right - 105, r.top, rows));
+                  }}
+                />
+                <DarkMenu
+                  open={!!more}
+                  onClose={() => setMore(null)}
+                  origin={more?.above ? "bottom right" : "top right"}
+                  style={{ position: "fixed", left: more?.left, top: more?.top, zIndex: 500 }}
+                  items={
+                    [
+                      mediaId && { label: cropOf(mediaCode) ? "Change crop" : "Crop", icon: "crop", run: startCrop },
+                      { label: item.favorite ? "Unsave" : "Save", icon: "star", run: () => toggleFavorite(item.id) },
+                      item.viewport === "square" || isMediaItem(item)
+                        ? { label: isImageItem(item) ? "Download picture" : isMediaItem(item) ? "Download video" : "Download", icon: "download", run: () => (isMediaItem(item) ? downloadVideoItem(item) : downloadLogoItem(item)) }
+                        : { label: "Open on its own", icon: "expand", run: () => files && openInNewTab(item, files, bg) },
+                    ].filter(Boolean) as MenuItem[]
+                  }
+                />
               </div>
             )}
           </div>
@@ -751,7 +772,7 @@ function LinkSheet({ item, onClose }: { item: Item; onClose: () => void }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-function StageBtn({ name, glyph, ri, claude, label, onClick, on, outline }: { name?: JName; glyph?: string; ri?: string; claude?: boolean; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
+function StageBtn({ name, glyph, ri, claude, label, onClick, on, outline }: { name?: JName; glyph?: string; ri?: string; claude?: boolean; label: string; onClick: (e: React.MouseEvent<HTMLButtonElement>) => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.88 }}
@@ -761,7 +782,7 @@ function StageBtn({ name, glyph, ri, claude, label, onClick, on, outline }: { na
       onClick={onClick}
       style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--stage-btn)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      {claude ? <ClaudeMark size={22} /> : ri ? <RI name={ri} size={22} /> : glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
+      {claude ? <ClaudeMark size={22} /> : ri ? <RI name={ri} size={22} /> : glyph ? <Glyph name={glyph} size={glyph === "more" ? 24 : 21} stroke={glyph === "more" ? 3.6 : 2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
     </motion.button>
   );
 }
