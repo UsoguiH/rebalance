@@ -7,6 +7,7 @@ import { Detail } from "./browse/Detail";
 import { InsightsSheet, MenuSheet } from "./browse/Menu";
 import { RoomMoveHost } from "./browse/MoveRoom";
 import { BuildHost } from "./browse/BuildSheet";
+import { BackupHost } from "./browse/BackupSheet";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { KitSheets } from "./browse/Kits";
@@ -144,6 +145,7 @@ export default function App() {
         <InsightsSheet />
         <RoomMoveHost />
         <BuildHost />
+        <BackupHost />
         <Sheets />
         <KitSheets />
         <PromptSheets />

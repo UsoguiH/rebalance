@@ -144,6 +144,7 @@ function MenuBody() {
         {pick && <Row icon="spark" label="Today’s pick" badge="New" onClick={() => setUi({ menu: false, fullId: pick.id })} chevron />}
         <Row icon="moon" label="Dark mode" toggle={{ on: dark, set: setDark }} />
         <Row icon="spark" label="Animated logo" toggle={{ on: buddy, set: setBuddyOn }} />
+        <Row icon="download" label="Backup and restore" onClick={() => setUi({ menu: false, backup: true })} chevron />
       </div>
     </FloatSheet>
   );

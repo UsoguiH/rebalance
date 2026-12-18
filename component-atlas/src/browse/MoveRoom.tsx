@@ -34,6 +34,7 @@ function RoomMoveSheet({ ids, onClose }: { ids: string[]; onClose: () => void })
     return (
       <motion.button
         key={r.id}
+        type="button"
         whileTap={{ scale: 0.98 }}
         onClick={() => to(r)}
         aria-pressed={on}

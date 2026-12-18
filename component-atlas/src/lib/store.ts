@@ -444,6 +444,41 @@ export function importBackup(data: Backup) {
   return res;
 }
 
+/** A full backup coming back: components you don't have yet (same id or same code) are added with their
+ *  own ids, so kits and pictures still find them; warehouses you don't have are added. Gives back the
+ *  backup's id → this library's id for the ones you already had. */
+export async function mergeLibrary(items: (Item & { code?: string })[], sources: Source[], rooms: Room[]) {
+  const byHash = new Map(state.items.map((i) => [i.hash, i.id]));
+  const ids = new Set(state.items.map((i) => i.id));
+  const idMap = new Map<string, string>();
+  const code = new Map(sources.map((s) => [s.id, s]));
+  const fresh: (Item & { code?: string })[] = [];
+  for (const it of items) {
+    if (!it || !it.id) continue;
+    if (ids.has(it.id)) continue;
+    const same = byHash.get(it.hash);
+    if (same) {
+      idMap.set(it.id, same);
+      continue;
+    }
+    if (typeof it.code !== "string" && !code.get(it.id)?.files?.length) continue;
+    ids.add(it.id);
+    byHash.set(it.hash, it.id);
+    fresh.push(it);
+  }
+  const known = allRooms().map;
+  const newRooms = rooms.filter((r) => r && r.id && !known.has(r.id));
+  if (newRooms.length) {
+    set({ customRooms: [...state.customRooms, ...newRooms] });
+    await db.putMany("rooms", newRooms);
+  }
+  await putSources(fresh.filter((i) => typeof i.code !== "string").map((i) => code.get(i.id)!));
+  await db.putMany("items", fresh);
+  const ready = await migrate(fresh);
+  set({ items: [...ready, ...state.items] });
+  return { added: ready.length, idMap };
+}
+
 export async function wipeAll() {
   set({ items: [], customRooms: [], broken: new Set() });
   wipeKits();
