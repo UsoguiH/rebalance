@@ -5,7 +5,7 @@ import { enterRoom, goHome, openAdd, openKits, setUi, startBuild, useUi } from "
 import { usePoster } from "../lib/posters";
 import { setDark, useDark } from "../lib/theme";
 import { setBuddyOn, useBuddyOn } from "../lib/perf";
-import { FONT, OUT, useWide, W_UI, W_TEXT } from "../ui/kit";
+import { FONT, OUT, swallowTap, useWide, W_UI, W_TEXT } from "../ui/kit";
 import type { Item } from "../types";
 import { Ico } from "./icons";
 
@@ -59,7 +59,7 @@ export function FloatSheet({ label, onClose, children, footer, dark, bodyRef }: 
     <>
       {/* the page behind goes soft and dim */}
       <motion.div
-        onPointerDown={leaving ? undefined : onClose}
+        onPointerDown={leaving ? undefined : () => (swallowTap(), onClose())}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.14 } }}

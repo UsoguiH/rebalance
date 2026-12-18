@@ -264,6 +264,11 @@ if (typeof window !== "undefined") {
   );
 }
 
+/** The press going on now only shuts something: the tap it ends in does nothing else. */
+export function swallowTap() {
+  eatClick = true;
+}
+
 /** Shut `open` when a press lands outside `ref` (or in a preview frame), or on Escape. */
 export function useAway(ref: { current: HTMLElement | null }, open: boolean, onClose: () => void) {
   const shut = useRef(onClose);

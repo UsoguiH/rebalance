@@ -74,15 +74,6 @@ export function clonePrompt(o: {
     "- Recreate, don't redesign. No improvements, no \"cleaner\" version, no modernising, no extra features.",
     "- Search Google for any assets it uses (icons, logos, fonts, images, illustrations), and download one only if you need it.",
     "",
-    "## If you can't run commands here",
-    video
-      ? "Say so in one line, then ask me for screenshots at the moments you need. Don't guess the motion."
-      : "Measure as carefully as you can by eye, region by region from top to bottom, and mark every value as an estimate.",
-    "",
-    "## Answer with",
-    "1. The complete code in one block, nothing left out.",
-    "2. A short list of what you had to assume.",
-    "",
     "Recreate it exactly. Recreate it exactly.",
   ];
   return lines.filter((l) => l !== false && l !== undefined && l !== null).join("\n").replace(/\n{3,}/g, "\n\n");

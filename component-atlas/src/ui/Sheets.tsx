@@ -8,7 +8,7 @@ import { connected, eachOnItsOwn, genericName, kindOf, prettyLabel, orderFiles, 
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
 import { ROOM_COLORS } from "../rooms";
 import { Icon } from "../components/Icon";
-import { FONT, Glyph, OUT, W_UI } from "./kit";
+import { FONT, Glyph, OUT, swallowTap, W_UI } from "./kit";
 import { MdField } from "./MdField";
 import { J } from "./icons";
 import { isImage, isLogoRoom, readLogo, readLogos, type PickedLogo } from "../lib/logos";
@@ -62,7 +62,7 @@ export function BottomSheet({
   return (
     <>
       <motion.div
-        onPointerDown={leaving ? undefined : onClose}
+        onPointerDown={leaving ? undefined : () => (swallowTap(), onClose())}
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         exit={{ opacity: 0, transition: { duration: 0.14 } }}
