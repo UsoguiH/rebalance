@@ -279,12 +279,19 @@ label {
   display: grid;
   place-items: center;
   cursor: pointer;
-  transition: background-color 0.12s ease-out;
+  border-radius: 20.5px 6px 6px 20.5px;
+  transition:
+    background-color 0.12s ease-out,
+    border-radius 0.16s ease-out;
 }
-.atlas-pair:active,
+.atlas-pair[data-side="right"] {
+  border-radius: 6px 20.5px 20.5px 6px;
+}
+/* Pressed or open: a rounded square, like the lit button in the Claude app. */
 .atlas-pair[data-lit] {
   background: var(--cgroup-on);
-  transition-duration: 0s;
+  border-radius: 9px;
+  transition-duration: 0s, 0.1s;
 }
 .atlas-tile:hover {
   background: var(--raised-2) !important;

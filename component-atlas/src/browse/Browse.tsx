@@ -525,8 +525,8 @@ function PairBtn({ side, label, icon, onClick, lit }: { side: "left" | "right"; 
       onPointerCancel={up}
       onPointerLeave={up}
       className="atlas-pair"
+      data-side={side}
       data-lit={lit || down || undefined}
-      style={{ borderRadius: side === "left" ? "20.5px 6px 6px 20.5px" : "6px 20.5px 20.5px 6px" }}
     >
       <RI name={icon} size={23} />
     </button>
