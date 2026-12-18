@@ -1,0 +1,338 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Buddy logo: comes alive</title>
+<style>
+  :root { --bg: #f4f4f6; --ink: #141414; --soft: #8a8a90; }
+  * { box-sizing: border-box; }
+  html, body { margin: 0; height: 100%; background: var(--bg); font: 500 14px/1.4 system-ui, -apple-system, "Segoe UI", Roboto, sans-serif; color: var(--ink); -webkit-tap-highlight-color: transparent; overflow: hidden; }
+  svg.layer { position: fixed; inset: 0; width: 100%; height: 100%; display: block; }
+  #ov { pointer-events: none; }
+  .bar { position: fixed; left: 0; right: 0; bottom: max(28px, env(safe-area-inset-bottom)); display: flex; justify-content: center; gap: 8px; z-index: 2; }
+  .bar button { border: 0; border-radius: 999px; padding: 10px 18px; font: inherit; background: #fff; color: var(--ink); box-shadow: 0 1px 2px rgba(0,0,0,.06), 0 4px 14px rgba(0,0,0,.06); cursor: pointer; }
+  .bar button[aria-pressed="true"] { background: var(--ink); color: #fff; }
+  .bar button:active { transform: scale(.96); }
+  .cap { position: fixed; top: max(28px, env(safe-area-inset-top)); left: 0; right: 0; text-align: center; color: var(--soft); margin: 0; z-index: 2; }
+</style>
+</head>
+<body>
+<p class="cap" id="cap">Logo</p>
+<svg class="layer" id="stage" role="img" aria-label="The logo, a blue circle with a soft white diamond, comes alive as Buddy: his tail grows, the diamond melts into one blob and splits into his eyes, he spins round, gets flicked dizzy, then he turns back into the logo."></svg>
+<svg class="layer" id="ov" aria-hidden="true">
+  <defs>
+    <!-- liquid: blur the marks together, then cut the blur back to a crisp edge, so two shapes
+         that touch flow into one and pull apart with a neck that stretches and snaps -->
+    <filter id="goo" x="-100%" y="-100%" width="300%" height="300%" color-interpolation-filters="sRGB">
+      <feGaussianBlur id="gooBlur" in="SourceGraphic" stdDeviation="6"/>
+      <feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/>
+    </filter>
+  </defs>
+  <g id="marks" filter="url(#goo)" fill="#ffffff"><path id="spark"/><rect id="m0"/><rect id="m1"/></g>
+</svg>
+<div class="bar">
+  <button id="replay" type="button">Replay</button>
+  <button id="loop" type="button" aria-pressed="true">Loop</button>
+</div>
+<!-- Buddy himself: the rig, motion capture and moves from the Buddy mascot session (buddy/ on
+     branch claude/character-rig-animate-j8g9zr), unchanged -->
+<script src="rig/geometry.js"></script>
+<script src="rig/motion-data.js"></script>
+<script src="rig/rig.js"></script>
+<script src="rig/motion.js"></script>
+<script>
+// The logo: Buddy's own round dot (his form with no tail and no face) in his blue theme, with a
+// soft white diamond on it that breathes. It comes alive in one smooth run: the diamond's
+// corners round off into a soft blob (a superellipse, its exponent eased from star to circle), the
+// blob splits like liquid into two drops that land exactly on his eyes while his tail grows out,
+// and he does his 3D spin (Mascot.spin: eyes slide round the back of him and come back), then gets
+// flicked dizzy (his "give him a spin" move: X X, ^ ^, X X, eyes pop back), shakes it off and
+// hops for joy. Then the
+// same in reverse, back to the logo. No holds, no blinks: every step flows into the next.
+const stage = document.getElementById("stage");
+const ov = document.getElementById("ov");
+const marksG = document.getElementById("marks");
+const blurEl = document.getElementById("gooBlur");
+const spark = document.getElementById("spark");
+const mk = [document.getElementById("m0"), document.getElementById("m1")];
+const cap = document.getElementById("cap");
+const now = () => BuddyRig.Clock.now();
+const { Ease, clamp, lerp } = BuddyRig;
+const seg = (t, a, b) => clamp((t - a) / (b - a));
+const smooth = (x) => x * x * x * (x * (x * 6 - 15) + 10); // smootherstep: no kink at either end
+const reduced = matchMedia("(prefers-reduced-motion: reduce)").matches;
+// set by a page that shows him as its own logo (a small transparent frame over its logo): his size,
+// centred, no idle breathing (so his first frame is the page's static logo exactly), plays once
+const EMBED = window.BUDDY_EMBED || null;
+
+// ---- where he stands
+const size = () => (EMBED ? EMBED.r : Math.max(56, Math.min(innerWidth * 0.3, innerHeight * 0.22, 170)));
+const home = () => (EMBED ? { x: innerWidth / 2, y: innerHeight / 2 } : { x: innerWidth / 2 + size() * 0.1, y: innerHeight / 2 - size() * 0.1 });
+const m = new Mascot(stage, { radius: size(), wander: 0, float: false });
+const B = m.buddy;
+B.setTheme("blue");
+B.blinking = false; // no idle blinks: at this size the lid cut reads as a bite out of his eyes
+marksG.setAttribute("fill", BuddyRig.THEMES.blue.eye);
+const BREATH = m.breath, SWAY = m.sway;
+// his tail grows like poured liquid: the bottom edge forms from his right side round to the tip
+// of his tail (each point of his outline has its own start), instead of all at once, which
+// leaves a lumpy halfway shape
+B.formed = function (p) {
+  const fm = this.form;
+  if (fm.tail < 0.999) {
+    const r = p.sil.radii, k = p.sil.k ?? 1, n = r.length, out = new Float64Array(n), T = clamp(fm.tail);
+    for (let i = 0; i < n; i++) {
+      const th = (BuddyRig.GEO.theta[i] + Math.PI * 2) % (Math.PI * 2), f = th <= Math.PI ? clamp((th - 0.25) / 2.65) : th < 1.5 * Math.PI ? 1 : 0;
+      out[i] = k + (r[i] - k) * smooth(clamp(T * 1.75 - f * 0.75));
+    }
+    p.sil = { ...p.sil, radii: out };
+  }
+  if (fm.eyes < 0.999) p.eyeAlpha *= clamp(fm.eyes);
+  return p;
+};
+
+// his eyes, cleaned: the drawing's eye has a small notch cut into its side, which reads as a bite
+// at this size. Same box, smooth capsule, written in the rig's own path format (M / C / Z) so his
+// moves (bend, squash, spin) still shape it.
+for (const g of B.eyeEls) {
+  const P = g._p, bb = P.shapeEl.getBBox(), K = 0.5523;
+  const x0 = bb.x, x1 = bb.x + bb.width, y0 = bb.y, y1 = bb.y + bb.height, r = bb.width / 2, cx = (x0 + x1) / 2;
+  const n = (v) => v.toFixed(1), C = (a, b, c, d, e, f) => `C${n(a)} ${n(b)} ${n(c)} ${n(d)} ${n(e)} ${n(f)}`;
+  const d = `M${n(x1)} ${n(y0 + r)}` +
+    C(x1, y0 + r + (y1 - y0 - 2 * r) / 3, x1, y1 - r - (y1 - y0 - 2 * r) / 3, x1, y1 - r) +
+    C(x1, y1 - r + K * r, cx + K * r, y1, cx, y1) + C(cx - K * r, y1, x0, y1 - r + K * r, x0, y1 - r) +
+    C(x0, y1 - r - (y1 - y0 - 2 * r) / 3, x0, y0 + r + (y1 - y0 - 2 * r) / 3, x0, y0 + r) +
+    C(x0, y0 + r - K * r, cx - K * r, y0, cx, y0) + C(cx + K * r, y0, x1, y0 + r - K * r, x1, y0 + r) + "Z";
+  P.src = d; P.toks = d.match(/[MCZ]|-?[0-9.]+/g); P.bendKey = NaN; P.shapeEl.setAttribute("d", d);
+}
+
+let h = home();
+m.set(h.x, h.y);
+addEventListener("resize", () => { m.radius = size(); h = home(); if (!m.busy) m.set(h.x, h.y); });
+
+// ---- the mark: |x|^(2/p) + |y|^(2/p) = R^(2/p). p = 1 is a circle; higher pulls the sides in.
+// Easing p is a true shape morph: every point slides, nothing pops. sx / sy stretch it on screen
+// (after the turn), for squash and stretch.
+function drawSpark(cx, cy, R, p, rot, sx = 1, sy = 1) {
+  if (R < 0.3) { spark.setAttribute("d", ""); return; }
+  const N = 96, c = Math.cos(rot), s = Math.sin(rot);
+  let d = "";
+  for (let i = 0; i < N; i++) {
+    const th = (i / N) * Math.PI * 2, ct = Math.cos(th), st = Math.sin(th);
+    const x = R * Math.sign(ct) * Math.abs(ct) ** p, y = R * 1.08 * Math.sign(st) * Math.abs(st) ** p;
+    d += (i ? "L" : "M") + (cx + (x * c - y * s) * sx).toFixed(2) + " " + (cy + (x * s + y * c) * sy).toFixed(2);
+  }
+  spark.setAttribute("d", d + "Z");
+}
+// ---- the drops: each is a capsule { x, y, w, h }
+function drawMark(el, c) {
+  const w = Math.max(0, c.w), h = Math.max(0, c.h), r = Math.min(w, h) / 2;
+  el.setAttribute("x", (c.x - w / 2).toFixed(2)); el.setAttribute("y", (c.y - h / 2).toFixed(2));
+  el.setAttribute("width", w.toFixed(2)); el.setAttribute("height", h.toFixed(2));
+  el.setAttribute("rx", r.toFixed(2)); el.setAttribute("ry", r.toFixed(2));
+}
+// his eyes, where the rig draws them right now (screen box of each eye's outline)
+function eyeBox(i) {
+  const el = B.eyeEls[i]._p.shapeEl, bb = el.getBBox(), M = ov.getScreenCTM().inverse().multiply(el.getScreenCTM());
+  const p0 = new DOMPoint(bb.x, bb.y).matrixTransform(M), p1 = new DOMPoint(bb.x + bb.width, bb.y + bb.height).matrixTransform(M);
+  return { x: (p0.x + p1.x) / 2, y: (p0.y + p1.y) / 2, w: Math.abs(p1.x - p0.x), h: Math.abs(p1.y - p0.y) };
+}
+const showRigEyes = (on) => { for (const g of B.eyeEls) g.style.opacity = on ? "" : "0"; for (const row of B.ghostEls) for (const u of row) u.style.visibility = on ? "" : "hidden"; };
+const goo = (k) => blurEl.setAttribute("stdDeviation", Math.max(0, m.radius * 0.07 * k).toFixed(2));
+const hideMarks = () => (marksG.style.display = "none");
+
+// ---- motion helpers
+// a jelly wobble: starts at 0, swings f times a second, dies away at rate z
+const wob = (t, f, z) => (t <= 0 ? 0 : Math.exp(-z * t) * Math.sin(Math.PI * 2 * f * t));
+// a pulse 0 -> 1 -> 0 between a and c, peaking at b
+const pulse = (t, a, b, c) => smooth(seg(t, a, b)) * (1 - smooth(seg(t, b, c)));
+const inBack = (k, s = 1.4) => k * k * ((s + 1) * k - s);
+// squash and stretch for the whole of him (body and marks together) from the floor under him,
+// and lift: how far off the floor he is, in pixels
+function body(sx, sy, lift = 0) {
+  const on = Math.abs(sx - 1) > 1e-3 || Math.abs(sy - 1) > 1e-3 || lift > 0.05;
+  const tf = on ? `translate(0px, ${(-lift).toFixed(2)}px) scale(${sx.toFixed(4)}, ${sy.toFixed(4)})` : "";
+  const org = `${m.x.toFixed(1)}px ${(m.y + m.radius * 0.95).toFixed(1)}px`;
+  for (const el of [stage, ov]) { el.style.transformOrigin = org; el.style.transform = tf; }
+}
+// a jump between take-off a and landing b, h high: lift (px), and how stretched he is by his
+// speed (tall when fast, round at the top), plus the squash as he lands, settling like jelly
+function jump(lt, a, b, h) {
+  const u = seg(lt, a, b), air = u > 0 && u < 1;
+  const lift = air ? h * 4 * u * (1 - u) : 0;
+  const speed = air ? Math.abs(1 - 2 * u) : 0;
+  const tl = lt - b, land = tl > 0 ? Math.exp(-7 * tl) * Math.cos(Math.PI * 2 * 2.4 * tl) * smooth(seg(tl, 0, 0.05)) : 0;
+  return { lift, stretch: speed * smooth(seg(u, 0, 0.12)) * smooth(seg(1 - u, 0, 0.1)), land };
+}
+// keep his volume: stretch tall, get thin
+const vol = (sy) => 1 / Math.sqrt(sy);
+
+// the logo: a soft diamond, a squircle pinched a touch at the sides (p 2.15) and tilted, its
+// corners rounded by the same liquid filter that later splits it. At rest it breathes a little.
+const LOGO = { R: 0.66, p: 2.15, rot: 0.4, goo: 1 };
+const idle = (t) => (EMBED ? { rot: 0, s: 1 } : { rot: Math.sin(t * 1.2) * 0.045, s: 1 + Math.sin(t * 2) * 0.018 });
+const ballAt = () => ({ x: m.x + 0.06 * m.radius, y: m.y - 0.05 * m.radius });
+const logoAt = () => ({ x: m.x + 0.01 * m.radius, y: m.y - 0.01 * m.radius });
+
+function drawLogo(t, k = 1) { // k: how much of the idle breathing shows
+  const r = m.radius, I = idle(t), L = logoAt();
+  marksG.style.display = "";
+  drawSpark(L.x, L.y, LOGO.R * r * (1 + (I.s - 1) * k), LOGO.p, LOGO.rot + I.rot * k);
+  drawMark(mk[0], { x: 0, y: 0, w: 0, h: 0 }); drawMark(mk[1], { x: 0, y: 0, w: 0, h: 0 });
+  goo(LOGO.goo);
+}
+
+// ---- waking: he crouches deep and springs up, stretched tall. In the air the diamond melts into a
+// wobbling ball, the ball pulls wide and tears into two drops on a long sticky neck, and he lands
+// with a big squash while the drops fly to his eyes, stretched by their speed, and land with a
+// jiggle. He settles like jelly.
+const WAKE = 1.2;
+function wake(lt, t, E) {
+  const r = m.radius, I = idle(t), q = 1 - smooth(seg(lt, 0, 0.3)), L = logoAt(), C = ballAt();
+  marksG.style.display = "";
+  const crouch = pulse(lt, 0, 0.24, 0.32);                   // the wind-up before the jump
+  const J = jump(lt, 0.3, 0.92, r * 0.62);
+  const a = smooth(seg(lt, 0.3, 0.68));                      // diamond -> ball, in the air
+  const spread = smooth(seg(lt, 0.55, 0.92)), gone = smooth(seg(lt, 0.78, 1.12));
+  const jig = wob(lt - 0.62, 3, 5) * 0.12;                   // the fresh ball jiggles
+  const R = lerp(LOGO.R * r * (1 + (I.s - 1) * q) * (1 - 0.16 * crouch), r * 0.28, a) * (1 - gone);
+  const rot = LOGO.rot + I.rot * q - 0.4 * crouch + (Math.PI / 2) * Ease.outBack(seg(lt, 0.3, 0.8), 1.8);
+  drawSpark(lerp(L.x, C.x, a), lerp(L.y, C.y, a), R, lerp(LOGO.p, 1, a), rot,
+    (1 + 0.6 * spread + jig) * (1 + 0.14 * crouch), (1 - 0.3 * spread - jig) * (1 - 0.16 * crouch));
+  // the drops: swell inside the ball, then pull apart on a long neck and fly to his eyes
+  const g = smooth(seg(lt, 0.5, 0.78)), k = seg(lt, 0.68, 1.1), pk = Ease.outBack(k, 1.6), sk = smooth(k);
+  const v = clamp((Ease.outBack(Math.min(1, k + 0.03), 1.6) - pk) / 0.03 / 2.2) * smooth(seg(k, 0, 0.18));
+  const land = wob(lt - 0.98, 4.2, 11);
+  for (let i = 0; i < 2; i++) {
+    const sgn = i ? 1 : -1, e = E[i];
+    const b = { x: C.x + sgn * (0.1 + 0.1 * spread) * r, y: C.y, w: 0.3 * r * g, h: 0.36 * r * g };
+    drawMark(mk[i], {
+      x: lerp(b.x, e.x, pk), y: lerp(b.y, e.y, pk),
+      w: lerp(b.w, e.w, sk) * (1 + 0.7 * v) * (1 - 0.2 * land),
+      h: lerp(b.h, e.h, sk) * (1 - 0.25 * v) * (1 + 0.26 * land),
+    });
+  }
+  // the liquid: strong through the melt and the tear, easing off as the drops land so they end crisp
+  goo(lerp(LOGO.goo, 1.4, smooth(seg(lt, 0, 0.35))) * (1 - smooth(seg(lt, 0.86, 1.18))));
+  // him: crouch, stretch tall off the floor, round at the top, squash on landing, jelly
+  const sy = (1 - 0.2 * crouch) * (1 + 0.2 * J.stretch) * (1 - 0.26 * J.land);
+  body(vol(sy), sy, J.lift);
+}
+
+// ---- going home: his eyes squint, then rush together, stretched by their speed, and splash into
+// one ball that bulges and wobbles. He hops: in the air the ball firms up into the diamond with a
+// springy turn, and it lands as the logo with a squash and a wobble. His tail pulls in.
+const SLEEP = 1.7;
+function sleep(lt, t, H) {
+  const r = m.radius, C = ballAt(), L = logoAt();
+  marksG.style.display = "";
+  const sq = pulse(lt, 0, 0.13, 0.28);
+  // travel: a smooth start and stop (smootherstep), and their speed, a bell that is 0 at both ends
+  const k = seg(lt, 0.12, 0.62), pk = smooth(k), sk = smooth(k), v = (30 * k * k * (1 - k) * (1 - k)) / 1.875;
+  const gone = smooth(seg(lt, 0.6, 0.84));
+  for (let i = 0; i < 2; i++) {
+    const sgn = i ? 1 : -1, e = H[i];
+    const b = { x: C.x + sgn * 0.08 * r, y: C.y, w: 0.3 * r, h: 0.34 * r };
+    drawMark(mk[i], {
+      x: lerp(e.x, b.x, pk), y: lerp(e.y, b.y, pk),
+      w: lerp(e.w, b.w, sk) * (1 + 0.12 * sq) * (1 + 0.75 * v) * (1 - gone),
+      h: lerp(e.h, b.h, sk) * (1 - 0.24 * sq) * (1 - 0.28 * v) * (1 - gone),
+    });
+  }
+  // the ball: grows out of the splash with a bulge, then (in the air) firms into the diamond
+  const grow = smooth(seg(lt, 0.36, 0.58)), firm = seg(lt, 0.8, 1.32), fe = Ease.outBack(firm, 1.7);
+  const splash = wob(lt - 0.56, 3, 6);
+  const R = lerp(r * 0.34, LOGO.R * r, fe) * grow * (1 + 0.22 * splash);
+  const kIdle = smooth(seg(lt, 1.3, SLEEP)), I = idle(t);
+  drawSpark(lerp(C.x, L.x, smooth(firm)), lerp(C.y, L.y, smooth(firm)), R, lerp(1, LOGO.p, smooth(firm)),
+    LOGO.rot + I.rot * kIdle - (Math.PI / 2) * (1 - fe), 1 + 0.22 * splash, 1 - 0.22 * splash);
+  goo(smooth(seg(lt, 0, 0.3)) * lerp(1.4, LOGO.goo, smooth(seg(lt, 1.05, 1.45))));
+  // him: a squash as the eyes splash together, a crouch, a hop, and a landing that wobbles
+  const crouch = pulse(lt, 0.52, 0.68, 0.76), J = jump(lt, 0.74, 1.2, r * 0.42);
+  const sy = (1 - 0.08 * wob(lt - 0.56, 2.4, 5)) * (1 - 0.18 * crouch) * (1 + 0.18 * J.stretch) * (1 - 0.22 * J.land);
+  body(vol(sy), sy, J.lift);
+}
+
+// ---- the show: logo -> wake -> spin -> sleep -> logo
+let phase = "logo", t0 = now(), loop = !EMBED, played = false, homeEyes = null, spinT = 0, dizzyT = 0, sawDizzy = false, popAt = 0, after = 0;
+const LOGO_HOLD = EMBED ? EMBED.hold ?? 0.05 : 1.6;
+function logoState(t) {
+  B.form.tail = 0; B.form.eyes = 0; B.wander = 0; m.breath = 0; m.sway = 0;
+  showRigEyes(false); body(1, 1); drawLogo(t);
+}
+function go(p) { phase = p; t0 = now(); }
+function say(s) { if (cap.textContent !== s) cap.textContent = s; }
+
+function step(t) {
+  const lt = t - t0;
+  if (phase === "logo") {
+    say("Logo");
+    drawLogo(t);
+    if (lt >= LOGO_HOLD && !reduced && (loop || !played)) { played = true; B.form.eyes = 1; showRigEyes(false); go("wake"); }
+  } else if (phase === "wake") {
+    say("Comes alive");
+    // his tail flows out while the ball tears; he starts to breathe as the drops land
+    B.form.tail = smooth(seg(lt, 0.55, 1.2));
+    const br = smooth(seg(lt, 0.9, WAKE)); m.breath = BREATH * br; m.sway = SWAY * br;
+    wake(lt, t, [eyeBox(0), eyeBox(1)]);
+    if (lt >= WAKE) { body(1, 1); hideMarks(); showRigEyes(true); m.breath = BREATH; m.sway = SWAY; spinT = t; go("alive"); }
+  } else if (phase === "alive") {
+    if (!dizzyT && !spinT && !after && !m.busy) say("Buddy");
+    // straight into his spin: a full 3D turn, eyes round the back and home again
+    if (spinT && t >= spinT) { spinT = 0; say("Spin"); m.spin(1, 1, t); }
+    // then, as the turn settles, a finger flicks his face: it spins round and round him (the
+    // "give him a spin" move from his session): X X eyes, ^ ^, X X, and his eyes pop back
+    const A = m.act;
+    if (!spinT && !dizzyT && lt > 0.5 && (!m.busy || (A && A.kind === "spin" && t - A.t0 > A.dur - 0.45))) {
+      m.act = null; dizzyT = t; say("Dizzy");
+      sawDizzy = false; popAt = 0;
+      m.demo = { t0: t, i: 0, keys: [[0, "grab", 0.1, -0.2], [0.2, "drag", 0.5, 2.6, "in"], [0.21, "release"]] };
+    }
+    // home as his eyes pop back, while his face is still wobbling: never a still beat
+    if (dizzyT) {
+      const r = m.roll;
+      if (r && r.dizzy) sawDizzy = true;
+      // (his face spins, comes round to the front with ^ ^, goes X X, then his eyes pop back)
+      if (r && r.react && r.react.done && !popAt) popAt = t;
+      if ((sawDizzy && !m.demo && (!r || (popAt && t - popAt > 0.3))) || t - dizzyT > 5) {
+        // he shakes it off (his "no" head shake), then a happy hop
+        dizzyT = 0; m.roll = null; B.spin = null; B.spinGhosts = null; m.popEyes = null; B.setExpression("neutral", t, 0.12);
+        m.shakeNo(t); after = 1; say("Shakes it off");
+      }
+    }
+    const N = m.act;
+    if (after === 1 && (!N || (N.kind === "no" && t - N.t0 > N.dur - 0.15))) { m.act = null; m.hop(0.34, t); after = 2; say("Hop"); }
+    // home as he lands, while he is still squashed: never a still beat
+    else if (after === 2 && (!N || (N.kind === "hop" && t - N.t0 > N.dur - 0.12))) {
+      after = 0; homeEyes = [eyeBox(0), eyeBox(1)]; showRigEyes(false); go("sleep");
+    }
+  } else if (phase === "sleep") {
+    say("Logo");
+    const br = 1 - smooth(seg(lt, 0, 0.45)); m.breath = BREATH * br; m.sway = SWAY * br;
+    B.form.tail = 1 - smooth(seg(lt, 0.15, 0.8));
+    sleep(lt, t, homeEyes);
+    if (lt >= SLEEP) { logoState(t); go("logo"); if (EMBED) parent.postMessage({ buddy: "done" }, "*"); }
+  }
+}
+
+logoState(now());
+let sentReady = false;
+BuddyLoop((t, dt) => {
+  m.update(t, dt); (window.__hold || step)(t);
+  // as a page's logo: tell it his first frame is drawn, so its still logo can step aside
+  if (EMBED && !sentReady) { sentReady = true; requestAnimationFrame(() => parent.postMessage({ buddy: "ready" }, "*")); }
+}, stage);
+
+function restart() {
+  m.demo = null; m.roll = null; m.act = null; B.spin = null; m.set(h.x, h.y);
+  played = false; spinT = 0; dizzyT = 0; after = 0; m.restAt = 0; logoState(now()); go("logo");
+}
+document.getElementById("replay").onclick = () => { restart(); t0 = now() - LOGO_HOLD + 0.5; };
+stage.addEventListener("click", () => { if (phase === "logo") { played = false; t0 = now() - LOGO_HOLD; } });
+const loopBtn = document.getElementById("loop");
+loopBtn.onclick = () => { loop = !loop; loopBtn.setAttribute("aria-pressed", String(loop)); };
+window.__dbg = { m, B, LOGO, eyeBox, wake, sleep, body, get phase() { return phase; } };
+</script>
+</body>
+</html>

@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, interactive-widget=resizes-content" />
+    <title>Component Atlas</title>
+    <meta name="claude:search" content="Component Atlas: store and find onboarding screens, splash screens and UI components. A dark sidebar lists warehouses; each opens as a globe-shaped, zoomable grid of covers or an infinite bending slider." />
+    <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><circle cx='50' cy='50' r='50' fill='%234d9bff'/><path d='M80.9 62.4L80.2 62.5L78.0 63.2L74.4 64.5L69.7 66.3L64.2 68.6L58.3 71.2L52.5 73.9L47.2 76.5L42.6 78.8L39.3 80.7L37.3 81.9L36.6 82.3L36.5 81.6L36.0 79.3L34.9 75.6L33.5 70.7L31.6 65.0L29.5 59.0L27.2 53.0L25.1 47.5L23.1 42.8L21.5 39.4L20.5 37.3L20.1 36.6L20.8 36.5L23.0 35.8L26.6 34.5L31.3 32.7L36.8 30.4L42.7 27.8L48.5 25.1L53.8 22.5L58.4 20.2L61.7 18.3L63.7 17.1L64.4 16.7L64.5 17.4L65.0 19.7L66.1 23.4L67.5 28.3L69.4 34.0L71.5 40.0L73.8 46.0L75.9 51.5L77.9 56.2L79.5 59.6L80.5 61.7Z' fill='%23fff' stroke='%23fff' stroke-width='5' stroke-linejoin='round'/></svg>" /><path d='M16 9v14M9 16h14' stroke='%23fff' stroke-width='2.5' stroke-linecap='round'/></svg>" />
+    <script>
+      // the right colours from the very first frame: no white flash in dark mode
+      try {
+        var t = localStorage.getItem("atlas.theme");
+        if (t ? t === "dark" : matchMedia("(prefers-color-scheme: dark)").matches) document.documentElement.classList.add("atlas-dark");
+      } catch (e) {}
+      // fast mode, decided here (same test as src/lib/perf.ts) before the first paint, not later by
+      // the app: switching it on while the page is already showing would restart its animations
+      try {
+        var n = navigator, c = n.connection || {}, l = localStorage.getItem("atlas.lite");
+        var weak = (n.deviceMemory || 8) <= 4 || (n.hardwareConcurrency || 4) <= 4 || !!c.saveData || /(^|-)2g$/.test(c.effectiveType || "") || matchMedia("(prefers-reduced-motion: reduce)").matches;
+        if (l === null ? weak : l === "1") document.documentElement.classList.add("atlas-lite");
+      } catch (e) {}
+    </script>
+    <style>
+      * { -webkit-tap-highlight-color: transparent; }
+      html { background: #fff; }
+      html.atlas-dark { background: #141414; }
+      /* The start page, drawn before the app arrives, the way Google's apps do it: the page is there
+         whole from the first frame, nothing flies in. With a copy of the last start page it is that
+         copy; the very first time it is the page's real outline, its content still to come shimmering
+         in the exact shapes it will take. */
+      .atlas-shell { position: fixed; inset: 0; z-index: 900; background: var(--bg, #fff); pointer-events: none; overflow: hidden; }
+      .sk-shim { position: relative; overflow: hidden; }
+      .sk-shim::after { content: ""; position: absolute; inset: 0; background: linear-gradient(100deg, transparent 25%, var(--shimmer, rgba(255,255,255,.55)) 50%, transparent 75%); transform: translateX(-100%); animation: sk-shim 1.4s cubic-bezier(.4,0,.2,1) infinite !important; }
+      @keyframes sk-shim { to { transform: translateX(100%); } }
+      .sk-bar { max-width: 1360px; margin: 0 auto; height: 60px; padding: 0 16px; display: flex; align-items: center; gap: 12px; box-sizing: border-box; color: var(--ink, #111); }
+      .sk-mark { display: flex; align-items: center; gap: 8px; }
+      .sk-mark b { display: none; font-size: 17px; font-weight: var(--weight-ui, 500); letter-spacing: -.3px; }
+      .sk-searchbox { flex: 1; min-width: 0; display: flex; }
+      .sk-search { width: 100%; height: 40px; border-radius: 999px; background: var(--raised, #f1f1f1); display: flex; align-items: center; gap: 10px; padding: 0 16px; box-sizing: border-box; font-size: 15px; color: var(--faint, #999); }
+      .sk-menu { width: 40px; height: 40px; display: grid; place-items: center; flex: none; }
+      .sk-add { height: 40px; padding: 0 16px 0 12px; border-radius: 999px; background: var(--inv, #111); color: var(--on-inv, #fff); display: flex; align-items: center; gap: 6px; font-size: 15px; font-weight: var(--weight-ui, 500); flex: none; }
+      .sk-body { max-width: 1360px; margin: 0 auto; padding: 18px 16px 0; box-sizing: border-box; }
+      .sk-head { height: 38px; display: flex; align-items: center; gap: 8px; font-size: 14px; font-weight: var(--weight-ui, 500); color: var(--ink, #111); }
+      .sk-pill { height: 26px; width: 61px; border-radius: 999px; background: var(--raised, #f1f1f1); }
+      .sk-dirs { display: flex; gap: 28px; height: 214px; margin-top: 11px; overflow: hidden; }
+      .sk-col { flex: none; width: 150px; }
+      .sk-b { height: 12px; border-radius: 6px; background: var(--raised, #f1f1f1); }
+      .sk-col .sk-b:first-child { height: 10px; margin: 5px 0 15px; }
+      .sk-col .sk-b + .sk-b { margin: 9px 0 0; height: 13px; }
+      .sk-col .sk-b + .sk-b + .sk-b { margin-top: 17.5px; }
+      .sk-tools { height: 44px; display: flex; align-items: center; gap: 22px; }
+      .sk-seg { width: 117px; height: 36px; border-radius: 999px; background: var(--raised, #f1f1f1); flex: none; }
+      .sk-tools .sk-b { width: 39px; }
+      .sk-tools .sk-b.w { width: 107px; }
+      .sk-tools .sk-b.s { width: 26px; }
+      .sk-seg { margin-right: -7px; }
+      .sk-round { margin-left: auto; width: 40px; height: 36px; border-radius: 999px; background: var(--raised, #f1f1f1); }
+      .sk-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 24px 12px; margin-top: 16px; }
+      .sk-card { aspect-ratio: .74; border-radius: 20px; background: var(--well, #f3f3f3); display: grid; place-items: center; }
+      .sk-frame { width: 58%; aspect-ratio: 390 / 844; border-radius: 16px; background: var(--placeholder, #e6e6e6); }
+      /* a screen's outline inside a frame (header, avatar, text, rows...), the shine sweeping over all of it */
+      .sk-ui { position: absolute; inset: 0; container-type: size; background: var(--sk-screen, #fff); }
+      .sk-in { position: absolute; inset: 0; display: flex; flex-direction: column; align-items: center; gap: 3.5cqw; padding: 0 8cqw; }
+      .sk-in i { display: block; flex: none; width: 100%; height: 3.6cqw; border-radius: 1.8cqw; background: var(--sk-shape, #ececee); }
+      .sk-in b { display: flex; flex: none; align-items: center; gap: 3.5cqw; width: 100%; }
+      .sk-in u { display: block; flex: 1; }
+      .sk-in .l { align-self: flex-start; }
+      .sk-in .hd { width: calc(100% + 16cqw); height: 24cqw; border-radius: 0; background: var(--sk-band, #e4e4e7); }
+      .sk-in .av { width: 26cqw; height: 26cqw; border-radius: 50%; margin-top: -16cqw; box-shadow: 0 0 0 2cqw var(--sk-screen, #fff); }
+      .sk-in .t { height: 5.4cqw; border-radius: 2.7cqw; }
+      .sk-in .dot { width: 12cqw; height: 12cqw; border-radius: 50%; }
+      .sk-in .col { flex: 1; flex-direction: column; align-items: flex-start; gap: 2.4cqw; }
+      .sk-in .col i:last-child { width: 45%; }
+      .sk-in .pill { width: 16cqw; height: 6.5cqw; border-radius: 3.3cqw; }
+      .sk-in .blk { height: 34cqw; border-radius: 5cqw; }
+      .sk-in .ic { width: 30cqw; height: 30cqw; border-radius: 8cqw; }
+      .sk-in .btn { height: 12cqw; border-radius: 6cqw; }
+      .sk-in.v-w { gap: 2.4cqw; padding: 0 5cqw; }
+      .sk-in.v-w i { height: 2.2cqw; border-radius: 1.1cqw; }
+      .sk-in.v-w .t { height: 4cqw; border-radius: 2cqw; }
+      .sk-in.v-w .blk { height: 17cqw; border-radius: 2cqw; }
+      .sk-in.v-w .btn { width: 16cqw; height: 5cqw; border-radius: 2.5cqw; }
+      .sk-t { margin: 17px 4px 0; width: 72%; height: 13px; }
+      .sk-c { margin: 11px 4px 0; width: 42%; height: 10px; }
+      @media (min-width: 900px) {
+        .sk-bar { height: 72px; padding: 0 40px; gap: 28px; }
+        .sk-mark b { display: inline; }
+        .sk-searchbox { justify-content: center; }
+        .sk-search { width: min(360px, 100%); height: 42px; }
+        .sk-body { padding: 28px 40px 0; }
+        .sk-dirs { gap: 24px; height: 237px; margin-top: 9px; }
+        .sk-col { width: 180px; }
+        .sk-col .sk-b + .sk-b { height: 14px; }
+        .sk-col .sk-b + .sk-b + .sk-b { margin-top: 19.5px; }
+        .sk-seg { width: 175px; margin-right: 19px; }
+        .sk-round { width: 79px; }
+        .sk-grid { grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 24px; margin-top: 24px; }
+        .sk-card { border-radius: 28px; }
+        .sk-frame { border-radius: 26px; }
+      }
+      /* first frame: the page settles in, the mark's boxes drop onto their shelf (opacity and transform only) */
+      .atlas-shell .a-in { animation: a-in .38s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes a-in { from { opacity: 0; transform: translateY(8px); } }
+      .atlas-shell .a-mark rect { transform-box: fill-box; animation: a-drop .38s cubic-bezier(.34,1.56,.64,1) both; }
+      .atlas-shell .a-mark rect:nth-child(1) { animation-delay: .09s; }
+      .atlas-shell .a-mark rect:nth-child(2) { animation-delay: .15s; }
+      .atlas-shell .a-mark rect:nth-child(3) { animation-delay: .21s; }
+      .atlas-shell .a-mark rect:nth-child(4) { transform-origin: 0 50%; animation: a-shelf .3s cubic-bezier(.2,.8,.2,1) both; }
+      @keyframes a-drop { from { opacity: 0; transform: translateY(-7px); } }
+      /* Buddy's mark: the dot pops in, the diamond turns into place */
+      .atlas-shell .a-mark .bm-dot, .atlas-shell .a-mark .bm-gem { transform-box: fill-box; transform-origin: center; }
+      .atlas-shell .a-mark .bm-dot { animation: a-pop .42s cubic-bezier(.34,1.56,.64,1) both; }
+      .atlas-shell .a-mark .bm-gem { animation: a-gem .5s .12s cubic-bezier(.34,1.56,.64,1) both; }
+      @keyframes a-pop { from { opacity: 0; transform: scale(.3); } }
+      @keyframes a-gem { from { opacity: 0; transform: rotate(-90deg) scale(.2); } }
+      @keyframes a-shelf { from { transform: scaleX(0); } }
+    </style>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script>
+      // The start page as you last saw it (kept by the app), drawn at once and left still; the very
+      // first time, or on a screen of another width, its outline with the content shimmering in.
+      // the outline of a screen, drawn inside a card's frame until its picture is there (also used by the app)
+      window.__atlasSkUi = function (v) {
+        var w = function (n, c) { return '<i' + (c ? ' class="' + c + '"' : "") + (n ? ' style="width:' + n + '%"' : "") + "></i>"; };
+        var row = '<b>' + w(0, "dot") + '<b class="col">' + w(70) + w() + "</b>" + w(0, "pill") + "</b>";
+        var html =
+          v === "w" ? '<u style="flex:none;height:2cqw"></u><b>' + w(12) + "<u></u>" + w(8) + w(8) + w(0, "btn") + '</b><u style="flex:none;height:3cqw"></u>' + w(50, "t") + w(36) + w(0, "btn") + '<u style="flex:none;height:2cqw"></u><b>' + w(0, "blk") + w(0, "blk") + w(0, "blk") + "</b>" :
+          v === 1 ? '<u style="flex:none;height:12cqw"></u><b>' + w(45, "t") + "<u></u>" + w(0, "pill") + "</b>" + w(0, "blk") + w(0, "blk") + w(0, "blk") + w(0, "blk") :
+          v === 2 ? "<u></u>" + w(0, "ic") + '<u style="flex:none;height:4cqw"></u>' + w(70, "t") + w(86) + w(60) + "<u></u>" + w(0, "btn") + w(22) + '<u style="flex:none;height:6cqw"></u>' :
+          w(0, "hd") + w(0, "av") + w(60, "t") + w(84) + w(66) + '<u style="flex:none;height:3cqw"></u>' + w(40, "l") + row + row + row + row + row;
+        return '<div class="sk-ui"><div class="sk-in' + (v === "w" ? " v-w" : "") + '">' + html + "</div></div>";
+      };
+      (function () {
+        var root = document.getElementById("root");
+        // a short settle-in on the very first frame; the live page takes over once it has ended
+        var settle = function (list, mark) {
+          if (document.documentElement.classList.contains("atlas-lite")) return;
+          var n = 0;
+          list.forEach(function (e) {
+            var r = e.getBoundingClientRect();
+            if (r.top > innerHeight || r.bottom < 0) return;
+            e.classList.add("a-in");
+            e.style.animationDelay = Math.min(n++ * 40, 240) + "ms";
+          });
+          if (mark) mark.classList.add("a-mark");
+          window.__atlasIntroEnd = performance.now() + 640;
+        };
+        try {
+          var s = JSON.parse(localStorage.getItem("atlas.shell") || "null");
+          if (s && s.html && s.w === innerWidth) {
+            root.innerHTML = '<div class="atlas-shell" aria-hidden="true">' + s.html + "</div>";
+            document.documentElement.classList.add("atlas-snap");
+            var sc = root.querySelector("[data-atlas-scroll]");
+            var parts = sc ? [].filter.call(sc.children, function (c) { return c.tagName === "DIV"; }) : [];
+            var list = parts[0] ? [parts[0]] : [];
+            [].forEach.call(parts[1] ? parts[1].children : [], function (sec) {
+              var cards = sec.querySelectorAll("[data-card]");
+              if (!cards.length) return list.push(sec);
+              [].forEach.call(cards, function (c) { while (c.parentElement && c.parentElement !== sec && c.parentElement.querySelectorAll("[data-card]").length < 2) c = c.parentElement; list.push(c); });
+            });
+            settle(list, parts[0] && parts[0].querySelector("svg"));
+            return;
+          }
+        } catch (e) {}
+        var wide = innerWidth >= 900;
+        var icon = function (d, size, color) { return '<svg width="' + size + '" height="' + size + '" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" style="display:block;flex:none;color:' + color + '"><path d="' + d + '"/></svg>'; };
+        var mark = '<svg width="26" height="26" viewBox="0 0 100 100" style="display:block;overflow:visible"><defs><filter id="atlas-goo" x="-20%" y="-20%" width="140%" height="140%" color-interpolation-filters="sRGB"><feGaussianBlur stdDeviation="3.5"/><feColorMatrix values="1 0 0 0 0  0 1 0 0 0  0 0 1 0 0  0 0 0 24 -11"/></filter></defs><circle class="bm-dot" cx="50" cy="50" r="50" fill="#4d9bff"/><g filter="url(#atlas-goo)"><path class="bm-gem" d="M80.9 62.4L80.2 62.5L78.0 63.2L74.4 64.5L69.7 66.3L64.2 68.6L58.3 71.2L52.5 73.9L47.2 76.5L42.6 78.8L39.3 80.7L37.3 81.9L36.6 82.3L36.5 81.6L36.0 79.3L34.9 75.6L33.5 70.7L31.6 65.0L29.5 59.0L27.2 53.0L25.1 47.5L23.1 42.8L21.5 39.4L20.5 37.3L20.1 36.6L20.8 36.5L23.0 35.8L26.6 34.5L31.3 32.7L36.8 30.4L42.7 27.8L48.5 25.1L53.8 22.5L58.4 20.2L61.7 18.3L63.7 17.1L64.4 16.7L64.5 17.4L65.0 19.7L66.1 23.4L67.5 28.3L69.4 34.0L71.5 40.0L73.8 46.0L75.9 51.5L77.9 56.2L79.5 59.6L80.5 61.7Z" fill="#fff"/></g></svg>';
+        var b = function (w, cls) { return '<div class="sk-b sk-shim' + (cls ? " " + cls : "") + '"' + (w ? ' style="width:' + w + 'px"' : "") + "></div>"; };
+        // warehouse columns: a name, then its rooms (widths as varied as real names)
+        var rows = [[44, 86, 110, 34, 62], [62, 98, 56, 106, 92], [96, 44, 62, 48, 70, 76], [70, 88, 60, 94], [52, 80, 66, 90], [84, 58, 100, 64], [60, 92, 70]];
+        var cols = rows.slice(0, wide ? Math.max(3, Math.floor((innerWidth - 80 + 24) / 204)) : 3).map(function (r) {
+          return '<div class="sk-col">' + r.map(function (w) { return b(w); }).join("") + "</div>";
+        }).join("");
+        var colsN = wide ? Math.max(1, Math.floor((Math.min(innerWidth, 1360) - 80 + 24) / 284)) : 2;
+        var cards = "";
+        for (var i = 0; i < colsN * 2; i++) cards += '<div><div class="sk-card"><div class="sk-frame sk-shim">' + window.__atlasSkUi(i % 3) + '</div></div><div class="sk-b sk-t sk-shim"></div><div class="sk-b sk-c sk-shim"></div></div>';
+        root.innerHTML =
+          '<div class="atlas-shell" aria-hidden="true">' +
+          '<div class="sk-bar"><div class="sk-mark">' + mark + "<b>Atlas</b></div>" +
+          '<div class="sk-searchbox"><div class="sk-search">' + icon("M11 18a7 7 0 1 0 0-14 7 7 0 0 0 0 14zM20 20l-4-4", 18, "var(--ink,#111)") + "<span>Search</span></div></div>" +
+          '<div class="sk-menu">' + icon("M4 7h16M4 12h16M4 17h16", 20, "var(--ink,#111)") + "</div>" +
+          '<div class="sk-add">' + icon("M12 5v14M5 12h14", 18, "var(--on-inv,#fff)") + "Add</div></div>" +
+          '<div class="sk-body"><div class="sk-head">Warehouses' + b(16) + '<div class="sk-pill"></div></div>' +
+          '<div class="sk-dirs">' + cols + "</div>" +
+          '<div class="sk-tools">' + '<div class="sk-seg sk-shim"></div>' + b(0) + b(0, "w") + b(0, "s") + '<div class="sk-round"></div></div>' +
+          '<div class="sk-grid">' + cards + "</div></div></div>";
+        var q = function (sel) { return [].slice.call(root.querySelectorAll(sel)); };
+        settle(q(".sk-bar,.sk-head,.sk-dirs,.sk-tools,.sk-grid > div"), root.querySelector(".sk-mark svg"));
+      })();
+    </script>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>

@@ -1,0 +1,592 @@
+diff --git a/component-atlas/src/lib/cloud.ts b/component-atlas/src/lib/cloud.ts
+new file mode 100644
+index 0000000..875b4b1
+--- /dev/null
++++ b/component-atlas/src/lib/cloud.ts
+@@ -0,0 +1,489 @@
++import { useSyncExternalStore } from "react";
++import type { Item, Room, SourceFile } from "../types";
++import { LOBBY_ID } from "../rooms";
++import * as local from "./db";
++import { allRooms, applyRemote, getState, isBuiltIn, prepareItem, subscribe } from "./store";
++import { getKits, onKits, replaceKits, type Kit } from "./kits";
++import { getSource } from "./source";
++import { isVideoItem } from "./media";
++
++// The library in your Claude account.
++//
++// Everything stays on this device as before (it opens instantly and works offline), and a copy
++// lives in this app's database in your Claude account: every component with its code, every kit
++// and every warehouse you made. Another phone or computer opening the app gets the same library,
++// and an AI agent with the Claude artifacts connector can read it (and add to it) there.
++//
++//   items/<id>   one component: name, warehouse, tags, about, best, saved, uses… (no code)
++//   code/<id>    its code: { hash, files: [{ path, code }] } (big ones in code/<id>/parts/p<n>)
++//   kits/<id>    one kit: name, line, icon, the component ids in order
++//   rooms/<id>   a warehouse you made or renamed
++//   about/agents how to read the library, for agents
++//
++// A deleted thing stays as a small { deleted: true } note, so a device that was away learns it
++// is gone instead of putting it back. The newest change wins (updatedAt). Videos stay on the
++// device for now. Without a Claude account (or outside Claude) all of this simply stays off.
++
++type Data = Record<string, unknown>;
++type Snap = { id: string; exists: boolean; data(): Data | undefined; metadata: { fromCache: boolean; hasPendingWrites: boolean } };
++type QSnap = { docs: Snap[]; docChanges(): { type: "added" | "modified" | "removed"; doc: Snap }[]; metadata: { fromCache: boolean } };
++type DocRef = { get(): Promise<Snap>; set(d: Data): Promise<void>; delete(): Promise<void> };
++type Query = { limit(n: number): Query; get(): Promise<QSnap>; onSnapshot(next: (s: QSnap) => void, err?: (e: { code: string }) => void): () => void };
++type Coll = Query & { doc(id: string): DocRef };
++type DB = { doc(path: string): DocRef; collection(path: string): Coll };
++
++// ---------- status, for the menu ----------
++
++export type CloudStatus = { state: "off" | "connecting" | "on" | "error"; at: number; pending: number };
++let status: CloudStatus = { state: "off", at: 0, pending: 0 };
++const ls = new Set<() => void>();
++function setStatus(p: Partial<CloudStatus>) {
++  status = { ...status, ...p };
++  ls.forEach((l) => l());
++}
++export function useCloud() {
++  return useSyncExternalStore(
++    (l) => {
++      ls.add(l);
++      return () => ls.delete(l);
++    },
++    () => status,
++  );
++}
++
++// ---------- state ----------
++
++let cdb: DB | null = null;
++/** What the cloud and this device last agreed on: a change is anything that isn't the same object. */
++const known = { items: new Map<string, Item>(), kits: new Map<string, Kit>(), rooms: new Map<string, Room>() };
++/** What the cloud holds for each component, as far as this device has heard. */
++const remote = new Map<string, { hash: string; at: number; deleted: boolean }>();
++/** Changes made here that the cloud hasn't got yet: "items/<id>" → put or del. Kept on the device. */
++let outbox: Record<string, "put" | "del"> = {};
++let applying = false;
++
++const num = (v: unknown) => (typeof v === "number" && isFinite(v) ? v : 0);
++const str = (v: unknown, d = "") => (typeof v === "string" ? v : d);
++const clean = (o: Data) => JSON.parse(JSON.stringify(o)) as Data; // drops undefined
++const synced = (it: Item) => !isVideoItem(it);
++
++// ---------- start ----------
++
++let started = false;
++export async function startCloud() {
++  if (started) return;
++  started = true;
++  const host = (window as unknown as { claude?: { use?: (n: string) => Promise<unknown> } }).claude;
++  if (!host?.use) return; // opened outside Claude: this device only
++  setStatus({ state: "connecting" });
++  outbox = (await local.getMeta<Record<string, "put" | "del">>("cloud:outbox").catch(() => undefined)) ?? {};
++  const got = (await Promise.race([host.use("db").catch(() => null), new Promise((r) => setTimeout(() => r(null), 60_000))])) as DB | null;
++  if (!got) return setStatus({ state: "off" });
++  cdb = got;
++  rebase();
++  subscribe(diff);
++  onKits(diff);
++  try {
++    // warehouses first, so components land in the right one; kits last, so their screens are there
++    await watch("rooms", takeRooms);
++    await watch("items", takeItems);
++    await watch("kits", takeKits);
++    setStatus({ state: "on", at: Date.now() });
++    flushSoon(300);
++  } catch {
++    setStatus({ state: "error" });
++  }
++}
++
++/** Follow one collection: the first full answer is merged with what's here, then each change. */
++function watch(col: string, take: (docs: Snap[], removed: string[], first: boolean) => Promise<void>) {
++  return new Promise<void>((resolve, reject) => {
++    let first = true;
++    const t = setTimeout(() => reject(new Error("no answer")), 20_000);
++    cdb!.collection(col)
++      .limit(1000)
++      .onSnapshot(
++        (snap) => {
++          if (snap.metadata.fromCache) return; // wait for what the store confirms
++          const changes = first ? [] : snap.docChanges();
++          const docs = first ? snap.docs : changes.filter((c) => c.type !== "removed" && !c.doc.metadata.hasPendingWrites).map((c) => c.doc);
++          const removed = changes.filter((c) => c.type === "removed").map((c) => c.doc.id);
++          const isFirst = first;
++          first = false;
++          run(() => take(docs, removed, isFirst)).then(() => {
++            if (isFirst) {
++              clearTimeout(t);
++              resolve();
++            } else setStatus({ at: Date.now() });
++          }, reject);
++        },
++        (e) => {
++          clearTimeout(t);
++          setStatus({ state: "error" });
++          reject(e);
++        },
++      );
++  });
++}
++
++/** One merge at a time, in order. */
++let chain: Promise<unknown> = Promise.resolve();
++function run(f: () => Promise<void>) {
++  const p = chain.then(f);
++  chain = p.catch(() => {});
++  return p;
++}
++
++function apply(f: () => void) {
++  applying = true;
++  try {
++    f();
++  } finally {
++    applying = false;
++  }
++  rebase();
++}
++function rebase() {
++  const st = getState();
++  known.items = new Map(st.items.map((i) => [i.id, i]));
++  known.rooms = new Map(st.customRooms.map((r) => [r.id, r]));
++  known.kits = new Map(getKits().map((k) => [k.id, k]));
++}
++
++// ---------- from the cloud ----------
++
++async function takeRooms(docs: Snap[], removed: string[], first: boolean) {
++  const mine = new Map(getState().customRooms.map((r) => [r.id, r]));
++  const put: Room[] = [];
++  const gone: string[] = [...removed.filter((id) => mine.has(id) && !outbox["rooms/" + id])];
++  const seen = new Set<string>();
++  for (const s of docs) {
++    const r = s.data();
++    if (!r) continue;
++    seen.add(s.id);
++    if (outbox["rooms/" + s.id]) continue; // changed here since: this device's goes up
++    if (r.deleted) {
++      if (mine.has(s.id)) gone.push(s.id);
++      continue;
++    }
++    const room: Room = {
++      id: s.id,
++      name: str(r.name, s.id),
++      icon: str(r.icon, "box"),
++      color: str(r.color, "#111111"),
++      district: isBuiltIn(s.id) ? str(r.district, "custom") : "custom",
++      keywords: Array.isArray(r.keywords) ? r.keywords.filter((k): k is string => typeof k === "string") : [],
++      viewport: (["mobile", "tablet", "desktop", "square"].includes(str(r.viewport)) ? r.viewport : "mobile") as Room["viewport"],
++      custom: !isBuiltIn(s.id),
++    };
++    const had = mine.get(s.id);
++    if (!had || JSON.stringify(had) !== JSON.stringify(room)) put.push(room);
++  }
++  if (first) for (const id of mine.keys()) if (!seen.has(id)) queue("rooms/" + id, "put");
++  if (put.length || gone.length) apply(() => applyRemote({ rooms: put, removeRooms: gone }));
++}
++
++async function takeItems(docs: Snap[], removed: string[], first: boolean) {
++  const st = getState();
++  const mine = new Map(st.items.map((i) => [i.id, i]));
++  const ids = new Set(docs.map((d) => d.id));
++  if (first) remote.clear();
++  const put: Item[] = [];
++  const sources: { id: string; files: SourceFile[] }[] = [];
++  const gone: string[] = removed.filter((id) => mine.has(id) && !outbox["items/" + id]);
++  const twins = new Map<string, string>(); // a component here that the cloud already has under another id
++  const byHash = new Map(st.items.filter((i) => !ids.has(i.id)).map((i) => [i.hash, i]));
++  for (const s of docs) {
++    const r = s.data();
++    if (!r) continue;
++    const at = num(r.updatedAt);
++    remote.set(s.id, { hash: str(r.hash), at, deleted: !!r.deleted });
++    const have = mine.get(s.id);
++    const queued = outbox["items/" + s.id];
++    if (r.deleted) {
++      if (have && !queued && have.updatedAt <= at) gone.push(s.id);
++      continue;
++    }
++    if (queued) continue; // changed here since: this device's goes up
++    if (have && at <= have.updatedAt) {
++      // same edit, or older: only counters that run on their own may have moved on elsewhere
++      const uses = Math.max(have.uses, num(r.uses));
++      const openedAt = Math.max(have.openedAt, num(r.openedAt));
++      if (uses !== have.uses || openedAt !== have.openedAt) put.push({ ...have, uses, openedAt });
++      if (have.updatedAt > at || have.hash !== str(r.hash)) queue("items/" + s.id, "put");
++      continue;
++    }
++    // new here, or newer there: its code too, when the code changed
++    const twin = !have && r.hash ? byHash.get(str(r.hash)) : undefined;
++    let files: SourceFile[] | null = null;
++    if (have && have.hash === r.hash) files = null;
++    else if (twin) files = (await getSource(twin.id)).files;
++    else files = await readCode(s.id);
++    if (!have && !files) continue; // its code isn't there yet (an agent mid-save): next time
++    const item = fromDoc(s.id, r, have, files);
++    if (!item) continue;
++    if (twin) {
++      twins.set(twin.id, s.id);
++      gone.push(twin.id);
++      byHash.delete(twin.hash);
++      delete outbox["items/" + twin.id];
++    }
++    put.push(item);
++    if (files) sources.push({ id: s.id, files });
++  }
++  if (first) {
++    // this device's first time: its copies of things the library deleted (starter components) go
++    const joined = await local.getMeta<boolean>("cloud:joined").catch(() => true);
++    if (!joined) {
++      const deleted = new Set([...remote.values()].filter((r) => r.deleted && r.hash).map((r) => r.hash));
++      for (const it of st.items) if (!remote.has(it.id) && deleted.has(it.hash)) (gone.push(it.id), twins.set(it.id, ""));
++      local.setMeta("cloud:joined", true).catch(() => {});
++    }
++    // made here and never sent: send it now
++    for (const it of st.items) if (!remote.has(it.id) && !twins.has(it.id) && synced(it)) queue("items/" + it.id, "put");
++  }
++  if (put.length || gone.length) apply(() => applyRemote({ put, sources, remove: gone }));
++  if (twins.size) {
++    // kits follow the component to its cloud id
++    const to = (i: string) => (twins.has(i) ? twins.get(i)! : i);
++    const kits = getKits().map((k) => (k.items.some((i) => twins.has(i)) ? { ...k, items: [...new Set(k.items.map(to).filter(Boolean))] } : k));
++    replaceKits(kits); // a real change: diff() sends these kits up
++  }
++}
++
++async function takeKits(docs: Snap[], removed: string[], first: boolean) {
++  const mine = new Map(getKits().map((k) => [k.id, k]));
++  const next = new Map(mine);
++  let changed = false;
++  for (const id of removed) if (next.has(id) && !outbox["kits/" + id]) (next.delete(id), (changed = true));
++  const seen = new Set<string>();
++  for (const s of docs) {
++    const r = s.data();
++    if (!r) continue;
++    seen.add(s.id);
++    if (outbox["kits/" + s.id]) continue;
++    const have = mine.get(s.id);
++    const at = num(r.updatedAt);
++    if (r.deleted) {
++      if (have && have.updatedAt <= at) (next.delete(s.id), (changed = true));
++      continue;
++    }
++    if (have && at <= have.updatedAt) {
++      if (have.updatedAt > at) queue("kits/" + s.id, "put");
++      continue;
++    }
++    const icon = (r.icon ?? {}) as Data;
++    next.set(s.id, {
++      id: s.id,
++      name: str(r.name, "Untitled kit"),
++      tagline: str(r.tagline),
++      icon: { color: str(icon.color, "#111111"), ...(typeof icon.logo === "string" ? { logo: icon.logo } : {}) },
++      items: Array.isArray(r.items) ? [...new Set(r.items.filter((i): i is string => typeof i === "string"))] : [],
++      createdAt: num(r.createdAt) || at,
++      updatedAt: at,
++    });
++    changed = true;
++  }
++  if (first) for (const id of mine.keys()) if (!seen.has(id)) queue("kits/" + id, "put");
++  if (changed) {
++    // keep this device's order; new kits go first
++    const order = getKits().map((k) => k.id);
++    const list = [...next.values()].sort((a, b) => {
++      const i = order.indexOf(a.id), j = order.indexOf(b.id);
++      return (i < 0 ? -1 : i) - (j < 0 ? -1 : j) || b.createdAt - a.createdAt;
++    });
++    apply(() => replaceKits(list));
++  }
++}
++
++/** A component from its cloud document. Anything missing (an agent may write only a name and
++ *  code) is worked out from the code, the way Add does it. */
++function fromDoc(id: string, r: Data, have: Item | undefined, files: SourceFile[] | null): Item | null {
++  const f = files ?? null;
++  const base = f
++    ? prepareItem({
++        id,
++        files: f,
++        name: str(r.name) || have?.name,
++        room: str(r.room) || have?.room,
++        kind: (["react", "html"].includes(str(r.kind)) ? r.kind : have?.kind) as Item["kind"] | undefined,
++        viewport: (["mobile", "tablet", "desktop", "square"].includes(str(r.viewport)) ? r.viewport : have?.viewport) as Item["viewport"] | undefined,
++        layout: (["center", "full"].includes(str(r.layout)) ? r.layout : have?.layout) as Item["layout"] | undefined,
++        tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : have?.tags,
++      }).item
++    : have;
++  if (!base) return null;
++  const at = num(r.updatedAt) || Date.now();
++  const room = str(r.room);
++  const vp = str(r.viewport);
++  return {
++    ...base,
++    // what can change without the code changing: where it lives and how it's shown
++    room: room && (room === LOBBY_ID || allRooms().map.has(room)) ? room : base.room,
++    viewport: ["mobile", "tablet", "desktop", "square"].includes(vp) ? (vp as Item["viewport"]) : base.viewport,
++    layout: ["center", "full"].includes(str(r.layout)) ? (r.layout as Item["layout"]) : base.layout,
++    kind: ["react", "html"].includes(str(r.kind)) ? (r.kind as Item["kind"]) : base.kind,
++    tags: Array.isArray(r.tags) ? r.tags.filter((t): t is string => typeof t === "string") : base.tags,
++    name: str(r.name) || base.name,
++    notes: str(r.notes, have?.notes ?? ""),
++    about: typeof r.about === "string" ? r.about : have?.about,
++    best: typeof r.best === "boolean" ? r.best : have?.best,
++    favorite: typeof r.favorite === "boolean" ? r.favorite : (have?.favorite ?? false),
++    uses: Math.max(num(r.uses), have?.uses ?? 0),
++    openedAt: Math.max(num(r.openedAt), have?.openedAt ?? 0),
++    createdAt: num(r.createdAt) || have?.createdAt || at,
++    updatedAt: at,
++  };
++}
++
++async function readCode(id: string): Promise<SourceFile[] | null> {
++  const s = await cdb!.doc("code/" + id).get();
++  const r = s.exists ? s.data() : undefined;
++  if (!r) return null;
++  let body: Data = r;
++  if (num(r.parts) > 0) {
++    const parts = await Promise.all(Array.from({ length: num(r.parts) }, (_, i) => cdb!.doc(`code/${id}/parts/p${i}`).get()));
++    try {
++      body = JSON.parse(parts.map((p) => str(p.data()?.s)).join(""));
++    } catch {
++      return null;
++    }
++  }
++  if (typeof body.code === "string" && !Array.isArray(body.files)) return [{ path: str(body.path), code: body.code }]; // agent shorthand
++  if (!Array.isArray(body.files)) return null;
++  const files = body.files
++    .filter((f): f is Data => !!f && typeof (f as Data).code === "string")
++    .map((f) => ({ path: str(f.path), code: str(f.code) }));
++  return files.length ? files : null;
++}
++
++// ---------- to the cloud ----------
++
++/** Anything that changed here since the cloud and this device last agreed goes in the outbox. */
++function diff() {
++  if (applying || !cdb) return;
++  const st = getState();
++  const items = new Map(st.items.map((i) => [i.id, i]));
++  for (const [id, it] of items) if (known.items.get(id) !== it && synced(it)) queue("items/" + id, "put");
++  for (const [id, it] of known.items) if (!items.has(id) && synced(it)) queue("items/" + id, "del");
++  const rooms = new Map(st.customRooms.map((r) => [r.id, r]));
++  for (const [id, r] of rooms) if (known.rooms.get(id) !== r) queue("rooms/" + id, "put");
++  for (const id of known.rooms.keys()) if (!rooms.has(id)) queue("rooms/" + id, "del");
++  const kits = new Map(getKits().map((k) => [k.id, k]));
++  for (const [id, k] of kits) if (known.kits.get(id) !== k) queue("kits/" + id, "put");
++  for (const id of known.kits.keys()) if (!kits.has(id)) queue("kits/" + id, "del");
++  known.items = items;
++  known.rooms = rooms;
++  known.kits = kits;
++}
++
++function queue(key: string, op: "put" | "del") {
++  outbox[key] = op;
++  setStatus({ pending: Object.keys(outbox).length });
++  saveSoon();
++  flushSoon(1200);
++}
++
++let saveT = 0;
++function saveSoon() {
++  clearTimeout(saveT);
++  saveT = window.setTimeout(() => local.setMeta("cloud:outbox", outbox).catch(() => {}), 300);
++}
++
++let flushT = 0;
++function flushSoon(ms: number) {
++  clearTimeout(flushT);
++  flushT = window.setTimeout(flush, ms);
++}
++
++let flushing = false;
++let warned = false;
++async function flush() {
++  if (!cdb || flushing || status.state === "connecting") return;
++  flushing = true;
++  try {
++    for (;;) {
++      const next = Object.entries(outbox)[0];
++      if (!next) break;
++      const [key, op] = next;
++      delete outbox[key]; // a change made while this one is on its way queues it again
++      try {
++        await send(key, op);
++      } catch (e) {
++        const code = (e as { code?: string })?.code;
++        if (code === "invalid_argument" || code === "quota_exceeded") {
++          if (!warned) {
++            warned = true;
++            const { toast } = await import("./store");
++            toast("Couldn't save one to your account", code === "quota_exceeded" ? "Your library in Claude is full." : "It stays on this device.", "warn");
++          }
++          continue; // this one can't go up; the rest still can
++        }
++        outbox[key] ??= op;
++        flushSoon(15_000); // offline or busy: try again in a while
++        break;
++      }
++    }
++  } finally {
++    flushing = false;
++    setStatus({ pending: Object.keys(outbox).length, ...(Object.keys(outbox).length ? {} : { at: Date.now() }) });
++    saveSoon();
++  }
++}
++
++async function send(key: string, op: "put" | "del") {
++  const [col, id] = key.split("/");
++  const doc = cdb!.doc(key);
++  if (col === "items") {
++    const it = getState().items.find((i) => i.id === id);
++    if (op === "del" || !it) {
++      const at = Date.now();
++      // the hash stays, so a new device doesn't bring back its own copy of something you deleted
++      const hash = remote.get(id)?.hash ?? "";
++      await doc.set({ id, deleted: true, updatedAt: at, hash });
++      remote.set(id, { hash, at, deleted: true });
++      await dropCode(id);
++      return;
++    }
++    if (!synced(it)) return;
++    const was = remote.get(id);
++    if (!was || was.deleted || was.hash !== it.hash) await writeCode(id, it.hash, (await getSource(id)).files);
++    await doc.set(toDoc(it));
++    remote.set(id, { hash: it.hash, at: it.updatedAt, deleted: false });
++    return;
++  }
++  if (col === "kits") {
++    const k = getKits().find((x) => x.id === id);
++    await doc.set(op === "del" || !k ? { id, deleted: true, updatedAt: Date.now() } : clean({ ...k }));
++    return;
++  }
++  if (col === "rooms") {
++    const r = getState().customRooms.find((x) => x.id === id);
++    await doc.set(op === "del" || !r ? { id, deleted: true, updatedAt: Date.now() } : clean({ ...r, updatedAt: Date.now() }));
++  }
++}
++
++/** What agents read: everything about the component but its code (and the word list search uses). */
++function toDoc(it: Item): Data {
++  const { words: _w, files, ...rest } = it;
++  return clean({ ...rest, fileCount: files, roomName: allRooms().map.get(it.room)?.name ?? "Unsorted" });
++}
++
++const PART = 60_000; // characters: even all 4-byte ones stay under a document's 256 KiB
++async function writeCode(id: string, hash: string, files: SourceFile[]) {
++  const body = { id, hash, files };
++  const json = JSON.stringify(body);
++  if (new TextEncoder().encode(json).length < 240_000) {
++    await cdb!.doc("code/" + id).set(body);
++    return;
++  }
++  const n = Math.ceil(json.length / PART);
++  for (let i = 0; i < n; i++) await cdb!.doc(`code/${id}/parts/p${i}`).set({ s: json.slice(i * PART, (i + 1) * PART) });
++  await cdb!.doc("code/" + id).set({ id, hash, parts: n });
++}
++async function dropCode(id: string) {
++  const s = await cdb!.doc("code/" + id).get();
++  const n = num(s.data()?.parts);
++  await cdb!.doc("code/" + id).delete();
++  for (let i = 0; i < n; i++) await cdb!.doc(`code/${id}/parts/p${i}`).delete();
++}
+diff --git a/component-atlas/src/lib/kits.ts b/component-atlas/src/lib/kits.ts
+index 82108d1..a01d391 100644
+--- a/component-atlas/src/lib/kits.ts
++++ b/component-atlas/src/lib/kits.ts
+@@ -30,6 +30,12 @@ function set(next: Kit[]) {
+ }
+ 
+ export const getKits = () => kits;
++export const onKits = (l: () => void) => {
++  ls.add(l);
++  return () => {
++    ls.delete(l);
++  };
++};
+ export function useKits(): Kit[] {
+   return useSyncExternalStore(
+     (l) => {
+@@ -117,6 +123,10 @@ export function dropFromKits(ids: Set<string>, dropIfEmpty?: string) {
+     .filter((k) => !(k.name === dropIfEmpty && !k.items.length));
+   set(next);
+ }
++/** From the cloud: the kits as another device left them (no timestamps touched). */
++export function replaceKits(next: Kit[]) {
++  set(next);
++}
+ export function wipeKits() {
+   set([]);
+ }
+diff --git a/component-atlas/src/lib/store.ts b/component-atlas/src/lib/store.ts
+index 9a53361..fdaead0 100644
+--- a/component-atlas/src/lib/store.ts
++++ b/component-atlas/src/lib/store.ts
+@@ -157,6 +157,8 @@ export async function boot() {
+       }
+       await db.setMeta("extra:untitled-v1", true);
+     }
++    // the library in your Claude account: same on every device, readable by your agents
++    import("./cloud").then((m) => m.startCloud()).catch(() => {});
+     // videos whose component was deleted in an earlier visit (an Undo can't bring those back now)
+     setTimeout(() => pruneMedia(new Set(state.items.filter(isVideoItem).map((i) => i.id))), 4000);
+   } catch (e) {
+@@ -309,6 +311,40 @@ export function restoreItems(items: Item[]) {
+   db.putMany("items", items).catch(saveFailed);
+ }
+ 
++/** From the cloud: what another device (or an agent) saved. Written here and on this device,
++ *  never celebrated, and never sent back up (the cloud sync knows it made these changes). */
++export function applyRemote(p: { put?: Item[]; sources?: Source[]; remove?: string[]; rooms?: Room[]; removeRooms?: string[] }) {
++  const put = new Map((p.put ?? []).map((i) => [i.id, i]));
++  const gone = new Set(p.remove ?? []);
++  let items = state.items.filter((i) => !gone.has(i.id)).map((i) => put.get(i.id) ?? i);
++  const have = new Set(items.map((i) => i.id));
++  const fresh = [...put.values()].filter((i) => !have.has(i.id));
++  if (fresh.length) items = [...fresh, ...items];
++  let customRooms = state.customRooms;
++  if (p.rooms?.length || p.removeRooms?.length) {
++    const byId = new Map(customRooms.map((r) => [r.id, r]));
++    for (const r of p.rooms ?? []) byId.set(r.id, r);
++    for (const id of p.removeRooms ?? []) byId.delete(id);
++    customRooms = [...byId.values()];
++  }
++  set({ items, customRooms });
++  if (p.sources?.length) putSources(p.sources).catch(saveFailed);
++  if (put.size) db.putMany("items", [...put.values()]).catch(saveFailed);
++  if (gone.size) db.deleteMany("items", [...gone]).catch(saveFailed);
++  if (p.rooms?.length) db.putMany("rooms", p.rooms).catch(saveFailed);
++  if (p.removeRooms?.length) db.deleteMany("rooms", p.removeRooms).catch(saveFailed);
++}
++
++/** New code for a component that is already saved (asked of Claude, say). */
++export function replaceCode(id: string, files: SourceFile[], patch: Partial<Item> = {}) {
++  const it = state.items.find((i) => i.id === id);
++  if (!it) return;
++  const clean = files.map((f) => ({ path: f.path, code: f.code.replace(/\r\n/g, "\n") }));
++  putSources([{ id, files: clean }])
++    .then(() => updateItem(id, { ...patch, files: clean.length, words: wordsOf(clean), hash: hashFiles(clean) }))
++    .catch(saveFailed);
++}
++
+ export const toggleFavorite = (id: string) => {
+   const it = state.items.find((i) => i.id === id);
+   if (it) updateItem(id, { favorite: !it.favorite });
+diff --git a/component-atlas/src/types.ts b/component-atlas/src/types.ts
+index 9283118..4ed34da 100644
+--- a/component-atlas/src/types.ts
++++ b/component-atlas/src/types.ts
+@@ -30,6 +30,10 @@ export interface Item {
+   createdAt: number;
+   updatedAt: number;
+   openedAt: number;
++  /** One or two plain sentences on what it is, for people and for AI agents reading the library. */
++  about?: string;
++  /** Your pick: agents choose these first. */
++  best?: boolean;
+ }
+ 
+ export interface Room {
