@@ -371,9 +371,12 @@ function toInline(js: string): { code: string; entry: string } {
 
 const escapeScript = (s: string) => s.replace(/<\/script/gi, "<\\/script");
 
+// The phone browser's blue flash on a tapped element: never, not inside any component either.
+export const NO_TAP = `<style>*,*::before,*::after{-webkit-tap-highlight-color:transparent!important}</style>`;
+
 function bridge(token: string) {
-  // Reports errors and readiness to the parent window.
-  return `<script>
+  // Reports errors and readiness to the parent window (and switches off the tap flash: every frame has this).
+  return `${NO_TAP}<script>
   (function(){
     var T=${JSON.stringify(token)};
     function send(type, message){ try{ parent.postMessage({ __atlas:1, token:T, type:type, message:String(message||"") }, "*"); }catch(e){} }

@@ -169,10 +169,12 @@ body {
   background: #4cc95e33;
 }
 
-* {
+*,
+*::before,
+*::after {
   scrollbar-width: thin;
   scrollbar-color: var(--border) transparent;
-  -webkit-tap-highlight-color: transparent;
+  -webkit-tap-highlight-color: transparent; /* no blue flash on tap, anywhere */
 }
 
 /* no double-tap zoom wait: every tap answers at once */
@@ -280,9 +282,19 @@ textarea::placeholder {
   color: #a1a1a6;
 }
 
+/* the browser's own (blue) focus ring never shows: a tap leaves no ring, the keyboard gets a green one */
+:focus:not(:focus-visible) {
+  outline: none;
+}
 button:focus-visible,
 input:focus-visible,
-textarea:focus-visible {
+textarea:focus-visible,
+select:focus-visible,
+a:focus-visible,
+[role="button"]:focus-visible,
+[role="switch"]:focus-visible,
+[role="menuitem"]:focus-visible,
+[tabindex]:focus-visible {
   outline: 2px solid #4cc95e;
   outline-offset: 2px;
 }
