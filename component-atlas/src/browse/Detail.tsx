@@ -9,6 +9,7 @@ import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "..
 import { cropOf, getMedia, imageIdOf, imagePage, isImageItem, isMediaItem, videoIdOf, videoPage } from "../lib/media";
 import { CropEditor } from "./Crop";
 import { RI } from "../ui/reicon";
+import { ClaudeMark } from "../ui/ClaudeMark";
 import { cleanLink, hostOf } from "../lib/clips";
 import { BottomSheet } from "../ui/Sheets";
 import { MdField } from "../ui/MdField";
@@ -171,7 +172,7 @@ function Page({ item }: { item: Item }) {
                     <CropEditor key="crop" picture={isImageItem(item)} src={cropSrc} initial={cropOf(mediaCode)} onCancel={() => setCropping(false)} onDone={finishCrop} />
                   )}
                 </AnimatePresence>
-                <StageBtn label="Build with Claude" onClick={() => setUi({ build: { item: item.id } })} ri="sparkles" />
+                <StageBtn label="Build with Claude" onClick={() => setUi({ build: { item: item.id } })} claude />
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
                 {item.viewport === "square" || isMediaItem(item) ? (
                   <StageBtn label="Download" onClick={() => (isMediaItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
@@ -750,7 +751,7 @@ function LinkSheet({ item, onClose }: { item: Item; onClose: () => void }) {
 
 // ---------- small pieces ----------
 /** One button of the stage's floating bar: an animated Jiggicon that moves when pressed. */
-function StageBtn({ name, glyph, ri, label, onClick, on, outline }: { name?: JName; glyph?: string; ri?: string; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
+function StageBtn({ name, glyph, ri, claude, label, onClick, on, outline }: { name?: JName; glyph?: string; ri?: string; claude?: boolean; label: string; onClick: () => void; on?: boolean; outline?: boolean }) {
   return (
     <motion.button
       whileTap={{ scale: 0.88 }}
@@ -760,7 +761,7 @@ function StageBtn({ name, glyph, ri, label, onClick, on, outline }: { name?: JNa
       onClick={onClick}
       style={{ width: 46, height: 46, borderRadius: 999, border: "none", background: "var(--stage-btn)", boxShadow: "0 4px 14px rgba(0,0,0,0.08)", color: on ? "#3fb653" : "var(--ink)", display: "grid", placeItems: "center", cursor: "pointer" }}
     >
-      {ri ? <RI name={ri} size={22} /> : glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
+      {claude ? <ClaudeMark size={22} /> : ri ? <RI name={ri} size={22} /> : glyph ? <Glyph name={glyph} size={21} stroke={2.1} /> : name ? <J name={name} size={22} outline={outline} /> : null}
     </motion.button>
   );
 }

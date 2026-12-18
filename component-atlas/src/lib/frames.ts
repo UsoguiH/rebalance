@@ -1,5 +1,5 @@
-// What Claude is given to look at. Claude reads pictures, not videos, so a video becomes one sheet
-// of numbered frames with their times; a picture goes as it is (cropped when it's shown cropped).
+// What Claude is given to look at: a picture as it is (cropped when it's shown cropped), and a video
+// as the file itself, since Claude Code and Codex can take it apart frame by frame with ffmpeg.
 
 type Box = { x: number; y: number; w: number; h: number }; // fractions of the source
 
@@ -37,57 +37,30 @@ export async function stillFile(blob: Blob, name: string, crop?: Box | null): Pr
   }
 }
 
-export type FrameSheet = { file: File; times: number[]; cols: number; seconds: number; w: number; h: number; step: number };
+export type VideoRef = { file: File; w: number; h: number; seconds: number; full: { w: number; h: number }; crop: { x: number; y: number; w: number; h: number } | null };
 
-/** A video as one picture: up to 20 frames in reading order, each labelled with its number and time. */
-export async function frameSheet(blob: Blob, name: string, crop?: Box | null): Promise<FrameSheet> {
+/** A video goes as it is (Claude Code and Codex take it apart with ffmpeg); the crop, in pixels, goes in the prompt. */
+export async function videoFile(blob: Blob, name: string, crop?: Box | null): Promise<VideoRef> {
   const url = URL.createObjectURL(blob);
   const v = document.createElement("video");
   v.muted = true;
   v.playsInline = true;
-  v.preload = "auto";
+  v.preload = "metadata";
   v.src = url;
   try {
     await new Promise<void>((res, rej) => {
-      v.onloadeddata = () => res();
+      v.onloadedmetadata = () => res();
       v.onerror = () => rej(new Error("This video can't be read here."));
       setTimeout(() => rej(new Error("The video took too long to open.")), 15000);
     });
-    const seconds = isFinite(v.duration) && v.duration > 0 ? v.duration : 1;
-    const n = Math.max(8, Math.min(20, Math.ceil(seconds / 0.25)));
-    const times = Array.from({ length: n }, (_, i) => Math.min(Math.max(0, seconds - 0.04), (i * seconds) / (n - 1)));
-    const c = crop ?? { x: 0, y: 0, w: 1, h: 1 };
     const VW = v.videoWidth, VH = v.videoHeight;
-    const sx = c.x * VW, sy = c.y * VH, sw = c.w * VW, sh = c.h * VH;
-    const tall = sh >= sw;
-    const cols = tall ? 4 : 3;
-    const fw = tall ? 340 : 480;
-    const fh = Math.round((fw * sh) / sw);
-    const gap = 12, label = 34;
-    const rows = Math.ceil(n / cols);
-    const cv = document.createElement("canvas");
-    cv.width = cols * fw + (cols + 1) * gap;
-    cv.height = rows * (fh + label) + (rows + 1) * gap;
-    const g = cv.getContext("2d")!;
-    g.fillStyle = "#111";
-    g.fillRect(0, 0, cv.width, cv.height);
-    g.font = "600 20px system-ui, sans-serif";
-    g.textBaseline = "middle";
-    for (let i = 0; i < n; i++) {
-      await new Promise<void>((res) => {
-        const done = () => (v.removeEventListener("seeked", done), res());
-        v.addEventListener("seeked", done);
-        setTimeout(done, 3000);
-        v.currentTime = times[i];
-      });
-      const col = i % cols, row = Math.floor(i / cols);
-      const x = gap + col * (fw + gap), y = gap + row * (fh + label + gap);
-      g.drawImage(v, sx, sy, sw, sh, x, y, fw, fh);
-      g.fillStyle = "#fff";
-      g.fillText(`${i + 1}  ·  ${times[i].toFixed(2)}s`, x + 4, y + fh + label / 2);
-    }
-    const out = await canvasBlob(cv, "image/jpeg", 0.9);
-    return { file: new File([out], `${safeName(name)}-frames.jpg`, { type: "image/jpeg" }), times, cols, seconds, w: Math.round(sw), h: Math.round(sh), step: seconds / (n - 1) };
+    const seconds = isFinite(v.duration) && v.duration > 0 ? v.duration : 0;
+    const px = crop && { x: Math.round(crop.x * VW), y: Math.round(crop.y * VH), w: Math.round(crop.w * VW), h: Math.round(crop.h * VH) };
+    // even sizes: what ffmpeg's crop and most encoders want
+    if (px) (px.w -= px.w % 2), (px.h -= px.h % 2);
+    const type = blob.type || "video/mp4";
+    const ext = /webm/.test(type) ? "webm" : /quicktime/.test(type) ? "mov" : "mp4";
+    return { file: new File([blob], `${safeName(name)}.${ext}`, { type }), w: px?.w ?? VW, h: px?.h ?? VH, seconds, full: { w: VW, h: VH }, crop: px || null };
   } finally {
     v.removeAttribute("src");
     v.load();

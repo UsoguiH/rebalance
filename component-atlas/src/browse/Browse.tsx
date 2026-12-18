@@ -1503,10 +1503,7 @@ function CardMenu({
               { label: "Download", icon: "download", run: () => downloadLogoItem(it) },
             ]
           : isMediaItem(it)
-            ? [
-                { label: isImageItem(it) ? "Download picture" : "Download video", icon: "download", run: () => copyCode(it) },
-                { label: "Build with Claude", icon: "claude", run: () => setUi({ build: { item: it.id } }) },
-              ]
+            ? [{ label: isImageItem(it) ? "Download picture" : "Download video", icon: "download", run: () => copyCode(it) }]
             : [
                 { label: "Copy code", icon: "copy", run: () => copyCode(it) },
                 { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
@@ -1519,15 +1516,6 @@ function CardMenu({
           run: () => toggleFavorite(it.id),
         },
         { label: "Add to kit", icon: "layers", run: () => openKitSheet({ kind: "pick", item: it.id }) },
-        ...(inRoom
-          ? []
-          : [
-              {
-                label: "Open warehouse",
-                icon: "enter",
-                run: () => enterRoom(it.room),
-              },
-            ]),
         {
           label: "Delete",
           icon: "trash",

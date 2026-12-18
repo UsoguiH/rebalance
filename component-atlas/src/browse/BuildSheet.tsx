@@ -6,7 +6,7 @@ import { claudePrompt, writeClipboard } from "../lib/actions";
 import { getSource } from "../lib/source";
 import { cropOf, getMedia, imageIdOf, isImageItem, isMediaItem, videoIdOf } from "../lib/media";
 import { fileKey, useClip } from "../lib/clips";
-import { frameSheet, stillFile, type FrameSheet } from "../lib/frames";
+import { stillFile, videoFile, type VideoRef } from "../lib/frames";
 import { clonePrompt, type CloneTarget } from "../lib/clonePrompt";
 import { BottomSheet } from "../ui/Sheets";
 import { FONT, W_UI } from "../ui/kit";
@@ -14,7 +14,7 @@ import { RI } from "../ui/reicon";
 
 // "Build this with Claude": the words, and what to show Claude, ready in one place.
 // Code: the code itself with how to rebuild it. A picture: the picture and a prompt to clone it exactly.
-// A video: Claude reads pictures, not videos, so it gets one sheet of numbered, timed frames.
+// A video: the file itself, and a prompt that has Claude Code or Codex take it apart frame by frame with ffmpeg.
 
 export function BuildHost() {
   const b = useUi((u) => u.build);
@@ -40,7 +40,7 @@ function saveFile(file: File) {
   setTimeout(() => URL.revokeObjectURL(a.href), 8000);
 }
 
-type Ready = { file: File; url: string; what: "picture" | "video"; w: number; h: number; frames?: FrameSheet; original?: Blob };
+type Ready = { file: File; url: string; what: "picture" | "video"; w: number; h: number; video?: VideoRef };
 
 function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; clip?: string; onClose: () => void }) {
   const item = useStore((s) => s.items.find((i) => i.id === itemId));
@@ -84,9 +84,9 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
           url = URL.createObjectURL(s.file);
           if (live) setReady({ file: s.file, url, what: "picture", w: s.w, h: s.h });
         } else {
-          const f = await frameSheet(blob, name, crop);
-          url = URL.createObjectURL(f.file);
-          if (live) setReady({ file: f.file, url, what: "video", w: f.w, h: f.h, frames: f, original: blob });
+          const v = await videoFile(blob, name, crop);
+          url = URL.createObjectURL(v.file);
+          if (live) setReady({ file: v.file, url, what: "video", w: v.w, h: v.h, video: v });
         }
       } catch (e) {
         if (live) setErr(e instanceof Error ? e.message : "Couldn't get it ready.");
@@ -104,10 +104,13 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
     return clonePrompt({
       what: ready.what,
       name,
+      file: ready.file.name,
       w: ready.w,
       h: ready.h,
       target,
-      frames: ready.frames && { count: ready.frames.times.length, step: ready.frames.step, seconds: ready.frames.seconds, cols: ready.frames.cols },
+      seconds: ready.video?.seconds,
+      full: ready.video?.full,
+      crop: ready.video?.crop,
       notes: item?.notes || undefined,
       link: item?.link ?? clip?.link,
     });
@@ -123,7 +126,7 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
   };
   const copy = async () => {
     if (!prompt) return;
-    if (await writeClipboard(prompt)) toast("Prompt copied", media ? `Now attach the ${ready?.what === "video" ? "frames" : "picture"} in Claude and paste it` : "Paste it into Claude", "ok");
+    if (await writeClipboard(prompt)) toast("Prompt copied", media ? `Now attach the ${ready?.what ?? "file"} in Claude and paste it` : "Paste it into Claude", "ok");
     else toast("Copy failed", "Your browser blocked the clipboard.", "warn");
   };
   const canShare = !!ready && typeof navigator.canShare === "function" && navigator.canShare({ files: [ready.file] });
@@ -158,12 +161,12 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
       {label}
     </button>
   );
-  const thing = ready?.what === "video" ? "frames" : "picture";
+  const thing = ready?.what ?? "picture";
 
   return (
     <BottomSheet
       title="Build with Claude"
-      text={media ? `Give Claude the ${ready?.what === "video" ? "frames of the video" : "picture"} and this prompt: it studies it and clones it exactly.` : "The code and how to rebuild it exactly, ready to paste into Claude."}
+      text={media ? `Give Claude the ${ready?.what ?? "file"} and this prompt: it studies it ${ready?.what === "video" ? "frame by frame" : "pixel by pixel"} and clones it exactly.` : "The code and how to rebuild it exactly, ready to paste into Claude."}
       primary={{ label: prompt ? "Copy prompt" : err ? "Close" : "Getting it ready…", type: "button", tone: "dark", run: err ? onClose : copy }}
       onClose={onClose}
       z={520}
@@ -172,15 +175,22 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
       {media && !err && (
         <>
           <div style={{ marginTop: 18, display: "flex", justifyContent: "center", minHeight: 150 }}>
-            {ready ? (
-              <img src={ready.url} alt={ready.what === "video" ? "The frames Claude will study" : "The picture Claude will study"} style={{ display: "block", maxWidth: "100%", maxHeight: 220, borderRadius: 14, background: "#000", objectFit: "contain" }} />
+            {ready?.what === "video" ? (
+              <video src={ready.url} muted loop autoPlay playsInline aria-label="The video Claude will study" style={{ display: "block", maxWidth: "100%", maxHeight: 220, borderRadius: 14, background: "#000", objectFit: "contain" }} />
+            ) : ready ? (
+              <img src={ready.url} alt="The picture Claude will study" style={{ display: "block", maxWidth: "100%", maxHeight: 220, borderRadius: 14, background: "#000", objectFit: "contain" }} />
             ) : (
               <div className="atlas-shimmer" style={{ width: 150, height: 150, borderRadius: 14, background: "var(--placeholder)", display: "grid", placeItems: "center", color: "var(--sub)", fontSize: 13 }}>
-                {clip || (item && !isImageItem(item)) ? "Taking frames…" : "Getting it…"}
+                Getting it…
               </div>
             )}
           </div>
-          {ready?.frames && <div style={{ marginTop: 8, textAlign: "center", fontSize: 13, color: "var(--sub)" }}>{ready.frames.times.length} frames · every {ready.frames.step.toFixed(2)} s · numbered and timed</div>}
+          {ready?.video && (
+            <div style={{ marginTop: 8, textAlign: "center", fontSize: 13, color: "var(--sub)" }}>
+              {ready.video.seconds.toFixed(1)} s · {ready.w}×{ready.h}
+              {ready.video.crop ? " · cropped part only" : ""}
+            </div>
+          )}
           <div style={{ margin: "18px 4px 8px", fontSize: 14, fontWeight: W_UI, color: "var(--sub)" }}>Build it as</div>
           <div style={{ display: "flex", padding: 3, borderRadius: 15, background: "var(--raised)" }}>
             {chip("html", "One HTML file")}
@@ -193,7 +203,7 @@ function BuildSheet({ item: itemId, clip: clipId, onClose }: { item?: string; cl
           <ol style={{ margin: "14px 0 0", padding: "0 4px 0 22px", fontSize: 14, lineHeight: 1.6, color: "var(--sub)" }}>
             <li>Save the {thing}{canShare ? " (or Share it straight to Claude)" : ""}.</li>
             <li>Copy the prompt.</li>
-            <li>In a new Claude chat, attach the {thing} and paste.</li>
+            <li>{thing === "video" ? "In Claude Code or Codex (they can run ffmpeg), attach the video and paste." : "In a new Claude chat (or Claude Code, Codex), attach the picture and paste."}</li>
           </ol>
         </>
       )}
