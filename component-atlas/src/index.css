@@ -80,6 +80,7 @@ button {
   --raised: #f1f1f1; /* pills, chips, fields */
   --cgroup: #efefef; /* the joined Menu · Add buttons (the Claude app's top-right group) */
   --cgroup-ink: #191919;
+  --cgroup-on: #dcdcdc; /* pressed, or its sheet is open */
   --raised-2: #e6e6e8; /* tracks, fills */
   --raised-3: #dcdce0; /* toggle off */
   --well: #f3f3f3; /* card wells behind posters */
@@ -120,6 +121,7 @@ html.atlas-dark {
   --raised: rgba(255, 255, 255, 0.06); /* background-secondary */
   --cgroup: #3b3b3b; /* the joined Menu · Add buttons, as in the Claude app */
   --cgroup-ink: #f1f1f1;
+  --cgroup-on: #626262; /* pressed, or its menu is open: as in the Claude app */
   --raised-2: rgba(255, 255, 255, 0.08); /* background-tertiary */
   --raised-3: rgba(255, 255, 255, 0.16); /* background-quaternary */
   --well: rgba(255, 255, 255, 0.06);
@@ -266,6 +268,23 @@ label {
 .atlas-drow:hover,
 .atlas-drow:active {
   background: var(--hover) !important;
+}
+.atlas-pair {
+  width: 41px;
+  height: 41px;
+  padding: 0;
+  border: none;
+  background: var(--cgroup);
+  color: var(--cgroup-ink);
+  display: grid;
+  place-items: center;
+  cursor: pointer;
+  transition: background-color 0.12s ease-out;
+}
+.atlas-pair:active,
+.atlas-pair[data-lit] {
+  background: var(--cgroup-on);
+  transition-duration: 0s;
 }
 .atlas-tile:hover {
   background: var(--raised-2) !important;

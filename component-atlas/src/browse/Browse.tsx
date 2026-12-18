@@ -10,6 +10,7 @@ import {
   type CSSProperties,
   type ReactNode,
 } from "react";
+import { createPortal } from "react-dom";
 import { AnimatePresence, motion } from "framer-motion";
 import {
   allRooms,
@@ -474,41 +475,61 @@ function TopBar({
             </button>
           }
         </div>
-        {/* Menu and Add as one joined pair, like the Claude app's top-right buttons: 48 × 47 each, 2 px
-            apart, fully round on the outside and 7 px round where they meet */}
-        <div role="group" aria-label="Menu and Add" style={{ display: "flex", gap: 2, flex: "none" }}>
-          <PairBtn side="left" label="Menu" icon="menu" onClick={() => setUi({ menu: true })} />
-          <PairBtn side="right" label="Add" icon="add" onClick={onAdd} />
-        </div>
+        <MenuAddPair onAdd={onAdd} />
       </div>
     </div>
   );
 }
 
-function PairBtn({ side, label, icon, onClick }: { side: "left" | "right"; label: string; icon: string; onClick: () => void }) {
+// Menu and Add as one joined pair, like the Claude app's top-right buttons: 41 px each, 2 px apart,
+// fully round on the outside and 6 px round where they meet. A press lights a button up (#626262 on
+// dark), and while its sheet is open it stays lit, drawn above the sheet's dimmed page, as in the app.
+function MenuAddPair({ onAdd }: { onAdd: () => void }) {
+  const ref = useRef<HTMLDivElement>(null);
+  const open = useUi((u) => (u.menu ? "menu" : u.sheet?.kind === "add" ? "add" : null));
+  const [at, setAt] = useState<DOMRect | null>(null);
+  useLayoutEffect(() => setAt(open && ref.current ? ref.current.getBoundingClientRect() : null), [open]);
+  const shut = () => (open === "menu" ? setUi({ menu: false }) : setUi({ sheet: null }));
   return (
-    <motion.button
+    <>
+      <div ref={ref} role="group" aria-label="Menu and Add" style={{ display: "flex", gap: 2, flex: "none" }}>
+        <PairBtn side="left" label="Menu" icon="menu" onClick={() => setUi({ menu: true })} />
+        <PairBtn side="right" label="Add" icon="add" onClick={onAdd} />
+      </div>
+      {/* while one is open: the same pair above the dimmed page; a tap on either only closes the sheet */}
+      {open &&
+        at &&
+        createPortal(
+          <div aria-hidden style={{ position: "fixed", left: at.left, top: at.top, zIndex: 430, display: "flex", gap: 2 }}>
+            <PairBtn side="left" label="Close menu" icon="menu" lit={open === "menu"} onClick={shut} />
+            <PairBtn side="right" label="Close" icon="add" lit={open === "add"} onClick={shut} />
+          </div>,
+          document.body,
+        )}
+    </>
+  );
+}
+
+function PairBtn({ side, label, icon, onClick, lit }: { side: "left" | "right"; label: string; icon: string; onClick: () => void; lit?: boolean }) {
+  // lit while the finger is on it (pointer events, so it shows on every phone, not only where :active does)
+  const [down, setDown] = useState(false);
+  const up = () => setDown(false);
+  return (
+    <button
       type="button"
       aria-label={label}
       title={label}
       onClick={onClick}
-      whileTap={{ scale: 0.94 }}
-      transition={{ type: "spring", stiffness: 700, damping: 34 }}
-      style={{
-        width: 48,
-        height: 47,
-        padding: 0,
-        border: "none",
-        borderRadius: side === "left" ? "23.5px 7px 7px 23.5px" : "7px 23.5px 23.5px 7px",
-        background: "var(--cgroup)",
-        color: "var(--cgroup-ink)",
-        display: "grid",
-        placeItems: "center",
-        cursor: "pointer",
-      }}
+      onPointerDown={() => setDown(true)}
+      onPointerUp={up}
+      onPointerCancel={up}
+      onPointerLeave={up}
+      className="atlas-pair"
+      data-lit={lit || down || undefined}
+      style={{ borderRadius: side === "left" ? "20.5px 6px 6px 20.5px" : "6px 20.5px 20.5px 6px" }}
     >
-      <RI name={icon} size={26} />
-    </motion.button>
+      <RI name={icon} size={23} />
+    </button>
   );
 }
 
