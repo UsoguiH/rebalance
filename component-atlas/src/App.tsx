@@ -5,6 +5,8 @@ import { getUi, openAdd, openClipSheet, openSearch, overlayOpen, setUi } from ".
 import { Browse } from "./browse/Browse";
 import { Detail } from "./browse/Detail";
 import { InsightsSheet, MenuSheet } from "./browse/Menu";
+import { RoomMoveHost } from "./browse/MoveRoom";
+import { BuildHost } from "./browse/BuildSheet";
 import { Search } from "./ui/Search";
 import { Sheets } from "./ui/Sheets";
 import { KitSheets } from "./browse/Kits";
@@ -140,6 +142,8 @@ export default function App() {
         <Detail />
         <MenuSheet />
         <InsightsSheet />
+        <RoomMoveHost />
+        <BuildHost />
         <Sheets />
         <KitSheets />
         <PromptSheets />

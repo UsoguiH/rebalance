@@ -376,6 +376,17 @@ function MotionViewer({ id, onClose }: { id: string; onClose: () => void }) {
             Open on {host}
           </motion.a>
         )}
+        {c.kind === "motion" && c.file && (
+          <motion.button
+            type="button"
+            whileTap={{ scale: 0.97 }}
+            onClick={() => setUi({ build: { clip: c.id } })}
+            style={{ height: 52, borderRadius: 16, border: "none", background: "rgba(255,255,255,0.12)", color: "#fff", display: "flex", alignItems: "center", justifyContent: "center", gap: 9, fontSize: 16, fontWeight: W_UI, fontFamily: "inherit", cursor: "pointer" }}
+          >
+            <RI name="sparkles" size={19} />
+            Build with Claude
+          </motion.button>
+        )}
       </div>
       <ClipMenu held={menu ? { c, ...menu } : null} onClose={() => setMenu(null)} inViewer onDeleted={onClose} />
       <AnimatePresence>
@@ -517,6 +528,7 @@ function ClipMenu({ held, onClose, inViewer, onDeleted }: { held: { c: Clip; x: 
               { label: "Copy link", icon: "copy", run: async () => toast((await writeClipboard(c.link!)) ? "Link copied" : "Couldn't copy", undefined, "ok") },
             ]
           : []),
+        ...(c.kind === "motion" && c.file ? [{ label: "Build with Claude", icon: "claude", run: () => setUi({ build: { clip: c.id } }) }] : []),
         { label: "Edit", icon: "edit", run: () => openClipSheet({ kind: c.kind, edit: c.id }) },
         ...(c.file ? [{ label: "Download", icon: "download", run: () => downloadClip(c).then((ok) => !ok && toast("Couldn't save it", "The file isn't on this device any more.", "warn")) }] : []),
         {

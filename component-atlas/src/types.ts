@@ -24,6 +24,8 @@ export interface Item {
   viewport: Viewport;
   layout: Layout;
   notes: string;
+  /** Where you saw it (optional): a post, a site. */
+  link?: string;
   favorite: boolean;
   uses: number; // times copied
   hash: string;

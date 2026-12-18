@@ -49,12 +49,25 @@ export async function claudePrompt(item: Item) {
   const deps = [...new Set([...code.matchAll(/from\s+["']([^"'./][^"']*)["']/g)].map((m) => m[1].split("/").slice(0, m[1].startsWith("@") ? 2 : 1).join("/")))].filter(
     (d) => d !== "react" && d !== "react-dom",
   );
+  const made = item.viewport === "mobile" ? "a phone screen" : item.viewport === "tablet" ? "a tablet screen" : item.viewport === "square" ? "a logo" : "a desktop page";
   return [
-    `Use this ${room.toLowerCase()} component from my UI library as the reference: "${item.name}".`,
-    `Rebuild it inside this project: match our stack, folder structure, design tokens and naming, but keep the layout and the motion feel (timings, springs, easing) the same.`,
-    deps.length ? `It uses: ${deps.join(", ")}. Install what's missing, or tell me if we already have an equivalent.` : "",
+    `Here is the complete source code of "${item.name}", a ${room.toLowerCase()} component from my UI library, made for ${made}.`,
+    "",
+    "Rebuild it inside this project so it looks and behaves exactly like the original: same layout, spacing, sizes, typography, colours, states and motion (durations, delays, easing curves, spring values, stagger order). Fit it to this project's stack, folder structure, naming and design tokens, but never at the cost of how it looks or moves.",
+    "",
+    "How to work:",
+    "1. Read every file below before you write anything. Note its props, every state (hover, pressed, focus, disabled, loading, empty, error), its breakpoints and every animation.",
+    "2. Look at this project: framework, styling approach, where components live, existing tokens and shared components. Reuse what exists instead of duplicating it.",
+    "3. Port it. Swap a hard-coded value for one of our tokens only when the result is visually identical; otherwise keep the exact value.",
+    "4. Keep the motion identical: same durations, delays, curves and spring values, in the same order.",
+    deps.length ? `5. It uses: ${deps.join(", ")}. Install what's missing, or use our equivalent only if it gives the same result. Ask me before adding anything heavy.` : "5. It needs no extra packages: keep it that way.",
+    "6. Check your work: render it next to the original if you can, and fix every difference in size, spacing, colour or timing.",
+    "7. Finish with the files you created or changed, a short usage example, and anything you had to change and why.",
+    "",
+    "Don't redesign, simplify or \"improve\" it: the exact look and behaviour is the goal.",
     item.tags.length ? `Tags: ${item.tags.map((t) => "#" + t).join(" ")}` : "",
     item.notes ? `Notes: ${item.notes}` : "",
+    item.link ? `Where I saw it: ${item.link}` : "",
     "",
     src.files.length > 1 ? `It has ${src.files.length} files; the first one is the entry.` : "",
     ...src.files.flatMap((f) => [src.files.length > 1 ? `\n${f.path}` : "", "```" + fenceFor(f.path, item.kind), f.code.trimEnd(), "```"]),

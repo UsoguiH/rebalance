@@ -1,6 +1,6 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type CSSProperties, type ReactNode } from "react";
 import { AnimatePresence, motion, useIsPresent } from "framer-motion";
-import { allRooms, deleteItems, markOpened, replaceCode, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
+import { allRooms, deleteItems, markOpened, movePatch, replaceCode, restoreItems, toast, toggleFavorite, updateItem, useStore } from "../lib/store";
 import { getUi, setUi, useUi } from "../lib/ui";
 import { buildSrcDoc, compilerReady, kindLabel, openInNewTab, type PreviewBg } from "../lib/preview";
 import { tailwindFor } from "../lib/tailwind";
@@ -9,6 +9,9 @@ import { copyCode, copyForClaude, downloadLogoItem, downloadVideoItem } from "..
 import { cropOf, getMedia, imageIdOf, imagePage, isImageItem, isMediaItem, videoIdOf, videoPage } from "../lib/media";
 import { CropEditor } from "./Crop";
 import { RI } from "../ui/reicon";
+import { cleanLink, hostOf } from "../lib/clips";
+import { BottomSheet } from "../ui/Sheets";
+import { MdField } from "../ui/MdField";
 import { LOBBY_ID } from "../rooms";
 import { FONT, Glyph, useAway, useWide, W_UI } from "../ui/kit";
 import type { Item, SourceFile, Viewport } from "../types";
@@ -168,6 +171,7 @@ function Page({ item }: { item: Item }) {
                     <CropEditor key="crop" picture={isImageItem(item)} src={cropSrc} initial={cropOf(mediaCode)} onCancel={() => setCropping(false)} onDone={finishCrop} />
                   )}
                 </AnimatePresence>
+                <StageBtn label="Build with Claude" onClick={() => setUi({ build: { item: item.id } })} ri="sparkles" />
                 <StageBtn label={item.favorite ? "Unsave" : "Save"} onClick={() => toggleFavorite(item.id)} name="bookmark" outline={!item.favorite} on={item.favorite} />
                 {item.viewport === "square" || isMediaItem(item) ? (
                   <StageBtn label="Download" onClick={() => (isMediaItem(item) ? downloadVideoItem(item) : downloadLogoItem(item))} name="download" />
@@ -200,14 +204,6 @@ function Page({ item }: { item: Item }) {
       </div>
     </motion.div>
   );
-}
-
-/** Moving into a logo warehouse makes it a logo; moving a logo out gives it that warehouse's shape. */
-function moveTo(item: Item, roomId: string): Partial<Item> {
-  const to = allRooms().map.get(roomId);
-  if (to?.viewport === "square" && item.viewport !== "square") return { room: roomId, viewport: "square", layout: "center" };
-  if (item.viewport === "square" && to && to.viewport !== "square") return { room: roomId, viewport: to.viewport };
-  return { room: roomId };
 }
 
 // ---------- preview stage ----------
@@ -497,7 +493,7 @@ function Panel({
           </>
         )}
         <SliderRow label="Size" value={size} min={30} max={100} unit="%" onChange={setSize} />
-        <SelectRow label="Warehouse" value={item.room} onChange={(v) => updateItem(item.id, moveTo(item, v))} options={roomOptions} />
+        <SelectRow label="Warehouse" value={item.room} onChange={(v) => updateItem(item.id, movePatch(item, v))} options={roomOptions} />
         <ToggleRow label="Saved" on={item.favorite} onChange={() => toggleFavorite(item.id)} />
       </div>
       <div style={{ flex: 1, minHeight: 18 }} />
@@ -648,6 +644,7 @@ const day = (t: number) => {
 };
 function Details({ item, wide }: { item: Item; wide: boolean }) {
   const room = allRooms().map.get(item.room)?.name ?? "Unsorted";
+  const [linkEdit, setLinkEdit] = useState(false);
   const remove = () => {
     setUi({ fullId: null });
     const gone = deleteItems([item.id]);
@@ -676,7 +673,31 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
           )}
         </div>
         <div>
-          {fact("Warehouse", room)}
+          <button
+            onClick={() => setUi({ roomMove: [item.id] })}
+            aria-label={`Warehouse: ${room}. Move to another warehouse`}
+            style={{ width: "100%", display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "12px 0", border: "none", borderTop: `1px solid ${C.line}`, background: "none", fontFamily: FONT, fontSize: 14, color: "var(--ink)", cursor: "pointer", textAlign: "left" }}
+          >
+            <span style={{ color: C.sub }}>Warehouse</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 8, fontWeight: W_UI }}>
+              {room}
+              <span style={{ height: 26, padding: "0 10px", borderRadius: 999, background: C.row, fontSize: 12.5, display: "inline-flex", alignItems: "center", color: "var(--chip-ink)" }}>Move</span>
+            </span>
+          </button>
+          <div style={{ display: "flex", justifyContent: "space-between", alignItems: "center", gap: 16, padding: "8px 0", borderTop: `1px solid ${C.line}`, fontSize: 14 }}>
+            <span style={{ color: C.sub }}>Link</span>
+            <span style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0 }}>
+              {item.link && (
+                <a href={item.link} target="_blank" rel="noopener noreferrer" style={{ display: "flex", alignItems: "center", gap: 6, minWidth: 0, fontWeight: W_UI, color: "var(--ink)", textDecoration: "none" }}>
+                  <RI name="link" size={16} />
+                  <span style={{ overflow: "hidden", textOverflow: "ellipsis", whiteSpace: "nowrap" }}>{linkLabel(item.link)}</span>
+                </a>
+              )}
+              <button onClick={() => setLinkEdit(true)} style={{ height: 30, padding: "0 11px", flex: "none", borderRadius: 999, border: "none", background: C.row, color: "var(--chip-ink)", fontFamily: FONT, fontSize: 12.5, cursor: "pointer" }}>
+                {item.link ? "Edit" : "Add"}
+              </button>
+            </span>
+          </div>
           {fact("Type", kindLabel(item.kind))}
           {fact("Made for", item.viewport === "mobile" ? "Phone" : item.viewport === "tablet" ? "Tablet" : item.viewport === "square" ? "Logo" : "Desktop")}
           {fact("Added", day(item.createdAt))}
@@ -686,7 +707,44 @@ function Details({ item, wide }: { item: Item; wide: boolean }) {
           </button>
         </div>
       </div>
+      <AnimatePresence>{linkEdit && <LinkSheet key="link" item={item} onClose={() => setLinkEdit(false)} />}</AnimatePresence>
     </div>
+  );
+}
+
+/** "x.com/@name": the site and, where it's one, the account. */
+export function linkLabel(link: string) {
+  const host = hostOf(link);
+  try {
+    const first = new URL(link).pathname.split("/").filter(Boolean)[0];
+    if (first && /^(x\.com|twitter\.com|instagram\.com|dribbble\.com|behance\.net|threads\.net|tiktok\.com|youtube\.com|github\.com|codepen\.io|linkedin\.com)$/.test(host) && !/^(i|p|in|status|watch|shots|reel)$/.test(first))
+      return `${host} · ${first.startsWith("@") ? first : "@" + first}`;
+  } catch {
+    /* plain host */
+  }
+  return host;
+}
+
+function LinkSheet({ item, onClose }: { item: Item; onClose: () => void }) {
+  const [v, setV] = useState(item.link ?? "");
+  const [err, setErr] = useState<string | null>(null);
+  const save = () => {
+    if (!v.trim()) {
+      if (item.link) updateItem(item.id, { link: undefined });
+      return onClose();
+    }
+    const c = cleanLink(v);
+    if (!c) return setErr("That doesn't look like a link.");
+    updateItem(item.id, { link: c });
+    toast("Link saved", linkLabel(c), "ok");
+    onClose();
+  };
+  return (
+    <BottomSheet title={item.link ? "Edit link" : "Add a link"} text="Where you saw it. Optional." primary={{ label: "Save", tone: "dark", run: save }} onClose={onClose} z={470}>
+      <div style={{ marginTop: 18 }}>
+        <MdField label="Link" value={v} onChange={(x) => (setV(x), setErr(null))} error={err} hint={item.link ? "Empty it to remove the link" : "Like a post on X"} autoFocus />
+      </div>
+    </BottomSheet>
   );
 }
 

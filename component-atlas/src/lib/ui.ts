@@ -40,6 +40,10 @@ export interface Ui {
   /** The folder sheet: a new folder (taking a prompt with it), or renaming one; and "move to folder" for a prompt. */
   folderSheet: null | { edit?: string; move?: string };
   moveSheet: string | null;
+  /** components being moved to another warehouse */
+  roomMove: string[] | null;
+  /** "Build with Claude" for a component or a motion clip */
+  build: { item?: string; clip?: string } | null;
   /** Sounds or Motion (screen "clips"), the motion clip playing full screen, and the add/edit sheet. */
   clipKind: ClipKind;
   clipView: string | null;
@@ -55,7 +59,7 @@ const savedView = (): View => {
   }
 };
 
-let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null, promptFolder: null, folderSheet: null, moveSheet: null, clipKind: "motion", clipView: null, clipSheet: null };
+let ui: Ui = { screen: "home", roomId: null, focusId: null, search: false, sheet: null, fullId: null, view: savedView(), collection: null, collections: [], drawer: false, alert: null, menu: false, insights: false, kitId: null, kitSheet: null, promptId: null, promptSheet: null, promptFolder: null, folderSheet: null, moveSheet: null, roomMove: null, build: null, clipKind: "motion", clipView: null, clipSheet: null };
 
 const ls = new Set<() => void>();
 export function setUi(patch: Partial<Ui> | ((u: Ui) => Partial<Ui>)) {
@@ -109,7 +113,7 @@ export const startBuild = () => setUi({ sheet: { kind: "build" }, drawer: false,
 export const editRoom = (id: string) => setUi({ sheet: { kind: "build", edit: id }, drawer: false, search: false, fullId: null });
 
 /** True while something above the shelves owns the keyboard. */
-export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet || u.folderSheet || u.moveSheet || u.clipView || u.clipSheet);
+export const overlayOpen = (u: Ui = ui) => !!(u.search || u.sheet || u.fullId || u.drawer || u.alert || u.menu || u.insights || u.kitSheet || u.promptSheet || u.folderSheet || u.moveSheet || u.roomMove || u.build || u.clipView || u.clipSheet);
 
 export const showAlert = (alert: Alert) => setUi({ alert });
 export const closeAlert = () => setUi({ alert: null });

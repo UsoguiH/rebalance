@@ -243,6 +243,7 @@ export function prepareItem(partial: Draft, fileName?: string): { item: Item; so
     layout: partial.layout ?? (viewport === "square" ? "center" : kind === "html" ? "full" : guessLayout(code)),
     viewport,
     notes: partial.notes ?? "",
+    ...(partial.link ? { link: partial.link } : {}),
     favorite: partial.favorite ?? false,
     uses: partial.uses ?? 0,
     hash: hashFiles(files),
@@ -282,6 +283,24 @@ export function addItems(partials: Draft[], opts: { silent?: boolean; allowDupli
     .catch(saveFailed);
   if (!opts.silent) celebrate(before, state.items.length);
   return { added: fresh, duplicates };
+}
+
+/** Moving into a logo warehouse makes it a logo; moving a logo out gives it that warehouse's shape. */
+export function movePatch(item: Item, roomId: string): Partial<Item> {
+  const to = allRooms().map.get(roomId);
+  if (to?.viewport === "square" && item.viewport !== "square") return { room: roomId, viewport: "square", layout: "center" };
+  if (item.viewport === "square" && to && to.viewport !== "square") return { room: roomId, viewport: to.viewport };
+  return { room: roomId };
+}
+
+/** Move components to a warehouse; gives back what undoes it. */
+export function moveItems(ids: string[], roomId: string): () => void {
+  const before = state.items.filter((i) => ids.includes(i.id)).map((i) => ({ id: i.id, room: i.room, viewport: i.viewport, layout: i.layout }));
+  for (const b of before) {
+    const it = state.items.find((i) => i.id === b.id)!;
+    if (it.room !== roomId) updateItem(b.id, movePatch(it, roomId));
+  }
+  return () => before.forEach(({ id, ...was }) => updateItem(id, was));
 }
 
 export function updateItem(id: string, patch: Partial<Item>) {

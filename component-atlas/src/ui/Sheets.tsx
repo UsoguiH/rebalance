@@ -1,7 +1,8 @@
 import { RI } from "./reicon";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { AnimatePresence, motion, useDragControls, useIsPresent } from "framer-motion";
-import { addItems, addRoom, allRooms, updateRoom, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
+import { addItems, addRoom, allRooms, updateRoom, updateItem, findDuplicate, prepareItem, toast, useStore } from "../lib/store";
+import { cleanLink } from "../lib/clips";
 import { compileProblem } from "../lib/preview";
 import { connected, eachOnItsOwn, genericName, kindOf, prettyLabel, orderFiles, readDrop, readPicked, sizeLabel, splitPaste, type Picked } from "../lib/files";
 import { closeAlert, enterRoom, getUi, setUi, showAlert, useUi } from "../lib/ui";
@@ -169,6 +170,27 @@ const close = () => setUi({ sheet: null });
 const oops = (title: string, text: string) => showAlert({ tone: "error", title, text });
 const gap = <div style={{ height: 14 }} />;
 
+/** The optional "where you saw it" link: one field, the same on every way to add. */
+function useLinkField() {
+  const [link, setLink] = useState("");
+  const [err, setErr] = useState<string | null>(null);
+  /** undefined: no link; false: not a link (the field says so); else the clean link */
+  const read = (): string | undefined | false => {
+    if (!link.trim()) return undefined;
+    const c = cleanLink(link);
+    if (!c) setErr("That doesn't look like a link.");
+    return c ?? false;
+  };
+  const field = (
+    <>
+      {gap}
+      <MdField label="Link (optional)" value={link} onChange={(v) => (setLink(v), setErr(null))} error={err} hint="Where you saw it, like a post on X" />
+    </>
+  );
+  return { read, field };
+}
+const keepLink = (items: { id: string }[], link: string | undefined) => link && items.forEach((i) => updateItem(i.id, { link }));
+
 // ---------- new warehouse ----------
 function BuildSheet({ edit }: { edit?: string }) {
   const editing = edit ? allRooms().map.get(edit) : undefined;
@@ -237,6 +259,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
   const [files, setFiles] = useState<SourceFile[]>([]); // several files: shown as a list instead of the box
   const [together, setTogether] = useState(true);
   const [name, setName] = useState("");
+  const src = useLinkField();
   const [tried, setTried] = useState(false);
   const [dupe, setDupe] = useState<string | null>(null);
   const [over, setOver] = useState(false);
@@ -348,10 +371,13 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 
   const submitVideo = async () => {
     if (!video || !videoRoom || busy) return;
+    const link = src.read();
+    if (link === false) return;
     setBusy(true);
     try {
       const { added } = await addVideos([video], videoRoom, [name]);
       if (!added.length) return;
+      keepLink(added, link);
       toast(`${added[0].name} added`, "Video", "ok");
       enterRoom(videoRoom, added[0].id);
     } catch {
@@ -363,10 +389,13 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
 
   const submitPictures = async () => {
     if (!pics.length || !videoRoom || busy) return;
+    const link = src.read();
+    if (link === false) return;
     setBusy(true);
     try {
       const { added } = await addImages(pics, videoRoom, pics.length === 1 ? [name] : [], picWeb);
       if (!added.length) return;
+      keepLink(added, link);
       toast(added.length === 1 ? `${added[0].name} added` : `${added.length} pictures added`, added.length === 1 ? "Picture" : undefined, "ok");
       enterRoom(videoRoom, added.length === 1 ? added[0].id : undefined);
     } catch {
@@ -381,14 +410,16 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
     if (video) return void submitVideo();
     setTried(true);
     if (empty || !room) return;
+    const link = src.read();
+    if (link === false) return;
     if (separate) {
-      const { added, duplicates } = addItems(scripts.map((f) => ({ files: f, room })));
+      const { added, duplicates } = addItems(scripts.map((f) => ({ files: f, room, link })));
       if (!added.length) return setDupe(duplicates ? "this library" : null);
       toast(`${added.length} components added`, duplicates ? `${duplicates} were already saved` : undefined, "ok");
       return enterRoom(room);
     }
     if (codeProblem(current)) return;
-    const { added, duplicates } = addItems([{ files: current, kind: kindOf(current), name: name.trim() || autoName, room }]);
+    const { added, duplicates } = addItems([{ files: current, kind: kindOf(current), name: name.trim() || autoName, room, link }]);
     if (!added.length) {
       if (duplicates) setDupe(allRooms().map.get(findDuplicate(multi ? files : code.replace(/\r\n/g, "\n"))?.room ?? "")?.name ?? "another warehouse");
       return;
@@ -473,6 +504,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
             <MdField label="Name" value={name} onChange={setName} hint={`Leave empty to use “${pics[0].name}”`} />
           </>
         )}
+        {src.field}
       </BottomSheet>
     );
 
@@ -521,6 +553,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
         </div>
         {gap}
         <MdField label="Name" value={name} onChange={setName} hint={`Leave empty to use “${video.name}”`} />
+        {src.field}
       </BottomSheet>
     );
 
@@ -644,6 +677,7 @@ function AddSheet({ room: preset, code: presetCode }: { room?: string; code?: st
           <MdField label="Name" value={name} onChange={setName} hint={autoName ? `Leave empty to use “${autoName}”` : "You can leave this empty"} />
         </>
       )}
+      {(multi || editing || !!code) && src.field}
     </BottomSheet>
   );
 }
@@ -748,6 +782,7 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
   const [busy, setBusy] = useState(false);
   const [tried, setTried] = useState(false);
   const [name, setName] = useState(""); // one logo: its name; empty keeps the file's name
+  const src = useLinkField();
   const pick = useRef<HTMLInputElement>(null);
 
   const take = async (files: (File | Blob)[]) => {
@@ -782,7 +817,9 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
   const submit = () => {
     setTried(true);
     if (!logos.length) return;
-    const { added, duplicates } = addItems(logos.map((l) => ({ files: l.files, kind: "html" as const, name: (logos.length === 1 && name.trim() ? name : l.name).trim() || "Logo", room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
+    const link = src.read();
+    if (link === false) return;
+    const { added, duplicates } = addItems(logos.map((l) => ({ link, files: l.files, kind: "html" as const, name: (logos.length === 1 && name.trim() ? name : l.name).trim() || "Logo", room, viewport: "square" as const, layout: "center" as const, tags: [l.format] })));
     if (!added.length) return oops("Already saved", logos.length > 1 ? "These logos are already in your atlas." : "This logo is already in your atlas.");
     toast(added.length === 1 ? `${added[0].name} added` : `${added.length} logos added`, duplicates ? `${duplicates} were already saved` : undefined, "ok");
     enterRoom(room, added.length === 1 ? added[0].id : undefined);
@@ -866,6 +903,7 @@ function LogoSheet({ room, code: presetCode }: { room: string; code?: string }) 
           <MdField label="Name" value={name} onChange={setName} hint={logos[0] ? `Leave empty to use “${logos[0].name}”` : "You can leave this empty"} />
         </>
       )}
+      {logos.length > 0 && src.field}
       <input
         ref={pick}
         type="file"

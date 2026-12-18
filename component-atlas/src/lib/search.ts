@@ -54,7 +54,7 @@ function idx(item: Item, roomName: string): Indexed {
       words: name.split(/[\s\-_/]+/).filter(Boolean),
       tags: item.tags,
       room: roomName.toLowerCase(),
-      notes: item.notes.toLowerCase(),
+      notes: (item.notes + " " + (item.link ?? "")).toLowerCase(),
       code: item.words,
       stamp: item.updatedAt,
     };

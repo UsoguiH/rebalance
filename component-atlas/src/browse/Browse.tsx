@@ -1503,11 +1503,16 @@ function CardMenu({
               { label: "Download", icon: "download", run: () => downloadLogoItem(it) },
             ]
           : isMediaItem(it)
-            ? [{ label: isImageItem(it) ? "Download picture" : "Download video", icon: "download", run: () => copyCode(it) }]
+            ? [
+                { label: isImageItem(it) ? "Download picture" : "Download video", icon: "download", run: () => copyCode(it) },
+                { label: "Build with Claude", icon: "claude", run: () => setUi({ build: { item: it.id } }) },
+              ]
             : [
                 { label: "Copy code", icon: "copy", run: () => copyCode(it) },
                 { label: "Copy for Claude", icon: "claude", run: () => copyForClaude(it) },
               ]),
+        { label: "Move to warehouse", icon: "folder", run: () => setUi({ roomMove: [it.id] }) },
+        ...(it.link ? [{ label: "Open link", icon: "enter", run: () => void window.open(it.link, "_blank", "noopener,noreferrer") }] : []),
         {
           label: it.favorite ? "Unsave" : "Save",
           icon: "star",
