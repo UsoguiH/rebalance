@@ -474,63 +474,41 @@ function TopBar({
             </button>
           }
         </div>
-        <IconBtn label="Menu" name="menu" onClick={() => setUi({ menu: true })} />
-        <motion.button
-          whileTap={{ scale: 0.96 }}
-          onClick={onAdd}
-          style={{
-            height: 40,
-            padding: "0 16px 0 12px",
-            borderRadius: 999,
-            border: "none",
-            background: "var(--inv)",
-            color: "var(--on-inv)",
-            display: "flex",
-            alignItems: "center",
-            gap: 6,
-            fontFamily: FONT,
-            fontSize: 15,
-            fontWeight: W_UI,
-            cursor: "pointer",
-          }}
-        >
-          <Ico name="plus" size={18} color="var(--on-inv)" />
-          Add
-        </motion.button>
+        {/* Menu and Add as one joined pair, like the Claude app's top-right buttons: 48 × 47 each, 2 px
+            apart, fully round on the outside and 7 px round where they meet */}
+        <div role="group" aria-label="Menu and Add" style={{ display: "flex", gap: 2, flex: "none" }}>
+          <PairBtn side="left" label="Menu" icon="menu" onClick={() => setUi({ menu: true })} />
+          <PairBtn side="right" label="Add" icon="add" onClick={onAdd} />
+        </div>
       </div>
     </div>
   );
 }
 
-function IconBtn({
-  name,
-  label,
-  onClick,
-  active,
-}: {
-  name: string;
-  label: string;
-  onClick: () => void;
-  active?: boolean;
-}) {
+function PairBtn({ side, label, icon, onClick }: { side: "left" | "right"; label: string; icon: string; onClick: () => void }) {
   return (
-    <button
+    <motion.button
+      type="button"
       aria-label={label}
       title={label}
       onClick={onClick}
+      whileTap={{ scale: 0.94 }}
+      transition={{ type: "spring", stiffness: 700, damping: 34 }}
       style={{
-        width: 40,
-        height: 40,
-        borderRadius: 999,
+        width: 48,
+        height: 47,
+        padding: 0,
         border: "none",
-        background: active ? "var(--inv)" : "transparent",
+        borderRadius: side === "left" ? "23.5px 7px 7px 23.5px" : "7px 23.5px 23.5px 7px",
+        background: "var(--cgroup)",
+        color: "var(--cgroup-ink)",
         display: "grid",
         placeItems: "center",
         cursor: "pointer",
       }}
     >
-      <Ico name={name} size={20} color={active ? "var(--on-inv)" : "var(--ink)"} />
-    </button>
+      <RI name={icon} size={26} />
+    </motion.button>
   );
 }
 
