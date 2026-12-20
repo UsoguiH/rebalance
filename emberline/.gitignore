@@ -1,0 +1,8 @@
+node_modules/
+build/
+.DS_Store
+*.log
+tools/*.webp
+__pycache__/
+.env
+.env.*

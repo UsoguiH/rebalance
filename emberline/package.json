@@ -1,0 +1,20 @@
+{
+  "name": "emberline",
+  "version": "1.0.0",
+  "private": true,
+  "description": "Emberline: a scroll-driven studio site with an Ask AI assistant",
+  "engines": {
+    "node": ">=20"
+  },
+  "scripts": {
+    "start": "node tools/serve.cjs",
+    "build": "node tools/bundle.cjs",
+    "build:phone": "node tools/bundle.cjs build/Emberline-phone.html --only=mobile",
+    "test": "node tests/scroll.cjs",
+    "export:web": "node tools/export.cjs http://127.0.0.1:8080/ build/web.mp4",
+    "export:mobile": "node tools/export.cjs http://127.0.0.1:8080/ build/mobile.mp4 --mobile"
+  },
+  "devDependencies": {
+    "playwright": "^1.56.1"
+  }
+}

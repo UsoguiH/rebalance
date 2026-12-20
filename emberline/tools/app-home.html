@@ -1,0 +1,104 @@
+<!DOCTYPE html>
+<!-- The Emberline client app home screen shown in the phone at the end of the transition.
+     Render it with: node tools/app-home.cjs  (writes site/art/app-home.png at 1170 x 2532).
+     The handset draws the status bar, camera island and home indicator over it. -->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Emberline app home</title>
+<style>
+@font-face{font-family:Geist;src:url(../site/art/geist.woff2) format("woff2");font-weight:100 900}
+*{box-sizing:border-box;margin:0}
+html,body{width:390px;height:844px;overflow:hidden}
+body{font:15px/1.35 Geist,Arial,sans-serif;color:#fff6ef;letter-spacing:-.01em;
+  background:radial-gradient(120% 60% at 50% -10%,#4a1d0e 0%,#1d1210 48%,#120d0c 100%)}
+main{padding:62px 18px 0}
+header{display:flex;align-items:center;gap:12px}
+.avatar{width:44px;height:44px;border-radius:50%;display:grid;place-items:center;font-weight:600;font-size:17px;color:#2a0f04;
+  background:linear-gradient(140deg,#ffd2a8,#ff7a36)}
+.hello small{display:block;font-size:13px;color:#c9b3a6}
+.hello strong{font-size:19px;font-weight:600;letter-spacing:-.02em}
+.bell{margin-left:auto;width:42px;height:42px;border-radius:50%;display:grid;place-items:center;background:#ffffff12;border:1px solid #ffffff1c;position:relative}
+.bell:after{content:"";position:absolute;top:10px;right:11px;width:8px;height:8px;border-radius:50%;background:#ff6a2a;box-shadow:0 0 0 2px #1d1210}
+svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:1.8;stroke-linecap:round;stroke-linejoin:round}
+.project{margin-top:22px;border-radius:26px;padding:20px;color:#2a0f04;position:relative;overflow:hidden;
+  background:linear-gradient(150deg,#ffb36b 0%,#ff7432 45%,#f2531c 100%);box-shadow:0 18px 40px #ff5a1f40}
+.project:before{content:"";position:absolute;right:-60px;top:-70px;width:220px;height:220px;border-radius:50%;background:#ffffff22}
+.tag{display:inline-block;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px;background:#2a0f0414}
+.project h2{margin-top:12px;font-size:27px;font-weight:650;letter-spacing:-.03em}
+.project p{font-size:14px;opacity:.8;margin-top:2px}
+.ring{position:absolute;right:20px;top:22px;width:86px;height:86px}
+.ring svg{width:86px;height:86px;transform:rotate(-90deg)}
+.ring circle{fill:none;stroke-width:8}
+.ring b{position:absolute;inset:0;display:grid;place-items:center;font-size:21px;font-weight:650}
+.steps{display:flex;gap:6px;margin-top:18px}
+.steps i{flex:1;height:6px;border-radius:3px;background:#2a0f0426}
+.steps i.on{background:#2a0f04}
+.meta{display:flex;justify-content:space-between;margin-top:9px;font-size:12.5px;font-weight:600;opacity:.85}
+h3{margin:24px 2px 10px;font-size:16px;font-weight:600;display:flex;justify-content:space-between}
+h3 span{font-weight:500;font-size:13px;color:#ff9a62}
+.row{display:flex;align-items:center;gap:12px;padding:13px 14px;border-radius:18px;background:#ffffff0d;border:1px solid #ffffff14}
+.row+.row{margin-top:8px}
+.icon{width:40px;height:40px;border-radius:12px;display:grid;place-items:center;flex:none}
+.row b{display:block;font-weight:600;font-size:15px}
+.row small{color:#c9b3a6;font-size:13px}
+.pill{margin-left:auto;font-size:12px;font-weight:600;padding:5px 10px;border-radius:99px}
+.work{display:flex;gap:10px}
+.tile{flex:1;border-radius:20px;padding:10px 10px 12px;border:1px solid #ffffff14}
+.tile img{display:block;width:100%;aspect-ratio:1;object-fit:contain}
+.tile b{display:block;font-size:12.5px;font-weight:600;margin-top:4px}
+.tile small{font-size:11.5px;color:#c9b3a6}
+nav{position:absolute;left:18px;right:18px;bottom:30px;height:66px;border-radius:33px;display:flex;align-items:center;justify-content:space-around;
+  background:#2a1d19e6;border:1px solid #ffffff1a;box-shadow:0 12px 30px #0008}
+nav a{display:grid;place-items:center;gap:3px;font-size:10.5px;color:#bfa99c;text-decoration:none}
+nav a.on{color:#ff8a4c}
+nav svg{width:22px;height:22px}
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <div class="avatar">S</div>
+    <div class="hello"><small>Good evening</small><strong>Sara</strong></div>
+    <div class="bell"><svg viewBox="0 0 24 24"><path d="M6 16V11a6 6 0 1 1 12 0v5l1.5 2h-15ZM10 20.5a2.2 2.2 0 0 0 4 0"/></svg></div>
+  </header>
+
+  <section class="project">
+    <span class="tag">Mobile app · Design sprint</span>
+    <h2>Ember Pay</h2>
+    <p>Payments app for small shops</p>
+    <div class="ring">
+      <svg viewBox="0 0 86 86"><circle cx="43" cy="43" r="37" stroke="#2a0f0422"/><circle cx="43" cy="43" r="37" stroke="#2a0f04" stroke-dasharray="167 233"/></svg>
+      <b>72%</b>
+    </div>
+    <div class="steps"><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i class="on"></i><i></i><i></i><i></i></div>
+    <div class="meta"><span>Week 5 of 8</span><span>Launch Mar 14</span></div>
+  </section>
+
+  <h3>Up next <span>See all</span></h3>
+  <div class="row">
+    <div class="icon" style="background:#ff6a2a26;color:#ff9a62"><svg viewBox="0 0 24 24"><rect x="3.5" y="5" width="17" height="15" rx="3"/><path d="M3.5 10h17M8 3v4M16 3v4"/></svg></div>
+    <div><b>Prototype review</b><small>Thursday · 2:00 PM</small></div>
+    <span class="pill" style="background:#ffffff14;color:#fff6ef">Join</span>
+  </div>
+  <div class="row">
+    <div class="icon" style="background:#b67eff26;color:#cfa6ff"><svg viewBox="0 0 24 24"><path d="M12 3l2.6 5.3 5.9.9-4.3 4.1 1 5.8L12 16.4 6.8 19.1l1-5.8L3.5 9.2l5.9-.9Z"/></svg></div>
+    <div><b>Brand guidelines</b><small>Ready for your feedback</small></div>
+    <span class="pill" style="background:#ff6a2a;color:#2a0f04">New</span>
+  </div>
+
+  <h3>Latest designs <span>Open board</span></h3>
+  <div class="work">
+    <div class="tile" style="background:linear-gradient(160deg,#ff7c3926,#ff7c3908)"><img src="../site/art/service-product.webp" alt=""><b>Onboarding</b><small>12 screens</small></div>
+    <div class="tile" style="background:linear-gradient(160deg,#b67eff26,#b67eff08)"><img src="../site/art/service-branding.webp" alt=""><b>Logo system</b><small>4 options</small></div>
+    <div class="tile" style="background:linear-gradient(160deg,#4991ff26,#4991ff08)"><img src="../site/art/service-website.webp" alt=""><b>Landing page</b><small>Desktop</small></div>
+  </div>
+</main>
+<nav>
+  <a class="on"><svg viewBox="0 0 24 24"><path d="M4 11 12 4l8 7v8.5a1.5 1.5 0 0 1-1.5 1.5H15v-6H9v6H5.5A1.5 1.5 0 0 1 4 19.5Z"/></svg>Home</a>
+  <a><svg viewBox="0 0 24 24"><rect x="3.5" y="4" width="7" height="7" rx="2"/><rect x="13.5" y="4" width="7" height="7" rx="2"/><rect x="3.5" y="14" width="7" height="7" rx="2"/><rect x="13.5" y="14" width="7" height="7" rx="2"/></svg>Projects</a>
+  <a><svg viewBox="0 0 24 24"><path d="M5 5h14a1.5 1.5 0 0 1 1.5 1.5v9A1.5 1.5 0 0 1 19 17h-8l-5 4v-4H5a1.5 1.5 0 0 1-1.5-1.5v-9A1.5 1.5 0 0 1 5 5Z"/></svg>Messages</a>
+  <a><svg viewBox="0 0 24 24"><circle cx="12" cy="8.5" r="4"/><path d="M4.5 20.5a7.5 7.5 0 0 1 15 0"/></svg>Profile</a>
+</nav>
+</body>
+</html>
