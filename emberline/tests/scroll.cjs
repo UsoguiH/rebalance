@@ -37,7 +37,7 @@ try{
       previous=frame;
     }
     await page.evaluate(()=>scrollTo(0,document.documentElement.scrollHeight));await page.waitForTimeout(700);
-    assert.equal(await page.evaluate(()=>transition.frame),305);
+    assert.equal(await page.evaluate(()=>transition.frame),359);
     await page.evaluate(()=>scrollTo(0,0));await page.waitForTimeout(700);
     assert.equal(await page.evaluate(()=>transition.frame),0);
     assert.deepEqual(errors,[]);

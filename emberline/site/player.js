@@ -66,12 +66,11 @@
       load(assets('art/lines.gz')),
       document.fonts.load('43px Geist'),
       launch?AppLaunch.load(assets):null,
-      Finale.load(assets),
       ...names.map(async name=>{
         const im=new Image();im.src=assets('art/'+name+'.webp');await im.decode();images[name]=im;
       })
     ]);
-    motion.timing=motion.timing.slice(0,frames);
+    if(motion.timing.length!==frames)throw Error('Timeline length mismatch');
     let points=new Uint8Array(buffer);
     if(points[0]===31&&points[1]===139){
       const stream=new Blob([buffer]).stream().pipeThrough(new DecompressionStream('gzip'));

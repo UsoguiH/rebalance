@@ -16,10 +16,10 @@ const Portrait=(()=>{
     type(title,'Book a call',-81.5,461.5,18,84,'#17100d',-.48);
     ask(title,5,431,154,49);
     for(const [x,v,subtitle] of [[-135,'6','core services'],[0,'1','idea to launch'],[135,'48h','update cycle']]){
-      type(title,v,x,765,28,null,'#e7e9ff',-1.2);
-      type(title,subtitle,x,792,15.6,null,'#c4c6df',-.44);
+      type(title,v,x,765,28,null,'#fff1e7',-1.2);
+      type(title,subtitle,x,792,15.6,null,'#dfcfc4',-.44);
     }
-    for(const x of [-66,66])box(title,x,741,1,58,0,'#4d5aba69');
+    for(const x of [-66,66])box(title,x,741,1,58,0,'#ba764d69');
     const bar=surface(width,Math.round(120*scale));
     bar.translate(width/2,0);bar.scale(scale,scale);
     type(bar,'Work',-167,61.5,17.3,40,cream,-.45);
@@ -63,7 +63,7 @@ const Portrait=(()=>{
         const s=.424+.156*t;
         return [s,221*t,960];
       }
-      const [cx,top,w]=Handset.geometry(Math.min(frame,Finale.FROM),k,p,motion);
+      const [cx,top,w]=Handset.geometry(frame,k,p,motion);
       const target=AppLaunch.sample([[135,362],[138,356],[147,330],[155,315],[162,311],[170,316],[180,334],[193,389],[211,422],[229,433],[232,433],[297,384]],frame)[0];
       const center=504+31*ease((frame-252)/45);
       const s=target/w;
@@ -72,12 +72,12 @@ const Portrait=(()=>{
       return [s,221+(offset-221)*blend,cx];
     }
     function device(frame,k,p,z){
-      if(!p.points||frame>=Finale.FROM+12)return;
+      if(!p.points&&k<82)return;
       const [s,y,cx]=camera(frame,k,p);
       main.save();
       if(p.points){
         packed.fill(0xff000000);
-        circuitry(p.points,data.data,Finale.strokes(frame));
+        circuitry(p.points,data.data);
         wire.putImageData(data,0,0);
         wire.globalCompositeOperation='destination-in';wire.fillStyle=shade;wire.fillRect(0,0,1920,1008);
         wire.globalCompositeOperation='source-over';
@@ -93,35 +93,16 @@ const Portrait=(()=>{
         main.drawImage(wire.canvas,-cx*s,y+start,1920*s,1008*s);
         main.restore();
       }
+      main.translate(-cx*s,y);main.scale(s,s);phone(main,k,p,frame);
       main.restore();
     }
-    const held=surface(width,height);
-    const ink=surface(width,Math.round(120*scale));
-    ink.filter='invert(1)';ink.drawImage(bar.canvas,0,0);
     return function render(frame,k,p,z){
       main.setTransform(scale,0,0,scale,width/2,0);
       main.drawImage(ctx.canvas,-384,0,768,1008);
       copy(p,z);
       device(frame,k,p,z);
-      Finale.scene(main,frame,true);
-      if(frame>=252){
-        // The dark page shrinks into a card on the light page, as on the web.
-        const s=Finale.narrow(frame),cy=Finale.CY,band=Finale.band(frame);
-        held.drawImage(main.canvas,0,0);
-        main.setTransform(1,0,0,1,0,0);
-        const g=main.createLinearGradient(0,0,0,height);
-        g.addColorStop(0,'#f4f4f4');g.addColorStop(.68,'#f4f4f4');g.addColorStop(1,'#e2e2e3');
-        main.fillStyle=g;main.fillRect(0,0,width,height);
-        if(band>0){main.fillStyle='#090a0d';main.fillRect(0,0,width,band*scale)}
-        main.save();
-        const x=width/2*(1-s),y=cy*scale*(1-s);
-        main.beginPath();main.roundRect(x,y,width*s,height*s,10);main.clip();
-        main.setTransform(s,0,0,s,x,y);main.drawImage(held.canvas,0,0);
-        main.restore();
-        main.setTransform(scale,0,0,scale,width/2,0);
-      }
-      main.globalAlpha=clamp(1-ease((frame-174)/22)+ease((frame-283)/7));
-      main.drawImage(frame>=288?ink.canvas:bar.canvas,-384,0,768,120);
+      main.globalAlpha=1-ease((frame-174)/22)+ease((frame-266)/28);
+      main.drawImage(bar.canvas,-384,0,768,120);
       main.globalAlpha=1;
     };
   }

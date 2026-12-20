@@ -23,8 +23,8 @@ const Hero = (() => {
     ctx.fillText(txt,(m.actualBoundingBoxLeft-m.actualBoundingBoxRight)/2,0);
     ctx.restore();
   }
-  function nav(ctx,idle=false,blue=true,light=false) {
-    const white=light?'#1d1e22':'#fffdfb';
+  function nav(ctx,idle=false,blue=false) {
+    const white='#fffdfb';
     for(const [name,x,w,arrow] of [
       ['Work',273,38,324],['Services',392,62,468],['Industries',535,71,619],
       ['AI Startups',686,82],['Pricing',1078,49,1141],['Resources',1232,71,1322],
@@ -36,39 +36,39 @@ const Hero = (() => {
         ctx.moveTo(arrow-3.4,27);ctx.lineTo(arrow,30.45);ctx.lineTo(arrow+3.4,27);ctx.stroke();
       }
     }
-    box(ctx,774,18.5,68.2,20,11,light?'#e2e4ff':blue?'#232549':'rgba(32,82,255,.2)');
-    type(ctx,'15% OFF',807.7,33,13.4,52,light?'#4b50e8':blue?'#b9bdff':'#889bff',-.15);
+    box(ctx,774,18.5,68.2,20,11,blue?'#232549':'rgba(255,93,32,.2)');
+    type(ctx,'15% OFF',807.7,33,13.4,52,blue?'#b9bdff':'#ffb088',-.15);
     ctx.fillStyle=white;
     // Emberline mark: a sun rising over the horizon line.
     ctx.fill(new Path2D('M949 28A11 11 0 0 1 971 28ZM944 31.6H976V35H944ZM952 38H968V41.4H952Z'));
     if(idle)return;
     // The stationary arrow in the capture is part of the recorded composition.
     const ptr=new Path2D('M95.7 90.5Q95.8 89.2 97.1 90.1L106.9 99.1Q108 100 106.5 100.4L102.7 100.7L105.3 106.3L102.7 107.7L100 102.2L97.1 105.1Q95.7 106.1 95.7 104.8Z');
-    ctx.strokeStyle=light?'#ffffff':'#d4d7e2';ctx.lineWidth=1.1;ctx.fillStyle=light?'#111111':'#080a11';ctx.fill(ptr);ctx.stroke(ptr);
+    ctx.strokeStyle='#e2d7d4';ctx.lineWidth=1.1;ctx.fillStyle='#110b08';ctx.fill(ptr);ctx.stroke(ptr);
   }
   function ask(ctx,x,y,w,h) {
     ctx.save();ctx.translate(x,y);ctx.scale(w/171,h/48);
     const shine=ctx.createLinearGradient(0,40,168,0);
-    for(const [stop,color] of [[0,'#cfdcff'],[.13,'#285aff'],[.23,'#ccd5ff'],[.45,'#6c6cff'],[.70,'#1943de'],[.88,'#dbe4ff'],[1,'#4155f8']])shine.addColorStop(stop,color);
-    ctx.shadowColor='#2452ff77';ctx.shadowBlur=21;ctx.shadowOffsetY=8;
+    for(const [stop,color] of [[0,'#ffdacf'],[.13,'#ff6228'],[.23,'#ffddcc'],[.45,'#ffb56c'],[.70,'#de5119'],[.88,'#ffe4db'],[1,'#f88841']])shine.addColorStop(stop,color);
+    ctx.shadowColor='#ff632477';ctx.shadowBlur=21;ctx.shadowOffsetY=8;
     box(ctx,0,0,171,48,24,shine);ctx.shadowColor='transparent';
     box(ctx,4.1,4.1,162.8,39.8,20,'#0a0604');
     ctx.restore();
     // Keep the glass circular even on the smaller corner button.
     const size=Math.min(h*.675,w*.213);
     Orb.mark(ctx,x+w*.322,y+h*.5,size);
-    type(ctx,'Ask AI',x+w*.63,y+h*.615,Math.min(18.5,w*.12),w*.314,'#f5f5ff',-.42);
+    type(ctx,'Ask AI',x+w*.63,y+h*.615,Math.min(18.5,w*.12),w*.314,'#fffaf5',-.42);
   }
-  function copy(ctx,idle=false,blue=true) {
+  function copy(ctx,idle=false,blue=false) {
     type(ctx,'We design and build digital products.',960,384.5,43,null,'#fffdfb',-1.7);
     box(ctx,781,423.5,178,48.7,25,'#fffdfb');
-    type(ctx,'Book a call',870,453.4,17.7,81,'#0d0f17',-.48);
+    type(ctx,'Book a call',870,453.4,17.7,81,'#17100d',-.48);
     if(!idle)ask(ctx,967.8,424,171,48);
     for(const [x,stat,text] of [[754,'6','core services'],[953,'1','team, idea to launch'],[1159,'48h','design update cycle']]){
-      type(ctx,stat,x,779,25,null,blue?'#f2f3ff':'#e2e3ff',-1.1);
+      type(ctx,stat,x,779,25,null,blue?'#f2f3ff':'#ffefe2',-1.1);
       type(ctx,text,x,806,15.2,null,blue?'#acafd3':'#cab6a6',-.1);
     }
-    for(const x of [857,1048])box(ctx,x,754,1.15,60,0,blue?'#9aabf43b':'#424ea766');
+    for(const x of [857,1048])box(ctx,x,754,1.15,60,0,blue?'#9aabf43b':'#a7694266');
   }
   function curve(quarterPixels) {
     // Subpixel Catmull-Rom reconstruction across 121 measured control points.
@@ -117,11 +117,10 @@ const Hero = (() => {
     return c.canvas;
   }
   function make(canvas, motion, assets, strokes, portrait=false) {
+    assets.sky=amber(assets.sky);assets.light=amber(assets.light);
     const ctx=surface(W,H,{alpha:false,willReadFrequently:true});
     const main=canvas.getContext('2d',{alpha:false,willReadFrequently:true});
     const header=surface(W,132);nav(header);
-    const inked=surface(W,132);nav(inked,false,true,true);
-    const page=surface(W,H);
     const content=surface(W,850);copy(content);
     const levels=motion.bands;
     const colors=surface(W,levels.length,{willReadFrequently:true});
@@ -142,7 +141,7 @@ const Hero = (() => {
       const u=(p.frame%10)*120,v=Math.floor(p.frame/10)*levels.length;
       colors.drawImage(assets.light,u+.5,v,119,levels.length,0,0,W,levels.length);
       const rgb=new Uint32Array(colors.getImageData(0,0,W,levels.length).data.buffer);
-      const sky=0xff110a07;
+      const sky=0xff141419;
       for(let x=0;x<W;x++){
         const lip=z[x];
         const lower=Math.min(H,Math.ceil(lip+190)), upper=Math.max(0,Math.ceil(lip-318));
@@ -161,12 +160,12 @@ const Hero = (() => {
         }
       }
     }
-    function circuitry([start,length],buffer,gain=1){
+    function circuitry([start,length],buffer){
       // Delta-coded scan lines carry opacity only. Accumulate the thin
       // blueprint strokes over the sky, preserving the glow through them.
       let pixel=-1;
       for(let n=start,end=start+length;n<end;){
-        let jump=strokes[n++];const strength=strokes[n++]*gain;
+        let jump=strokes[n++];const strength=strokes[n++];
         if(jump===255)jump=strokes[n++]|(strokes[n++]<<8)|(strokes[n++]<<16);
         pixel+=jump+1;
         const i=pixel<<2;
@@ -188,7 +187,7 @@ const Hero = (() => {
       ctx.drawImage(content.canvas,0,714,W,130,0,714+d,W,130);
       ctx.restore();
     }
-    const phone=null;
+    const phone=Handset.make(motion);
     const vertical=portrait && Portrait.create({main,ctx,surface,box,type,ask,circuitry,motion,phone});
     const plane = ctx.createImageData(W,H);
     const packed = new Uint32Array(plane.data.buffer);
@@ -197,48 +196,33 @@ const Hero = (() => {
       const k=motion.timing[frame];
       // The phone clock keeps advancing even during a held or duplicated
       // wave pose. After the pullback, the store settles on one frame.
-      const key=frame<126 ? frame : frame<138 ? 'wave'+k : frame;
+      const key=frame<Glow.end ? frame : frame<138 ? 'wave'+k : Math.min(frame,motion.pullback[1]);
       if(prev===key)return;
-      const p=motion.poses[k],z=height.get(k);prev=key;
+      const p=motion.poses[k],z=Glow.profile(frame,height.get(k),portrait);prev=key;
       if(k<=78){
-        packed.fill(0xff110a07);
+        packed.fill(0xff13151c);
         light(p,z,packed);
-        if(!portrait && p.points)circuitry(p.points,plane.data,Finale.strokes(frame));
+        if(!portrait && p.points)circuitry(p.points,plane.data);
         ctx.putImageData(plane,0,0);
       }else{
         background(p);
         if(z||p.points){
           const image=ctx.getImageData(0,0,W,H);
           if(z)light(p,z,new Uint32Array(image.data.buffer));
-          if(!portrait && p.points)circuitry(p.points,image.data,Finale.strokes(frame));
+          if(!portrait && p.points)circuitry(p.points,image.data);
           ctx.putImageData(image,0,0);
         }
       }
+      Glow.paint(ctx,z,frame,portrait);
       if(portrait)return vertical(frame,k,p,z);
       hero(p,z);
-      Finale.scene(ctx,frame);
-      // The dark page shrinks into a card on the light page below the hero.
-      let out=ctx;
-      if(frame>=252){
-        const s=Finale.card(frame),cy=Finale.CY,band=Finale.band(frame);
-        const g=page.createLinearGradient(0,0,0,H);
-        g.addColorStop(0,'#f4f4f4');g.addColorStop(.68,'#f4f4f4');g.addColorStop(1,'#e2e2e3');
-        page.fillStyle=g;page.fillRect(0,0,W,H);
-        // The dark hero section above scrolls away behind the card.
-        if(band>0){page.fillStyle='#090a0d';page.fillRect(0,0,W,band)}
-        page.save();
-        page.beginPath();page.roundRect(960-960*s,cy-cy*s,W*s,H*s,6);page.clip();
-        page.setTransform(s,0,0,s,960*(1-s),cy*(1-s));
-        page.drawImage(ctx.canvas,0,0);
-        page.restore();
-        out=page;
+      phone(ctx,k,p,frame);
+      if(k>=162){
+        const y=[1003,993,983,974,965,955,949,944,940,937,934,931][k-162];
+        ask(ctx,22,y,127,58);
       }
-      out.drawImage(frame>=288?inked.canvas:header.canvas,0,0);
-      if(frame>=226){
-        const t=Math.min(1,(frame-226)/14),y=1003-72*(1-(1-t)**3);
-        ask(out,22,y,127,58);
-      }
-      main.drawImage(out.canvas,3.06,2.17,1913.85,1002.3,0,0,W,H);
+      ctx.drawImage(header.canvas,0,0);
+      main.drawImage(ctx.canvas,3.06,2.17,1913.85,1002.3,0,0,W,H);
     }
     return {draw};
   }
