@@ -13,10 +13,11 @@ const target=process.argv[3]||'build/transition.mp4';
     const ff=spawn('ffmpeg',['-y','-v','error','-f','image2pipe','-framerate','60','-vcodec','png','-i','-','-vf','scale=in_range=full:out_range=tv:out_color_matrix=bt709,format=yuv420p','-c:v','libx264','-crf',mobile?'15':'12','-preset','fast','-threads','3','-colorspace','bt709','-color_trc','bt709','-color_primaries','bt709','-movflags','+faststart','-an',target],{stdio:['pipe','inherit','inherit']});
     const result=once(ff,'close');
     let raw,prev=-1;
-    const timing=await page.evaluate(()=>fetch('motion.json').then(r=>r.json()).then(m=>m.timing));
+    const total=await page.evaluate(()=>window.transition.frames);
+    const timing=await page.evaluate(n=>fetch('motion.json').then(r=>r.json()).then(m=>m.timing.slice(0,n)),total);
     if(process.env.DUMPDIR)fs.mkdirSync(process.env.DUMPDIR,{recursive:true});
     for(let n=0;n<timing.length;n++){
-      if(n<126 || prev!==timing[n] || (n>=138 && n<=297)){
+      if(n<126 || prev!==timing[n] || n>=138){
         const data=await page.evaluate(i=>{
           window.transition.seek(i);
           return document.querySelector('#stage').toDataURL('image/png').split(',')[1];

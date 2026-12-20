@@ -13,7 +13,7 @@ import json, os, sys
 from PIL import Image
 
 START = 72          # frames before this are the live hero, drawn by idle.js
-FRAMES = 360
+FRAMES = 306
 LAYOUTS = {
     # name: (crop box in the stage's design pixels, output size, quality, stage rect)
     'web':    ((0, 0, 1920, 1008),  (1280, 672), 72, [0, 0, 1920, 1008]),

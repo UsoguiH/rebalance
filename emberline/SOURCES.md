@@ -2,7 +2,7 @@
 
 ## Brand
 
-Emberline, its sunset mark, the Ember Pay client app and all page copy are original to this project. The mark is drawn in code in `site/renderer.js`, `site/portrait.js` and `site/pin.js`, and in the favicon in `site/index.html`. The app screen is `tools/app-home.html`, rendered to `site/art/app-home.png`.
+Emberline, its sunset mark, the Ember Pay client app and all page copy are original to this project. The mark is drawn in code in `site/renderer.js`, `site/portrait.js` and `site/pin.js`, and in the favicon in `site/index.html`. The app screens are `tools/screens.html`, rendered to `site/art/screen-*.png`.
 
 ## Hero transition
 

@@ -1,6 +1,6 @@
 # Emberline
 
-Emberline is a design and build studio site. It is scroll driven. The hero has the animated orange wave and the Ask AI chat. Scrolling plays the transition frame by frame with the page, both ways: the wave rises, the wireframe phone appears, then the Ember Pay client app opens. Nothing plays on its own. Phones get the full-screen mobile layout, and wider screens get the web layout. The layout follows rotation.
+Emberline is a design and build studio site. It is scroll driven. The hero has the animated blue wave and the Ask AI chat. Scrolling plays the transition frame by frame with the page, both ways: the wave rises and turns into a wireframe phone, the first app screen fills in from the bottom, the screen switches to the running app, and the phone pulls back into a card on the light page. Nothing plays on its own. Phones get the full-screen mobile layout, and wider screens get the web layout. The layout follows rotation.
 
 The site is static HTML, CSS and JavaScript in `site/`, with no build step and no dependencies.
 
@@ -28,7 +28,7 @@ Upload the contents of `site/` to any static host, such as Vercel, Netlify, Clou
 
 Each visitor downloads only the frames of their layout. The frames download in film order as soon as the page opens. While the visitor reads the hero, the first part of the transition is already loading. Serve `seq/` with long cache headers, because the files only change when you regenerate them.
 
-These files are only needed to regenerate frames, so you can leave them out of a deployment: `art/lines.gz`, `art/light.webp`, `art/sky.webp`, `art/app-home.png` and `motion.json`.
+These files are only needed to regenerate frames, so you can leave them out of a deployment: `art/lines.gz`, `art/light.webp`, `art/sky.webp`, `art/app-home.png`, `art/screen-*.png` and `motion.json`.
 
 ## How the scroll works
 
@@ -45,9 +45,6 @@ The assistant uses local keyword matching and example prices. Booking, AI infere
 
 ## Change the transition
 
-This needs the sampled hero data, which is not in this repository: `site/art/lines.gz`, `site/art/light.webp`, `site/art/sky.webp` and `site/motion.json`. Copy them from the original project archive into `site/` first.
-
-
 The frames are rendered from the original canvas animation (`renderer.js`, `portrait.js`, `handset.js`, `launch.js` and the files they use). After you change the animation, regenerate the frames:
 
 ```sh
@@ -59,7 +56,7 @@ python3 tools/frames.py build/frames-web build/frames-mobile   # needs: pip inst
 
 `?manual&mobile` or `?manual&web` shows the live canvas animation, which is the version the exporter captures.
 
-The app screen at the end of the transition is `art/app-home.png`. It is rendered from `tools/app-home.html`: edit that page, then run `node tools/app-home.cjs` and regenerate the frames.
+The app screens in the transition are drawn by `site/finale.js` from the layers in `art/screen-*.png`. Those layers are rendered from `tools/screens.html`: edit that page, then run `node tools/screens.cjs` (with the local server running) and regenerate the frames. The film has 306 frames.
 
 ## Build and test
 

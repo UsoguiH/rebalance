@@ -8,7 +8,7 @@ From the project root run `npm start`. The links below use port 8080. To make th
 - [Mobile hero](http://127.0.0.1:8080/?mobile&hero) and [Web hero](http://127.0.0.1:8080/?web&hero) wait for a press on **Ask AI**. The button slides down and expands into the message field.
 - Swipe horizontally through the service illustrations or use the arrows. Select a service to expand it. **All services** restores the gallery at the same position. **Pricing** opens a plan comparison.
 - Tap the glowing character beside Emberline in the latest reply to switch between the two reactions. The white tab above the conversation expands to show **Clear** once a message is sent. Tap **Clear** to reset the conversation. Drag down on the tab, tap **Close**, or press Escape to collapse the chat. Reopen it to continue the conversation.
-- Select **Our work** and play the launch. The page scrolls through the transition: the orange wave reveals the phone, the Emberline mark plays inside the display, and the Ember Pay home screen fades in as the camera pulls back.
+- Select **Our work** and play the launch. The page scrolls through the transition: the blue wave becomes a wireframe phone, the first screen fills in, the app switches to the run screen, and the phone pulls back into a card on the light page.
 
 The assistant uses local demonstration replies and example pricing. It recognizes English and some Arabic keywords. Messages stay in memory on this page. No AI, booking, or feedback service is connected. The navigation and app screen in the hero film are part of the animation.
 
@@ -30,11 +30,11 @@ On the site, the transition follows the page scroll. `?manual&mobile` or `?manua
 
 ## Edit
 
-The widescreen stage measures 1920 × 1008. The portrait stage measures 1280 × 1680 with extra space on both sides to fill different display widths. Both run for 360 frames at 60 fps. Frame numbers start at zero.
+The widescreen stage measures 1920 × 1008. The portrait stage measures 1280 × 1680 with extra space on both sides to fill different display widths. Both run for 306 frames at 60 fps. Frame numbers start at zero.
 
-- `renderer.js` shades the moving wave in orange using sampled light profiles. It draws the hero, wireframe and phone. `motion.json` contains the motion tracks and wave contours. `art/lines.gz` holds the sparse wireframe strokes.
-- `handset.js` builds the reflective orange shell, masks the reveal and sets the camera position. The display begins its logo animation at frame 150. The pullback runs from frame 232 to 297.
-- `launch.js`, `tracks.js`, `pin.js` and `flip.js` animate the service objects and the projected Emberline mark. The final screen is `art/app-home.png`.
+- `renderer.js` shades the moving wave in blue using sampled light profiles and draws the hero. `motion.json` contains the motion tracks and wave contours. `art/lines.gz` holds the sparse wireframe strokes.
+- `finale.js` draws everything from frame 147: the wireframe phone, the fill sweep that reveals the first screen (166–210), the switch to the second screen (226–230), the teal shell, and the pullback into the card (252–304). Its timing curves were measured frame by frame from the reference.
+- `launch.js`, `tracks.js`, `pin.js` and `flip.js` animate the service objects and the projected Emberline mark.
 - `player.js` ties the page scroll to the frame number. `sequence.js` loads, decodes and draws the WebP frames.
 - `portrait.js` sets the mobile typography and camera framing and aligns the moving phone shell with its wireframe.
 

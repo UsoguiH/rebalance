@@ -3,7 +3,7 @@
  * Nothing plays by itself.
  *
  * sequence-data.js (window.sequence) lists, for each layout, the image used by
- * each of the 360 film frames (held frames reuse an image) and the rectangle of
+ * each of the 306 film frames (held frames reuse an image) and the rectangle of
  * the stage the image covers. Mobile images keep only the centre strip that a
  * phone shows; the stage still uses the 1280 × 1680 design coordinates.
  *

@@ -6,14 +6,16 @@ function createChat({screen,stage,trigger,onOpen,onClose}){
   const cap=el('cap'),clear=el('clear-chat'),close=el('close-chat'),chips=el('chips');
   const turns=el('turns'),orb=el('passenger'),ai=el('ai');
   const avatar=el('avatar'),face=el('face'),paintFace=avatar.getContext('2d');
-  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),idle=createHorizon(false,reduced);
+  const reduced=matchMedia('(prefers-reduced-motion: reduce)'),idle=createHorizon(true,reduced);
   const clamp=x=>Math.min(1,Math.max(0,x)),mix=(a,b,t)=>a+(b-a)*t;
   const ramp=(x,a,b)=>{const t=clamp((x-a)/(b-a));return t*t*(3-2*t)};
   const px=n=>n.toFixed(3)+'px';
   const touch=matchMedia('(pointer:coarse)').matches;
   Orb.mark(orb.getContext('2d'),90,90,128.57);
   let mode,frame=0,active=false,resume=false,opening=false,geometry,tried=false;
-  const openMs=975, closeMs=575;
+  // Closing retraces the opening flight at the same pace, so the pill glides
+  // back to its place exactly the way it came down.
+  const openMs=975, closeMs=975;
   let returning=false;
   let raf=0,then=0,p=0,extent=0,target=0,velocity=0,follow=true,lastPose=-1;
   let pending=false,work=[],epoch=0,keyboardFocus=false,demonstrate=false;
@@ -134,7 +136,7 @@ function createChat({screen,stage,trigger,onOpen,onClose}){
   function paint(){
     if(root.hidden||!geometry)return;
     const {width,originX,originY,startHeight:H,startWidth:W,head,foot,landscape}=geometry;
-    const t=p, flight=returning?null:arrival(t);
+    const t=p, flight=arrival(t);
     if(t!==lastPose){
       lastPose=t;
       const press=flight?flight.press:Math.sin(Math.PI*ramp(t,0,.21));
@@ -153,7 +155,7 @@ function createChat({screen,stage,trigger,onOpen,onClose}){
       const bw=mix((flight?W*size:w)-2*rim,compact?62:90,morph),bh=mix(h-2*rim,compact?37:44,morph);
       const pad=(compact?5.8:8.5)*morph, font=mix(H*.377,compact?14:17,morph)*size;
       const lead=flight?flight.lead:1-ramp(t,.10,.275),shine=flight?flight.shine:ramp(t,.18,.77);
-      form.style.cssText='transform:translate3d('+px(x-w/2)+','+px(y+h/2+dragY)+',0);width:'+px(w)+';height:'+px(h)+';--rim:'+px(rim)+';--edge:'+(1-morph)+';--glint:'+Math.sin(shine*Math.PI)+';--shine:'+(100-100*shine)+'%;box-shadow:0 '+px(mix(H*.14,compact?5:8,shine))+' '+px(mix(H*.37,compact?14:20,shine))+' rgba(255,93,23,'+mix(.36,.22,morph)+'),0 2px 4px #18121f18';
+      form.style.cssText='transform:translate3d('+px(x-w/2)+','+px(y+h/2+dragY)+',0);width:'+px(w)+';height:'+px(h)+';--rim:'+px(rim)+';--edge:'+(1-morph)+';--glint:'+Math.sin(shine*Math.PI)+';--shine:'+(100-100*shine)+'%;box-shadow:0 '+px(mix(H*.14,compact?5:8,shine))+' '+px(mix(H*.37,compact?14:20,shine))+' rgba(23,69,255,'+mix(.36,.22,morph)+'),0 2px 4px #18121f18';
       send.style.cssText='--bw:'+px(bw)+';--bh:'+px(bh)+';right:'+px(pad)+';font-size:'+px(font);
       ai.style.opacity=lead;
       label.style.transform='translateX('+px(mix(font*.45,.13*W*size,lead))+')';
@@ -188,8 +190,7 @@ function createChat({screen,stage,trigger,onOpen,onClose}){
   function step(now){
     raf=0;
     const dt=Math.max(0,Math.min(66,now-then));then=now;
-    if(returning&&!opening&&extent>3&&p>.97){p=1}
-    else p=clamp(p+(opening?1/openMs:-1/closeMs)*dt);
+    p=clamp(p+(opening?1/openMs:-1/closeMs)*dt);
     if(reduced.matches){p=+opening;extent=target;velocity=dragY=0}
     else{
       const omega=opening?17.4:26;
