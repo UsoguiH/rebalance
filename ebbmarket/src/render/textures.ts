@@ -52,7 +52,7 @@ const SURFACES: { n: number; glsl: string }[] = [
   // 3 beam: heavy single timber
   { n: 9, glsl: `
     float warp=fbm(uv*vec2(4,3),vec2(4,3),4)-.5, grain=fbm(vec2(uv.x*34.+warp*9.,uv.y*4.),vec2(34,4),5), fine=fbm(vec2(uv.x*120.+warp*12.,uv.y*8.),vec2(120,8),3);
-    float ck=fbm(vec2(uv.x*11.+warp*5.,uv.y*2.),vec2(11,2),5), check=1.-ss(.0,.022,abs(ck-.5)); check*=ss(.5,.6,fbm(uv*vec2(5,2)+4.,vec2(5,2),3));
+    float ck=fbm(vec2(uv.x*16.+warp*1.6,uv.y*1.),vec2(16,1),4), check=.6*(1.-ss(.0,.03,abs(ck-.5))); check*=ss(.5,.6,fbm(uv*vec2(5,2)+4.,vec2(5,2),3));
     float adze=vor(uv*vec2(5,9),vec2(5,9),.9).x;
     H=.6+.2*(grain-.5)+.1*(fine-.5)-.5*check+.12*adze;
     A=vec3(.42,.315,.225)*(.66+.68*grain)*(.86+.28*fine); A=mix(A,vec3(.55,.49,.41)*(.75+.4*fine),ss(.5,.75,fbm(uv*vec2(3,2),vec2(3,2),4))*.55);
@@ -104,8 +104,9 @@ const SURFACES: { n: number; glsl: string }[] = [
   { n: 12, glsl: `
     vec2 w=uv+.022*vec2(fbm(uv*8.,vec2(8),3)-.5,fbm(uv*8.+4.,vec2(8),3)-.5); vec2 g=w*vec2(13,16); g.x+=.5*mod(floor(g.y),2.);
     vec4 c=vor(vec2(w.x*13.,w.y*16.),vec2(13,16),.62); float r=h21(c.zw+3.), r2=h21(c.zw+11.), t=fbm(uv*48.,vec2(48),4);
-    float dome=clamp((c.y+(t-.5)*.06)/.36,0.,1.); dome=sin(dome*1.5708);
-    H=dome*(.68+.22*r)+.10*(t-.5); vec3 st=mix(vec3(.40,.36,.32),vec3(.60,.53,.45),r); st=mix(st,vec3(.44,.45,.43),step(.72,r2)); st=mix(st,vec3(.52,.36,.28),step(.92,r2));
+    // Rounded shoulders from the joint distance, a low crown from the centre distance: never a ridge.
+    float t2=fbm(uv*14.,vec2(14),4), sh=ss(-.01,.20,c.y+(t-.5)*.05), crown=1.-ss(.0,.78,c.x); float dome=sh*(.62+.38*crown);
+    float chip=ss(.60,.72,t2)*sh; H=dome*(.70+.20*r)+.13*(t-.5)+.14*(t2-.5)-.07*chip; vec3 st=mix(vec3(.40,.36,.32),vec3(.60,.53,.45),r); st=mix(st,vec3(.44,.45,.43),step(.72,r2)); st=mix(st,vec3(.52,.36,.28),step(.92,r2));
     A=mix(vec3(.30,.225,.16)*(.8+.4*t),st*(.78+.44*t),ss(.06,.30,dome)); R=mix(.96,.74,dome); O=mix(.45,1.,ss(.0,.7,dome));` },
   // 10 clay roof tiles
   { n: 30, glsl: `

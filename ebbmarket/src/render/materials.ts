@@ -208,7 +208,7 @@ function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant
       float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);`)
     .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
     .replace('#include <aomap_fragment>', FRAG_AMBIENT)
-    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=applyHaze(gl_FragColor.rgb,cameraPosition,vWp);');
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=applyHaze(gl_FragColor.rgb,cameraPosition,vWp);\n#ifdef GROUND\n gl_FragColor.a=1.-wet;\n#endif');
 }
 
 export function worldMaterial(variant: WorldVariant): MeshStandardMaterial {

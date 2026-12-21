@@ -61,12 +61,32 @@ void main(){ vec4 c=texture(uT,vUv); float s=c.r, w=1.;
   o=vec4(s/w,c.g,0.,1.); }`;
 
 const COMBINE_FS = /* glsl */ `${COMMON}
-uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt;
+uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt, uTime; uniform mat4 uVP;
 // Depth-aware upsample keeps half-resolution results from haloing around silhouettes.
 float up(sampler2D t, float z){ vec2 r=vec2(textureSize(t,0)); vec2 p=vUv*r-.5, i=floor(p), f=fract(p); float s=0.,w=0.;
   for(int k=0;k<4;k++){ vec2 g=vec2(float(k&1),float(k>>1)); vec4 c=texture(t,(i+g+.5)/r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)/(1e-3+abs(c.g-z)/z); s+=c.r*b; w+=b; } return s/max(w,1e-5); }
+/** Standing water. The ground writes its wetness into alpha; the ray walks the depth buffer to find what it mirrors. */
+vec3 puddle(vec3 c, float wet, float d){
+  vec3 p=worldAt(vUv,d), v=normalize(p-uCam);
+  vec2 w=p.xz; vec3 n=normalize(vec3(sin(w.x*11.+w.y*5.+uTime*.9)*.0035+sin(w.x*19.-w.y*13.-uTime*1.3)*.0015,1.,sin(w.y*9.-w.x*4.+uTime*.7)*.0035));
+  vec3 r=reflect(v,n); r.y=max(r.y,.01); float t=.08, was=0.; vec2 hit=vec2(-1.);
+  for(int i=0;i<30;i++){
+    vec4 q=uVP*vec4(p+r*t,1.); if(q.w<=0.) break; vec2 u=q.xy/q.w*.5+.5; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) break;
+    float s=linZ(texture(uDepth,u).r), gap=q.w-s;
+    if(gap>0.&&gap<.35+t*.45){
+      float a=was,b=t; for(int k=0;k<5;k++){ float m=(a+b)*.5; vec4 h=uVP*vec4(p+r*m,1.); vec2 hu=h.xy/h.w*.5+.5; if(h.w>linZ(texture(uDepth,hu).r)) b=m; else a=m; hit=hu; if(k==4&&abs(h.w-linZ(texture(uDepth,hu).r))>.12+t*.06) hit=vec2(-1.); }
+      break;
+    }
+    was=t; t+=.10+t*.18;
+  }
+  if(hit.x<0.) return c;
+  vec2 e=smoothstep(vec2(0.),vec2(.07),hit)*smoothstep(vec2(0.),vec2(.07),1.-hit);
+  float f=.16+.84*pow(1.-max(dot(-v,n),0.),3.2);
+  return mix(c,min(texture(uT,hit).rgb,vec3(12.))*.92,f*wet*e.x*e.y);
+}
 void main(){
-  vec3 c=texture(uT,vUv).rgb; float z=linZ(texture(uDepth,vUv).r);
+  vec4 px=texture(uT,vUv); vec3 c=px.rgb; float zd=texture(uDepth,vUv).r, z=linZ(zd);
+  float wet=clamp(1.-px.a,0.,1.); if(wet>.03) c=puddle(c,wet,zd);
   float ao=mix(1.,up(uAO,z),uAOAmt*exp(-z*.035));
   c*=mix(vec3(1.),vec3(ao*.96+.04,ao*.98+.02,ao),1.); c*=mix(vec3(1.10,1.03,.96),vec3(1.),ao);
   c+=uShaftCol*up(uShaft,z);
@@ -97,14 +117,27 @@ void main(){
   o=vec4(c,1.);
 }`;
 
+/**
+ * Light meter, one texel. Leans the exposure part of the way toward a key value, so shade opens up and glare
+ * closes down, but a dark place still reads as darker than a bright one. The eye takes about a second to adjust.
+ */
+const METER_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uT, uPrev; uniform float uExposure, uRate, uKey;
+void main(){
+  float s=0.,w=0.;
+  for(int j=0;j<16;j++) for(int i=0;i<28;i++){ vec2 u=(vec2(float(i),float(j))+.5)/vec2(28.,16.); vec2 q=u-vec2(.5,.42); float g=exp(-dot(q,q)*3.2);
+    float l=dot(texture(uT,u).rgb,vec3(.3,.55,.15))*uExposure; s+=g*log2(clamp(l,.004,6.)); w+=g; }
+  float want=clamp(exp2((log2(uKey)-s/w)*.5),.72,1.75);
+  float was=texelFetch(uPrev,ivec2(0),0).r; o=vec4(was>0.?mix(was,want,uRate):want, exp2(s/w),0.,1.);
+}`;
+
 /** Filmic curve, then a grade that pulls each luminance toward the street palette. */
 const GRADE_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uT; uniform float uExposure, uTime, uGrain, uVignette; uniform vec2 uRes; uniform vec3 uShadow, uMid, uHigh; uniform float uGradeAmt;
+uniform sampler2D uT, uMeter; uniform float uExposure, uTime, uGrain, uVignette; uniform vec2 uRes; uniform vec3 uShadow, uMid, uHigh; uniform float uGradeAmt;
 vec3 film(vec3 x){ x=max(vec3(0.),x); const float A=.22,B=.30,C=.10,D=.20,E=.012,F=.30; vec3 c=((x*(A*x+C*B)+D*E)/(x*(A*x+B)+D*F))-E/F; const float W=9.; float w=((W*(A*W+C*B)+D*E)/(W*(A*W+B)+D*F))-E/F; return c/w; }
 vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c)); }
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 void main(){
-  vec3 c=texture(uT,vUv).rgb*uExposure;
+  vec3 c=texture(uT,vUv).rgb*uExposure*texelFetch(uMeter,ivec2(0),0).r;
   // Very bright colour drifts to white before the curve, as film does.
   float pk=max(c.r,max(c.g,c.b)); c=mix(c,vec3(dot(c,vec3(.3,.55,.15))),smoothstep(1.5,14.,pk)*.45);
   c=srgb(clamp(film(c),0.,1.));
@@ -114,10 +147,10 @@ void main(){
   float sat=max(c.r,max(c.g,c.b))-min(c.r,min(c.g,c.b));
   c=mix(c,ramp,uGradeAmt*(1.-.35*smoothstep(.10,.35,sat)));
   // Lifted, warm blacks and a soft ceiling.
-  c=mix(c,c*c*(3.-2.*c),.55);
+  c=mix(c,c*c*(3.-2.*c),.72);
   c=vec3(.050,.037,.030)+c*(1.-vec3(.050,.037,.030));
   // Shoulder toward the palette's highlight colour, so bright haze stays peach; only the sun itself goes whiter.
-  const vec3 M=vec3(.875,.755,.610), K=M*.60; c=mix(c,K+(M-K)*(1.-exp(-(c-K)/(M-K))),step(K,c));
+  const vec3 M=vec3(.875,.755,.610), K=M*.68; c=mix(c,K+(M-K)*(1.-exp(-(c-K)/(M-K))),step(K,c));
   c=mix(c,vec3(.985,.90,.76),smoothstep(5.,22.,pk));
   vec2 q=(vUv-.5)*vec2(uRes.x/uRes.y*.72,1.); c*=1.-uVignette*smoothstep(.28,.95,length(q)*1.25);
   float g=h(gl_FragCoord.xy+fract(uTime)*vec2(317.,191.))+h(gl_FragCoord.xy*1.31+fract(uTime*1.7)*vec2(97.,53.))-1.;
@@ -162,6 +195,7 @@ export class Post {
   private ao!: [WebGLRenderTarget, WebGLRenderTarget];
   private shaft!: [WebGLRenderTarget, WebGLRenderTarget];
   private mips: WebGLRenderTarget[] = [];
+  private meter = [0, 1].map(() => new WebGLRenderTarget(1, 1, { type: HalfFloatType, format: RGBAFormat, depthBuffer: false, minFilter: NearestFilter, magFilter: NearestFilter })) as [WebGLRenderTarget, WebGLRenderTarget];
   private ups: WebGLRenderTarget[] = [];
   private prevVP = new Matrix4();
   private vp = new Matrix4();
@@ -179,11 +213,12 @@ export class Post {
     make('ao', AO_FS, { ...view, uRes: { value: new Vector2() }, uProj: { value: 1 }, uSamples: { value: 12 } });
     make('shaft', SHAFT_FS, { ...view, ...U, uSteps: { value: 18 } });
     make('blur', BLUR_FS, { uT: { value: null }, uDir: { value: new Vector2() } });
-    make('combine', COMBINE_FS, { ...view, uT: { value: null }, uAO: { value: null }, uShaft: { value: null }, uShaftCol: { value: new Vector3(1.0, 0.6, 0.31).multiplyScalar(0.10) }, uAOAmt: { value: 1 } });
+    make('combine', COMBINE_FS, { ...view, uT: { value: null }, uAO: { value: null }, uShaft: { value: null }, uShaftCol: { value: new Vector3(1.0, 0.6, 0.31).multiplyScalar(0.10) }, uAOAmt: { value: 1 }, uVP: { value: this.vp }, uTime: U.uTime });
     make('down', DOWN_FS, { uT: { value: null }, uPx: { value: new Vector2() }, uThr: { value: 0 } });
     make('up', UP_FS, { uT: { value: null }, uBase: { value: null }, uPx: { value: new Vector2() }, uMix: { value: 0.6 } });
     make('motion', MOTION_FS, { ...view, uT: { value: null }, uBloom: { value: null }, uPrevVP: { value: this.prevVP }, uBlur: { value: 0 }, uBloomAmt: { value: 0.35 } });
-    make('grade', GRADE_FS, { uT: { value: null }, uExposure: { value: 1 }, uTime: U.uTime, uGrain: { value: 0.06 }, uVignette: { value: 0.3 }, uRes: { value: new Vector2() }, uShadow: { value: srgbVec('#1A1310') }, uMid: { value: srgbVec('#6B5140') }, uHigh: { value: srgbVec('#D8BC98') }, uGradeAmt: { value: 0.26 } });
+    make('meter', METER_FS, { uT: { value: null }, uPrev: { value: null }, uExposure: { value: 1 }, uRate: { value: 1 }, uKey: { value: 0.19 } });
+    make('grade', GRADE_FS, { uT: { value: null }, uMeter: { value: null }, uExposure: { value: 1 }, uTime: U.uTime, uGrain: { value: 0.06 }, uVignette: { value: 0.3 }, uRes: { value: new Vector2() }, uShadow: { value: srgbVec('#1A1310') }, uMid: { value: srgbVec('#6B5140') }, uHigh: { value: srgbVec('#D8BC98') }, uGradeAmt: { value: 0.26 } });
     make('aa', AA_FS, { uT: { value: null }, uPx: { value: new Vector2() }, uSharp: { value: 0.25 } });
   }
 
@@ -225,7 +260,7 @@ export class Post {
     this.renderer.render(this.scene, this.cam);
   }
 
-  render(scene: Scene, cam: PerspectiveCamera, dt: number, speed: number) {
+  render(scene: Scene, cam: PerspectiveCamera, dt: number, speed: number, cut = false) {
     const r = this.renderer, { width: w, height: h } = this.hdr;
     cam.updateMatrixWorld();
     r.setRenderTarget(this.hdr);
@@ -279,7 +314,10 @@ export class Post {
     this.prevVP.copy(this.vp);
 
     (this.mats.grade!.uniforms.uRes!.value as Vector2).set(w, h);
-    this.pass('grade', this.ldr, { uT: this.blurred.texture, uExposure: this.exposure });
+    // The coarse end of the chain is thresholded for bloom, so the meter reads the lit image itself.
+    this.pass('meter', this.meter[1], { uT: this.lit.texture, uPrev: this.meter[0].texture, uExposure: this.exposure, uRate: cut ? 1 : 1 - Math.exp(-dt * 3) });
+    this.meter.reverse();
+    this.pass('grade', this.ldr, { uT: this.blurred.texture, uMeter: this.meter[0].texture, uExposure: this.exposure });
     (this.mats.aa!.uniforms.uPx!.value as Vector2).set(1 / w, 1 / h);
     this.pass('aa', null, { uT: this.ldr.texture });
   }

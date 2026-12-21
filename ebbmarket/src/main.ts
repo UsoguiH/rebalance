@@ -17,7 +17,7 @@ import { buildWorld } from './world/world';
 
 const query = new URLSearchParams(location.search);
 const ui = new Overlay();
-const BASE_EXPOSURE = 0.72;
+const BASE_EXPOSURE = 0.84;
 
 const stored = () => { try { return localStorage.getItem('ebbmarket.quality'); } catch { return null; } };
 const pickQuality = (): QualityName => { const v = query.get('q') ?? stored(); return v && v in QUALITY ? (v as QualityName) : 'high'; };
@@ -82,7 +82,13 @@ async function start() {
   addEventListener('resize', resize);
   addEventListener('keydown', (e) => {
     if (e.code === 'KeyI') ui.showStats = !ui.showStats;
-    if (e.code === 'KeyO') { const names = Object.keys(QUALITY) as QualityName[], next = names[(names.indexOf(quality.name) + 1) % names.length]!; try { localStorage.setItem('ebbmarket.quality', next); } catch { /* private window: fall through to the URL */ } const u = new URL(location.href); u.searchParams.set('q', next); location.href = u.href; }
+    if (e.code === 'KeyO') {
+      const names = Object.keys(QUALITY) as QualityName[], next = names[(names.indexOf(quality.name) + 1) % names.length]!;
+      let kept = false;
+      try { localStorage.setItem('ebbmarket.quality', next); kept = stored() === next; } catch { /* private window: the address carries the choice instead */ }
+      if (kept && !query.has('q')) location.reload();
+      else { const u = new URL(location.href); u.searchParams.set('q', next); location.href = u.href; }
+    }
     const d = /^Digit([1-9])$/.exec(e.code); if (d && SHOTS[+d[1]! - 1]) ui.announce(SHOTS[+d[1]! - 1]!.name);
   });
 
@@ -108,8 +114,8 @@ async function start() {
     stats.shadowCalls = shadows.calls;
     const want = metered(c);
     post.exposure = fresh ? want : post.exposure + (want - post.exposure) * (1 - Math.exp(-dt * 3));
+    post.render(scene, c, dt, cam.speed, fresh);
     fresh = false;
-    post.render(scene, c, dt, cam.speed);
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
     stats.view = post.viewTriangles;
@@ -118,9 +124,9 @@ async function start() {
   // Automatic resolution: drop quickly when frames run long, climb back slowly, and remember what failed.
   let acc = 0, n = 0, good = 0, ceiling = quality.maxScale;
   const adapt = (ms: number) => {
-    if (document.hidden || ms > 250) return;
+    if (document.hidden || ms > 1000) return;
     acc += ms;
-    if (++n < 45) return;
+    if (++n < 45 && acc < 3000) return;
     const avg = (stats.ms = acc / n);
     acc = n = 0;
     if (avg > 18.6 && scale > quality.minScale) { ceiling = Math.max(quality.minScale, scale - 0.02); scale = Math.max(quality.minScale, scale * Math.max(0.82, Math.sqrt(16.7 / avg))); good = 0; resize(); }

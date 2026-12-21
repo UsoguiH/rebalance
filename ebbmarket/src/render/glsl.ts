@@ -58,7 +58,7 @@ float hazeDepth(vec3 a, vec3 b){
   float f=abs(k)<1e-3?1.:(1.-exp(-clamp(k,-20.,20.)))/k;
   float od=len*(uHaze.x*e*min(f,30.)+uHaze.z);
   // Thins out over long distances, so that the tide gates survive as pale silhouettes from street level.
-  return od/(1.+.72*od);
+  return od/(1.+.86*od);
 }
 vec3 applyHaze(vec3 col, vec3 cam, vec3 wp){
   float od=hazeDepth(cam,wp);

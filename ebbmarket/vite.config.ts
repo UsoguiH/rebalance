@@ -12,7 +12,7 @@ function assetList(): Plugin {
   const walk = (dir: string): string[] =>
     existsSync(dir)
       ? readdirSync(dir, { withFileTypes: true }).flatMap((e) =>
-          e.isDirectory() ? walk(join(dir, e.name)) : [relative(root, join(dir, e.name)).split(sep).join('/')],
+          e.isDirectory() ? walk(join(dir, e.name)) : e.name.startsWith(".") ? [] : [relative(root, join(dir, e.name)).split(sep).join('/')],
         )
       : [];
   return {

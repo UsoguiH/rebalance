@@ -85,9 +85,11 @@ function hillTown(b: Builder, r: Rng) {
   for (let i = 0; i < 120; i++) {
     const row = i % 5, s = r.f(-40, 150), t = 15 + row * 11 + r.j(3), base = 1.5 + row * 5.2 + r.j(1.2), w = r.f(5, 9), h = r.f(6.5, 12), d = r.f(5, 8), x = centre(Math.max(0, Math.min(90, s))) + t, z = -s;
     b.at({ x, y: base - 6, z, ry: -Math.PI / 2 + r.j(0.25) }, () => {
-      b.mat(L.plaster, hue(r.pick(['#b39c7c', '#a7785a', '#c2a880', '#8f8a78', '#9c8264']), 0.9), { l2: L.brick, mix: 0.42 }).box(w, h + 6, d, { y: (h + 6) / 2, bevel: 0.06, grain: 'y' });
+      b.mat(L.plaster, hue(r.pick(['#b39c7c', '#a7785a', '#c2a880', '#8f8a78', '#9c8264']), 0.9), { l2: L.brick, mix: 0.27 }).box(w, h + 6, d, { y: (h + 6) / 2, bevel: 0.06, grain: 'y' });
       for (let c = 0; c < 3; c++) for (let f = 0; f < 3; f++) if (r.chance(0.82)) { const lit = r.chance(0.13); b.mat(L.glass, lit ? [1.5, 1.2, 0.8] : grey(0.7), { em: lit ? 0.3 : 0 }).box(0.85, 1.25, 0.1, { x: (c - 1) * w * 0.3, y: 7.4 + f * 2.8, z: d / 2 - 0.0, bevel: 0 }); b.mat(L.paint, hue(r.pick(['#4d666c', '#6b513c', '#3F7A70', '#8d3d2b']))).box(0.42, 1.3, 0.07, { x: (c - 1) * w * 0.3 - 0.66, y: 7.4 + f * 2.8, z: d / 2 + 0.04, bevel: 0 }).box(0.42, 1.3, 0.07, { x: (c - 1) * w * 0.3 + 0.66, y: 7.4 + f * 2.8, z: d / 2 + 0.04, bevel: 0 }); b.mat(L.stone).box(1.2, 0.12, 0.2, { x: (c - 1) * w * 0.3, y: 6.72 + f * 2.8, z: d / 2 + 0.05, bevel: 0 }); }
-      const g = r.f(1.4, 2.3); b.mat(L.tile, [r.f(0.85, 1.05), 0.92, 0.88]);
+      for (const q of [-1, 1]) for (let f = 0; f < 3; f++) for (const c of [-0.24, 0.22]) if (r.chance(0.7)) { b.mat(L.glass, grey(0.6)).box(0.1, 1.25, 0.8, { x: (q * w) / 2, y: 7.4 + f * 2.8, z: c * d, bevel: 0 }); b.mat(L.stone).box(0.24, 0.12, 1.15, { x: (q * w) / 2, y: 6.72 + f * 2.8, z: c * d, bevel: 0 }); }
+      const g = r.f(1.4, 2.3); b.mat(L.plaster, hue('#a78a66', 0.85)).extrude([[-d / 2, 0], [d / 2, 0], [0, g - 0.04]], w, { y: h + 5.98, ry: Math.PI / 2, bevel: 0 });
+      b.mat(L.tile, [r.f(0.85, 1.05), 0.92, 0.88]);
       for (const q of [0, Math.PI]) b.at({ ry: q }, () => b.face([[-w / 2 - 0.3, h + 5.9, d / 2 + 0.4], [w / 2 + 0.3, h + 5.9, d / 2 + 0.4], [w / 2 + 0.3, h + 6 + g, 0], [-w / 2 - 0.3, h + 6 + g, 0]], [0, 0.93, 0.36]));
       b.mat(L.brick, grey(0.9)).box(0.7, 1.9, 0.6, { x: r.j(w * 0.3), y: h + 6 + g * 0.8, z: -d * 0.12, bevel: 0.03 });
     });
@@ -108,6 +110,27 @@ function bellTower(b: Builder) {
   });
 }
 
+/** Old water viaduct behind the start of the street, so that looking back never ends in bare sky. */
+function viaduct(b: Builder, r: Rng) {
+  b.at({ x: -8, z: 62, y: -3, ry: 0.1 }, () => {
+    const q = 8.4, n = 9;
+    for (let i = -n; i <= n; i++) b.mat(L.stone, [0.98, 0.92, 0.84]).box(2.2, 15, 3, { x: i * q, y: 7.5, bevel: 0.18, grain: 'y', rz: r.j(0.006) }).box(2.7, 0.6, 3.5, { x: i * q, y: 14.8, bevel: 0.12 });
+    for (let i = -n; i < n; i++) { b.bar(Array.from({ length: 11 }, (_, k) => { const a = Math.PI * (1 - k / 10); return [i * q + q / 2 + Math.cos(a) * 3.3, 15 + Math.sin(a) * 3.3, 0] as V3; }), 2.8, 0.8); b.box(q + 0.1, 1.5, 2.9, { x: i * q + q / 2, y: 19.4, bevel: 0.1 }); for (const s of [-1, 1]) b.box(1.9, 3.9, 2.7, { x: i * q + q / 2 + s * 3.6, y: 17.1, bevel: 0.1, grain: 'y' }); }
+    b.box(q * 2 * n, 1.3, 0.5, { y: 20.7, z: 1.3, bevel: 0.1 }).box(q * 2 * n, 1.3, 0.5, { y: 20.7, z: -1.3, bevel: 0.1 });
+    for (let i = 0; i < 7; i++) b.mat(L.iron).tube([[-50 + i * 15 + r.j(3), 21, 0], [-50 + i * 15 + r.j(3), 25 + r.j(1), 0]], 0.09, 5);
+  });
+  // Low roofs in front of it.
+  for (let i = 0; i < 9; i++) { const w = r.f(6, 9), h = r.f(6, 10); b.at({ x: -9 + i * 5.2 - 10 + r.j(1), z: 40 + r.f(0, 12), y: -1, ry: r.j(0.2) }, () => { b.mat(L.plaster, hue(r.pick(['#9c7a58', '#a06a4c', '#8f8468', '#a98a5c']), 0.8), { l2: L.brick, mix: 0.4 }).box(w, h, 6, { y: h / 2, bevel: 0.06, grain: 'y' });
+    const trim = hue(r.pick(['#3F7A70', '#A8432F', '#4d666c', '#6b513c']));
+    for (const x of [-0.3, 0, 0.3]) for (const y of [2.7, 5.6]) if (y + 1 < h) {
+      if (y < 3 && x === 0) { b.mat(L.paintwood, trim).box(1.25, 2.4, 0.12, { x: 0, y: 2.2, z: -3, bevel: 0.02, grain: 'y' }); b.mat(L.stone).box(1.7, 0.24, 0.3, { y: 3.52, z: -3.05, bevel: 0.03 }); continue; }
+      b.mat(L.glass, grey(0.6)).box(0.85, 1.3, 0.1, { x: x * w, y, z: -3, bevel: 0 }); b.mat(L.stone).box(1.25, 0.13, 0.3, { x: x * w, y: y - 0.72, z: -3.08, bevel: 0.02 });
+      for (const q of [-1, 1]) b.mat(L.paintwood, trim).box(0.44, 1.36, 0.06, { x: x * w + q * 0.67, y, z: -3.07, ry: q * r.f(0, 0.25), bevel: 0.01, grain: 'y' });
+    }
+    b.mat(L.stone, grey(0.95)).box(w + 0.1, 0.7, 6.1, { y: 0.9, bevel: 0.04 }).box(w + 0.12, 0.2, 6.14, { y: 4.1, bevel: 0.03 }); b.mat(L.iron, grey(0.8)).cyl(0.05, 0.05, h, 7, { x: w * 0.47, z: -3.1 });
+    b.mat(L.canvas, hue(r.pick(['#a5503a', '#b08a4e', '#54736b']))).face([[-w * 0.42, 3.75, -3.02], [-w * 0.12, 3.75, -3.02], [-w * 0.12, 3.1, -4.3], [-w * 0.42, 3.1, -4.3]], [0, 0.9, -0.43]); b.mat(L.tile, [0.8, 0.7, 0.64]).extrude([[-3.4, 0], [3.4, 0], [0, 2.1]], w + 0.5, { y: h, ry: Math.PI / 2, bevel: 0.06 }); }); }
+}
+
 export function buildDistance(near: Builder, far: Builder) {
   const r = new Rng(777);
   seabed(far);
@@ -116,6 +139,8 @@ export function buildDistance(near: Builder, far: Builder) {
   barrage(far, polar(33, 350), polar(48, 505), 40);
   barrage(far, polar(21.5, 345), polar(2, 330), 40);
   barrage(far, polar(61, 520), polar(100, 560), 42);
+  barrage(far, polar(100, 560), polar(128, 470), 40);
+  barrage(far, polar(128, 470), polar(160, 380), 38);
   lighthouse(far, 47.5, 205, 58, 0.17, 0.05);
   lighthouse(far, 71, 260, 66, -0.13, 0.08);
   lighthouse(far, 18.5, 250, 52, -0.1, -0.05);
@@ -123,5 +148,6 @@ export function buildDistance(near: Builder, far: Builder) {
   sunkenQuarter(far, r);
   hillTown(near, r);
   bellTower(near);
+  viaduct(near, r);
   void placeMatrix;
 }

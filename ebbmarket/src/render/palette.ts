@@ -10,7 +10,7 @@ const az = (SUN_AZIMUTH * Math.PI) / 180;
 /** Unit vector pointing from the world to the sun. The street runs along -Z. */
 export const SUN_DIR = new Vector3(-Math.sin(az) * Math.cos(el), Math.sin(el), -Math.cos(az) * Math.cos(el));
 export const SUN_COLOR = new Color('#FFD2A0');
-export const SUN_INTENSITY = 11;
+export const SUN_INTENSITY = 13.5;
 export const LAMP_COLOR = new Color('#FFB061');
 
 export const STREET = {

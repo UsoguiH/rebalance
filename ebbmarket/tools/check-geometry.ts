@@ -1,8 +1,10 @@
 /** Checks that every procedural prop has outward faces, finite data and a sane triangle count. */
 import { PROPS, PROP_NAMES, type PropDef } from '../src/assets/props';
 import { Builder } from '../src/assets/builder';
+import { SIGNS } from '../src/assets/signs';
 import { Rng } from '../src/assets/rng';
 
+(SIGNS as Record<string, unknown>).ebb = { u: 0, v: 0, w: 0.1, h: 0.1, mw: 0.5, mh: 0.6 };
 let bad = 0;
 const rows: string[] = [];
 for (const name of PROP_NAMES) {

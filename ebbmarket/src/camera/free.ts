@@ -6,8 +6,8 @@ export interface Shot { name: string; s: number; t: number; y: number; yaw: numb
 export const SHOTS: Shot[] = [
   { name: 'Down the street', s: -2.6, t: 0.3, y: 1.75, yaw: 3, pitch: -1, fov: 65 },
   { name: 'Venn & Daughter', s: -3.4, t: -1.6, y: 1.6, yaw: -42, pitch: 5, fov: 60 },
-  { name: 'Over the parapet', s: 6.2, t: -5.5, y: 1.9, yaw: 47, pitch: 2, fov: 65 },
-  { name: 'Kerb level', s: 11.2, t: 1.0, y: 0.45, yaw: 6, pitch: 7, fov: 58 },
+  { name: 'Over the parapet', s: 7.45, t: -5.45, y: 1.7, yaw: 58, pitch: 1, fov: 65 },
+  { name: 'Kerb level', s: 1.0, t: -0.7, y: 0.42, yaw: 5, pitch: 6, fov: 58 },
   { name: 'Stalls against the sun', s: 0.6, t: 1.9, y: 1.6, yaw: 36, pitch: 1, fov: 55 },
   { name: 'Under the footbridge', s: 18.4, t: 0.3, y: 1.7, yaw: 6, pitch: 9, fov: 65 },
   { name: 'Looking back', s: 32, t: -0.9, y: 1.8, yaw: 187, pitch: 2, fov: 65 },
