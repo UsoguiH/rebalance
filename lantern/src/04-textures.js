@@ -56,7 +56,7 @@ function buildTextures(renderer) {
 // Procedural dusk sky -> PMREM. Metal, water and glass reflect this.
 const GLSL_SKY = /* glsl */`
 vec3 skyDome(vec3 d,vec3 s){
-  float az=dot(normalize(d.xz+1e-5),normalize(s.xz))*.5+.5, h=d.y;
+  float az=dot(normalize(d.xz+1e-5),normalize(s.xz))*.5+.5, h=d.y; az=clamp(az,0.,1.);   // rounding can push this below 0, and pow() of a negative is NaN on real GPUs
   vec3 zen=mix(vec3(.065,.105,.21),vec3(.075,.21,.29),az), hor=mix(vec3(.17,.20,.31),vec3(1.65,.72,.30),pow(az,2.2));
   vec3 mid=mix(vec3(.12,.17,.29),vec3(.62,.38,.33),pow(az,1.6));
   vec3 c=mix(hor,mid,smoothstep(.0,.22,h)); c=mix(c,zen,smoothstep(.12,.75,h));

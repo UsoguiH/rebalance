@@ -8,14 +8,14 @@ class Pipeline {
     this.mAO = fsMat(`varying vec2 vUv; uniform float uRad,uProj; uniform vec2 uPix;` + GLSL_COMMON + GLSL_SCREEN + /* glsl */`
       void main(){ vec3 P=worldAt(vUv); float dist=distance(P,uCam); if(dist>150.){ gl_FragColor=vec4(1.); return; }
         vec3 dx1=worldAt(vUv+vec2(uPix.x,0.))-P,dx2=P-worldAt(vUv-vec2(uPix.x,0.)),dy1=worldAt(vUv+vec2(0.,uPix.y))-P,dy2=P-worldAt(vUv-vec2(0.,uPix.y));
-        vec3 dx=dot(dx1,dx1)<dot(dx2,dx2)?dx1:dx2, dy=dot(dy1,dy1)<dot(dy2,dy2)?dy1:dy2; vec3 N=normalize(cross(dx,dy));
+        vec3 dx=dot(dx1,dx1)<dot(dx2,dx2)?dx1:dx2, dy=dot(dy1,dy1)<dot(dy2,dy2)?dy1:dy2; vec3 N=cross(dx,dy); N/=max(length(N),1e-9);
         float rad=uRad*(1.+smoothstep(45.,100.,dist)*2.5), pr=min(rad*uProj/dist,.12); float phi=ign(gl_FragCoord.xy)*6.2832, s=0.;
         for(int i=0;i<AOTAPS;i++){ float t=(float(i)+.5)/float(AOTAPS), a=t*6.2832*5.+phi; vec2 o=vec2(cos(a)*uPix.x/uPix.y,sin(a))*pr*t; vec3 v=worldAt(vUv+o)-P; float d2=dot(v,v),vn=dot(v,N)-.012*(1.+dist*.02); float f=max(rad*rad-d2,0.)/(rad*rad); s+=f*f*max(vn/(sqrt(d2)+.02),0.); }
         gl_FragColor=vec4(sat(1.-s*2.3/float(AOTAPS)*1.6),dist/200.,0.,1.); }`, u({ uRad: { value: .8 }, uProj: { value: 1 }, uPix: { value: new THREE.Vector2() } }), { AOTAPS: 14 });
     this.mBlurD = fsMat(`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uDir; void main(){ vec4 c=texture2D(tA,vUv); vec4 s=c; float w=1.; for(int i=-3;i<=3;i++){ if(i==0) continue; vec4 v=texture2D(tA,vUv+uDir*float(i)); float k=exp(-float(i*i)*.12)*exp(-abs(v.g-c.g)*KD); s+=v*k; w+=k; } gl_FragColor=vec4((s/w).r,c.g,0.,1.); }`, { tA: { value: null }, uDir: { value: new THREE.Vector2() } }, { KD: '900.' });
     this.mComp = fsMat(`varying vec2 vUv; uniform sampler2D tAO,tRaw; uniform vec3 uTint; uniform float uStr;` + GLSL_COMMON + GLSL_SCREEN + /* glsl */`
       void main(){ vec4 c=texture2D(tRaw,vUv); vec3 P=worldAt(vUv); float ao=mix(1.,texture2D(tAO,vUv).r,uStr*(1.-c.a*.75));
-        vec3 col=c.rgb*mix(uTint*2.2+.06,vec3(1.),ao); col=applyFog(col,P); gl_FragColor=vec4(col,1.); }`, u({ tAO: { value: null }, tRaw: { value: null }, uTint: { value: V3() }, uStr: { value: 1 } }));
+        vec3 col=finite(c.rgb)*mix(uTint*2.2+.06,vec3(1.),ao); col=applyFog(col,P); gl_FragColor=vec4(finite(col),1.); }`, u({ tAO: { value: null }, tRaw: { value: null }, uTint: { value: V3() }, uStr: { value: 1 } }));
     this.mCopy = fsMat(`varying vec2 vUv; uniform sampler2D tA; void main(){ gl_FragColor=texture2D(tA,vUv); }`, { tA: { value: null } });
     this.mVol = fsMat(`varying vec2 vUv;` + GLSL_COMMON + GLSL_SCREEN + /* glsl */`
       void main(){ vec3 E=worldAt(vUv), d=E-uCam; float Lm=length(d); d/=Lm; float t0=(9.5-uCam.y)/d.y, t1=min((-.05-uCam.y)/d.y,Lm); t0=max(t0,0.); float s=0.; if(t1>t0){ float dt=(t1-t0)/float(VSTEPS), t=t0+dt*ign(gl_FragCoord.xy);
@@ -23,7 +23,7 @@ class Pipeline {
         float mu=dot(d,uSunDir), g=.55; float ph=(1.-g*g)/pow(1.+g*g-2.*g*mu,1.5)*.25; gl_FragColor=vec4(s*ph*.05,Lm/200.,0.,1.); }`, u(), { VSTEPS: 22 });
     this.mPre = fsMat(`varying vec2 vUv; uniform sampler2D tA,tVol; uniform vec4 uDof; uniform vec3 uShaft; uniform vec2 uPix;` + GLSL_COMMON + GLSL_SCREEN + /* glsl */`
       float coc(vec2 uv){ float t=distance(worldAt(uv),uCam)-uDof.x; float f=smoothstep(uDof.y,uDof.y+uDof.z*2.6,t)*.24+smoothstep(6.,15.,-t); f+=smoothstep(.36,.52,abs(uv.y-.5))*.30*smoothstep(3.,8.,abs(t)); return sat(f)*uDof.w; }
-      void main(){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec2 o=vec2(i&1,i>>1)-.5; vec3 v=texture2D(tA,vUv+o*uPix).rgb; c+=min(v,vec3(24.)); } c*=.25; c+=uShaft*texture2D(tVol,vUv).r; gl_FragColor=vec4(c,coc(vUv)); }`, u({ tA: { value: null }, tVol: { value: null }, uDof: { value: new THREE.Vector4() }, uShaft: { value: V3() }, uPix: { value: new THREE.Vector2() } }));
+      void main(){ vec3 c=vec3(0.); for(int i=0;i<4;i++){ vec2 o=vec2(i&1,i>>1)-.5; vec3 v=finite(texture2D(tA,vUv+o*uPix).rgb); c+=min(v,vec3(24.)); } c*=.25; c+=uShaft*texture2D(tVol,vUv).r; gl_FragColor=vec4(c,coc(vUv)); }`, u({ tA: { value: null }, tVol: { value: null }, uDof: { value: new THREE.Vector4() }, uShaft: { value: V3() }, uPix: { value: new THREE.Vector2() } }));
     this.mDof = fsMat(/* glsl */`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPix; uniform float uMax,uRot;
       void main(){ vec4 c=texture2D(tA,vUv); vec3 s=c.rgb; float w=1.; for(int i=0;i<20;i++){ float r=sqrt((float(i)+.5)/20.),a=float(i)*2.399963+uRot; vec4 v=texture2D(tA,vUv+vec2(cos(a),sin(a))*r*max(c.a,.0)*uMax*uPix); float k=smoothstep(-.1,.25,v.a-r*c.a*.55); s+=v.rgb*k; w+=k; } gl_FragColor=vec4(s/w,c.a); }`, { tA: { value: null }, uPix: { value: new THREE.Vector2() }, uMax: { value: 5 }, uRot: { value: 0 } });
     this.mBright = fsMat(`varying vec2 vUv; uniform sampler2D tA; uniform float uT; void main(){ vec3 c=texture2D(tA,vUv).rgb; float l=max(c.r,max(c.g,c.b)); float k=max(l-uT,0.); k=k*k/(k+.6); c*=k/max(l,1e-4); gl_FragColor=vec4(c/(1.+max(c.r,max(c.g,c.b))*.10),1.); }`, { tA: { value: null }, uT: { value: 1 } });
@@ -40,7 +40,7 @@ class Pipeline {
         c=mix(c*12.92,1.055*pow(max(c,0.),vec3(1./2.4))-.055,step(.0031308,c));
         float l=dot(c,vec3(.2126,.7152,.0722));
         c*=mix(vec3(.84,.985,1.13),vec3(1.),smoothstep(.04,.52,l));                 // split tone: cool, coloured shadows
-        c+=uLift*uG2.x*pow(1.-l,3.)*(1.-c);                                          // shadows drift to teal, never to black
+        c+=uLift*uG2.x*pow(clamp(1.-l,0.,1.),3.)*(1.-c);                                          // shadows drift to teal, never to black
         c*=mix(vec3(1.),uGain,uG2.y*smoothstep(.35,.95,l));                         // highlights drift to apricot
         c=mix(c,c*c*(3.-2.*c),uG.x);
         l=dot(c,vec3(.2126,.7152,.0722)); float mid=1.-pow(abs(l*2.-1.),2.); c=mix(vec3(l),c,1.+(uG.y-1.)*(.35+.65*mid));

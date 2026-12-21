@@ -28,6 +28,8 @@ uniform samplerCube tLantern; uniform float uLanternShadow;
 uniform vec3 uFogWarm,uFogCool; uniform vec4 uFog; uniform float uMist;
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
+// Last line of defence: replace NaN and infinity by black (bit test, so no compiler can optimise it away)
+vec3 finite(vec3 c){ uvec3 e=floatBitsToUint(c)&0x7f800000u; return vec3(e.x==0x7f800000u?0.:c.x,e.y==0x7f800000u?0.:c.y,e.z==0x7f800000u?0.:c.z); }
 float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
 
 // ---- air ------------------------------------------------------------
@@ -112,7 +114,7 @@ struct Surf{ vec3 alb; float rough; float metal; vec3 N; float trans; vec3 trans
 
 vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
   vec3 V=normalize(uCam-P), N=s.N;
-  float nv=max(dot(N,V),.04), a=max(s.rough*s.rough,.02);
+  float nv=clamp(dot(N,V),.04,1.), a=max(s.rough*s.rough,.02);
   vec3 F0=mix(vec3(.04),s.alb,s.metal), dif=s.alb*(1.-s.metal);
   float jit=ign(gl_FragCoord.xy);
   vec3 col=vec3(0.);
@@ -133,7 +135,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
     col+=sun*s.transCol*s.trans*(back*.85+.35*fwd+.12);
   }
   // ambient: hemisphere + directional sky + baked bounce, all multiplied by baked occlusion only
-  float ao=pow(bake.a,uAoPow);
+  float ao=pow(sat(bake.a),uAoPow);
   vec3 hemi=mix(uGndCol,uSkyCol,N.y*.5+.5);
   vec3 irr=mix(hemi,textureCubeUV(tEnv,N,1.).rgb*1.6,uEnvI);
   vec3 amb=irr*ao+bake.rgb*uSunCol*uBounce;

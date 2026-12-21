@@ -43,7 +43,7 @@ function makeWater() {
       vec2 wg=waveG(P.xz)*uW.x*(.35+.9*gustA);
       wg*=mix(.45,1.,smoothstep(.0,1.2,shore));
       float ringH=0.;
-      for(int i=0;i<8;i++){ vec4 r=uRings[i]; float age=uTime-r.z; if(age<0.||age>4.) continue; vec2 q=P.xz-r.xy; float d=length(q),R=age*.62; float w=exp(-pow((d-R)*9.,2.))*exp(-age*1.1)*r.w; wg+=q/max(d,.01)*w*sin((d-R)*34.)*.55; ringH+=w; }
+      for(int i=0;i<8;i++){ vec4 r=uRings[i]; float age=uTime-r.z; if(age<0.||age>4.) continue; vec2 q=P.xz-r.xy; float d=length(q),R=age*.62; float w=exp(-(d-R)*(d-R)*81.)*exp(-age*1.1)*r.w; wg+=q/max(d,.01)*w*sin((d-R)*34.)*.55; ringH+=w; }
       vec3 N=normalize(vec3(-wg.x,1.,-wg.y));
       // refraction
       vec3 B=worldAt(uv); float len=distance(P,B);
@@ -107,7 +107,7 @@ function makeHalo(pos, size, col, k) {
 }
 function makeGlass(geo) {
   const m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...S }, vertexShader: `varying vec3 vP,vN; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,
-    fragmentShader: `varying vec3 vP,vN;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + GLSL_SKY + /* glsl */`void main(){ vec3 N=normalize(vN),V=normalize(uCam-vP); if(dot(N,V)<0.) discard; float f=.04+.96*pow(1.-dot(N,V),4.); vec3 R=reflect(-V,N); vec3 c=skyDome(R,uSunDir)*f*.8;
+    fragmentShader: `varying vec3 vP,vN;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + GLSL_SKY + /* glsl */`void main(){ vec3 N=normalize(vN),V=normalize(uCam-vP); if(dot(N,V)<0.) discard; float f=.04+.96*pow(sat(1.-dot(N,V)),4.); vec3 R=reflect(-V,N); vec3 c=skyDome(R,uSunDir)*f*.8;
       vec3 K=normalize(vec3(.55,.72,.42)); c+=vec3(1.,.93,.80)*smoothstep(.962,.985,dot(R,K))*.75; c+=uSunCol*pow(sat(dot(R,uSunDir)),260.)*2.5; float a=softDepth(vP,.004); gl_FragColor=vec4((c+vec3(.05,.028,.008))*a,(f*.6+.05)*a); }` });
   const g = new THREE.Mesh(geo, m); g.renderOrder = 6; return g;
 }
