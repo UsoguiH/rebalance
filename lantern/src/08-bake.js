@@ -36,7 +36,7 @@ function bakeKernel(d) {
 }
 class Baker {
   constructor() { this.items = []; }
-  add(geo, albedo, cell) { this.items.push({ geo, albedo, cell }); return geo; }
+  add(geo, albedo, cell, name) { this.items.push({ geo, albedo, cell, name }); return geo; }
   async build(rays) {
     let nv = 0, ni = 0; for (const { geo } of this.items) { nv += geo.attributes.position.count; ni += geo.index.count; }
     const P = new Float32Array(nv * 3), N = new Float32Array(nv * 3), A = new Float32Array(nv * 3), I0 = new Uint32Array(ni), cellOf = this.cellOf = new Float32Array(nv);

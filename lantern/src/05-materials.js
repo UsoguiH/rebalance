@@ -25,9 +25,18 @@ attribute vec4 iBake; attribute vec4 iTint;
 #else
 uniform vec4 uObjBake;
 #endif
+#ifdef BONES
+attribute vec3 aSkin; uniform mat4 uBones[BONES];
+#endif
+#if FLEX==4
+uniform sampler2D tRipple; uniform vec4 uRipRect;
+#endif
 varying vec3 vP,vN; varying vec4 vCol,vBake; varying float vFar; varying vec2 vUv; varying vec3 vO;
 void main(){
   vec4 p=vec4(position,1.); vec3 n=normal;
+  #ifdef BONES
+  { mat4 b=uBones[int(aSkin.x+.5)]*(1.-aSkin.z)+uBones[int(aSkin.y+.5)]*aSkin.z; p=b*p; n=mat3(b)*n; }
+  #endif
   #ifdef USE_INSTANCING
   p=instanceMatrix*p; mat3 m=mat3(instanceMatrix); n=m*(n/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
   float ph=instanceMatrix[3].x*3.7+instanceMatrix[3].z*2.3;
@@ -39,6 +48,8 @@ void main(){
   { float f=uv.y*uv.y; w.xyz+=windAt(w.xyz,f*1.25,f*2.2+uv.x*uv.y*1.6,ph+uv.y*3.); }
   #elif FLEX==2
   { float f=uv.y*uv.y; vec3 o=windAt(w.xyz,f*.85,f*1.2,ph); vec2 a=w.xz-uHero.xz; float d=length(a); o.xz+=a/max(d,.05)*f*.45*smoothstep(1.1,.2,d); o.y-=f*.2*smoothstep(1.,.2,d); w.xyz+=o; }
+  #elif FLEX==4
+  { vec2 u=(w.xz-uRipRect.xy)/uRipRect.zw; if(all(greaterThan(u,vec2(0.)))&&all(lessThan(u,vec2(1.)))) w.y+=textureLod(tRipple,u,0.).r*1.6; w.y+=.004*sin(uTime*1.1+w.x*2.+w.z); }
   #elif FLEX==3
   { float f=aCol.a; float g=gust(w.xz)*uWind.z; float s=dot(w.xz,uWind.xy)*2.1+w.y*1.7;
     w.xyz+=vec3(uWind.x*.24,.10,uWind.y*.24)*f*(g*.9+.55*sin(s-uTime*2.6)*g+.18*sin(s*2.3-uTime*4.4)); }
@@ -130,6 +141,14 @@ const SURF = {
     s.rough=mix(.80+.15*M.g,.95,sand)-path*.10;
     // the waterline: darker, shinier
     float wet=(1.-smoothstep(.04,.34,P.y+(M.r-.5)*.30))*step(-6.,P.y)*step(-12.,P.z);
+    #ifdef PRINTS
+    vec2 pu=(P.xz-uPrintRect.xy)/uPrintRect.zw;
+    if(N.y>.5&&all(greaterThan(pu,vec2(0.)))&&all(lessThan(pu,vec2(1.)))){ vec4 pr=textureLod(tPrint,pu,0.); float wp=smoothstep(.05,.55,pr.r+(F.a-.5)*.35*step(.02,pr.r)); wet=max(wet,wp*.92);
+      #ifdef SANDY
+      vec2 e=vec2(.012)/uPrintRect.zw; float gx=textureLod(tPrint,pu+vec2(e.x,0.),0.).g-textureLod(tPrint,pu-vec2(e.x,0.),0.).g,gz=textureLod(tPrint,pu+vec2(0.,e.y),0.).g-textureLod(tPrint,pu-vec2(0.,e.y),0.).g; s.N=normalize(s.N+vec3(gx,0.,gz)*.95); c*=1.-.30*smoothstep(.1,.8,pr.g);
+      #endif
+    }
+    #endif
     float algae=smoothstep(.16,-.25,P.y+(M.g-.5)*.4)*step(-6.,P.y)*step(-12.,P.z);
     c*=mix(1.,.52,wet); c=mix(c,c*vec3(.52,.92,.70),algae*.7);
     s.rough=mix(s.rough,P.y>0.?.32:.9,wet);
@@ -178,14 +197,27 @@ const DIST_FRAG = /* glsl */`varying vec3 vP; uniform vec4 uLPos[${MAX_LIGHTS}];
 
 const ALL_MATS = [];
 function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, defines = {}, extra = {} } = {}) {
-  const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') def.LSELF = '.55';
+  if (kind === 'stone') defines = { PRINTS: 1, ...defines };
+  const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') { def.LSELF = '.55'; def.BAKE_UNI = 1; extra = { uWetLine: { value: new THREE.Vector2(-9, 0) }, ...extra }; }
   if (bake === 'attr') def.BAKE_ATTR = 1; if (bake === 'inst') def.BAKE_INST = 1;
   const uniforms = { ...U, uObjBake: { value: new THREE.Vector4(0, 0, 0, 1) }, ...extra };
   const m = new THREE.ShaderMaterial({ defines: def, uniforms, side, toneMapped: false, vertexShader: VERT,
     fragmentShader: FRAG_HEAD + GLSL_COMMON + GLSL_LIGHT + GLSL_TRI + SURF[kind] + /* glsl */`
+    #ifdef HOLE
+    uniform vec4 uHole; uniform vec3 uHoleDir;
+    #endif
+    #ifdef BAKE_UNI
+    uniform vec2 uWetLine;
+    #endif
     void main(){
+      #ifdef HOLE
+      { vec3 q=vP-uHole.xyz; float t=dot(q,uHoleDir); if(t>.55){ float d=length(q-uHoleDir*t); if(ign(gl_FragCoord.xy)>=mix(1.,smoothstep(.62,1.55,d)+.05,uHole.w)) discard; } }
+      #endif
       vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
       Surf s=surface(vP,N); float lit;
+      #ifdef BAKE_UNI
+      { float w=uWetLine.y*smoothstep(.035,-.030,vP.y-uWetLine.x+(texture(tNoise,vO.xy*3.+vO.z).r-.5)*.09); s.alb*=mix(1.,.46,w); s.rough=mix(s.rough,.24,w*.85); s.sheen*=1.-w; }   // clay that has been in the water
+      #endif
       vec3 c=shade(s,vP,N,vBake,vFar,lit);
       gl_FragColor=vec4(c,sat(lit));              // alpha carries sunlit amount, so AO never dirties direct light
     }` });

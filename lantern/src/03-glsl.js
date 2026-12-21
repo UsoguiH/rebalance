@@ -15,6 +15,7 @@ const U = {
   uLCol: { value: Array.from({ length: MAX_LIGHTS }, () => V3()) },
   tLantern: { value: null }, uLanternShadow: { value: 0 },
   uFogWarm: { value: V3() }, uFogCool: { value: V3() }, uFog: { value: new THREE.Vector4() }, uMist: { value: 0 },
+  tRipple: { value: null }, uRipRect: { value: new THREE.Vector4(-10.6, -1.9, 20.48, 10.24) }, tPrint: { value: null }, uPrintRect: { value: new THREE.Vector4(-5.8, -10.9, 18.4, 14.2) }, uJit: { value: 0 }, uHole: { value: new THREE.Vector4(0, -99, 0, 0) }, uHoleDir: { value: V3(0, 1, 0) },
   uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) },
 };
 
@@ -26,11 +27,13 @@ uniform mat4 uShadowMat,uShadowView; uniform vec4 uShadowInfo,uShoreRect;
 uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec3 uLCol[${MAX_LIGHTS}];
 uniform samplerCube tLantern; uniform float uLanternShadow;
 uniform vec3 uFogWarm,uFogCool; uniform vec4 uFog; uniform float uMist;
+uniform sampler2D tRipple,tPrint; uniform vec4 uRipRect,uPrintRect; uniform float uJit;
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
 // Last line of defence: replace NaN and infinity by black (bit test, so no compiler can optimise it away)
 vec3 finite(vec3 c){ uvec3 e=floatBitsToUint(c)&0x7f800000u; return vec3(e.x==0x7f800000u?0.:c.x,e.y==0x7f800000u?0.:c.y,e.z==0x7f800000u?0.:c.z); }
-float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))); }
+float ign(vec2 p){ return fract(52.9829189*fract(dot(p,vec2(.06711056,.00583715)))+uJit); }   // uJit turns the pattern every frame, the temporal filter averages it away
+vec4 rippleAt(vec2 xz){ vec2 u=(xz-uRipRect.xy)/uRipRect.zw; vec2 e=min(u,1.-u); return e.x<0.||e.y<0.?vec4(0.):textureLod(tRipple,u,0.); }
 
 // ---- air ------------------------------------------------------------
 vec3 fogColor(vec3 dir,float y){
@@ -170,6 +173,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
     vec2 suv=(P.xz-uShoreRect.xy)/uShoreRect.zw;
     if(all(greaterThan(suv,vec2(0.)))&&all(lessThan(suv,vec2(1.)))){
       float c=caustic(P);
+      if(P.y<0.02){ float lens=clamp(-rippleAt(P.xz+uSunDir.xz/uSunDir.y*P.y*.6).a*230.,-.75,2.6); c=c*(1.+lens*.6)+max(lens,0.)*.34; }   // every ripple is a lens: crests draw moving lines of light on the steps below
       if(P.y<0.02) col+=dif*uSunCol*c*vis*.95*smoothstep(-.02,-.35,P.y)*exp(P.y*.35)*sat(N.y+.35);
       else{ float near=1.-smoothstep(0.,1.6,texture(tShore,suv).g*8.); col+=dif*uSunCol*c*.42*near*smoothstep(1.4,.0,P.y)*sat(1.1-N.y)*(.25+.75*bake.a); }
     }

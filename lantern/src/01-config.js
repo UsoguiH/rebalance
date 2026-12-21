@@ -3,11 +3,18 @@
 // =====================================================================
 import * as THREE from 'three';
 import { MeshBVH } from 'three-mesh-bvh';
-import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
 
 const CONFIG = {
   seed: 7,
   camera: { fov: 24, pitch: 38, yaw: 45, dist: 31, target: [0.5, 1.9, -4.1] },
+  move: { run: 2.95, accel: 13, brake: 17, pivot: .17 },                 // m/s, m/s2, seconds
+  follow: { dist: 23.5, pitch: 38, fx: .15, fy: .85, fz: -.65, ahead: 1.15 },
+  views: [                                                                // camera zones: place, radius, distance factor, pitch change, shift into the scene / right
+    { x: .9, z: -8.6, r: 5.2, dist: 1.24, pitch: -.6, fwd: 1.3, right: .4 },     // the arch: pull back, let the gate in
+    { x: 9.6, z: -1.6, r: 5.0, dist: 1.0, pitch: .5, fwd: .6, right: -1.6 },     // the beach
+    { x: 1.0, z: 1.6, r: 4.0, dist: .97, pitch: .8, fwd: .2, right: 0 },         // wading
+  ],
+  sound: { volume: 0.8 },
   sun: {
     color: '#FFB87A', intensity: 3.5,
     elevation: 25,      // degrees above horizon

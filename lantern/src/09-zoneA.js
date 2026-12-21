@@ -14,6 +14,8 @@ function terrain(x, z) {                                     // lagoon bed and r
   let y = -2.35 - 2.2 * sstep(-8, -24, x) + .22 * fbm3(x * .3, 0, z * .3, 3);
   const bank = sstep(4.6, 8.4, x + fbm3(x * .25, 4, z * .25, 3) * 1.1 - sstep(-1, 6, z) * 2.6 + sstep(7, 18, z) * 4);
   y = lerp(y, .55 + (x - 8) * .10 + .35 * fbm3(x * .35, 8, z * .35, 3), bank);
+  // sandbar: the way back from the beach to the stair
+  { const ax = 5.0, az = 1.12, bx = 7.9, bz = .15, t = clamp(((x - ax) * (bx - ax) + (z - az) * (bz - az)) / ((bx - ax) ** 2 + (bz - az) ** 2)), d = Math.hypot(x - ax - (bx - ax) * t, z - az - (bz - az) * t - .16 * Math.sin(t * 6)), top = lerp(-.33, -.12, t) + .05 * fbm3(x * .9, 3, z * .9, 3), k = sstep(2.0, .55, d); if (top > y) y = lerp(y, top, k); }
   const land = sstep(-5.05, -5.5, z) * sstep(4.4, 5.6, x); y = lerp(y, LAND.y - .10 + .10 * fbm3(x * .6, 2, z * .6, 3), land);
   return y;
 }
@@ -41,7 +43,7 @@ function buildZoneA() {
       if (gone) pebbles(cx, ST.z(i) - .1, 16, .32, null, .03, .09); } }
   cut.add(block(9.0, 5.0, 8.0, { b: .05, cell: 1.2, tint: 0 }).tint(.3).rot(.305, 0, 0).move(0, -2.64, -.95));                    // mass under the steps
   // stepped parapets
-  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { const i = -7 + k * 3; if (s < 0 && k === 3) continue; const hh = (s < 0 && k === 4) ? .62 : 1.0; const y = ST.y(i + 2) + .30;
+  for (const s of [-1, 1]) for (let k = 0; k < 6; k++) { const i = -7 + k * 3; if (s < 0 && k === 3) continue; const gap = s > 0 && k === 1, hh = gap ? .60 : (s < 0 && k === 4) ? .62 : 1.0; const y = ST.y(i + 2) + .30;
     cut.add(block(.66, hh + .9, ST.run * 3 - .02, { b: .035, cell: .36, chips: 2, crack: .5 }).rot(0, R.range(-.012, .012), R.range(-.012, .012)).move(s * 4.98, y - (hh + .9) / 2 - (1 - hh), ST.z(i + 1) - .02));
     cut.add(block(.82, .13, ST.run * 3 + .05, { b: .03, cell: .3, chips: 2 }).rot(0, R.range(-.02, .02), R.range(-.01, .01)).move(s * 4.98, y + .055 - (1 - hh), ST.z(i + 1) - .02)); }
   for (const s of [-1, 1]) { cut.add(block(1.15, 3.6, 1.15, { b: .04, cell: .4, chips: 3 }).move(s * 5.02, -1.35, 2.95 + .1)); cut.add(block(1.36, .16, 1.36, { b: .04, cell: .4, chips: 3 }).move(s * 5.02, .52, 3.05)); }
@@ -94,7 +96,7 @@ function buildZoneA() {
   // ---- right bank: cliff shoulder, palms, reeds -----------------------------
   cliff.add(mesa([[8.7, -8.6], [12, -7.0], [18, -7.0], [21, -12], [20, -20], [13, -21], [9.6, -17], [8.3, -12.4]], -3, 4.3, { res: .22, amp: .55, seed: 12, crag: .55, fracture: .6, block: 1.5, thin: .07 }));
   cliff.add(mesa([[13.6, -11.6], [18, -11.2], [20, -14], [18, -19], [14.6, -18], [13.0, -14.6]], 3.4, 7.0, { res: .3, amp: .55, seed: 15, crag: .55, fracture: .6, block: 1.6, thin: .07 }));
-  for (const [x, z, r, s] of [[9.7, -5.0, .95, 1], [10.6, -4.0, .5, 2], [9.5, -.3, .38, 3], [6.3, 1.0, .42, 4], [6.75, 1.6, .24, 5], [8.3, -8.0, .5, 6], [-5.7, 4.6, .5, 8], [-6.3, 4.9, .3, 9], [-8.3, -1.1, .4, 10]]) cliff.add(boulder(r, s, { det: 7 }).rot(R.range(-.2, .2), R() * 6, R.range(-.2, .2)).move(x, terrain(x, z) + r * .28, z));
+  for (const [x, z, r, s] of [[9.7, -5.0, .95, 1], [10.6, -4.0, .5, 2], [9.5, -.3, .38, 3], [6.5, 2.15, .42, 4], [7.05, 2.35, .24, 5], [8.3, -8.0, .5, 6], [-5.7, 4.6, .5, 8], [-6.3, 4.9, .3, 9], [-8.3, -1.1, .4, 10]]) cliff.add(boulder(r, s, { det: 7 }).rot(R.range(-.2, .2), R() * 6, R.range(-.2, .2)).move(x, terrain(x, z) + r * .28, z));
   palm(8.0, terrain(8.0, -8.9) - .1, -8.9, 4.4, 1.0, -.5, 1, 2.3, 15); palm(8.5, terrain(8.5, -6.3) - .1, -6.3, 2.7, .6, .7, 2, 2.0, 13); palm(12.0, terrain(12.0, -3.1) - .1, -3.1, 3.2, .9, .9, 3, 2.3, 14);
   palm(-16.6, -1.4, -9.4, 6.6, 1.4, .6, 4, 2.6, 15); palm(-18.2, -1.4, -8.0, 5.2, 1.4, 2.4, 5, 2.4, 14);
   grass('reed', 5.9, .2, 14, .5, .8, 1.25); grass('reed', 6.2, 1.9, 16, .7, .7, 1.2); grass('reed', -6.0, 4.6, 12, .45, .7, 1.1, -.35); grass('reed', -8.0, 1.3, 8, .4, .6, 1.0, -.3); grass('reed', -10.0, -8.6, 14, .8, .8, 1.3, -.3);
@@ -141,5 +143,20 @@ function buildZoneA() {
       const g = new G(), a = g.vert(-.30, 0, 0), b = g.vert(.30, 0, 0), c = g.vert(.30, .95, 0), e = g.vert(-.30, .95, 0); g.quad(a, b, c, e); glow.add(g.normals().rot(0, rotY, 0).move(p.x + .15, gy + y + .1, p.z)); };
     for (const [x, y] of [[-17, 9], [-20.5, 10.2], [-24, 8], [-19, 15], [-28, 13], [16.5, 11], [20, 9], [23, 14], [28, 11], [-36, 9]]) add(x, y, (x > 0 ? -1.6 : 11.6) + r.range(-.2, .3)); }
 
+  // ---- edges of the beach: rock falls and reeds, so the way ends for a reason ----
+  { const r = RNG(503); const gy = (x, z) => terrain(x, z);
+    // an old garden wall, half fallen, with palms leaning over it
+    const wt = u => Math.max(1.62 + .34 * noise3(u * .7, 5, 2) - .72 * sstep(.9, .2, Math.abs(u - 6.3)) - .5 * sstep(1.0, .3, Math.abs(u - 2.2)), gy(12.0, u - 7.3) + .80);      // it breaks, but never low enough to climb
+    cut.add(wall(10.2, 2.6, .52, { seed: 83, course: .40, bl: .95, chips: .7, top: wt }).rot(0, -Math.PI / 2, 0).move(12.25, .05, -7.3));
+    for (let k = 0, z = -7.2; z < 2.6; k++) { const w = r.range(.7, 1.2), u = z + 7.3 + w / 2, top = wt(u); if (Math.abs(u - 6.3) > 1.1 && Math.abs(u - 2.2) > 1.1 && r() < .8) cut.add(block(.68, .13, w - .02, { b: .03, cell: .3, chips: 2, crack: .4 }).rot(r.range(-.02, .02), r.range(-.03, .03), r.range(-.02, .02)).move(12.25, .05 + top + .10, z + w / 2)); z += w; }
+    for (const [x, z, a, b, c, s] of [[11.62, -1.45, .8, .34, .5, .4], [11.2, -.8, .5, .30, .42, 1.3], [12.75, -.6, .8, .4, .5, 2.2], [11.5, -5.0, .7, .30, .5, .9], [11.15, -4.9, .45, .30, .4, 2.6]]) cut.add(block(a, b, c, { b: .03, cell: .2, chips: 4, crack: .4 }).rot(r.range(-.2, .2), s, r.range(-.25, .25)).move(x, gy(x, z) + b * .32, z));
+    { const c = column(2.7, .34, { broken: .6, seed: 61, base: false }); cut.add(c.rot(0, 0, 1.50).rot(0, -.95, 0).move(14.6, gy(14.6, .9) + .26, .9)); }
+    palm(13.35, gy(13.35, -5.0) - .1, -5.0, 4.0, 1.1, 2.6, 21, 2.3, 15); palm(13.9, gy(13.9, -3.9) - .1, -3.9, 2.9, .8, .4, 22, 2.1, 13); palm(13.7, gy(13.7, 2.4) - .1, 2.4, 3.3, 1.0, -2.3, 23, 2.2, 14); palm(16.4, gy(16.4, -1.0) - .1, -1.0, 4.6, 1.0, 1.2, 24, 2.4, 15);
+    for (const [x, z, k, s] of [[15.6, -4.6, .9, 61], [17.2, 1.6, 1.1, 62], [14.9, 4.3, .8, 63], [12.6, 4.9, .55, 64], [16.0, 6.4, 1.2, 65]]) cliff.add(boulder(k, s, { det: 7 }).rot(r.range(-.2, .2), r() * 6, r.range(-.2, .2)).move(x, gy(x, z) + k * .25, z));
+    const rocks = [[11.55, -5.7, .62, 41], [11.75, -.9, .5, 42], [12.0, 2.5, .8, 43], [11.0, 3.35, .62, 44], [10.05, 3.75, .7, 45], [9.15, 3.55, .52, 46], [8.5, 3.95, .55, 47], [10.6, 2.75, .30, 48], [11.45, .1, .27, 49], [9.55, 3.0, .24, 50], [8.05, 3.35, .52, 51], [8.72, 3.42, .46, 52], [7.45, 3.75, .44, 53], [11.75, 3.05, .55, 54], [12.55, -7.25, .8, 55], [5.75, -10.35, .55, 56], [6.6, -10.5, .62, 57], [7.45, -10.35, .55, 58], [8.2, -10.2, .6, 59], [6.15, -9.85, .24, 60], [11.1, -7.35, .5, 61], [11.9, -7.0, .45, 62], [9.22, 3.72, .62, 63], [8.75, 4.1, .6, 66], [4.95, -10.75, .5, 64], [8.75, -9.75, .5, 65]], clear = (x, z) => rocks.every(q => Math.hypot(x - q[0], z - q[1]) > q[2] * 1.12) && Math.abs(x - 12.25) > .42;
+    for (const [x, z, k, s] of rocks) cliff.add(boulder(k, s, { det: k > .5 ? 7 : 6 }).rot(r.range(-.2, .2), r() * 6, r.range(-.2, .2)).move(x, terrain(x, z) + k * .26, z));
+    const more = (kind, cx, cz, n, sp, a, b) => { for (let i = 0; i < n; i++) { const q = r() * TAU, d = sp * Math.sqrt(r()), t = r.range(.4, .62), X = cx + Math.cos(q) * d, Z = cz + Math.sin(q) * d; if (clear(X, Z)) inst[kind][r.int(0, 1)].push({ x: X, z: Z, y: null, s: r.range(a, b), ry: r() * TAU, t: [t * r.range(.95, 1.2), t, t * .8] }); } }, peb = (cx, cz, n, sp) => { for (let i = 0; i < n; i++) { const q = r() * TAU, d = sp * Math.pow(r(), .8), X = cx + Math.cos(q) * d, Z = cz + Math.sin(q) * d; if (clear(X, Z)) inst.pebble[r.int(0, 2)].push({ x: X, z: Z, y: null, s: lerp(.03, .11, Math.pow(r(), 3)), ry: r() * TAU, t: r.range(.42, .58) }); } };
+    for (const [x, z, n, sp] of [[13.2, -5.6, 40, 1.1], [14.6, -2.2, 46, 1.4], [13.3, .4, 34, .9], [14.4, 2.6, 44, 1.3], [16.2, .2, 40, 1.5], [15.2, 5.2, 36, 1.4], [16.6, -3.4, 34, 1.4]]) more('grass', x, z, n, sp, .5, 1.15); for (const [x, z, n, sp] of [[14.0, -1.0, 60, 1.6], [15.0, 3.4, 60, 1.8]]) peb(x, z, n, sp);
+    more('reed', 8.6, 2.6, 16, .55, .8, 1.35); more('reed', 9.4, 4.3, 18, .8, .8, 1.3); more('grass', 11.5, -3.6, 24, .5, .5, 1.0); more('grass', 11.3, 2.2, 22, .6, .5, 1.0); more('grass', 11.6, -6.3, 20, .5, .5, 1.0); peb(11.2, 2.7, 46, 1.0); peb(11.4, -5.2, 40, .8); peb(11.6, -.5, 34, .6); peb(5.5, 1.2, 26, .6); peb(9.2, 3.1, 30, .7); }
   return { gm, SC, floorY: gy + .9, cut, cliff, sand, wood, bark, brass, clayP, farCut, farRock, glow, leaves, inst, cloths, M4, ay, AX, AZ, pL, pR, gate: { p: gp, y: gy, rotY } };
 }

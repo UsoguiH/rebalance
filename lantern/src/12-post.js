@@ -1,5 +1,5 @@
 // =====================================================================
-// 12. IMAGE PIPELINE: scene, AO, fog, overlays, shafts, tilt-shift, bloom, tone map, grade, SMAA
+// 12. IMAGE PIPELINE: scene, AO, fog, overlays, shafts, tilt-shift, bloom, tone map, grade, temporal antialiasing
 // =====================================================================
 const HF = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter };
 class Pipeline {
@@ -44,20 +44,34 @@ class Pipeline {
         c*=mix(vec3(1.),uGain,uG2.y*smoothstep(.35,.95,l));                         // highlights drift to apricot
         c=mix(c,c*c*(3.-2.*c),uG.x);
         l=dot(c,vec3(.2126,.7152,.0722)); float mid=1.-pow(abs(l*2.-1.),2.); c=mix(vec3(l),c,1.+(uG.y-1.)*(.35+.65*mid));
-        c+=(h(gl_FragCoord.xy+fract(uTime2)*61.)-.5)*uG.w*(1.2-l);
         gl_FragColor=vec4(clamp(c,0.,1.),1.); }`, { tA: { value: null }, tVol: { value: null }, tDof: { value: null }, tBloom: { value: null }, uShaft: { value: V3() }, uLift: { value: V3() }, uGain: { value: V3() }, uG: { value: new THREE.Vector4() }, uG2: { value: new THREE.Vector4() }, uBloom: { value: 0 }, uDofOn: { value: 1 }, uTM: { value: 1 }, uTime2: { value: 0 }, uResF: { value: new THREE.Vector2() }, toneMappingExposure: { value: 1 } });
-    this.smaa = new SMAAPass(); this.smaa.renderToScreen = true; this.rt = {};
+    // Temporal antialiasing: the camera is nudged by less than a pixel every frame and the frames are averaged where they still show the
+    // same surface. This cleans edges and turns the grain of wide soft shadows into real gradients.
+    this.mTaa = fsMat(`varying vec2 vUv; uniform sampler2D tA,tHist; uniform highp sampler2D tDepth; uniform mat4 uIVPj,uVP0,uVP1; uniform vec2 uRes; uniform float uNew;` + /* glsl */`
+      vec3 yc(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 rg(vec3 y){ return vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z); }
+      vec3 hist(vec2 uv){ vec2 p=uv*uRes,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2; vec2 a=(c-1.)/uRes,b=(c+w2/w)/uRes,d=(c+2.)/uRes;
+        vec4 s=vec4(texture2D(tHist,vec2(b.x,a.y)).rgb,1.)*(w.x*w0.y)+vec4(texture2D(tHist,vec2(a.x,b.y)).rgb,1.)*(w0.x*w.y)+vec4(texture2D(tHist,b).rgb,1.)*(w.x*w.y)+vec4(texture2D(tHist,vec2(d.x,b.y)).rgb,1.)*(w3.x*w.y)+vec4(texture2D(tHist,vec2(b.x,d.y)).rgb,1.)*(w.x*w3.y); return max(s.rgb/s.a,0.); }
+      void main(){ vec2 px=1./uRes; vec3 c=yc(texture2D(tA,vUv).rgb),m=c,q=c*c; float dn=texture2D(tDepth,vUv).r; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ if(x==0&&y==0) continue; vec2 o=vec2(x,y)*px; vec3 s=yc(texture2D(tA,vUv+o).rgb); m+=s; q+=s*s; dn=min(dn,texture2D(tDepth,vUv+o).r); }
+        m/=9.; vec3 sd=sqrt(max(q/9.-m*m,0.))*1.15+.004; vec4 P=uIVPj*vec4(vUv*2.-1.,dn*2.-1.,1.); P/=P.w; vec4 a=uVP0*P,b=uVP1*P; vec2 mv=(b.xy/b.w-a.xy/a.w)*.5,u=vUv-mv; vec2 inb=step(vec2(0.),u)*step(u,vec2(1.)); float ok=inb.x*inb.y*(1.-uNew);
+        vec3 h=yc(hist(u)); vec3 d=h-m,e=abs(d)/sd; float k=max(e.x,max(e.y,e.z)); vec3 hc=k>1.?m+d/k:h; float moved=length(mv*uRes); float al=mix(.075,.16,clamp(moved*.12,0.,1.)); al=mix(al,.32,clamp((k-1.6)*.18,0.,1.)); gl_FragColor=vec4(max(rg(mix(c,hc,(1.-al)*ok)),0.),1.); }`,
+      { tA: { value: null }, tHist: { value: null }, tDepth: { value: null }, uIVPj: { value: new THREE.Matrix4() }, uVP0: { value: new THREE.Matrix4() }, uVP1: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNew: { value: 1 } });
+    this.mOut = fsMat(`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPix; uniform float uSharp,uGrain,uT; float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+      void main(){ vec3 c=texture2D(tA,vUv).rgb,a=texture2D(tA,vUv+vec2(uPix.x,0.)).rgb,b=texture2D(tA,vUv-vec2(uPix.x,0.)).rgb,d=texture2D(tA,vUv+vec2(0.,uPix.y)).rgb,e=texture2D(tA,vUv-vec2(0.,uPix.y)).rgb; vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e))); c=clamp(c+(c*4.-a-b-d-e)*uSharp,lo,hi);
+        float l=dot(c,vec3(.2126,.7152,.0722)); c+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*uGrain*(1.2-l); gl_FragColor=vec4(clamp(c,0.,1.),1.); }`, { tA: { value: null }, uPix: { value: new THREE.Vector2() }, uSharp: { value: .22 }, uGrain: { value: 0 }, uT: { value: 0 } });
+    this.rt = {}; this.n = 0; this.fresh = true; this.vp0 = new THREE.Matrix4(); this.vp1 = new THREE.Matrix4();
   }
   resize(w, h, q) {
     for (const k in this.rt) this.rt[k].dispose(); (this.mips || []).forEach(m => m.dispose()); (this.ups || []).forEach(m => m.dispose()); const rt = (s, o = HF) => new THREE.WebGLRenderTarget(Math.max(1, Math.round(w * s)), Math.max(1, Math.round(h * s)), o);
     this.w = w; this.h = h; this.q = q; const dt = new THREE.DepthTexture(w, h, THREE.UnsignedIntType); dt.minFilter = dt.magFilter = THREE.NearestFilter;
-    this.rt = { scene: new THREE.WebGLRenderTarget(w, h, { ...HF, depthBuffer: true, samples: q.msaa, depthTexture: dt }), a: rt(1), b: rt(1), ao: rt(q.ao), ao2: rt(q.ao), vol: rt(q.vol), vol2: rt(q.vol), half: rt(.5), d1: rt(.5), d2: rt(.5), ldr: new THREE.WebGLRenderTarget(w, h, { depthBuffer: false }) };
+    this.rt = { scene: new THREE.WebGLRenderTarget(w, h, { ...HF, depthBuffer: true, samples: q.msaa, depthTexture: dt }), a: rt(1), b: rt(1), ao: rt(q.ao), ao2: rt(q.ao), vol: rt(q.vol), vol2: rt(q.vol), half: rt(.5), d1: rt(.5), d2: rt(.5), ldr: rt(1), h0: rt(1), h1: rt(1) }; this.fresh = true;
     this.mips = []; this.ups = []; for (let i = 0, s = .25; i < 6; i++, s /= 2) { this.mips.push(rt(s)); this.ups.push(rt(s)); }
-    this.bright = this.rt.br = rt(.5); this.smaa.setSize(w, h); S.uRes.value.set(w, h);
+    this.bright = this.rt.br = rt(.5); S.uRes.value.set(w, h);
     this.mAO.defines.AOTAPS = q.aoTaps; this.mAO.needsUpdate = true; this.mVol.defines.VSTEPS = q.volSteps; this.mVol.needsUpdate = true;
   }
   render(scene, fx, cam, focus) {
     const { r, rt, w, h } = this, p = (m, t) => FSQ(r, m, t), set = (m, o) => { for (const k in o) { const v = m.uniforms[k]; o[k] && o[k].isVector2 ? v.value.copy(o[k]) : (v.value = o[k]); } return m; }, px = (t, k = 1) => new THREE.Vector2(k / t.width, k / t.height);
+    const J = this.n++ % 16 + 1, hal = b => { let f = 1, v = 0, i = J; while (i > 0) { f /= b; v += f * (i % b); i = Math.floor(i / b); } return v - .5; };
+    this.vp0.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); cam.projectionMatrix.elements[8] += 2 * hal(2) / w; cam.projectionMatrix.elements[9] += 2 * hal(3) / h; cam.projectionMatrixInverse.copy(cam.projectionMatrix).invert(); U.uJit.value = (this.n % 64) * .61803399 % 1;
     r.setRenderTarget(rt.scene); r.setClearColor(0x000000, 0); r.clear(); r.render(scene, cam);
     S.tDepth.value = rt.scene.depthTexture; S.uVP.value.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse); S.uIVP.value.copy(S.uVP.value).invert();
     p(set(this.mAO, { uRad: CONFIG.ao.radius, uProj: .5 / Math.tan(cam.fov * Math.PI / 360), uPix: px(rt.ao) }), rt.ao);
@@ -71,6 +85,7 @@ class Pipeline {
     p(set(this.mBright, { tA: rt.half.texture, uT: CONFIG.bloom.threshold }), this.bright); let src = this.bright; for (const m of this.mips) { p(set(this.mDown, { tA: src.texture, uPix: px(src) }), m); src = m; }
     let up = this.mips[5]; for (let i = 4; i >= 0; i--) { p(set(this.mUp, { tA: up.texture, tB: this.mips[i].texture, uPix: px(up) }), this.ups[i]); up = this.ups[i]; }
     const g = CONFIG.grade; p(set(this.mFinal, { tA: rt.b.texture, tVol: rt.vol.texture, tDof: dof.texture, tBloom: up.texture, uShaft: sh, uLift: lin(g.lift).multiplyScalar(4), uGain: V3().fromArray(new THREE.Color(g.gain).convertLinearToSRGB().toArray()), uG: new THREE.Vector4(g.contrast, g.saturation, g.vignette, g.grain), uG2: new THREE.Vector4(g.liftI, g.gainI, 0, 0), uBloom: CONFIG.bloom.strength, uDofOn: this.q.dof ? 1 : 0, uTM: { aces: 0, agx: 1, neutral: 2 }[g.tonemap], uTime2: U.uTime.value, toneMappingExposure: g.exposure }), rt.ldr);
-    this.smaa.render(r, null, rt.ldr);
+    const M = this.mTaa.uniforms, A = this.n & 1 ? rt.h0 : rt.h1, B = this.n & 1 ? rt.h1 : rt.h0; M.tA.value = rt.ldr.texture; M.tHist.value = B.texture; M.tDepth.value = rt.scene.depthTexture; M.uIVPj.value.copy(S.uIVP.value); M.uVP0.value.copy(this.vp1); M.uVP1.value.copy(this.vp0); M.uRes.value.set(w, h); M.uNew.value = this.fresh ? 1 : 0; this.fresh = false; p(this.mTaa, A); this.vp1.copy(this.vp0);
+    const O = this.mOut.uniforms; O.tA.value = A.texture; O.uPix.value.set(1 / w, 1 / h); O.uGrain.value = g.grain; O.uT.value = U.uTime.value; p(this.mOut, null);
   }
 }

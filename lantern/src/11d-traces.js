@@ -1,0 +1,85 @@
+// =====================================================================
+// 11d. WHAT THE COURIER LEAVES BEHIND: ripples, footprints, splashes, dust, small animals
+// =====================================================================
+// --- ripples: a real wave equation on a small height field over the wading area -------------
+class Ripples {
+  constructor(r) {
+    this.r = r; const [W, H] = [512, 256], o = { type: THREE.HalfFloatType, depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; this.a = new THREE.WebGLRenderTarget(W, H, o); this.b = new THREE.WebGLRenderTarget(W, H, o);
+    this.sp = Array.from({ length: 8 }, () => new THREE.Vector4()); this.n = 0; this.calm = 0;
+    this.m = fsMat(/* glsl */`varying vec2 vUv; uniform sampler2D tA,tShore; uniform vec4 uRipRect,uShoreRect,uS[8]; uniform int uN; uniform vec2 uPix;
+      float land(vec2 uv){ vec2 w=uRipRect.xy+uv*uRipRect.zw; return step(texture2D(tShore,(w-uShoreRect.xy)/uShoreRect.zw).g*8.,.03); }
+      void main(){ vec4 c=texture2D(tA,vUv); if(land(vUv)>.5){ gl_FragColor=vec4(0.); return; } float s=0.; vec2 d[4]; d[0]=vec2(uPix.x,0.);d[1]=-d[0];d[2]=vec2(0.,uPix.y);d[3]=-d[2];
+        for(int i=0;i<4;i++) s+=mix(texture2D(tA,vUv+d[i]).r,c.r,land(vUv+d[i])); float lap=s-4.*c.r;
+        float vel=(c.r-c.g)*.988, h=c.r*.9985+vel+lap*.20, f=c.b*.972; vec2 P=uRipRect.xy+vUv*uRipRect.zw;
+        for(int i=0;i<8;i++){ if(i>=uN) break; vec2 q=P-uS[i].xy; float g=exp(-dot(q,q)/(uS[i].z*uS[i].z)); h+=uS[i].w*g; f+=abs(uS[i].w)*g*24.; }
+        vec2 e=min(vUv,1.-vUv)*uRipRect.zw; float edge=smoothstep(0.,.9,min(e.x,e.y)); h*=mix(.9,1.,edge); gl_FragColor=vec4(clamp(h,-.2,.2),c.r,min(f,1.),lap); }`,
+      { tA: { value: null }, tShore: U.tShore, uRipRect: U.uRipRect, uShoreRect: U.uShoreRect, uS: { value: this.sp }, uN: { value: 0 }, uPix: { value: new THREE.Vector2(1 / W, 1 / H) } });
+    for (const t of [this.a, this.b]) { r.setRenderTarget(t); r.setClearColor(0, 0); r.clear(); } U.tRipple.value = this.a.texture;
+  }
+  add(x, z, r, a) { if (this.n < 8) this.sp[this.n++].set(x, z, r, a); this.calm = 0; }
+  step(dt) { if (this.calm > 9 && !this.n) return; this.calm += dt; const m = this.m.uniforms; m.uN.value = this.n; m.tA.value = this.a.texture; U.tRipple.value = null; FSQ(this.r, this.m, this.b); const t = this.a; this.a = this.b; this.b = t; U.tRipple.value = this.a.texture; this.n = 0; }
+}
+// --- prints: one map over the walkable ground. R = wet stone (dries in 5 s), G = pressed sand (fills in 45 s) --------
+class Prints {
+  constructor(r) {
+    this.r = r; const R = U.uPrintRect.value, k = 88, o = { depthBuffer: false, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter }; this.t = new THREE.WebGLRenderTarget(Math.round(R.z * k), Math.round(R.w * k), o); r.setRenderTarget(this.t); r.setClearColor(0, 0); r.clear(); U.tPrint.value = this.t.texture; this.acc = 0; this.life = 0; this.q = [];
+    this.fade = fsMat(`uniform vec3 uK; void main(){ gl_FragColor=vec4(uK,0.); }`, { uK: { value: V3() } }); this.fade.transparent = true; this.fade.blending = THREE.CustomBlending; this.fade.blendEquation = THREE.ReverseSubtractEquation; this.fade.blendSrc = this.fade.blendDst = THREE.OneFactor;
+    this.m = new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, transparent: true, blending: THREE.CustomBlending, blendEquation: THREE.MaxEquation, blendSrc: THREE.OneFactor, blendDst: THREE.OneFactor, uniforms: { uR: U.uPrintRect, uP: { value: new THREE.Vector4() }, uD: { value: new THREE.Vector4() } },
+      vertexShader: `uniform vec4 uR,uP,uD; varying vec2 q; void main(){ q=position.xy*2.; float s=uD.x; vec2 l=q*s,w=uP.xy+vec2(l.x*uP.w+l.y*uP.z,-l.x*uP.z+l.y*uP.w); gl_Position=vec4((w-uR.xy)/uR.zw*2.-1.,0.,1.); }`,
+      fragmentShader: `uniform vec4 uD; varying vec2 q; float el(vec2 p,vec2 r){ return (length(p/r)-1.)*min(r.x,r.y); } void main(){ vec2 p=q*uD.x; float v; if(uD.w<.5){ p/=1.22; p.x+=p.y*.10*uD.z; float d=min(el(p-vec2(0.,.048),vec2(.046,.056)),el(p-vec2(0.,-.028),vec2(.036,.040))); d=min(d,el(p-vec2(0.,.008),vec2(.030,.045))); v=smoothstep(.007,-.008,d); } else { float a=atan(p.y,p.x); v=smoothstep(1.,.7,length(q)*(1.+.22*sin(a*3.+uD.z*9.)+.12*sin(a*7.+uD.z*31.))); } gl_FragColor=uD.w>=2.?vec4(0.,v*uD.y,0.,1.):uD.w>=1.?vec4(v*uD.y,0.,0.,1.):uD.y<0.?vec4(0.,-v*uD.y,0.,1.):vec4(v*uD.y,0.,0.,1.); }` });
+    this.mesh = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), this.m); this.mesh.frustumCulled = false; this.sc = new THREE.Scene(); this.sc.add(this.mesh); this.cam = new THREE.Camera();
+  }
+  foot(x, z, yaw, side, k, sand) { this.q.push([x, z, yaw, .150, sand ? -k : k, side ? -1 : 1, 0]); }
+  drop(x, z, s, k, seed) { this.q.push([x, z, 0, s, k, seed, 1]); }
+  step(dt) { this.acc += dt; this.life -= dt; if (!this.q.length && this.life < 0) return; const r = this.r;
+    if (this.acc > .1) { const e = 1 / 255; this.sand = (this.sand || 0) + this.acc / 45 * 255; const g = Math.floor(this.sand); this.sand -= g; this.fade.uniforms.uK.value.set(Math.round(this.acc / 5 * 255) * e, g * e, 0); this.acc = 0; FSQ(r, this.fade, this.t); }
+    while (this.q.length) { const [x, z, a, s, k, sd, ty] = this.q.shift(); this.m.uniforms.uP.value.set(x, z, Math.sin(a), Math.cos(a)); this.m.uniforms.uD.value.set(s, k, sd, ty); r.setRenderTarget(this.t); r.render(this.sc, this.cam); this.life = 46; } }
+}
+// --- droplets, dust and sparks: one draw call, simulated here, lit in the shader ----------------
+const PN = 260;
+class Bits {
+  constructor() {
+    this.p = new Float32Array(PN * 3); this.v = new Float32Array(PN * 3); this.d = new Float32Array(PN * 4); this.life = new Float32Array(PN); this.max = new Float32Array(PN); this.size = new Float32Array(PN); this.i = 0; this.live = 0; this.rnd = RNG(77);
+    const g = this.g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(this.p, 3)); g.setAttribute('aD', new THREE.BufferAttribute(this.d, 4)); for (const k in g.attributes) g.attributes[k].setUsage(THREE.DynamicDrawUsage);
+    this.m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...S, uPx: { value: 1 } },
+      vertexShader: `attribute vec4 aD; varying vec4 vD; varying vec3 vP; varying float vS; uniform float uPx;` + GLSL_COMMON + `void main(){ vD=aD; vP=position; vS=sunShadowFast(position); vec4 c=projectionMatrix*viewMatrix*vec4(position,1.); gl_Position=c; gl_PointSize=max(uPx*aD.x/c.w,aD.x>0.?1.5:0.); if(aD.x<=0.) gl_Position=vec4(2.,2.,2.,1.); }`,
+      fragmentShader: `varying vec4 vD; varying vec3 vP; varying float vS;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + /* glsl */`void main(){ vec2 q=gl_PointCoord*2.-1.; float r=length(q); if(r>1.) discard; vec3 c; float a;
+        if(vD.z<.5){ a=smoothstep(1.,.55,r)*vD.y; float spec=smoothstep(.55,.0,length(q-vec2(.28,-.34))); c=uSkyCol*.55+uSunCol*vS*(.10+1.25*spec); a*=softDepth(vP,.02); gl_FragColor=vec4(c*a,a*.62); }
+        else if(vD.z<1.5){ float n=texture(tNoise,q*.11+vD.w*vec2(3.7,1.9)).r,m=texture(tNoise,q*.25+vD.w*vec2(1.7,2.9)).g; a=smoothstep(1.,.1,r+(n-.5)*1.1)*smoothstep(.15,.6,m+.2)*vD.y*softDepth(vP,.16); float th=.5+.5*dot(normalize(vec3(q.x,-q.y,.6)),normalize(vec3(.55,.75,.2))); c=vec3(.74,.47,.27)*(uSkyCol*.75+uSunCol*vS*(.16+.42*th)); for(int i=0;i<2;i++){ vec3 L=uLPos[i].xyz-vP; c+=uLCol[i]*.05/(dot(L,L)+.6); } gl_FragColor=vec4(applyFog(c,vP)*a,a); }
+        else { a=smoothstep(1.,.0,r)*vD.y*softDepth(vP,.02); gl_FragColor=vec4(vec3(1.,.46,.12)*a*a*7.,a*.4); } }` });
+    this.o = new THREE.Points(g, this.m); this.o.frustumCulled = false; this.o.renderOrder = 4;
+  }
+  add(type, x, y, z, vx, vy, vz, size, life, a = 1) { const i = this.i; this.i = (i + 1) % PN; this.p.set([x, y, z], i * 3); this.v[i * 3] = vx; this.v[i * 3 + 1] = vy; this.v[i * 3 + 2] = vz; this.life[i] = this.max[i] = life; this.size[i] = size; this.d[i * 4 + 1] = a; this.d[i * 4 + 2] = type; this.d[i * 4 + 3] = this.rnd(); this.al = this.al || new Float32Array(PN); this.al[i] = a; }
+  step(dt, rip) { this.live = 0; for (let i = 0; i < PN; i++) { if (this.life[i] <= 0) { this.d[i * 4] = 0; continue; } this.live++; this.life[i] -= dt; const k = i * 3, t = 1 - this.life[i] / this.max[i], ty = this.d[i * 4 + 2], v = this.v, p = this.p;
+      if (ty < .5) { v[k + 1] -= 8.6 * dt; this.d[i * 4] = this.size[i] * (1 - .35 * t); if (p[k + 1] < .004 && v[k + 1] < 0) { if (rip && this.rnd() < .5) rip.add(p[k], p[k + 2], .055, -.0035); this.life[i] = 0; } this.d[i * 4 + 1] = this.al[i] * sstep(0, .12, 1 - t); }
+      else if (ty < 1.5) { const f = Math.exp(-dt * 4.2), w = U.uWind.value; v[k] = v[k] * f + w.x * .35 * dt; v[k + 1] = v[k + 1] * f + .10 * dt; v[k + 2] = v[k + 2] * f + w.y * .35 * dt; this.d[i * 4] = this.size[i] * (.45 + 1.15 * Math.sqrt(t)); this.d[i * 4 + 1] = this.al[i] * sstep(0, .08, t) * (1 - t) * (1 - t); }
+      else { const f = Math.exp(-dt * 2.4); v[k] = v[k] * f + (this.rnd() - .5) * 2.2 * dt; v[k + 1] = v[k + 1] * f + .75 * dt; v[k + 2] = v[k + 2] * f + (this.rnd() - .5) * 2.2 * dt; this.d[i * 4] = this.size[i]; this.d[i * 4 + 1] = this.al[i] * (1 - t) * (.6 + .4 * Math.sin(t * 40 + i)); }
+      for (let e = 0; e < 3; e++) p[k + e] += v[k + e] * dt; }
+    this.o.visible = this.live > 0 || this.had; this.had = this.live > 0; if (this.o.visible) { this.g.attributes.position.needsUpdate = true; this.g.attributes.aD.needsUpdate = true; } }
+}
+// --- turn movement events into water, prints and dust -----------------------------------------------
+class Traces {
+  constructor(r) { this.rip = new Ripples(r); this.pr = new Prints(r); this.bits = new Bits(); this.R = RNG(4242); this.legs = [V3(), V3()]; this.drip = 0; this.first = true; }
+  step(dt, m) {
+    const { rip, pr, bits, R } = this;
+    for (const e of m.ev) { const d = -e.y, water = d > .012, sand = e.kind === 'sand', fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
+      if (e.type === 'step') {
+        if (water) { const k = e.k * clamp(.35 + d * 3); rip.add(e.x, e.z, .085, -.046 * k); this.crown(e.x, e.z, Math.round(4 + 12 * e.k * sstep(0, .08, d)), .7 + 1.0 * e.k, m); }
+        else { if (m.wet > .25) pr.foot(e.x, e.z, e.yaw, e.s, clamp(.35 + m.wet * .8), false); if (sand) { pr.foot(e.x, e.z, e.yaw, e.s, .9, true); if (m.wet < .5) this.puff(e.x, e.y, e.z, 1 + Math.round(e.k), .20 * e.k, .10, .30 * e.k); } else if (m.wet < .2 && e.k > .8) this.puff(e.x, e.y, e.z, 1, .12, .07, .15); } }
+      else if (e.type === 'lift' && water) { rip.add(e.x, e.z, .08, .016 * e.k); if (e.k > .8) this.crown(e.x + fx * .05, e.z + fz * .05, 3, .7, m); }
+      else if ((e.type === 'pivot' || e.type === 'stop') && !water && m.sp > 1) this.puff(e.x + m.vx * .05, m.y, e.z + m.vz * .05, e.type === 'pivot' ? 6 : 3, .55, .15, sand ? .62 : .38, m.vx * .35, m.vz * .35);
+      else if (e.type === 'pivot' && water) this.crown(e.x, e.z, 14, 1.6, m);
+    }
+    // legs pushing through the surface: raise it in front, draw it down behind
+    for (const s of [0, 1]) { const f = m.feet[s], l = this.legs[s], c = m.cur.p, a = BN.sh[s] * 3, b = BN.ft[s] * 3, ya = c[a + 1], yb = c[b + 1]; let t = clamp((ya - 0) / Math.max(.01, ya - yb)); const x = lerp(c[a], c[b], t), z = lerp(c[a + 2], c[b + 2], t); if (yb < .02 && !this.first) { const vx = (x - l.x) / dt, vz = (z - l.z) / dt, v = Math.hypot(vx, vz); if (v > .25 && v < 9) { const k = Math.min(v, 4) * .00145; rip.add(x + vx / v * .055, z + vz / v * .055, .070, k); rip.add(x - vx / v * .055, z - vz / v * .055, .070, -k); } } l.set(x, 0, z); }
+    if (m.depth > .33) { const v = m.sp; if (v > .3) rip.add(m.p.x + m.vx / v * .10, m.p.z + m.vz / v * .10, .13, .0011 * v); }
+    this.first = false;
+    // dripping dry
+    if (m.wet > .15 && m.depth < .02) { this.drip -= dt * (1 + m.sp * 1.5); if (this.drip < 0) { this.drip = lerp(.55, .10, m.wet) * (.6 + R() * .8); const a = R() * TAU, r = .05 + .12 * R(); bits.add(0, m.p.x + Math.cos(a) * r, m.y + .20 + .1 * R(), m.p.z + Math.sin(a) * r, m.vx * .6, -.2, m.vz * .6, .020, .22, .8); pr.drop(m.p.x + Math.cos(a) * r + m.vx * .1, m.p.z + Math.sin(a) * r + m.vz * .1, .020 + .030 * R(), .55 + .4 * R(), R()); } }
+    // sparks shaken loose by hard turns
+    if (m.w.skid > .5 && R() < .35) { const h = m.head; bits.add(2, h.x, h.y + .16, h.z, m.vx * .3 + (R() - .5) * .5, .5 + R() * .5, m.vz * .3 + (R() - .5) * .5, .016, .5 + R() * .5, 1); }
+    rip.step(dt); pr.step(dt); bits.step(dt, rip);
+  }
+  crown(x, z, n, v, m) { const R = this.R; for (let i = 0; i < n; i++) { const a = R() * TAU, s = (.25 + .75 * R()) * v; this.bits.add(0, x + Math.cos(a) * .05, .012, z + Math.sin(a) * .05, Math.cos(a) * s * .55 + m.vx * .38, s * (.85 + .7 * R()), Math.sin(a) * s * .55 + m.vz * .38, .020 + .036 * R() * R(), .9, .95); } }
+  puff(x, y, z, n, v, size, a, bx = 0, bz = 0) { const R = this.R; for (let i = 0; i < n; i++) { const t = R() * TAU; this.bits.add(1, x + Math.cos(t) * .05, y + .035, z + Math.sin(t) * .05, Math.cos(t) * v * R() + bx * (.5 + R()), .10 + .25 * R() * v, Math.sin(t) * v * R() + bz * (.5 + R()), size * (1.2 + 1.2 * R()), .55 + .5 * R(), a * (.7 + .5 * R())); } }
+}

@@ -18,18 +18,17 @@ function buildShoreMap(renderer, meshes) {
   renderer.setRenderTarget(rt); renderer.setClearColor(0, 1); renderer.clear(); renderer.render(sc, cam);
   const px = new Uint8Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, px); rt.dispose();
   const INF = 1e9, f = new Float32Array(W * H); for (let i = 0; i < W * H; i++) f[i] = px[i * 4 + 1] > 127 ? INF : 0;
-  const edt = (n, get, set) => { const d = new Float32Array(n), v = new Int32Array(n), z = new Float32Array(n + 1), g = new Float32Array(n); return k0 => { for (let q = 0; q < n; q++) g[q] = get(k0, q); let k = 0; v[0] = 0; z[0] = -INF; z[1] = INF; for (let q = 1; q < n; q++) { let s; do { const p = v[k]; s = (g[q] + q * q - g[p] - p * p) / (2 * q - 2 * p); } while (s <= z[k] && --k > -1); k++; v[k] = q; z[k] = s; z[k + 1] = INF; } k = 0; for (let q = 0; q < n; q++) { while (z[k + 1] < q) k++; d[q] = (q - v[k]) ** 2 + g[v[k]]; } for (let q = 0; q < n; q++) set(k0, q, d[q]); }; };
-  const c = edt(H, (x, y) => f[y * W + x], (x, y, v) => { f[y * W + x] = v; }), l = edt(W, (y, x) => f[y * W + x], (y, x, v) => { f[y * W + x] = v; }); for (let x = 0; x < W; x++) c(x); for (let y = 0; y < H; y++) l(y);
+  edt2(f, W, H);
   const out = new Uint16Array(W * H * 4), hf = THREE.DataUtils.toHalfFloat, one = hf(1), m = r.z / W;
   for (let y = 0; y < H; y++) for (let x = 0; x < W; x++) { const s = (H - 1 - y) * W + x, d = y * W + x; out[d * 4] = hf(px[s * 4] / 255 * 8); out[d * 4 + 1] = hf(Math.min(8, Math.sqrt(Math.min(f[s], 1e6)) * m)/8); out[d * 4 + 2] = 0; out[d * 4 + 3] = one; }
   const t = new THREE.DataTexture(out, W, H, THREE.RGBAFormat, THREE.HalfFloatType); t.minFilter = t.magFilter = THREE.LinearFilter; t.needsUpdate = true; U.tShore.value = t;
 }
-const WATER_U = { uShallow: { value: V3() }, uDeep: { value: V3() }, uW: { value: new THREE.Vector4(1, 1, 1, 1) }, uClar: { value: .6 }, uGlintDir: { value: V3() }, uRings: { value: Array.from({ length: 8 }, () => new THREE.Vector4(0, 0, -99, 0)) } };
+const WATER_U = { uShallow: { value: V3() }, uDeep: { value: V3() }, uW: { value: new THREE.Vector4(1, 1, 1, 1) }, uClar: { value: .6 }, uGlintDir: { value: V3() } };
 function makeWater() {
   const g = new THREE.PlaneGeometry(62, 40.7, 1, 1); g.rotateX(-Math.PI / 2); g.translate(-10, 0, 9.55);                // stops at the weir
   const m = new THREE.ShaderMaterial({ uniforms: { ...U, ...S, ...WATER_U }, defines: { ...ENV_DEFINES, TAPS: 8 }, depthTest: false, depthWrite: false, transparent: false, toneMapped: false,
     vertexShader: `varying vec3 vP; void main(){ vP=(modelMatrix*vec4(position,1.)).xyz; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-    fragmentShader: `varying vec3 vP; uniform vec3 uShallow,uDeep,uGlintDir; uniform vec4 uW,uRings[8]; uniform float uClar;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SKY + /* glsl */`
+    fragmentShader: `varying vec3 vP; uniform vec3 uShallow,uDeep,uGlintDir; uniform vec4 uW; uniform float uClar;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SKY + /* glsl */`
     vec2 waveG(vec2 p){
       vec2 a=texture(tWave,p*.052+uTime*vec2(.0055,-.0090)).rg-.5, b=texture(tWave,p*.121+uTime*vec2(-.0110,-.0075)+.3).ba-.5, c=texture(tWave,p*.31+uTime*vec2(.019,-.014)+.6).ba-.5;
       return a*.26+b*.20+c*.13;
@@ -42,8 +41,8 @@ function makeWater() {
       float gustA=smoothstep(.35,.7,texture(tNoise,P.xz*.017+uTime*vec2(-.006,-.003)).r);
       vec2 wg=waveG(P.xz)*uW.x*(.35+.9*gustA);
       wg*=mix(.45,1.,smoothstep(.0,1.2,shore));
-      float ringH=0.;
-      for(int i=0;i<8;i++){ vec4 r=uRings[i]; float age=uTime-r.z; if(age<0.||age>4.) continue; vec2 q=P.xz-r.xy; float d=length(q),R=age*.62; float w=exp(-(d-R)*(d-R)*81.)*exp(-age*1.1)*r.w; wg+=q/max(d,.01)*w*sin((d-R)*34.)*.55; ringH+=w; }
+      // the ripples the courier makes
+      vec2 re=vec2(uRipRect.z/512.,uRipRect.w/256.); vec4 rp=rippleAt(P.xz); vec2 rg=vec2(rippleAt(P.xz+vec2(re.x,0.)).r-rippleAt(P.xz-vec2(re.x,0.)).r,rippleAt(P.xz+vec2(0.,re.y)).r-rippleAt(P.xz-vec2(0.,re.y)).r)/(2.*re); wg+=clamp(rg*2.3,-1.1,1.1); float ringH=rp.b;
       vec3 N=normalize(vec3(-wg.x,1.,-wg.y));
       // refraction
       vec3 B=worldAt(uv); float len=distance(P,B);
@@ -67,6 +66,8 @@ function makeWater() {
       vec3 N2=normalize(vec3(-wg.x*1.35,1.,-wg.y*1.35)); vec3 H=normalize(V+uGlintDir); float nh=sat(dot(N2,H));
       float gl=pow(nh,1100.)*20.+pow(nh,190.)*.42; gl*=.35+1.3*smoothstep(.35,.75,texture(tNoise,P.xz*.6+wg*.6+uTime*.01).g);
       col+=uSunCol*gl*vis*uW.z;
+      // ripple crests catch the sun and the sky as thin moving lines
+      { float rs=dot(rg,normalize(uGlintDir.xz)); float cr=smoothstep(.05,.42,rs)+.35*smoothstep(.07,.45,-rs); col+=(uSunCol*vis*.30+uSkyCol*.16+uLCol[0]*.05/(1.+dot(P-uLPos[0].xyz,P-uLPos[0].xyz)))*cr*uW.z; }
       // lamps reflect as wobbling streaks
       for(int i=0;i<${MAX_LIGHTS};i++){ vec3 Lp=uLPos[i].xyz; if(Lp.y<-90.) continue; vec3 Lm=vec3(Lp.x,-Lp.y,Lp.z); vec3 d=normalize(Lm-uCam); float tt=-uCam.y/d.y; vec2 hp=(uCam+d*tt).xz; vec2 q=P.xz+wg*1.5-hp; vec2 ax=normalize(uCam.xz-hp); float al=dot(q,ax),cr=dot(q,vec2(-ax.y,ax.x)); float s=exp(-cr*cr*26.)*exp(-pow(max(abs(al)-.1,0.)*1.1,2.)); s*=.35+.9*smoothstep(.35,.7,texture(tNoise,P.xz*vec2(.7)+uTime*.02+wg).r); col+=uLCol[i]*s*.055; }
       // foam follows the real contour, broken by noise, with a fainter echo behind it
@@ -74,7 +75,7 @@ function makeWater() {
       float e1=.045+.045*br+(n-.5)*.16, w1=.022+.030*smoothstep(.4,.7,n2);
       float f1=smoothstep(w1,w1*.35,abs(shore-max(e1,.02)))*smoothstep(.38,.58,n2*.6+n*.45); f1=max(f1,smoothstep(.05,.0,shore)*.55*smoothstep(.35,.6,n2));
       float e2=.27+.09*br+(n-.5)*.34; float f2=smoothstep(.030,.006,abs(shore-e2))*smoothstep(.48,.66,n2*.55+n*.5)*.42;
-      float foam=sat(f1+f2+ringH*.10)*uW.w*step(.0001,sh.g+.01);
+      float ff=smoothstep(.06,.55,ringH)*smoothstep(.40,.62,n2*.6+texture(tNoise,P.xz*2.7+rg*.2).g*.45+ringH*.12); float foam=sat(f1+f2+ff*.75)*uW.w*step(.0001,sh.g+.01);
       vec3 fc=vec3(.86,.80,.72)*(uSkyCol*.8+uSunCol*(vis*uSunDir.y*1.15+.05));
       col=mix(col,fc,foam*.85);
       gl_FragColor=vec4(applyFog(col,P),1.);
@@ -121,7 +122,7 @@ function makeDust(n) {                                           // motes exist 
 function makeWaterfall(a, w, h, nrm, seed) {                    // ribbon of falling water, plus breath of mist at its foot
   const g = new THREE.PlaneGeometry(1, 1, 8, 40), m = new THREE.ShaderMaterial({ ...FXBASE, side: THREE.DoubleSide, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...S, uA: { value: a }, uB: { value: new THREE.Vector4(w, h, nrm, seed) } },
     vertexShader: `uniform vec3 uA; uniform vec4 uB; varying vec2 q; varying vec3 vP; void main(){ q=vec2(position.x*2.,.5-position.y); float s=q.y; vec3 f=vec3(sin(uB.z),0.,cos(uB.z)),r=vec3(f.z,0.,-f.x); vP=uA+r*position.x*uB.x*(1.+.45*s)+f*(sqrt(s)*3.2)-vec3(0.,1.,0.)*s*uB.y; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-    fragmentShader: `varying vec2 q; varying vec3 vP; uniform vec4 uB;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ float n=texture(tNoise,vec2(q.x*.16+uB.w,q.y*.55-uTime*.10)).r,n2=texture(tNoise,vec2(q.x*.5+uB.w,q.y*1.4-uTime*.21)).r; float a=smoothstep(1.,.45,abs(q.x)+(n-.5)*.9)*smoothstep(.25,.62,n*.55+n2*.5+.12)*smoothstep(.0,.02,q.y); a*=mix(.95,.55,q.y); a=sat(a+smoothstep(.72,1.,q.y)*.35*(1.-abs(q.x)))*softDepth(vP,.6); vec3 c=vec3(.80,.86,.86)*(uSkyCol*1.5+uSunCol*.16); gl_FragColor=vec4(applyFog(c,vP)*a,a); }` });
+    fragmentShader: `varying vec2 q; varying vec3 vP; uniform vec4 uB;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ float n=texture(tNoise,vec2(q.x*.16+uB.w,q.y*.55-uTime*.10)).r,n2=texture(tNoise,vec2(q.x*.5+uB.w,q.y*1.4-uTime*.21)).r; float a=smoothstep(1.,.45,abs(q.x)+(n-.5)*.9)*smoothstep(.25,.62,n*.55+n2*.5+.12)*smoothstep(.0,.02,q.y); a*=mix(.95,.55,q.y); a=sat(a+smoothstep(.72,.9,q.y)*.30*(1.-abs(q.x)))*smoothstep(1.,.86,q.y+(n2-.5)*.10)*smoothstep(1.,.80,abs(q.x))*softDepth(vP,.6); vec3 c=vec3(.80,.86,.86)*(uSkyCol*1.5+uSunCol*.16); gl_FragColor=vec4(applyFog(c,vP)*a,a); }` });
   const o = new THREE.Mesh(g, m); o.renderOrder = 1; o.frustumCulled = false; return o;
 }
 function makeBirds(centre) {
