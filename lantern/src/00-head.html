@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Lantern of the Drowned Canyon</title>
+<meta name="claude:search" content="Lantern of the Drowned Canyon, a 3D isometric action-adventure game in development. This build is the first location, the Drowned Stair: a small clay courier with a lantern for a head stands on a flooded sandstone stair at dusk, looking through a broken arch at a great carved gate. Browser scene, WebGL, three.js, diorama, miniature.">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>
+  *{box-sizing:border-box}
+  html,body{margin:0;height:100%;background:#0d1a22;overflow:hidden;color:#f2cfa0;font-family:Georgia,"Times New Roman",serif}
+  canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
+  #load{position:fixed;inset:0;display:flex;flex-direction:column;align-items:center;justify-content:center;gap:26px;
+    background:radial-gradient(120% 90% at 62% 30%,#3a3049 0,#1b2c3a 46%,#0d1a22 100%);transition:opacity .9s ease;z-index:5}
+  #load.done{opacity:0;pointer-events:none}
+  #load h1{font-weight:400;font-size:clamp(22px,3.2vw,38px);line-height:1.15;margin:0;text-align:center;padding:0 20px;text-wrap:balance}
+  #load svg{width:92px;height:92px;overflow:visible}
+  #load .ring{fill:none;stroke:#f2cfa0;stroke-opacity:.22;stroke-width:1.5}
+  #load .prog{fill:none;stroke:#ffc857;stroke-width:2.5;stroke-linecap:round;transition:stroke-dashoffset .25s ease}
+  #load .fl{fill:#ffc857;transform-origin:46px 60px;animation:fl 2.3s ease-in-out infinite}
+  @keyframes fl{0%,100%{transform:scale(1,1)}35%{transform:scale(.93,1.08)}70%{transform:scale(1.05,.95)}}
+  #load p{margin:0;font-size:15px;color:#c9b99c;min-height:1.4em}
+  #dbg{position:fixed;top:12px;right:12px;width:290px;max-height:calc(100% - 24px);overflow:auto;padding:14px 16px;z-index:4;display:none;
+    background:rgba(13,26,34,.88);border:1px solid rgba(242,207,160,.25);font:13px/1.4 ui-sans-serif,system-ui,sans-serif;color:#e9d6b6}
+  #dbg.on{display:block}
+  #dbg h2{font:400 15px Georgia,serif;margin:12px 0 6px;color:#f2cfa0}
+  #dbg label{display:grid;grid-template-columns:104px 1fr 44px;gap:8px;align-items:center;margin:3px 0}
+  #dbg input[type=range]{width:100%;accent-color:#ffc857;height:18px}
+  #dbg .row{display:flex;gap:6px;flex-wrap:wrap;margin:4px 0}
+  #dbg button{background:transparent;color:#f2cfa0;border:1px solid rgba(242,207,160,.35);padding:5px 10px;font:inherit;cursor:pointer}
+  #dbg button[aria-pressed=true]{background:#f2cfa0;color:#14252f}
+  #dbg button:focus-visible{outline:2px solid #ffc857;outline-offset:2px}
+</style>
+<script type="importmap">
+{"imports":{
+  "three":"https://cdn.jsdelivr.net/npm/three@0.180.0/build/three.module.js",
+  "three/addons/":"https://cdn.jsdelivr.net/npm/three@0.180.0/examples/jsm/",
+  "three-mesh-bvh":"https://cdn.jsdelivr.net/npm/three-mesh-bvh@0.9.1/build/index.module.js"
+}}
+</script>
+</head>
+<body>
+<canvas id="view"></canvas>
+<div id="load" role="status" aria-live="polite">
+  <svg viewBox="0 0 92 92" aria-hidden="true">
+    <circle class="ring" cx="46" cy="46" r="42"/>
+    <circle class="prog" id="prog" cx="46" cy="46" r="42" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" transform="rotate(-90 46 46)"/>
+    <path class="fl" d="M46 22c3 9 12 15 12 27a12 12 0 0 1-24 0c0-6 3-9 5-13 1 4 3 5 4 6 1-7 0-13 3-20z"/>
+  </svg>
+  <h1>Lantern of the Drowned Canyon</h1>
+  <p id="loadmsg">Opening the canyon</p>
+</div>
+<div id="dbg" aria-label="Debug panel"></div>
+<script type="module">

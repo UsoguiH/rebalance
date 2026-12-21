@@ -1,0 +1,46 @@
+// =====================================================================
+// 1. CONFIG: every lighting and image value lives here
+// =====================================================================
+import * as THREE from 'three';
+import { MeshBVH } from 'three-mesh-bvh';
+import { SMAAPass } from 'three/addons/postprocessing/SMAAPass.js';
+
+const CONFIG = {
+  seed: 7,
+  camera: { fov: 24, pitch: 38, yaw: 45, dist: 31, target: [0.5, 1.9, -4.1] },
+  sun: {
+    color: '#FFB87A', intensity: 3.5,
+    elevation: 25,      // degrees above horizon
+    azimuth: 75,        // degrees from "straight behind the scene", towards screen right
+    softness: 0.016,    // penumbra growth per metre between blocker and receiver
+    cloud: 0.18,        // strength of drifting cloud shadows
+  },
+  ambient: {
+    sky: '#5C93B8', skyI: 0.62,
+    ground: '#C9784E', groundI: 0.10,
+    env: 0.30,          // directional ambient from the procedural sky
+    bounce: 0.75,        // baked one-bounce light
+    aoPower: 1.25,
+  },
+  fog: {
+    warm: '#D89A7C', cool: '#3D5F82', density: 0.0125, base: -58, height: 30,
+    mist: 0.05, inscatter: 0.62,
+  },
+  shafts: { strength: 0.11, steps: 22 },
+  water: { shallow: '#4FC3B5', deep: '#0F4C5C', clarity: 0.62, waves: 1.0, reflect: 1.0, glint: 1.0, foam: 0.9 },
+  lantern: { color: '#FFC36B', intensity: 3.9, radius: 5.0 },
+  ao: { radius: 0.8, strength: 1.0, tint: '#14282c' },
+  dof: { amount: 1.0, near: 12, far: 40, max: 2.4 },
+  bloom: { threshold: 1.55, strength: 0.16 },
+  grade: {
+    tonemap: 'aces',    // 'aces' | 'agx' | 'neutral'
+    exposure: 1.0, lift: '#1F4E5F', liftI: 0.05, gain: '#FFD9B0', gainI: 0.35, contrast: 0.22, saturation: 1.03,
+    vignette: 0.16, grain: 0.012,
+  },
+  wind: { dir: [-0.86, 0.5], strength: 1.0 },
+  quality: {
+    high:   { scale: 1.0,  msaa: 4, shadow: 4096, taps: 26, dof: true,  vol: 0.5,  volSteps: 22, ao: 0.5,  aoTaps: 14, lanternShadow: true },
+    medium: { scale: 1.0,  msaa: 2, shadow: 2048, taps: 10, dof: true,  vol: 0.33, volSteps: 16, ao: 0.5,  aoTaps: 9,  lanternShadow: false },
+    low:    { scale: 0.75, msaa: 0, shadow: 1024, taps: 7,  dof: false, vol: 0.25, volSteps: 12, ao: 0.34, aoTaps: 7,  lanternShadow: false },
+  },
+};
