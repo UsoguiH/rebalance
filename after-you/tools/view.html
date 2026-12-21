@@ -1,0 +1,7 @@
+<!doctype html><meta charset="utf-8"><style>body{margin:0;background:#000;overflow:hidden}canvas{display:block;width:100vw;height:100vh}</style><canvas id="c"></canvas>
+<script type="module">
+// Developer view: renders any camera/era without the game. Used by tools/shot.cjs
+import {Renderer} from '../js/render.js'; import {makeTextures} from '../js/tex.js'; import {World,height,pathX} from '../js/world.js'; import * as T from '../vendor/three.module.min.js';
+const t0=performance.now(); const R=new Renderer(document.getElementById('c'),new URLSearchParams(location.search).get('q')||'high'); const tx=makeTextures(R); console.log('tex',performance.now()-t0|0); const W=new World(R,tx); for(const s of W.build())console.log(s,performance.now()-t0|0);
+window.V={R,W,T,height,pathX,shot(o){const c=R.cam;c.fov=o.fov||72;c.updateProjectionMatrix();c.position.set(...o.p);c.lookAt(...o.l);R.shFocus.set(...(o.f||[(o.p[0]*.5+o.l[0]*.5),0,o.p[2]-22]));R.shExtent=o.ext||46;R.shDist=o.sd||160;for(const E of R.eras){E.f.z=o.base??(c.position.z<-42?5.6:0);E.dirty=true;} W.pickLamps(c.position);W.lod(c.position);R.w.wR.value=o.wr||0;if(o.wc)R.w.wC.value.set(...o.wc);R.w.wStyle.value=Math.max(0,o.b??0);R.post.dof=o.dof||0;R.post.focus=o.focus||8;const t=performance.now();R.frame(o.a,o.b??-1,.016);const g=R.r.getContext();g.readPixels(0,0,1,1,g.RGBA,g.UNSIGNED_BYTE,new Uint8Array(4));return [performance.now()-t|0,R.r.info.render.triangles,R.r.info.render.calls];}};window.ready=1;
+</script>

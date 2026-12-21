@@ -8,6 +8,8 @@ raid living cartoon dungeons by night.**
 All art is drawn in code on a `<canvas>`, and all music and sound effects are
 synthesized with the Web Audio API. There are no image or audio files and no build step.
 
+> Also in this repository: [After You](after-you/), a 3D time-shifting first-person shooter.
+
 ## Play
 
 Open `index.html` in a browser, or serve the folder:

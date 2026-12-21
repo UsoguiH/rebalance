@@ -1,0 +1,56 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>After You</title>
+<meta name="claude:search" content="After You is a first-person shooter played in one forest valley across three times: past, present and future. Players turn a wristwatch to send a wave through the world that changes the scenery, the enemies and their gun, solve puzzles by moving between eras, fight two bosses and choose between three endings. It has a cinematic opening, misty redwoods with sunbeams, a rainy station and a burnt red future. Time travel FPS, 3D browser game.">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Jost:ital,wght@0,300;0,400;0,500;0,600;1,400&display=swap">
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+<canvas id="screen" aria-label="After You game view"></canvas>
+
+<div id="hud">
+  <div id="cross"><i></i><i></i><i></i><i></i><b></b></div><div id="hitm"></div><div id="tele"></div><div id="dirs"></div>
+  <div id="mark"><i></i><span id="markT"></span></div>
+  <div id="goal"></div><div id="chap"></div>
+  <div id="boss"><span id="bossN"></span><div><i id="bossV"></i></div></div>
+  <div id="life"><div class="ln"><i id="hp"></i></div><span id="eraName">Today</span></div>
+  <div id="eras"><button id="e0" data-b="e0"><kbd>1</kbd>Past</button><button id="e1" data-b="e1"><kbd>2</kbd>Present</button><button id="e2" data-b="e2"><kbd>3</kbd>Future</button></div>
+  <div id="gun"><span id="ammo">0</span><span id="gunName"></span></div>
+  <div id="bonus">Perfect turn</div>
+  <div id="tip"></div><div id="prompt"><kbd>F</kbd><span id="promptT"></span></div>
+  <div id="card"><h3 id="cardH"></h3><p id="cardT"></p></div>
+</div>
+<div id="touch"><div id="stick"><i></i></div>
+  <button data-b="fire" class="tf" aria-label="Fire"></button><button data-b="ads" class="ta">Aim</button><button data-b="jump" class="tj">Jump</button><button data-b="rel" class="tr">Reload</button><button data-b="use" class="tu">Use</button><button data-b="pause" class="tp" aria-label="Pause">II</button>
+  <div class="te"><button data-b="e0">Past</button><button data-b="e1">Present</button><button data-b="e2">Future</button></div></div>
+
+<div id="subs"><b id="who"></b><p id="line"></p></div>
+<div id="film"></div>
+<div id="scale"><i id="scaleL"></i><span id="scaleT"></span></div>
+<div id="big"></div>
+<h1 id="title" aria-label="After You"><span data-t="After You">After You</span></h1>
+<button id="bSkip">Skip</button>
+
+<section id="menu" class="scr on">
+  <div class="mm">
+    <p class="q">It’s <span id="mClock">now</span>.<br>You’ve been dead for ten thousand years.</p>
+    <div class="load"><i id="loadB"></i></div><p id="loadT">Winding back</p>
+    <div class="go"><button id="bNew">Find out how</button><button id="bCont" hidden>Continue</button></div>
+    <p class="keys">WASD move · Mouse aim and fire · Right click sights · 1 2 3 turn time · Shift run · Space jump · R reload · F use. Headphones help.</p>
+  </div>
+</section>
+<section id="pause" class="scr"><div class="mm"><h2>Time is stopped</h2>
+  <div class="go"><button id="bResume">Resume</button><button id="bRestart">Restart chapter</button></div>
+  <label for="vol">Volume<input id="vol" type="range" min="0" max="1" step=".05"></label><label for="sens">Look speed<input id="sens" type="range" min=".3" max="2.5" step=".05"></label>
+  <label for="qual">Detail<select id="qual"><option value="">Automatic</option><option value="low">Low</option><option value="medium">Medium</option><option value="high">High</option></select></label><p id="qNote" class="keys"></p>
+</div></section>
+<section id="choice" class="scr"><div class="mm"><h2 id="choiceQ"></h2><div id="choiceB"></div></div></section>
+<section id="end" class="scr"><div class="mm"><p id="endC"></p><h2 id="endN"></h2><p id="endL"></p><p id="endS" class="keys"></p><div class="go"><button id="bLast">Return to the last fight</button><button id="bAgain">Start again</button></div></div></section>
+<script type="module" src="js/main.js"></script>
+</body>
+</html>
