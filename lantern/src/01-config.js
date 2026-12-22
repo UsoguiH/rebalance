@@ -22,6 +22,7 @@ const CONFIG = {
   title: { wide: [1.8, .53, .1, 15.5, 31], tall: [2.35, 2.55, .75, 18.5, 29], drift: .45 },
   menu: { wide: { half: 3.6, at: [3.05, -.3, -.15], fall: 47, turn: 10 }, tall: { half: 2.6, at: [1.86, -.4, 1.78], fall: 45, turn: 6 }, light: 15 },      // where the words of the title fall: half width in metres, middle (from the courier), steepness, turn
          // where the crane waits: shift x, z, height, distance, pitch
+  twist: { wide: [21, 2.5, 25], tall: [27, 2.6, 25] },      // distance, height, pitch of the crane while the gate looks back
   keeper: { wide: 1.72, wideTall: 1.62, pitch: -11, lean: .46, up: 2.1 },      // the picture while the gate is awake
   views: [                                                                // camera zones: place, radius, distance factor, pitch change, shift into the scene / right
     { x: 35.1, z: -30.6, r: 3.0, dist: .60, pitch: -2, fwd: .5, right: -.3, up: .25 },                       // the room behind the slab
@@ -75,8 +76,7 @@ const CONFIG = {
   lamps: { color: '#FF9B4A', intensity: 2.3, beacon: '#FFB45C', beaconI: 34 },
   zones: {
     A: { night: { sun: { color: '#8FB4E8', intensity: 1.05, elevation: 34, azimuth: 128, softness: .02, cloud: .45 }, ambient: { sky: '#22356E', skyI: .36, ground: '#1C2040', groundI: .16, env: .16, envK: '#4A5C94', bounce: .30 }, fog: { warm: '#22305C', cool: '#0C1430', density: .0190, mist: .22, inscatter: .5 }, shafts: { strength: .10 }, water: { shallow: '#0E3440', deep: '#040A18', clarity: .42, glint: 1.5, caustics: .15, foam: .35 }, grade: { lift: '#101C3C', liftI: .06, gain: '#C4D4FF', gainI: .40, exposure: .92, saturation: .96, contrast: .34, vignette: .34, grain: .03 }, lantern: { intensity: 4.6, radius: 5.6 } },
-      lit: { ambient: { ground: '#D98A5A', groundI: .13 }, grade: { exposure: 1.03 } },
-      dawn: { sun: { color: '#FFD2B0', intensity: 3.1, cloud: .1 }, ambient: { sky: '#8FA0D8', skyI: 1.15, ground: '#D9A08A', groundI: .16 }, fog: { warm: '#F0C0A8', cool: '#7F84B0', density: .0085 }, grade: { exposure: 1.04, saturation: 1.0, gain: '#FFEBDD', gainI: .35 } } },
+      lit: { ambient: { ground: '#D98A5A', groundI: .13 }, grade: { exposure: 1.03 } } },
     B: { sun: { color: '#FFC98A', intensity: 3.35, cloud: .18 }, ambient: { sky: '#5868C4', skyI: 1.06, ground: '#A8707A', groundI: .08, bounce: .50 }, fog: { warm: '#D8A080', cool: '#4A4E7C', density: .0122, mist: 0 }, grade: { lift: '#4A4E7C', liftI: .07, gain: '#FFDDAE', gainI: .22 }, vol: { top: 14, low: 5.0 },
       lit: { sun: { color: '#FFC384' }, ambient: { sky: '#6A6CC0', ground: '#C98A56', groundI: .15, bounce: .80 }, fog: { warm: '#E2A070', cool: '#564C80' }, grade: { exposure: 1.05, saturation: 1.09, gain: '#FFD49C', gainI: .32 } } },
     C: { sun: { color: '#FFD09A', intensity: 6.8, cloud: 0 }, ambient: { sky: '#257688', skyI: .70, ground: '#1C8C8A', groundI: .20, env: .22, envK: '#4E8C98', bounce: 1.25, aoPower: 1.35 }, fog: { warm: '#3E7A78', cool: '#12414D', density: .0150, mist: .10, inscatter: .50 }, shafts: { strength: 4.4 }, water: { shallow: '#1F8C88', deep: '#07323C', clarity: .55, foam: .30 }, grade: { lift: '#12414D', liftI: .07, exposure: 1.12, gainI: .30 }, glow: { color: '#2FE0CC', intensity: .44, height: 5.2 }, vol: { top: 13, low: -.05 }, lantern: { intensity: 4.6 },

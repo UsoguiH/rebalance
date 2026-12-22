@@ -31,8 +31,10 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 
 ## Boss, interface, music
 
-- `src/11m-keeper.js` is the Gatekeeper: its timings, health per stage, water, bowls and the dawn. `src/07-kit.js` builds it as part of the facade.
-- `src/11n-interface.js` holds the title, pause menu, controls page and ending in English and Arabic (`STR`), and the icons (`ICON`). Options are kept in the browser.
+- `src/11m-keeper.js` is the Gatekeeper: its timings, health per stage, water, bowls, and what looks out of the open gate (`TW` holds the seconds, `twist()` the acts). `src/07-kit.js` builds it as part of the facade.
+- `src/11r-crest.js` is its health: the Gatekeeper itself, small, carved in stone, on a canvas of its own (`#crest`), and the one line of words under it.
+- `src/11s-echo.js` shows what to do with the dead bowls: rings and shafts on the floor, and a ghost of the courier that runs there and strikes (`EC` holds its timings).
+- `src/11n-interface.js` holds the title, pause menu, controls page and ending in English and Arabic (`STR`), and the icons (`ICON`). `ending()` plays the last act: the first screen returns, wakes, and leads to the night menu and a new game. The faces for it are `END_POSES` and `endState()` in `intro/intro.js`. Options are kept in the browser.
 - `src/11o-music.js` is the score, played live: strings, drones and pads grow with each lit beacon, drums follow the fight. `src/11e-sound.js` draws all sounds in a worker thread while the title is on screen.
 - `fonts/` holds Marcellus and Reem Kufi (SIL Open Font License, texts beside them); the build puts them inside the page.
 
@@ -49,6 +51,7 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `node tools/check-sound.mjs` measures the synthesised sounds: broken samples, clipping, clicks and variety. It cannot judge how they sound.
 - `NM=... node tools/check-fight.cjs [timing|foes|crowd]` plays combat and measures it: swing and roll timing, the safe window, input buffer, hit-stop, damage from front and behind, both machines fought from asleep to rebuilt, and five machines at once for four minutes (never more than two attacking, none stuck or off its ground).
 - `NM=... node tools/check-boss.cjs [stage] [seed] [skill]` lets a virtual player fight the Gatekeeper and walk out through the gate.
-- `NM=... node tools/check-ui.cjs keys|touch|pad|end` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
+- `NM=... node tools/check-ui.cjs keys|touch|pad|end [keys|touch|pad|wait]` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
+- `NM=... node tools/check-omen.cjs [en-US|ar-SA]` plays someone who does not know what to do in the third stage, and checks that the crest, the echo and the words appear, repeat and go.
 - `NM=... node tools/check-intro.cjs play|full|skip|plain|broken` goes from the first touch through the intro and the menu into the game; also without worker canvas and sound, and with the engine unreachable. `play` and `full` run the sound at 48000 Hz, as most phones do.
 - `NM=... node tools/check-steps.cjs` follows only the footsteps from the first stair to the open gate.

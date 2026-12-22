@@ -41,7 +41,9 @@ float skin(vec3 q){
   d=smin(d,cap(vec3(m.x,j.yz),vec3(0.,-.438,.850),vec3(.17,-.405,.742),.040,.012),.075);        // lower lip
   { float w=.175-.03*J; vec3 c=vec3(0.,-.390-.30*(q.x*q.x)*0.-.15*J,.86); d=smax(d,-ell(q,c,vec3(w,.0085+.165*J,.30+.25*J)),.016); }      // the mouth
   float lid=ell(m,vec3(.272,.045,.662),vec3(.175,.142,.150)); lid=smax(lid,-(abs(m.y+.030-2.0*(m.x-.27)*(m.x-.27))-.0035),.010);
-  d=mix(smin(d,lid,.065),smax(d,-ell(m,vec3(.272,.040,.74),vec3(.135,.085+.02*J,.30)),.045),uPose.x);            // shut: a swollen lid with a seam. Open: nothing behind it
+  float d0=d; d=mix(smin(d,lid,.065),smax(d,-ell(m,vec3(.272,.040,.74),vec3(.135,.085+.02*J,.30)),.045),min(uPose.x,1.));            // shut: a swollen lid with a seam. Open: nothing behind it
+  // awake: the lids have parted, and there is something behind them after all
+  if(uPose.x>1.5){ d=d0; float lx=(m.x-.272)/.158, ap=abs(m.y-.044-.10*(m.x-.272))-.074*(1.-lx*lx); float l2=smax(ell(m,vec3(.272,.045,.662),vec3(.180,.150,.158)),-max(ap,.60-m.z),.014); d=min(smin(d,l2,.055),length(m-vec3(.272,.045,.664))-.139); }
   { vec3 e=m-vec3(.775,.02,-.06); e.xz*=rot(-.35); float a=length(vec2(length(e.yz*vec2(.72,1.))-.135,e.x))-.036; a=smin(a,ell(e,vec3(-.02,-.02,-.01),vec3(.03,.13,.09)),.05); d=smin(d,a,.045); }     // ears
   return d; }
 float map(vec3 p){
@@ -72,7 +74,11 @@ void shadeAt(vec3 p,vec3 rd,out vec3 col,out float fire,out float back){
   // the fire: seen where the vessel is open, licking the broken rim, leaking from the cracks near it
   float dh=length(q-HOLE), rim=smoothstep(.07,.0,abs(gone(q)))*smoothstep(.42,.24,dh); vec3 lf=vec3(-.05,.28,.10)-q; float il=1./(.35+dot(lf,lf)*2.2)*sat(dot(nrm(p,.004),normalize(p-p+lf))*.6+.4);
   float eyeIn=uPose.x*in0*smoothstep(.45,.75,q.z)*step(q.y,.3); fire=isHead*(in0*(1.1*il*(.45+1.1*f0)+.10)+rim*.55*(.4+.9*f0)+big*(1.25*smoothstep(1.25,.10,dh)*(.35+1.1*f0))*(1.-in0)+hair*.35*smoothstep(.8,.1,dh)); fire*=1.-.55*eyeIn; fire+=isHead*.045*smoothstep(.75,.2,dh);
-  back=pow(1.-sat(dot(n,v)),2.2)*sat(.35-n.z)*ao*ao*(1.-in0)*2.2; }
+  back=pow(1.-sat(dot(n,v)),2.2)*sat(.35-n.z)*ao*ao*(1.-in0)*2.2;
+  // the same eye that stood behind the gate: black, wet, a ring of fire, and it looks at whoever is looking
+  if(uPose.x>1.5){ vec3 c=vec3(sign(q.x)*.272,.045,.664),e=(q-c)/.139; if(length(e)<1.035&&q.z>.60){ vec3 g_=normalize(headSpace(vec3(0.,.03,uPose.z))-c),t1=normalize(cross(g_,vec3(0.,1.,0.))),t2=cross(t1,g_); e=normalize(e); float a_=acos(clamp(dot(e,g_),-1.,1.)),an=atan(dot(e,t2),dot(e,t1)),pu=uPose.x-2.,R0=.50;
+    float fb=n3(vec3(cos(an)*9.,sin(an)*9.,a_*5.)),fc=n3(vec3(cos(an)*24.,sin(an)*24.,a_*3.+4.)); float ir=smoothstep(pu,pu+.030,a_)*smoothstep(R0,R0-.06,a_), u_=sat((a_-pu)/(R0-pu)); float lidS=smoothstep(.0,.05,.074*(1.-pow((abs(q.x)-.272)/.158,2.))-(q.y-.044)); vec3 r_=reflect(rd,normalize(nrm(p,.0016))); float sp=pow(sat(dot(r_,normalize(vec3(-.34,.85,.75)))),90.);
+    col=vec3(.010,.009,.010)+vec3(.05,.012,.010)*smoothstep(R0,1.1,a_)*n3(vec3(an*7.,a_*9.,1.))+vec3(1.)*sp*2.2; fire=ir*(.55+1.9*fb*fc+1.3*exp(-u_*4.5)+.5*smoothstep(.75,.95,u_)*fb)*mix(.45,1.,lidS)*.80+.05*smoothstep(R0+.35,R0,a_)*(1.-ir)*step(pu,a_); back=0.; } } }
 void main(){
   vec2 px=(gl_FragCoord.xy+uRect.zw)/uRect.xy; vec3 C=vec3(0.),ro=vec3(0.,.06,uPose.z); vec3 O=vec3(0.); vec4 A=vec4(0.); float F=0.;
   for(int s=0;s<AA;s++){ vec2 j=AA==1?vec2(0.):vec2(float(s&1)-.5+.25*float(s>>1),float(s>>1)-.5+.25*float(1-(s&1)))*.5/uRect.xy; vec2 u=(px+j)*2.-1.; u.x*=uRect.x/uRect.y; vec3 rd=normalize(vec3(u*uFov,-1.));

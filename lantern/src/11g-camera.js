@@ -19,6 +19,8 @@ class Rig {
     g.x = lerp(lerp(HERO_POS.x + 1.9, T[0], wide), px + ox + B.fx, free); g.y = lerp(T[1], m.y + B.fy + oy, free); g.z = lerp(lerp(HERO_POS.z - 3.3, T[2], wide), pz + oz + B.fz, free); const nar = asp < 1.5 ? Math.min(2.3, 1.5 / asp) : 1; g.d = lerp(C.dist * nar ** .55, B.dist * d * nar ** .38, free);       // narrow screens step back, less once the courier leads
     g.p = lerp(C.pitch, B.pitch + p, free);
     if (steps && steps.look.k > 0) { const q = steps.look, k = q.k; g.d *= 1 + (asp < 1 ? .50 : .10) * k; const R = Math.SQRT1_2, w = g.d * Math.tan(C.fov * Math.PI / 360) * asp * .84, r = (q.x - q.z) * R, c = clamp(r, -w, w) - r; g.x += (q.x + c * R) * k; g.z += (q.z - c * R) * k; }
+    // at the gate the crane sinks and creeps in, until the opening is all there is
+    { const K = this.D && this.D.boss; if (K && K.tw >= 0) { const t = K.tw, k = sstep(0, 2.6, t), c = CONFIG.twist, q = asp < 1 ? c.tall : c.wide, o = K.toW(0, .4, {}), n = sstep(TW.see, TW.black, t); g.x = lerp(g.x, o.x, k * .92); g.z = lerp(g.z, o.z, k * .92); g.y = lerp(g.y, m.y + q[1], k); g.d = lerp(g.d, q[0] * (1 - .16 * n), k); g.p = lerp(g.p, q[2], k); } }
     if (this.title > 0) { const k = sstep(0, 1, this.title), c = CONFIG.title, q = asp < 1 ? c.tall : c.wide, w = this.calm ? 0 : 1, a = Math.sin(time * .085) * w, b = Math.sin(time * .061 + 1) * w; g.x = lerp(g.x, HERO_POS.x + q[0] + a * c.drift, k); g.z = lerp(g.z, HERO_POS.z + q[1] - a * c.drift, k); g.y = lerp(g.y, HERO_POS.y + q[2] + b * .16, k); g.d = lerp(g.d, q[3] * (1 + b * .03), k); g.p = lerp(g.p, q[4] + b * .8, k); }
     return g;
   }
