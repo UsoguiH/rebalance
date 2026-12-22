@@ -3,6 +3,7 @@ import { assetFiles } from './assets/slots';
 import { buildSignAtlas } from './assets/signs';
 import { FollowCamera, type Subject } from './camera/follow';
 import { FreeCamera, SHOTS } from './camera/free';
+import { COUNT, Crowd } from './crowd/crowd';
 import { Puffs } from './effects/puffs';
 import { Face } from './player/face/face';
 import { Hero, JOG, SPRINT, WALK, type Order } from './player/hero';
@@ -77,6 +78,10 @@ async function start() {
   const supplied = await SuppliedHero.load(scene, shadows);
   if (supplied) hero.use(supplied);
   else hero.wear(await Face.load(hero.rig.skeleton, shadows, quality.name === 'low' ? 4 : 8));
+
+  await ui.progress('Waking the street', 0.95);
+  const crowd = await Crowd.build(scene, shadows, world.collider, hero, COUNT[quality.name], quality.lod, async () => { await ui.progress('Waking the street', 0.96); });
+  hero.others = crowd.block;
 
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
@@ -159,7 +164,7 @@ async function start() {
     else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint, hero.motion.joint('Head'));
     settle(dt);
   };
-  const settle = (dt: number) => { puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
+  const settle = (dt: number) => { crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
   cam.go(SHOTS[Math.max(0, Math.min(SHOTS.length - 1, Number(query.get('view') ?? 1) - 1))]!);
 
   let scale = quality.maxScale;
@@ -216,6 +221,7 @@ async function start() {
     c.updateMatrixWorld();
     renderer.info.reset();
     world.props.update(c.position, quality.lod, fresh);
+    crowd.view(c, !cam.enabled);
     lamps.update(c.position, U.uTime.value);
     shadows.update(renderer, c, fresh);
     stats.shadowCalls = shadows.calls;
@@ -245,7 +251,7 @@ async function start() {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);

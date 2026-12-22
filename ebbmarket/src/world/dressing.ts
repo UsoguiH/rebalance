@@ -1,11 +1,15 @@
 import type { PropName } from '../assets/props';
 import { Rng } from '../assets/rng';
+import { grey, hue } from '../assets/builder';
 import { L } from '../render/layers';
 import type { Kit } from './kit';
 import { frame, groundHeight, KERB, pool, rut, standHeight } from './street';
 
 type Item = [name: PropName, ds: number, dt: number, turn?: number, y?: number, scale?: number, tilt?: number];
 /** Props come in groups that say what someone was doing a minute ago. Offsets are in metres from (s,t). */
+/** The brazier people gather round. */
+export const FIRE = [21.4, -3.0] as const;
+
 const STORIES: { s: number; t: number; items: Item[] }[] = [
   // A net half mended, its mender just gone.
   { s: 10.4, t: 2.95, items: [['stool', 0, 0, 0.4], ['netHeap', -0.75, -0.62, 0.9], ['bucket', 0.42, -0.1, 1], ['floats', 0.62, 0.55, 0, 0, 0.9, -0.12], ['ropeCoil', -1.35, 0.25, 2]] },
@@ -81,4 +85,22 @@ export function buildDressing(kitAt: (s: number, detail?: number) => Kit) {
   scatter('chip', 130, (_s, t) => 0.12 + 0.6 * gutter(t), [0.6, 1.3]);
   scatter('shell', 170, (_s, t) => (t < 0 ? 0.35 : 0.1) + 0.4 * gutter(t), [0.6, 1.3]);
   scatter('cobbleLoose', 90, (_s, t) => 0.05 + 0.6 * gutter(t), [0.6, 1.3]);
+  buildTrades(kitAt);
+}
+
+/** What the townspeople need to hand. Kept apart, with its own dice, so that the street above stays exactly as it was. */
+function buildTrades(kitAt: (s: number, detail?: number) => Kit) {
+  const r = new Rng(77);
+  { const [s, t] = FIRE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) - 0.004, 0.4), () => { k.put('brazier'); k.lamp(0, 0.95, 0, 0.85, 5.5); }); }
+  // A washing line between two poles on the quay.
+  const k = kitAt(7), { b, c } = k, s0 = 5.6, s1 = 8.2, t = -4.92, y = 1.95;
+  for (const s of [s0, s1]) k.at(frame(s, t, 0, 0), () => b.mat(L.beam, grey(0.7)).cyl(0.036, 0.030, 2.05, 10, { rx: r.j(0.03), rz: r.j(0.03) }));
+  k.at(frame((s0 + s1) / 2, t, 0, 0), () => {
+    const n = 16, half = (s1 - s0) / 2, at = (u: number): [number, number, number] => [0, y - 0.09 * (1 - (2 * u - 1) ** 2), half - 2 * half * u];
+    b.rope(Array.from({ length: n + 1 }, (_, i) => at(i / n)), 0.007, 4);
+    for (const [u0, w, h, hex] of [[0.06, 0.52, 0.78, '#b8a88a'], [0.29, 0.34, 0.60, '#94583f'], [0.72, 0.66, 0.92, '#a99a7c']] as const) {
+      c.mat(L.canvas, hue(hex)); const du = w / (2 * half), ph = r.f(0, 9);
+      c.surf((u, v) => { const q = at(u0 + u * du); return [q[0] + 0.02 + 0.035 * v * Math.sin(u * 7 + ph), q[1] - v * h * (1 + 0.03 * Math.sin(u * 5 + ph)), q[2]]; }, 9, 9, { wind: (_, v) => v });
+    }
+  });
 }

@@ -14,9 +14,9 @@ export const WEAR = {
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));
 export const smooth = (a: number, b: number, x: number) => { const t = clamp((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 const mix = (a: number, b: number, t: number) => a + (b - a) * t;
-const pw = (x: number, k: number) => Math.sign(x) * Math.pow(Math.abs(x), k);
+export const pw = (x: number, k: number) => Math.sign(x) * Math.pow(Math.abs(x), k);
 /** Smooth curve through (x, values...) rows. */
-function curve(rows: number[][], x: number): number[] {
+export function curve(rows: number[][], x: number): number[] {
   let i = 0;
   while (i < rows.length - 2 && x > rows[i + 1]![0]!) i++;
   const a = rows[Math.max(0, i - 1)]!, b = rows[i]!, c = rows[i + 1]!, d = rows[Math.min(rows.length - 1, i + 2)]!, t = clamp((x - b[0]!) / (c[0]! - b[0]!));
@@ -24,7 +24,7 @@ function curve(rows: number[][], x: number): number[] {
 }
 
 /** Closed tube of any section: angle runs a full turn, v runs along it. Faces always end up outward. */
-function loft(b: Builder, n: number, m: number, f: (a: number, v: number) => V3, o: Parameters<Builder['surf']>[3] = {}) {
+export function loft(b: Builder, n: number, m: number, f: (a: number, v: number) => V3, o: Parameters<Builder['surf']>[3] = {}) {
   const g = (u: number, v: number) => f(u * Math.PI * 2, v), e = 1e-3;
   let s = 0;
   for (const v of [0.3, 0.5, 0.7]) {
@@ -46,8 +46,8 @@ export function torso(a: number, y: number, out = 0): V3 {
   return [pw(Math.cos(a), 0.86) * (rx + out), y, cz + pw(Math.sin(a), 0.9) * (rz + out)];
 }
 
-interface Range { from: number; to: number; w: (x: number, y: number, z: number) => [string, number][] }
-const blend = (chain: [string, number, number][], t: number): [string, number][] => {
+export interface Range { from: number; to: number; w: (x: number, y: number, z: number) => [string, number][] }
+export const blend = (chain: [string, number, number][], t: number): [string, number][] => {
   // chain: bone, start and end of the handover to it. The first entry owns everything before.
   let out: [string, number][] = [[chain[0]![0], 1]];
   for (let i = 1; i < chain.length; i++) { const [n, a, b] = chain[i]!, k = smooth(a, b, t); if (k > 0) out = [...out.map(([m, w]) => [m, w * (1 - k)] as [string, number]), [n, k]]; }

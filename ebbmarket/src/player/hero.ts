@@ -32,6 +32,8 @@ export class Hero {
   /** Where the lens is: close by, she notices it. */
   readonly lens = new Vector3(0, 99, 0);
   readonly rig: Rig;
+  /** Keeps her out of other people. */
+  others: ((p: Vector3) => boolean) | null = null;
   private speed = 0;
   private accel = 0;
   private yawRate = 0;
@@ -152,7 +154,7 @@ export class Hero {
       this.push.x += (s * wish - this.push.x) * ease(16, dt); this.push.z += (c * wish - this.push.z) * ease(16, dt);
       this.pos.x += s * this.speed * dt; this.pos.z += c * this.speed * dt;
     }
-    const hit = this.world.resolve(this.pos, 0.30);
+    const met = this.others?.(this.pos) ?? false, hit = this.world.resolve(this.pos, 0.30) || met;
     this.vel.set((this.pos.x - was.x) / dt, 0, (this.pos.z - was.z) / dt);
     if (hit && !this.dodging) this.speed = Math.min(this.speed, Math.max(0, this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)) + 0.25);
     this.pos.y = this.world.height(this.pos.x, this.pos.z);

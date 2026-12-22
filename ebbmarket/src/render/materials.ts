@@ -30,6 +30,8 @@ export const U = {
   /** Her two boots and her body, each with the radius it darkens. */
   uNear: { value: [new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.6)] },
   uRim: { value: 1 },
+  /** One row per person: bones, dyes, lag. */
+  uPose: { value: null as Texture | null },
   uVol: { value: null as Data3DTexture | null },
   uVolMin: { value: new Vector3() },
   uVolInv: { value: new Vector3(1, 1, 1) },
@@ -47,6 +49,18 @@ vec3 windOffset(vec3 p, inout vec3 n, float w){
   return n*a*.10*d+vec3(.05,0.,.09)*a*(.6+.4*sin(uTime*.9+p.z*.4));
 }
 `;
+
+/** Bends a body or anything it holds: bones come from one row of a texture, so a whole crowd is a single draw. */
+export const CROWD_GLSL = /* glsl */ `
+attribute vec4 skinIndex; attribute vec4 skinWeight; uniform highp sampler2D uPose;
+flat varying float vFade; flat varying float vSeed;
+int who; vec3 bodyBend(vec3 p, inout vec3 n, float loose, float time){
+  who=int(getIndirectIndex(gl_DrawID)); vec4 a=vec4(0.), b=vec4(0.), c=vec4(0.);
+  for(int i=0;i<4;i++){ float w=skinWeight[i]; if(w<=0.) continue; int k=int(skinIndex[i])*3; a+=w*texelFetch(uPose,ivec2(k,who),0); b+=w*texelFetch(uPose,ivec2(k+1,who),0); c+=w*texelFetch(uPose,ivec2(k+2,who),0); }
+  vec4 q=vec4(p,1.); vec3 o=vec3(dot(a,q),dot(b,q),dot(c,q)); n=normalize(vec3(dot(a.xyz,n),dot(b.xyz,n),dot(c.xyz,n)));
+  if(loose>0.){ vec2 lag=vec2(texelFetch(uPose,ivec2(80,who),0).a,texelFetch(uPose,ivec2(81,who),0).a); float t=time*2.3+p.x*7.+float(who)*1.7; o.xz+=lag*loose; o+=n*loose*.012*(sin(t)+.6*sin(t*1.7+p.z*9.)); }
+  return o;
+}`;
 
 const VERT_PARS = /* glsl */ `
 attribute vec4 aCol;   // tint (0.5 = neutral), baked occlusion
@@ -79,6 +93,11 @@ vWp=(modelMatrix*ebWp).xyz;
 #elif defined(ACTOR)
   vRest=position;
 #endif
+#ifdef CROWD
+  // Colours, wear and dissolve belong to the person, not to the cut of the clothes.
+  if(aMat.y>.5) vTint.rgb*=texelFetch(uPose,ivec2(77+int(aMat.y+.5),who),0).rgb;
+  vFade=texelFetch(uPose,ivec2(78,who),0).a; vSeed=texelFetch(uPose,ivec2(79,who),0).a; vRest.xz+=vSeed*vec2(7.3,3.1);
+#endif
 `;
 
 /** What every shader needs to sit in the same air: light volume, haze and sun shadow. */
@@ -103,7 +122,13 @@ flat varying vec2 vLay;
 varying vec4 vTint; varying vec3 vMix; varying vec2 vUvM; varying vec3 vWp;
 // Wear is painted in the space the object was made in: people carry their stains with them.
 #ifdef ACTOR
-varying vec3 vRest; uniform float uFade;
+varying vec3 vRest;
+#ifdef CROWD
+flat varying float vFade; flat varying float vSeed;
+#define uFade vFade
+#else
+uniform float uFade;
+#endif
 #define SP vRest
 #else
 #define SP vWp
@@ -149,6 +174,10 @@ float seam=0., wet=0.;
 #else
   vec4 alb=texture(uAlb,vec3(ly2==SIGN?vUvM*7.:vUvM/TILE[ly],float(ly)));
   vec4 nr=texture(uNrm,vec3(ly2==SIGN?vUvM*7.:vUvM/TILE[ly],float(ly)));
+#ifdef CROWD
+  // Skin and hair take no weave: smooth, a little uneven in tone.
+  bool flesh=ly2==6||ly2==7; if(flesh){ alb=vec4(vec3(.36),0.); nr=vec4(.5,.5,ly2==6?.56:.80,1.); }
+#endif
   if(ly==18){
     // Tidal mud: two rotated scales, with broad wet channels that catch the sun.
     vec2 g2=mat2(.70,.71,-.71,.70)*vUvM/11.7; vec4 bA=texture(uAlb,vec3(g2,18.)), bN=texture(uNrm,vec3(g2,18.));
@@ -169,6 +198,9 @@ float seam=0., wet=0.;
 #endif
 alb.rgb*=vTint.rgb;
 bool shiny=ly==${L.glass}||ly==${L.ceramic};
+#ifdef CROWD
+ shiny=shiny||flesh;
+#endif
 // Two scales of tone so that no repeat is readable.
 alb.rgb*=(.70+.60*m1.r)*(.86+.28*m2.r);
 alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
@@ -239,15 +271,16 @@ reflectedLight.directDiffuse*=mix(.55,1.,nr.a)*mix(.8,1.,vTint.a);
 totalEmissiveRadiance+=vMix.y*vMix.y*vTint.rgb*vec3(8.,4.1,1.55)*(.65+.7*m2.g);
 `;
 
-export type WorldVariant = 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth';
-const DEFINES: Record<WorldVariant, string> = { solid: '', ground: '#define GROUND\n', cloth: '#define CLOTH .30\n', actor: '#define ACTOR\n', actorCloth: '#define ACTOR\n#define REST\n#define CLOTH (ly==21?.26:.07)\n' };
+export type WorldVariant = 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth' | 'crowd';
+const DEFINES: Record<WorldVariant, string> = { solid: '', ground: '#define GROUND\n', cloth: '#define CLOTH .30\n', actor: '#define ACTOR\n', crowd: '#define ACTOR\n#define CROWD\n', actorCloth: '#define ACTOR\n#define REST\n#define CLOTH (ly==21?.26:.07)\n' };
 
 function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant) {
   Object.assign(shader.uniforms, U, { uSunColC: U.uSunCol });
   const defs = DEFINES[variant];
   shader.vertexShader = defs + shader.vertexShader
     .replace('#include <common>', '#include <common>\n' + VERT_PARS)
-    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 ebPos=position;\n#ifdef CLOTH\n ebPos+=windOffset(position,objectNormal,aExt.y);\n#endif')
+    .replace('#include <batching_pars_vertex>', '#include <batching_pars_vertex>\n' + (variant === 'crowd' ? CROWD_GLSL : ''))
+    .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 ebPos=position;\n#ifdef CLOTH\n ebPos+=windOffset(position,objectNormal,aExt.y);\n#endif\n#ifdef CROWD\n ebPos=bodyBend(position,objectNormal,aExt.y,uTime);\n#endif')
     .replace('#include <begin_vertex>', 'vec3 transformed=ebPos;')
     .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN);
   shader.fragmentShader = defs + shader.fragmentShader
@@ -269,7 +302,7 @@ function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant
 }
 
 export function worldMaterial(variant: WorldVariant): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ side: variant === 'cloth' || variant === 'actorCloth' ? DoubleSide : FrontSide });
+  const m = new MeshStandardMaterial({ side: variant === 'cloth' || variant === 'actorCloth' || variant === 'crowd' ? DoubleSide : FrontSide });
   m.onBeforeCompile = (s) => patch(s, variant);
   m.customProgramCacheKey = () => 'ebb-' + variant;
   return m;
@@ -320,5 +353,18 @@ export function clothCaster(): MeshBasicMaterial {
       .replace('#include <begin_vertex>', 'vec3 wn=normal; vec3 transformed=position+windOffset(position,wn,aExt.y);');
   };
   m.customProgramCacheKey = () => 'ebb-cloth-caster';
+  return m;
+}
+
+/** Shadow caster for the crowd: the same bend as the visible bodies. */
+export function crowdCaster(): MeshBasicMaterial {
+  const m = new MeshBasicMaterial({ side: DoubleSide, colorWrite: false });
+  m.onBeforeCompile = (s) => {
+    s.uniforms.uPose = U.uPose;
+    s.vertexShader = s.vertexShader
+      .replace('#include <batching_pars_vertex>', '#include <batching_pars_vertex>\n' + CROWD_GLSL)
+      .replace('#include <begin_vertex>', 'vec3 wn=vec3(0.,1.,0.); vec3 transformed=bodyBend(position,wn,0.,0.); vFade=1.; vSeed=0.;');
+  };
+  m.customProgramCacheKey = () => 'ebb-crowd-caster';
   return m;
 }
