@@ -83,14 +83,16 @@ class Sound {
     const J = Sound.JOBS, all = g => J.every((j, i) => j[0] !== g || this.raw.has(i)); J.forEach((j, i) => { if (j[0] === 'fx' && this.raw.has(i) && !this.set.has(i)) { this.set.add(i); (this.b[j[1]] || (this.b[j[1]] = [])).push(this.mk(...this.raw.get(i))); } });
     if (!this.lap && all('air')) this.airUp(); if (!this.music && this.lap && all('mu')) this.music = new Music(this);
   }
-  start() {                                                       // first key, touch or button only
+  // sound may fail on some device; the game must not
+  start() { try { this.begin(); } catch (e) { console.error('sound', e); } }
+  begin() {                                                       // first key, touch or button only
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
     const c = this.ctx = INTRO.ctx && !INTRO.ctx.fake ? INTRO.ctx : new AC({ latencyHint: 'interactive' }), mk = (...ch) => { const b = c.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; };
     this.out = c.createGain(); this.out.gain.value = 0; this.out.gain.linearRampToValueAtTime(this.vol, c.currentTime + 1.2); const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 19000; lp.Q.value = .5; this.out.connect(lp).connect(lim).connect(c.destination);
     this.mk = mk; this.send = c.createGain(); this.send.gain.value = .22; this.deep = c.createGain(); this.deep.gain.value = 0; this.well = c.createGain(); this.well.gain.value = 0; this.cook(); this.wire();
   }
   airUp() {
-    const c = this.ctx, mk = this.mk, room = (n, k, to) => { const v = c.createConvolver(); v.buffer = mk(...this.take(k, n)); to.connect(v).connect(this.out); }; room(0, 'room', this.send); room(1, 'room', this.deep); room(0, 'bronze', this.well);
+    const c = this.ctx, mk = this.mk, room = (n, k, to) => { const v = c.createConvolver(), R = c.sampleRate, fit = d => { if (R === SR) return d; const o = new Float32Array(Math.floor(d.length * R / SR)); for (let i = 0; i < o.length; i++) { const x = i * SR / R, j = x | 0, a = d[j], b = j + 1 < d.length ? d[j + 1] : 0; o[i] = a + (b - a) * (x - j); } return o; }, D = this.take(k, n).map(fit), b = c.createBuffer(D.length, D[0].length, R); D.forEach((d, i) => b.copyToChannel(d, i)); v.buffer = b;   /* a room must have the very rate of the device (phones: 48000), only played sounds are converted by the browser */ to.connect(v).connect(this.out); }; room(0, 'room', this.send); room(1, 'room', this.deep); room(0, 'bronze', this.well);
     const bed = (k, g) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = mk(...this.take(k, 0), ...this.take(k, 1)); s.loop = true; a.gain.value = g; s.connect(a).connect(this.out); s.start(); return a.gain; }; this.wind = bed('wind', .085); this.lap = bed('lap', .06); this.hum = bed('hum', 0); this.bugs = bed('insects', 0);
   }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, .05); }

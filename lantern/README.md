@@ -21,7 +21,7 @@ Changing the sun angle in the panel moves direct light and shadows only. Baked b
 
 ## The first minute, the menu, the footsteps
 
-- `intro/` is a separate script that runs before the engine has even been fetched. A first touch wakes it (browsers allow no sound before that). `portrait.glsl` paints one cracked clay face in six poses, `screen.glsl` is the broken projector that shows it, `beat.js` draws the drums, `intro.js` keeps picture and sound on one score. It repeats two bars until everything is loaded, then plays the climb. It flashes at most about three times a second; with "reduce motion" switched on in the system it barely flashes at all. `?nointro` skips it.
+- `intro/` is a separate script that runs before the engine has even been fetched. A first touch wakes it (browsers allow no sound before that). `portrait.glsl` paints one cracked clay face in six poses, `screen.glsl` is the broken projector that shows it, `beat.js` draws the drums, `intro.js` keeps picture and sound on one score. It is the loading screen, so there is no bar: it plays once from start to end; if the game is not ready by then the beat goes on, and as soon as it is ready one last blow falls and the game is there. Skip appears once there is something to skip to. It flashes at most about three times a second; with "reduce motion" switched on in the system it barely flashes at all. `?nointro` skips it.
 - `src/11p-nightmenu.js` is the menu: the words are a light picture thrown by the lantern onto the stair (`uCast*` in `src/03-glsl.js`), and the people in the water move only while the light is out. After the ending the title is a quiet morning instead.
 - `src/11q-steps.js`: the courier throws a pinch of flame and twelve burning footprints walk the real way to the next goal. `Steps.goals()` decides what is next.
 
@@ -50,5 +50,5 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `NM=... node tools/check-fight.cjs [timing|foes|crowd]` plays combat and measures it: swing and roll timing, the safe window, input buffer, hit-stop, damage from front and behind, both machines fought from asleep to rebuilt, and five machines at once for four minutes (never more than two attacking, none stuck or off its ground).
 - `NM=... node tools/check-boss.cjs [stage] [seed] [skill]` lets a virtual player fight the Gatekeeper and walk out through the gate.
 - `NM=... node tools/check-ui.cjs keys|touch|pad|end` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
-- `NM=... node tools/check-intro.cjs play|skip|plain|broken` goes from the first touch through the intro and the menu into the game; also without worker canvas and sound, and with the engine unreachable.
+- `NM=... node tools/check-intro.cjs play|full|skip|plain|broken` goes from the first touch through the intro and the menu into the game; also without worker canvas and sound, and with the engine unreachable. `play` and `full` run the sound at 48000 Hz, as most phones do.
 - `NM=... node tools/check-steps.cjs` follows only the footsteps from the first stair to the open gate.

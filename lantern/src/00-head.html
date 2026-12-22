@@ -15,9 +15,8 @@
   #face{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.6s ease} #load.seen #face,#load.woken #face{opacity:1} #load.woken #face{transition-duration:.1s}
   #load h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
   #load p{position:absolute;inset-inline:0;margin:0;text-align:center;padding:0 24px} #wake{bottom:13%;font-size:clamp(19px,2.2vw,25px);color:#cdbb9a;opacity:0;transition:opacity .28s ease} #load.seen #wake{opacity:1;animation:wk 3.1s ease-in-out infinite} #load.woken #wake{opacity:0;animation:none} @keyframes wk{0%,100%{opacity:.82}46%{opacity:.40}50%{opacity:.95}54%{opacity:.48}}
-  #loadmsg{display:none} #load.failed #loadmsg{display:block;top:42%;font-size:18px;line-height:1.5;color:#e9d1ab} #load.failed #face,#load.failed #wake,#load.failed #crack,#load.failed #skip{display:none}
-  #crack{position:absolute;left:50%;bottom:7.5%;width:240px;height:16px;margin-left:-120px;overflow:visible;fill:none;stroke-width:1.4} #crack .ring{stroke:#5a5144} #crack .prog{stroke:#ff8a2b;transition:stroke-dashoffset .4s linear} [dir=rtl] #crack{transform:scaleX(-1)}
-  #skip{position:absolute;inset-inline-end:env(safe-area-inset-right);top:env(safe-area-inset-top);padding:18px 22px 22px;font-size:16px;color:#a09277;opacity:0;transition:opacity .28s ease} #load.skippable #skip{opacity:1} #load.hurry #skip{opacity:.35}
+  #loadmsg{display:none} #load.failed #loadmsg{display:block;top:42%;font-size:18px;line-height:1.5;color:#e9d1ab} #load.failed #face,#load.failed #wake,#load.failed #skip{display:none}
+  #skip{position:absolute;inset-inline-end:env(safe-area-inset-right);top:env(safe-area-inset-top);padding:18px 22px 22px;font-size:16px;color:#a09277;opacity:0;transition:opacity .28s ease} #load.skippable #skip{opacity:1}
   #dbg{position:fixed;top:12px;right:12px;width:290px;max-height:calc(100% - 24px);overflow:auto;padding:14px 16px;z-index:4;display:none;
     background:rgba(13,26,34,.88);border:1px solid rgba(242,207,160,.25);font:13px/1.4 ui-sans-serif,system-ui,sans-serif;color:#e9d6b6}
   #dbg.on{display:block}
@@ -92,7 +91,7 @@
 <body>
 <canvas id="view"></canvas>
 <div id="load" role="status" aria-live="polite"><canvas id="face" aria-hidden="true"></canvas><h1>Lantern of the Drowned Canyon</h1><p id="wake"></p><p id="loadmsg"></p>
-  <svg id="crack" viewBox="0 0 240 16" aria-hidden="true"><path class="ring" d="M0 14H92V11H100V7.500H108V4H116V1H124V4H132V7.500H140V11H148V14H240"/><path class="prog" id="prog" pathLength="100" stroke-dasharray="100" stroke-dashoffset="100" d="M0 14H92V11H100V7.500H108V4H116V1H124V4H132V7.500H140V11H148V14H240"/></svg><span id="skip"></span></div>
+  <span id="skip"></span></div>
 <script>
 %INTRO%
 </script>

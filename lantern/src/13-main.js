@@ -2,11 +2,14 @@
 // 13. BOOT, FRAME LOOP, QUALITY, DEBUG PANEL
 // =====================================================================
 const params = new URLSearchParams(location.search), canvas = document.getElementById('view');
-const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' });
+// if it cannot start, say what is really wrong
+const broke = e => { console.error(e); const ar = document.documentElement.lang === 'ar'; let gl = null; try { gl = renderer.getContext(); } catch (x) {} const able = gl && (gl.getExtension('EXT_color_buffer_float') || gl.getExtension('EXT_color_buffer_half_float'));
+  INTRO.fail(able ? (ar ? 'تعطّل شيء أثناء التجهيز. أعد فتح الصفحة. ' : 'Something broke while getting ready. Open the page again. ') + '(' + e.message + ')' : ar ? 'هذا الجهاز لا يدعم الرسوم التي تحتاجها اللعبة (WebGL 2).' : 'This device cannot draw the game: it needs WebGL 2 with floating-point render targets.'); };
+let renderer; try { renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: false, stencil: false, powerPreference: 'high-performance' }); } catch (e) { broke(e); throw e; }
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), fx = new THREE.Scene(), cam = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 4, 420);
 scene.matrixWorldAutoUpdate = true;
-const setBar = (t, msg) => { INTRO.progress(t); if (msg && msg !== ' ') ui.msg(msg); };
+const setBar = (t, msg) => { if (msg && msg !== ' ') ui.msg(msg); };
 const touch = matchMedia('(pointer: coarse)').matches;
 let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo, dust, ember, keeper, gateHalo, ui, menu, steps; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3(), T3 = V3();
 let quality = params.get('q') || (touch ? 'medium' : 'high'), Q = CONFIG.quality[quality], pipe, shadowRT, shadowCam, lanternCube, hero, world, ground, heroLight = V3(), paused = false, time = 0;
@@ -186,7 +189,7 @@ function buildDebug() {
   addEventListener('keydown', e => { if (e.key === 'F1') { e.preventDefault(); d.classList.toggle('on'); } });
   let taps = []; canvas.addEventListener('pointerup', e => { if (e.pointerType !== 'touch' || input.moved) return; const n = performance.now(); taps = [...taps.filter(t => n - t < 700), n]; if (taps.length > 2) { taps = []; d.classList.toggle('on'); } });   // no F1 key on a phone: triple tap
 }
-boot().catch(e => { console.error(e); INTRO.fail('This scene needs WebGL 2 with floating-point render targets. ' + e.message); });
+boot().catch(broke);
 </script>
 </body>
 </html>
