@@ -19,6 +19,7 @@ const CONFIG = {
     sentinel: { wind: 1.15, warn: .34, thrust: .13, lunge: .62, recover: 1.45, damage: 2 },
   },
   feel: { shake: 1 },
+  title: { wide: [-1.75, 1.25, .40, 15.5, 29], tall: [.42, .85, .75, 18.5, 28], drift: .45 },        // where the crane waits: shift x, z, height, distance, pitch
   keeper: { wide: 1.72, wideTall: 1.62, pitch: -11, lean: .46, up: 2.1 },      // the picture while the gate is awake
   views: [                                                                // camera zones: place, radius, distance factor, pitch change, shift into the scene / right
     { x: 35.1, z: -30.6, r: 3.0, dist: .60, pitch: -2, fwd: .5, right: -.3, up: .25 },                       // the room behind the slab
@@ -71,7 +72,8 @@ const CONFIG = {
   blend: 2.6,
   lamps: { color: '#FF9B4A', intensity: 2.3, beacon: '#FFB45C', beaconI: 34 },
   zones: {
-    A: { lit: { ambient: { ground: '#D98A5A', groundI: .13 }, grade: { exposure: 1.03 } } },
+    A: { lit: { ambient: { ground: '#D98A5A', groundI: .13 }, grade: { exposure: 1.03 } },
+      dawn: { sun: { color: '#FFD2B0', intensity: 3.1, cloud: .1 }, ambient: { sky: '#8FA0D8', skyI: 1.15, ground: '#D9A08A', groundI: .16 }, fog: { warm: '#F0C0A8', cool: '#7F84B0', density: .0085 }, grade: { exposure: 1.04, saturation: 1.0, gain: '#FFEBDD', gainI: .35 } } },
     B: { sun: { color: '#FFC98A', intensity: 3.35, cloud: .18 }, ambient: { sky: '#5868C4', skyI: 1.06, ground: '#A8707A', groundI: .08, bounce: .50 }, fog: { warm: '#D8A080', cool: '#4A4E7C', density: .0122, mist: 0 }, grade: { lift: '#4A4E7C', liftI: .07, gain: '#FFDDAE', gainI: .22 }, vol: { top: 14, low: 5.0 },
       lit: { sun: { color: '#FFC384' }, ambient: { sky: '#6A6CC0', ground: '#C98A56', groundI: .15, bounce: .80 }, fog: { warm: '#E2A070', cool: '#564C80' }, grade: { exposure: 1.05, saturation: 1.09, gain: '#FFD49C', gainI: .32 } } },
     C: { sun: { color: '#FFD09A', intensity: 6.8, cloud: 0 }, ambient: { sky: '#257688', skyI: .70, ground: '#1C8C8A', groundI: .20, env: .22, envK: '#4E8C98', bounce: 1.25, aoPower: 1.35 }, fog: { warm: '#3E7A78', cool: '#12414D', density: .0150, mist: .10, inscatter: .50 }, shafts: { strength: 4.4 }, water: { shallow: '#1F8C88', deep: '#07323C', clarity: .55, foam: .30 }, grade: { lift: '#12414D', liftI: .07, exposure: 1.12, gainI: .30 }, glow: { color: '#2FE0CC', intensity: .44, height: 5.2 }, vol: { top: 13, low: -.05 }, lantern: { intensity: 4.6 },

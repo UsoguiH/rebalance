@@ -6,9 +6,9 @@ const renderer = new THREE.WebGLRenderer({ canvas, antialias: false, alpha: fals
 renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.autoClear = false; renderer.info.autoReset = false;
 const scene = new THREE.Scene(), fx = new THREE.Scene(), cam = new THREE.PerspectiveCamera(CONFIG.camera.fov, 1, 4, 420);
 scene.matrixWorldAutoUpdate = true;
-const setBar = (t, msg) => { document.getElementById('prog').style.strokeDashoffset = 100 * (1 - t); if (msg) document.getElementById('loadmsg').textContent = msg; };
+const setBar = (t, msg) => { document.getElementById('prog').style.strokeDashoffset = 100 * (1 - t); if (msg && msg !== ' ') ui.msg(msg); };
 const touch = matchMedia('(pointer: coarse)').matches;
-let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo, dust, ember, keeper, gateHalo; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3(), T3 = V3();
+let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo, dust, ember, keeper, gateHalo, ui; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3(), T3 = V3();
 let quality = params.get('q') || (touch ? 'medium' : 'high'), Q = CONFIG.quality[quality], pipe, shadowRT, shadowCam, lanternCube, hero, world, ground, heroLight = V3(), paused = false, time = 0;
 
 // everything that depends on the mood of the zone goes to the shaders from here
@@ -57,6 +57,7 @@ function renderShadows() {
 }
 
 async function boot() {
+  ui = new UI(); if (ui.o.q && !params.get('q')) { quality = ui.o.q; Q = CONFIG.quality[quality]; autoQ = autoS = false; }
   const T = performance.now(); setBar(.02, 'Mixing pigments'); await paint();
   applyConfig(); buildTextures(renderer); buildSky(renderer);
   setBar(.08, 'Cutting stone'); await paint();
@@ -79,7 +80,7 @@ async function boot() {
   hero = buildHero(); scene.add(hero.root); fx.add(hero.glass); U.uHero.value.copy(HERO_POS); hero.setBake(ground.probe(HERO_POS.x, HERO_POS.y + .55, HERO_POS.z, 32));
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
   fight = new Fight(motion); lamp = new Lamp(); D = new Director(motion, nav, lamp); fight.D = D; fx.add(D.arcs.o); glint = makeGlint(); fx.add(glint);
-  traces = new Traces(renderer); traces.bits.nav = nav; fx.add(traces.bits.o); life = new Life(nav, ground); ember = new Ember(D, world); world.oninstall = id => { if (id === 'E') { keeper = new Keeper(D, world); hidden.push(world.z.E.waterMesh); } }; for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); rig.D = D; D.rig = rig; if (matchMedia('(prefers-reduced-motion:reduce)').matches) CONFIG.feel.shake = 0; input = new Input(canvas, () => sound.start()); hint = new Hint(); hint2 = new FightHint(); sound.vol = CONFIG.sound.volume;
+  traces = new Traces(renderer); traces.bits.nav = nav; fx.add(traces.bits.o); life = new Life(nav, ground); ember = new Ember(D, world); world.oninstall = id => { if (id === 'E') { keeper = new Keeper(D, world); keeper.onDawn = () => ui.end(); } }; for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); rig.D = D; D.rig = rig; rig.calm = matchMedia('(prefers-reduced-motion:reduce)').matches; ui.apply(); input = new Input(canvas, () => sound.start()); hint = new Hint(); hint2 = new FightHint(); 
   fx.add(makeFlame(), halo = makeHalo(heroLight, 2.0, lamp.halo, .20), dust = makeDust(900), world.lampO); nav.onuse = () => { D.map(nav); for (const id in MACHINES) if (world.z[id] && !wake[id] && world.reached(id)) { wake[id] = true; wake(id); } };
   { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); const h = makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60), w = makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2); h.userData.night = true; gateHalo = h; fx.add(h, w); world.farThings.push(h, w); const beam = world.beam = makeBeam(at(0, 1, 3)); fx.add(beam); world.farThings.push(beam); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
@@ -98,15 +99,16 @@ async function boot() {
   window.__shot = (t, n = 10) => { paused = true; if (t !== undefined) { while (time < t) { time += 1 / 60; tick(1 / 60); } } for (let i = 0; i < n - 1; i++) frame(1); renderer.info.reset(); frame(1); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
   window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__LOOK = () => LOOK; window.__C = CONFIG;
   window.__zones = async () => { if (!world.done) return {}; await world.done; while (world.settle()); await new Promise(r => { const f = () => world.gridN >= Object.values(world.z).filter(z => z.pack.nav && z.id !== 'E').length && (!world.z.E || world.gridE) ? r() : setTimeout(f, 50); f(); }); return Object.fromEntries(Object.values(world.z).map(z => [z.id, { ...z.pack.stat, up: Math.round(z.ms) }])); };
+  sound.cook(); window.__ui = ui; if (!params.has('still') || params.has('title')) { ui.title(); for (let i = 0; i < 40; i++) { time += 1 / 60; tick(1 / 60, true); } rig.snap(cam.aspect); } else ui.state = 'play';
   if (!params.has('still')) requestAnimationFrame(loop); window.__ready = true;
 }
 
 // --- one simulation step: always 1/60 s ---
-let probeN = 0;
+let probeN = 0; const STILL = { x: 0, z: 0 };
 function tick(dt, warm = false) {
-  const m = motion, frozen = D.stop > 0; for (const k of input.presses()) if (!warm) fight.press(k); D.ev.length = 0; lamp.step(dt);
+  const m = motion, frozen = D.stop > 0; for (const k of input.presses()) if (!warm && !ui.block) fight.press(k); D.ev.length = 0; lamp.step(dt);
   if (frozen) { D.stop--; m.begin(); m.ev.length = 0; hero.cape.hold(); D.step(dt, true); if (fight.buf) fight.buf.t = Math.max(0, fight.buf.t - dt * .5); life.step(dt, m); }      // both stand still for a few hundredths of a second while the sparks fly on
-  else { m.begin(); m.step(dt, input.read()); hero.cape.floor = m.y; hero.cape.step(dt, m.chestM, time, m.caps); if (fight.strike || (fight.act === 'swing' && fight.t < FT.swing[fight.n][0] + FT.swing[fight.n][1] + .03 && fight.t > FT.swing[fight.n][0])) D.arcs.push(fight, m.edge[0], m.edge[1], ARC); D.step(dt, false); life.step(dt, m); }
+  else { m.begin(); m.step(dt, ui.block ? STILL : input.read()); hero.cape.floor = m.y; hero.cape.step(dt, m.chestM, time, m.caps); if (fight.strike || (fight.act === 'swing' && fight.t < FT.swing[fight.n][0] + FT.swing[fight.n][1] + .03 && fight.t > FT.swing[fight.n][0])) D.arcs.push(fight, m.edge[0], m.edge[1], ARC); D.step(dt, false); life.step(dt, m); }
   if (keeper) keeper.step(dt); world.step(dt, m, fight); if (!warm) { ember.step(dt, m); traces.step(dt, m); traces.fight(dt, D); if (keeper) { traces.keeper(keeper, m); sound.keeper(keeper, m); } sound.ember(m, world); sound.life(life, m); sound.world(world, m); places(dt, m); if (!frozen) sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); sound.fight(D, m); revive(dt); } warm ? rig.snap(cam.aspect) : rig.step(dt, cam.aspect);
   if (++probeN % 6 === 0) { hero.setBake(ground.probe(m.p.x, m.y + .55, m.p.z, 24), .3); if (D.foes.length) { const e = D.foes[(probeN / 6) % D.foes.length]; if (e) e.bake(ground.probe(e.p.x, e.y + .6, e.p.z, 24), e.baked ? .4 : 1), e.baked = true; } const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && c.visible && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
 }
@@ -123,6 +125,12 @@ function places(dt, m) {
   if (world.go && passT < 0) { passT = 0; passTo = world.go; document.getElementById('dark').classList.add('on'); }
   if (passT >= 0) { passT += dt; if (passTo && passT > .7) { visit(passTo); passTo = null; } if (passT > 1.0 && !passTo) { document.getElementById('dark').classList.remove('on'); passT = -1; } }
 }
+// through the gate: the light takes everything, and the morning finds the courier back on the stair
+function comeHome() { world.dawned = true; world.home = null; visit({ id: 'A', x: HERO_POS.x, z: HERO_POS.z, yaw: SIT_YAW }); keeper.leave(); lamp.hp = lamp.max; }
+const SIT_YAW = .30;
+function newGame() { world.dawned = false; world.vow = false; D.ember = false; lamp.max = FT.light; lamp.hp = lamp.max; for (const id of 'BCD') if (world.z[id]) world.force(id, false); world.home = null; world.bowls = [1, 1, 1]; for (const d of world.doors) { d.hot = 0; d.t = 0; d.shut = true; d.lift.value = 0; world.z[d.zone].uHot.value = 0; } if (world.z.D) world.z.D.uLift.value = 0; if (keeper) { keeper.through = false; keeper.tries = 0; keeper.reset(1); world.night = ''; } for (const e of D.foes) e.reset(); fight.reset(); motion.place(HERO_POS.x, HERO_POS.z, SIT_YAW, hero.cape); world.enter('A', true); }
+// what the music needs to know
+function score(dt) { if (!sound.music || !sound.ctx || sound.ctx.state !== 'running') return; const K = keeper, E = world.at === 'E' && K, b = !E ? 0 : K.st === 'kneel' ? (K.ts < 5 ? 5 : 4) : K.st === 'home' ? 4 : K.fighting && (K.st !== 'wake' || K.ts > 2.4) ? K.stage : 0; sound.music.mood({ lit: +world.lit.B + +world.lit.C + +world.lit.D, heat: b && b < 4 ? 1 : b ? 0 : D.heat, boss: b, hush: world.hush > .1 || D.down, title: ui.state === 'title', at: world.at, dawn: !!(world.dawned || E && K.dawn > .02 || ui.state === 'end') }, dt); }
 // put the courier somewhere, with the floor map, the light and the camera that belong there
 function visit(q) { const e = q.id === 'E'; nav.use(e ? world.gridE : world.grid); motion.place(q.x, q.z, q.yaw || 0, hero.cape); motion.travel = Math.max(motion.travel, 2); rig.moved = 1; world.enter(q.id || world.zoneOf(motion), true); traces.clear(); rig.snap(cam.aspect); hero.setBake(ground.probe(motion.p.x, motion.y + .55, motion.p.z, 24)); }
 // a place that is still being carved: the ring from the first screen comes back, small, until its floor is there
@@ -149,8 +157,8 @@ let frameDt = 1 / 60; const holeAt = { x: 0, z: 0, k: 1 }; let holdMats = false;
 document.addEventListener('visibilitychange', () => { if (sound.ctx) document.hidden ? sound.ctx.suspend() : sound.ctx.resume(); });
 let lastT = 0, acc = 0, fpsT = 0, fpsN = 0, fps = 0, autoQ = !params.has('q'), warm = 0;
 function loop(t) {
-  requestAnimationFrame(loop); if (world.arrived) world.settle(); if (paused) { lastT = t; return; } const raw = lastT ? (t - lastT) / 1000 : 0, dt = Math.min(.1, raw); lastT = t; acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 6) { time += 1 / 60; tick(1 / 60); acc -= 1 / 60; } if (k > 6) acc = 0;
-  renderer.info.reset(); frameDt = raw; frame(clamp(acc * 60)); hint2.update(raw, input, motion, D, cam, innerWidth, innerHeight); acts(); hint.update(raw, input, motion, cam, innerWidth, innerHeight); sound.ambience(sstep(2.2, .1, motion.y), raw, world.at); waiting(motion); if (document.hidden) fpsT = fpsN = 0; else { fpsT += raw; fpsN++; } if (fpsT > .75) { fps = fpsN / fpsT; fpsT = fpsN = 0; const e = document.getElementById('fps'); if (e) e.textContent = `${fps.toFixed(0)} fps, ${renderer.info.render.calls} draws, ${(renderer.info.render.triangles / 1e6).toFixed(2)}M tris`;
+  requestAnimationFrame(loop); if (world.arrived) world.settle(); if (paused) { lastT = t; return; } if (ui.paused) { ui.update(Math.min(.1, (t - lastT) / 1000 || 0)); input.presses(); lastT = t; if (ui.dirty) { ui.dirty = false; frame(1); } return; } const raw = lastT ? (t - lastT) / 1000 : 0, dt = Math.min(.1, raw); lastT = t; acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 6) { time += 1 / 60; tick(1 / 60); acc -= 1 / 60; } if (k > 6) acc = 0;
+  renderer.info.reset(); frameDt = raw; frame(clamp(acc * 60)); hint2.update(raw, input, motion, D, cam, innerWidth, innerHeight); acts(); ui.update(raw); hint.update(raw, input, motion, cam, innerWidth, innerHeight); sound.ambience(sstep(2.2, .1, motion.y), raw, world.at); score(raw); waiting(motion); if (document.hidden) fpsT = fpsN = 0; else { fpsT += raw; fpsN++; } if (fpsT > .75) { fps = fpsN / fpsT; fpsT = fpsN = 0; const e = document.getElementById('fps'); if (e) e.textContent = `${fps.toFixed(0)} fps, ${renderer.info.render.calls} draws, ${(renderer.info.render.triangles / 1e6).toFixed(2)}M tris`;
     if (autoQ && ++warm > 1) { if (fps < 45 && quality === 'high') { setQuality('medium'); warm = 0; } else if (fps < 34 && quality === 'medium') { setQuality('low'); autoQ = false; } else if (warm > 4) autoQ = false; }
     // a device with time to spare draws sharper, one careful step at a time; once a step costs too much it goes back down and stays there
     else if (autoS && !autoQ && fps > 0) { if (fps < 47 && sharp > 1) { sharp = Math.max(1, sharp - .25); calmN = -1e9; resize(); } else if (fps > 56 && sharp < Math.min(1.75, devicePixelRatio || 1)) { if (++calmN > 3) { calmN = 0; sharp += .25; resize(); } } else if (calmN > 0) calmN = 0; } }
@@ -159,7 +167,7 @@ let sharp = 1, autoS = !params.has('q') && !params.has('still'), calmN = 0;
 function setQuality(q) { sharp = 1; calmN = 0; quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
 function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? Math.max(1.5, sharp) : sharp) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
 
-const actsE = document.getElementById('acts'); let actsS = ''; function acts() { const s = input.device === 'touch' && motion.travel > 1.2 && !D.down ? (D.heat > .15 || D.near(3) ? 'on hot' : 'on') : ''; if (s !== actsS) actsE.className = actsS = s; }
+const actsE = document.getElementById('acts'); let actsS = ''; function acts() { const s = input.device === 'touch' && !ui.block && motion.travel > 1.2 && !D.down ? (D.heat > .15 || D.near(3) ? 'on hot' : 'on') + (D.ember ? ' em' : '') : ''; if (s !== actsS) actsE.className = actsS = s; }
 const ZPLACES = { A: [-.85, -1.58, 1.3], B: [11.4, -17.9, 2.4], C: [29.6, -13.2, 1.3], D: [44.1, -16.0, 3.14], E: null };
 const PLACES = { Stair: [-.85, -1.58, 1.3], Arch: [1.6, -7.4, 3.6], Beach: [9.6, -1.4, -.6], Water: [.8, 1.1, .8], Garden: [16.4, -8.4, -1.2] };
 // the machines of each zone stand where they were left. A has none: the first ones wait on the terrace
