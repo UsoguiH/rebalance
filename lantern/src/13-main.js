@@ -24,7 +24,7 @@ function applyConfig() {
 }
 function placeCamera(s) {
   const c = CONFIG.camera, p = s.p * Math.PI / 180, y = c.yaw * Math.PI / 180, asp = cam.aspect;
-  const d = s.d * (asp < 1.5 ? Math.min(2.3, 1.5 / asp) ** .55 : 1);                                                  // narrow screens step back
+  const d = s.d;
   const T = T1.set(s.x, s.y, s.z); if (window.__cam) { window.__cam(cam, motion); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position); return; }
   cam.fov = c.fov; cam.position.set(T.x + Math.sin(y) * Math.cos(p) * d, T.y + Math.sin(p) * d, T.z + Math.cos(y) * Math.cos(p) * d); cam.lookAt(T); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position);
 }
@@ -97,7 +97,7 @@ async function boot() {
   hero = buildHero(); scene.add(hero.root); fx.add(hero.glass); U.uHero.value.copy(HERO_POS); hero.setBake(baker.probe(HERO_POS.x, HERO_POS.y + .55, HERO_POS.z, 32));
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
   traces = new Traces(renderer); fx.add(traces.bits.o); life = new Life(nav, baker); for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); input = new Input(canvas, () => sound.start()); hint = new Hint(); sound.vol = CONFIG.sound.volume;
-  fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lin(CONFIG.lantern.color), .34), makeDust(900));
+  fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lin(CONFIG.lantern.color), .20), makeDust(900));
   { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); fx.add(makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60)); fx.add(makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2)); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
   scene.traverse(o => { if (o.userData.cast) { casters.push(o); } else if (o.isMesh && !hidden.includes(o)) hidden.push(o); });
@@ -119,7 +119,7 @@ async function boot() {
 // --- one simulation step: always 1/60 s ---
 let probeN = 0;
 function tick(dt, warm = false) {
-  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time, m.caps); life.step(dt, m); if (!warm) { traces.step(dt, m); sound.life(life, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } rig.step(dt, cam.aspect);
+  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time, m.caps); life.step(dt, m); if (!warm) { traces.step(dt, m); sound.life(life, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } warm ? rig.snap(cam.aspect) : rig.step(dt, cam.aspect);
   if (++probeN % 6 === 0) { hero.setBake(baker.probe(m.p.x, m.y + .55, m.p.z, 24), .3); const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
 }
 // --- one picture: anywhere between two steps ---
@@ -140,10 +140,13 @@ let lastT = 0, acc = 0, fpsT = 0, fpsN = 0, fps = 0, autoQ = !params.has('q'), w
 function loop(t) {
   requestAnimationFrame(loop); if (paused) { lastT = t; return; } const raw = lastT ? (t - lastT) / 1000 : 0, dt = Math.min(.1, raw); lastT = t; acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 6) { time += 1 / 60; tick(1 / 60); acc -= 1 / 60; } if (k > 6) acc = 0;
   renderer.info.reset(); frame(clamp(acc * 60)); hint.update(raw, input, motion, cam, innerWidth, innerHeight); sound.ambience(sstep(2.2, .1, motion.y), raw); if (document.hidden) fpsT = fpsN = 0; else { fpsT += raw; fpsN++; } if (fpsT > .75) { fps = fpsN / fpsT; fpsT = fpsN = 0; const e = document.getElementById('fps'); if (e) e.textContent = `${fps.toFixed(0)} fps, ${renderer.info.render.calls} draws, ${(renderer.info.render.triangles / 1e6).toFixed(2)}M tris`;
-    if (autoQ && ++warm > 1) { if (fps < 45 && quality === 'high') { setQuality('medium'); warm = 0; } else if (fps < 34 && quality === 'medium') { setQuality('low'); autoQ = false; } else if (warm > 4) autoQ = false; } }
+    if (autoQ && ++warm > 1) { if (fps < 45 && quality === 'high') { setQuality('medium'); warm = 0; } else if (fps < 34 && quality === 'medium') { setQuality('low'); autoQ = false; } else if (warm > 4) autoQ = false; }
+    // a device with time to spare draws sharper, one careful step at a time; once a step costs too much it goes back down and stays there
+    else if (autoS && !autoQ && fps > 0) { if (fps < 47 && sharp > 1) { sharp = Math.max(1, sharp - .25); calmN = -1e9; resize(); } else if (fps > 56 && sharp < Math.min(1.75, devicePixelRatio || 1)) { if (++calmN > 3) { calmN = 0; sharp += .25; resize(); } } else if (calmN > 0) calmN = 0; } }
 }
-function setQuality(q) { quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
-function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : 1) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
+let sharp = 1, autoS = !params.has('q') && !params.has('still'), calmN = 0;
+function setQuality(q) { sharp = 1; calmN = 0; quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
+function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? Math.max(1.5, sharp) : sharp) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
 
 const PLACES = { Stair: [-.85, -1.58, 1.3], Arch: [1.6, -7.4, 3.6], Beach: [9.6, -1.4, -.6], Water: [.8, 1.1, .8] };
 function buildDebug() {

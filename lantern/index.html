@@ -1197,7 +1197,7 @@ function makeWater() {
       float gl=pow(nh,1100.)*20.+pow(nh,190.)*.42; gl*=.35+1.3*smoothstep(.35,.75,texture(tNoise,P.xz*.6+wg*.6+uTime*.01).g);
       col+=uSunCol*gl*vis*uW.z;
       // ripple crests catch the sun and the sky as thin moving lines
-      { float rs=dot(rg,normalize(uGlintDir.xz)); float cr=smoothstep(.05,.42,rs)+.35*smoothstep(.07,.45,-rs); col+=(uSunCol*vis*.30+uSkyCol*.16+uLCol[0]*.05/(1.+dot(P-uLPos[0].xyz,P-uLPos[0].xyz)))*cr*uW.z; }
+      { float rs=dot(rg,normalize(uGlintDir.xz)); float cr=smoothstep(.03,.30,rs)+.35*smoothstep(.05,.36,-rs); col*=1.-.30*smoothstep(.02,.22,-rs); col+=(uSunCol*vis*.46+uSkyCol*.34+uLCol[0]*.05/(1.+dot(P-uLPos[0].xyz,P-uLPos[0].xyz)))*cr*uW.z; }
       // lamps reflect as wobbling streaks
       for(int i=0;i<${MAX_LIGHTS};i++){ vec3 Lp=uLPos[i].xyz; if(Lp.y<-90.) continue; vec3 Lm=vec3(Lp.x,-Lp.y,Lp.z); vec3 d=normalize(Lm-uCam); float tt=-uCam.y/d.y; vec2 hp=(uCam+d*tt).xz; vec2 q=P.xz+wg*1.5-hp; vec2 ax=normalize(uCam.xz-hp); float al=dot(q,ax),cr=dot(q,vec2(-ax.y,ax.x)); float s=exp(-cr*cr*26.)*exp(-pow(max(abs(al)-.1,0.)*1.1,2.)); s*=.35+.9*smoothstep(.35,.7,texture(tNoise,P.xz*vec2(.7)+uTime*.02+wg).r); col+=uLCol[i]*s*.055; }
       // foam follows the real contour, broken by noise, with a fainter echo behind it
@@ -1205,7 +1205,7 @@ function makeWater() {
       float e1=.045+.045*br+(n-.5)*.16, w1=.022+.030*smoothstep(.4,.7,n2);
       float f1=smoothstep(w1,w1*.35,abs(shore-max(e1,.02)))*smoothstep(.38,.58,n2*.6+n*.45); f1=max(f1,smoothstep(.05,.0,shore)*.55*smoothstep(.35,.6,n2));
       float e2=.27+.09*br+(n-.5)*.34; float f2=smoothstep(.030,.006,abs(shore-e2))*smoothstep(.48,.66,n2*.55+n*.5)*.42;
-      float ff=smoothstep(.06,.55,ringH)*smoothstep(.40,.62,n2*.6+texture(tNoise,P.xz*2.7+rg*.2).g*.45+ringH*.12); float foam=sat(f1+f2+ff*.75)*uW.w*step(.0001,sh.g+.01);
+      float ff=smoothstep(.04,.42,ringH)*smoothstep(.40,.62,n2*.6+texture(tNoise,P.xz*2.7+rg*.2).g*.45+ringH*.12); float foam=sat(f1+f2+ff*1.05)*uW.w*step(.0001,sh.g+.01);
       vec3 fc=vec3(.86,.80,.72)*(uSkyCol*.8+uSunCol*(vis*uSunDir.y*1.15+.05));
       col=mix(col,fc,foam*.85);
       gl_FragColor=vec4(applyFog(col,P),1.);
@@ -1603,7 +1603,7 @@ const Synth = (() => {                                            // pure functi
   const norm = (x, peak) => { let m = 1e-9, dc = 0; for (const v of x) dc += v; dc /= x.length; for (let i = 0; i < x.length; i++) { x[i] -= dc; m = Math.max(m, Math.abs(x[i])); } const n = x.length, f = Math.min(n, 400); for (let i = 0; i < n; i++) x[i] *= peak / m * Math.min(1, (n - 1 - i) / f); return x; };
   return {
     // fired clay on sandstone: a soft low knock, a short ceramic tick, a breath of grit
-    stone(s) { const r = rnd(s + 40), o = buf(.20); mix(o, env(biquad(noise(.06, s), 'lp', 420, .9), .001, .012), 1.0); mode(o, 168 + 18 * r(), .020, .55, 0, .5); mode(o, 690 + 70 * r(), .010, .16, .001); mode(o, 1540 + 160 * r(), .006, .085, .001); mode(o, 2630 + 240 * r(), .004, .035, .0015); mix(o, env(biquad(noise(.10, s + 9), 'bp', 2600 + 500 * r(), .8), .004, .020), .15, .006); mix(o, env(biquad(noise(.09, s + 19), 'bp', 3800, .7), .01, .025), .06, .045); return norm(o, .8); },
+    stone(s) { const r = rnd(s + 40), o = buf(.20), u = r(), v = r(), w = r(), toe = .022 + .014 * Math.abs(r()), hard = .75 + .35 * v; mix(o, env(biquad(noise(.06, s), 'lp', 420 + 130 * w, .9), .003, .012 + .004 * u), 1.0); mode(o, 170 * (1 + .20 * u), .018 + .006 * w, .42 + .16 * v, .0008, .5); mode(o, 700 * (1 + .24 * v), .010, .16 * hard, .001); mode(o, 1540 * (1 + .22 * w), .006, .085 * hard, .001); mode(o, 2630 * (1 + .18 * u), .004, .035 * hard, .0015); mix(o, env(biquad(noise(.05, s + 5), 'bp', 560 + 160 * u, .9), .004, .012), .34 + .22 * w, toe); mode(o, 235 * (1 + .2 * w), .012, .14 + .08 * u, toe + .002); mix(o, env(biquad(noise(.10, s + 9), 'bp', 2600 + 500 * r(), .8), .004, .020), .15 + .07 * v, .006); mix(o, env(biquad(noise(.09, s + 19), 'bp', 3800, .7), .01, .025), .06, .045); return norm(o, .8); },
     // sand: many grains giving way, no attack
     sand(s) { const r = rnd(s + 60), o = buf(.26), g = noise(.24, s); let gr = 0; for (let i = 0; i < g.length; i++) { if (Math.abs(r()) < .035) gr = .4 + Math.abs(r()) * .8; gr *= .9935; g[i] *= .16 + gr; } mix(o, env(biquad(biquad(g, 'bp', 1150 + 160 * r(), .55, 620), 'lp', 2900, .7), .022, .070, 1.3), 1); mix(o, env(biquad(noise(.10, s + 5), 'lp', 190, .9), .008, .03), .55); return norm(o, .7); },
     // foot into shallow water: a slap, then a handful of rising bubbles
@@ -1671,7 +1671,7 @@ const HINT = {
 };
 class Hint {
   constructor() { this.e = document.getElementById('hint'); this.kind = ''; this.done = false; this.v = V3(); this.t = 0; }
-  update(dt, input, m, cam, w, h) { if (this.done) return; this.t += dt; if (m.travel > 1.4) { this.done = true; this.e.classList.remove('on'); setTimeout(() => this.e.remove(), 700); return; } if (this.kind !== input.device) { this.kind = input.device; this.e.innerHTML = `<svg viewBox="-42 -42 84 84">${HINT[this.kind]}</svg>`; } if (this.t > 1.1) this.e.classList.add('on'); const v = this.v.set(m.p.x + .62, m.y + .02, m.p.z + .62).project(cam); this.e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h}px)`; }
+  update(dt, input, m, cam, w, h) { if (this.done) return; this.t += dt; if (m.travel > 1.4) { this.done = true; this.e.classList.remove('on'); setTimeout(() => this.e.remove(), 700); return; } if (this.kind !== input.device) { this.kind = input.device; this.e.innerHTML = `<svg viewBox="-42 -42 84 84">${HINT[this.kind]}</svg>`; } if (this.t > 1.1) this.e.classList.add('on'); const v = this.v.set(m.p.x + .62, m.y + .02, m.p.z + .62).project(cam); this.e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h + 48}px)`; }
 }
 
 // =====================================================================
@@ -1686,8 +1686,10 @@ class Rig {
     for (const z of CONFIG.views) { const q = Math.hypot(m.p.x - z.x, m.p.z - z.z); push((1 - sstep(z.r * .45, z.r, q)) * free, z.dist, z.pitch, z.fwd, z.right, z.up || 0); }
     const px = m.p.x, pz = m.p.z, wide = asp >= 1 ? 1 : 0, B = CONFIG.follow, T = C.target;
     // the opening picture is held until the first steps, then the crane lets go of it
-    g.x = lerp(lerp(HERO_POS.x + 1.9, T[0], wide), px + ox + B.fx, free); g.y = lerp(T[1], m.y + B.fy + oy, free); g.z = lerp(lerp(HERO_POS.z - 3.3, T[2], wide), pz + oz + B.fz, free); g.d = lerp(C.dist, B.dist * d, free); g.p = lerp(C.pitch, B.pitch + p, free); return g;
+    g.x = lerp(lerp(HERO_POS.x + 1.9, T[0], wide), px + ox + B.fx, free); g.y = lerp(T[1], m.y + B.fy + oy, free); g.z = lerp(lerp(HERO_POS.z - 3.3, T[2], wide), pz + oz + B.fz, free); const nar = asp < 1.5 ? Math.min(2.3, 1.5 / asp) : 1; g.d = lerp(C.dist * nar ** .55, B.dist * d * nar ** .38, free);       // narrow screens step back, less once the courier leads
+    g.p = lerp(C.pitch, B.pitch + p, free); return g;
   }
+  snap(asp) { Object.assign(this.s, this.aim(asp)); this.s.ax = this.s.az = 0; Object.assign(this.a, this.s); }
   step(dt, asp) { const m = this.m, s = this.s, B = CONFIG.follow; Object.assign(this.a, s); if (m.travel > .3) this.moved = Math.min(1, this.moved + dt / 1.8); const e = this.moved, k = this.moved; this.moved = k * k * (3 - 2 * k); const g = this.aim(asp); this.moved = e; const la = m.sp > .3 ? B.ahead / CONFIG.move.run : 0; damp(s, 'ax', m.vx * la, .95, dt); damp(s, 'az', m.vz * la, .95, dt); damp(s, 'x', g.x + s.ax * k, .34, dt); damp(s, 'z', g.z + s.az * k, .34, dt); damp(s, 'y', g.y, .60, dt); damp(s, 'd', g.d, 1.5, dt); damp(s, 'p', g.p, 1.5, dt); }
   show(k) { for (const n of ['x', 'y', 'z', 'd', 'p']) this.shown[n] = lerp(this.a[n], this.s[n], k); return this.shown; }
 }
@@ -1829,14 +1831,15 @@ class Pipeline {
         gl_FragColor=vec4(clamp(c,0.,1.),1.); }`, { tA: { value: null }, tVol: { value: null }, tDof: { value: null }, tBloom: { value: null }, uShaft: { value: V3() }, uLift: { value: V3() }, uGain: { value: V3() }, uG: { value: new THREE.Vector4() }, uG2: { value: new THREE.Vector4() }, uBloom: { value: 0 }, uDofOn: { value: 1 }, uTM: { value: 1 }, uTime2: { value: 0 }, uResF: { value: new THREE.Vector2() }, toneMappingExposure: { value: 1 } });
     // Temporal antialiasing: the camera is nudged by less than a pixel every frame and the frames are averaged where they still show the
     // same surface. This cleans edges and turns the grain of wide soft shadows into real gradients.
-    this.mTaa = fsMat(`varying vec2 vUv; uniform sampler2D tA,tHist; uniform highp sampler2D tDepth; uniform mat4 uIVPj,uVP0,uVP1; uniform vec2 uRes; uniform float uNew;` + /* glsl */`
+    this.mTaa = fsMat(`varying vec2 vUv; uniform sampler2D tA,tHist; uniform highp sampler2D tDepth; uniform mat4 uIVPj,uVP0,uVP1; uniform vec2 uRes; uniform float uNew; uniform vec3 uHero,uHeroD;` + /* glsl */`
       vec3 yc(vec3 c){ return vec3(dot(c,vec3(.25,.5,.25)),dot(c,vec3(.5,0.,-.5)),dot(c,vec3(-.25,.5,-.25))); } vec3 rg(vec3 y){ return vec3(y.x+y.y-y.z,y.x+y.z,y.x-y.y-y.z); }
       vec3 hist(vec2 uv){ vec2 p=uv*uRes,c=floor(p-.5)+.5,f=p-c,w0=f*(-.5+f*(1.-.5*f)),w1=1.+f*f*(-2.5+1.5*f),w2=f*(.5+f*(2.-1.5*f)),w3=f*f*(-.5+.5*f),w=w1+w2; vec2 a=(c-1.)/uRes,b=(c+w2/w)/uRes,d=(c+2.)/uRes;
         vec4 s=vec4(texture2D(tHist,vec2(b.x,a.y)).rgb,1.)*(w.x*w0.y)+vec4(texture2D(tHist,vec2(a.x,b.y)).rgb,1.)*(w0.x*w.y)+vec4(texture2D(tHist,b).rgb,1.)*(w.x*w.y)+vec4(texture2D(tHist,vec2(d.x,b.y)).rgb,1.)*(w3.x*w.y)+vec4(texture2D(tHist,vec2(b.x,d.y)).rgb,1.)*(w.x*w3.y); return max(s.rgb/s.a,0.); }
       void main(){ vec2 px=1./uRes; vec3 c=yc(texture2D(tA,vUv).rgb),m=c,q=c*c; float dn=texture2D(tDepth,vUv).r; for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){ if(x==0&&y==0) continue; vec2 o=vec2(x,y)*px; vec3 s=yc(texture2D(tA,vUv+o).rgb); m+=s; q+=s*s; dn=min(dn,texture2D(tDepth,vUv+o).r); }
-        m/=9.; vec3 sd=sqrt(max(q/9.-m*m,0.)); vec4 P=uIVPj*vec4(vUv*2.-1.,dn*2.-1.,1.); P/=P.w; vec4 a=uVP0*P,b=uVP1*P; vec2 mv=(b.xy/b.w-a.xy/a.w)*.5,u=vUv-mv; vec2 inb=step(vec2(0.),u)*step(u,vec2(1.)); float ok=inb.x*inb.y*(1.-uNew);
-        float moved=length(mv*uRes); sd=sd*mix(1.9,1.25,clamp(moved*.5,0.,1.))+.004; vec3 h=yc(hist(u)); vec3 d=h-m,e=abs(d)/sd; float k=max(e.x,max(e.y,e.z)); vec3 hc=k>1.?m+d/k:h;  float al=mix(.075,.16,clamp(moved*.12,0.,1.)); al=mix(al,.32,clamp((k-1.6)*.18,0.,1.)); gl_FragColor=vec4(max(rg(mix(c,hc,(1.-al)*ok)),0.),1.); }`,
-      { tA: { value: null }, tHist: { value: null }, tDepth: { value: null }, uIVPj: { value: new THREE.Matrix4() }, uVP0: { value: new THREE.Matrix4() }, uVP1: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNew: { value: 1 } });
+        m/=9.; vec3 sd=sqrt(max(q/9.-m*m,0.)); vec4 P=uIVPj*vec4(vUv*2.-1.,dn*2.-1.,1.); P/=P.w; vec3 hq=P.xyz-uHero; float body=smoothstep(.72,.60,length(hq.xz))*step(.035,hq.y)*step(hq.y,1.45);   // the courier carries its own motion, or it would smear
+        vec4 a=uVP0*P,b=uVP1*vec4(P.xyz-uHeroD*body,1.); vec2 mv=(b.xy/b.w-a.xy/a.w)*.5,u=vUv-mv; vec2 inb=step(vec2(0.),u)*step(u,vec2(1.)); float ok=inb.x*inb.y*(1.-uNew);
+        float moved=length(mv*uRes); body*=clamp(length(uHeroD)*60.,0.,1.); sd=sd*mix(mix(1.9,1.25,clamp(moved*.5,0.,1.)),.85,body)+.004; vec3 h=yc(hist(u)); vec3 d=h-m,e=abs(d)/sd; float k=max(e.x,max(e.y,e.z)); vec3 hc=k>1.?m+d/k:h;  float al=mix(.075,.16,clamp(moved*.12,0.,1.)); al=mix(al,.34,body); al=mix(al,.32,clamp((k-1.6)*.18,0.,1.)); gl_FragColor=vec4(max(rg(mix(c,hc,(1.-al)*ok)),0.),1.); }`,
+      { tA: { value: null }, tHist: { value: null }, tDepth: { value: null }, uIVPj: { value: new THREE.Matrix4() }, uVP0: { value: new THREE.Matrix4() }, uVP1: { value: new THREE.Matrix4() }, uRes: { value: new THREE.Vector2() }, uNew: { value: 1 }, uHero: U.uHero, uHeroD: { value: V3() } }); this.hero0 = V3();
     this.mOut = fsMat(`varying vec2 vUv; uniform sampler2D tA; uniform vec2 uPix; uniform float uSharp,uGrain,uT; float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
       void main(){ vec3 c=texture2D(tA,vUv).rgb,a=texture2D(tA,vUv+vec2(uPix.x,0.)).rgb,b=texture2D(tA,vUv-vec2(uPix.x,0.)).rgb,d=texture2D(tA,vUv+vec2(0.,uPix.y)).rgb,e=texture2D(tA,vUv-vec2(0.,uPix.y)).rgb; vec3 lo=min(c,min(min(a,b),min(d,e))),hi=max(c,max(max(a,b),max(d,e))); c=clamp(c+(c*4.-a-b-d-e)*uSharp,lo,hi);
         float l=dot(c,vec3(.2126,.7152,.0722)); c+=(h(gl_FragCoord.xy+fract(uT)*61.)-.5)*uGrain*(1.2-l); gl_FragColor=vec4(clamp(c,0.,1.),1.); }`, { tA: { value: null }, uPix: { value: new THREE.Vector2() }, uSharp: { value: .22 }, uGrain: { value: 0 }, uT: { value: 0 } });
@@ -1867,7 +1870,7 @@ class Pipeline {
     p(set(this.mBright, { tA: rt.half.texture, uT: CONFIG.bloom.threshold }), this.bright); let src = this.bright; for (const m of this.mips) { p(set(this.mDown, { tA: src.texture, uPix: px(src) }), m); src = m; }
     let up = this.mips[5]; for (let i = 4; i >= 0; i--) { p(set(this.mUp, { tA: up.texture, tB: this.mips[i].texture, uPix: px(up) }), this.ups[i]); up = this.ups[i]; }
     const g = CONFIG.grade; p(set(this.mFinal, { tA: rt.b.texture, tVol: rt.vol.texture, tDof: dof.texture, tBloom: up.texture, uShaft: sh, uLift: lin(g.lift).multiplyScalar(4), uGain: V3().fromArray(new THREE.Color(g.gain).convertLinearToSRGB().toArray()), uG: new THREE.Vector4(g.contrast, g.saturation, g.vignette, g.grain), uG2: new THREE.Vector4(g.liftI, g.gainI, 0, 0), uBloom: CONFIG.bloom.strength, uDofOn: this.q.dof ? 1 : 0, uTM: { aces: 0, agx: 1, neutral: 2 }[g.tonemap], uTime2: U.uTime.value, toneMappingExposure: g.exposure }), rt.ldr);
-    const M = this.mTaa.uniforms, A = this.n & 1 ? rt.h0 : rt.h1, B = this.n & 1 ? rt.h1 : rt.h0; M.tA.value = rt.ldr.texture; M.tHist.value = B.texture; M.tDepth.value = rt.scene.depthTexture; M.uIVPj.value.copy(S.uIVP.value); M.uVP0.value.copy(this.vp1); M.uVP1.value.copy(this.vp0); M.uRes.value.set(w, h); M.uNew.value = this.fresh ? 1 : 0; this.fresh = false; p(this.mTaa, A); this.vp1.copy(this.vp0);
+    const M = this.mTaa.uniforms, A = this.n & 1 ? rt.h0 : rt.h1, B = this.n & 1 ? rt.h1 : rt.h0; M.tA.value = rt.ldr.texture; M.tHist.value = B.texture; M.tDepth.value = rt.scene.depthTexture; M.uIVPj.value.copy(S.uIVP.value); M.uVP0.value.copy(this.vp1); M.uVP1.value.copy(this.vp0); M.uRes.value.set(w, h); M.uNew.value = this.fresh ? 1 : 0; M.uHeroD.value.copy(U.uHero.value).sub(this.hero0); if (M.uHeroD.value.lengthSq() > .25) M.uHeroD.value.set(0, 0, 0); this.hero0.copy(U.uHero.value); this.fresh = false; p(this.mTaa, A); this.vp1.copy(this.vp0);
     const O = this.mOut.uniforms; O.tA.value = A.texture; O.uPix.value.set(1 / w, 1 / h); O.uGrain.value = g.grain; O.uT.value = U.uTime.value; p(this.mOut, null);
   }
 }
@@ -1898,7 +1901,7 @@ function applyConfig() {
 }
 function placeCamera(s) {
   const c = CONFIG.camera, p = s.p * Math.PI / 180, y = c.yaw * Math.PI / 180, asp = cam.aspect;
-  const d = s.d * (asp < 1.5 ? Math.min(2.3, 1.5 / asp) ** .55 : 1);                                                  // narrow screens step back
+  const d = s.d;
   const T = T1.set(s.x, s.y, s.z); if (window.__cam) { window.__cam(cam, motion); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position); return; }
   cam.fov = c.fov; cam.position.set(T.x + Math.sin(y) * Math.cos(p) * d, T.y + Math.sin(p) * d, T.z + Math.cos(y) * Math.cos(p) * d); cam.lookAt(T); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position);
 }
@@ -1971,7 +1974,7 @@ async function boot() {
   hero = buildHero(); scene.add(hero.root); fx.add(hero.glass); U.uHero.value.copy(HERO_POS); hero.setBake(baker.probe(HERO_POS.x, HERO_POS.y + .55, HERO_POS.z, 32));
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
   traces = new Traces(renderer); fx.add(traces.bits.o); life = new Life(nav, baker); for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); input = new Input(canvas, () => sound.start()); hint = new Hint(); sound.vol = CONFIG.sound.volume;
-  fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lin(CONFIG.lantern.color), .34), makeDust(900));
+  fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lin(CONFIG.lantern.color), .20), makeDust(900));
   { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); fx.add(makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60)); fx.add(makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2)); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
   scene.traverse(o => { if (o.userData.cast) { casters.push(o); } else if (o.isMesh && !hidden.includes(o)) hidden.push(o); });
@@ -1993,7 +1996,7 @@ async function boot() {
 // --- one simulation step: always 1/60 s ---
 let probeN = 0;
 function tick(dt, warm = false) {
-  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time, m.caps); life.step(dt, m); if (!warm) { traces.step(dt, m); sound.life(life, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } rig.step(dt, cam.aspect);
+  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time, m.caps); life.step(dt, m); if (!warm) { traces.step(dt, m); sound.life(life, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } warm ? rig.snap(cam.aspect) : rig.step(dt, cam.aspect);
   if (++probeN % 6 === 0) { hero.setBake(baker.probe(m.p.x, m.y + .55, m.p.z, 24), .3); const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
 }
 // --- one picture: anywhere between two steps ---
@@ -2014,10 +2017,13 @@ let lastT = 0, acc = 0, fpsT = 0, fpsN = 0, fps = 0, autoQ = !params.has('q'), w
 function loop(t) {
   requestAnimationFrame(loop); if (paused) { lastT = t; return; } const raw = lastT ? (t - lastT) / 1000 : 0, dt = Math.min(.1, raw); lastT = t; acc += dt; let k = 0; while (acc >= 1 / 60 && k++ < 6) { time += 1 / 60; tick(1 / 60); acc -= 1 / 60; } if (k > 6) acc = 0;
   renderer.info.reset(); frame(clamp(acc * 60)); hint.update(raw, input, motion, cam, innerWidth, innerHeight); sound.ambience(sstep(2.2, .1, motion.y), raw); if (document.hidden) fpsT = fpsN = 0; else { fpsT += raw; fpsN++; } if (fpsT > .75) { fps = fpsN / fpsT; fpsT = fpsN = 0; const e = document.getElementById('fps'); if (e) e.textContent = `${fps.toFixed(0)} fps, ${renderer.info.render.calls} draws, ${(renderer.info.render.triangles / 1e6).toFixed(2)}M tris`;
-    if (autoQ && ++warm > 1) { if (fps < 45 && quality === 'high') { setQuality('medium'); warm = 0; } else if (fps < 34 && quality === 'medium') { setQuality('low'); autoQ = false; } else if (warm > 4) autoQ = false; } }
+    if (autoQ && ++warm > 1) { if (fps < 45 && quality === 'high') { setQuality('medium'); warm = 0; } else if (fps < 34 && quality === 'medium') { setQuality('low'); autoQ = false; } else if (warm > 4) autoQ = false; }
+    // a device with time to spare draws sharper, one careful step at a time; once a step costs too much it goes back down and stays there
+    else if (autoS && !autoQ && fps > 0) { if (fps < 47 && sharp > 1) { sharp = Math.max(1, sharp - .25); calmN = -1e9; resize(); } else if (fps > 56 && sharp < Math.min(1.75, devicePixelRatio || 1)) { if (++calmN > 3) { calmN = 0; sharp += .25; resize(); } } else if (calmN > 0) calmN = 0; } }
 }
-function setQuality(q) { quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
-function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? 1.5 : 1) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
+let sharp = 1, autoS = !params.has('q') && !params.has('still'), calmN = 0;
+function setQuality(q) { sharp = 1; calmN = 0; quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
+function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? Math.max(1.5, sharp) : sharp) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
 
 const PLACES = { Stair: [-.85, -1.58, 1.3], Arch: [1.6, -7.4, 3.6], Beach: [9.6, -1.4, -.6], Water: [.8, 1.1, .8] };
 function buildDebug() {

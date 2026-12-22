@@ -29,5 +29,5 @@ const HINT = {
 };
 class Hint {
   constructor() { this.e = document.getElementById('hint'); this.kind = ''; this.done = false; this.v = V3(); this.t = 0; }
-  update(dt, input, m, cam, w, h) { if (this.done) return; this.t += dt; if (m.travel > 1.4) { this.done = true; this.e.classList.remove('on'); setTimeout(() => this.e.remove(), 700); return; } if (this.kind !== input.device) { this.kind = input.device; this.e.innerHTML = `<svg viewBox="-42 -42 84 84">${HINT[this.kind]}</svg>`; } if (this.t > 1.1) this.e.classList.add('on'); const v = this.v.set(m.p.x + .62, m.y + .02, m.p.z + .62).project(cam); this.e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h}px)`; }
+  update(dt, input, m, cam, w, h) { if (this.done) return; this.t += dt; if (m.travel > 1.4) { this.done = true; this.e.classList.remove('on'); setTimeout(() => this.e.remove(), 700); return; } if (this.kind !== input.device) { this.kind = input.device; this.e.innerHTML = `<svg viewBox="-42 -42 84 84">${HINT[this.kind]}</svg>`; } if (this.t > 1.1) this.e.classList.add('on'); const v = this.v.set(m.p.x + .62, m.y + .02, m.p.z + .62).project(cam); this.e.style.transform = `translate(${(v.x * .5 + .5) * w}px,${(-v.y * .5 + .5) * h + 48}px)`; }
 }

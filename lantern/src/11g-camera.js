@@ -10,8 +10,10 @@ class Rig {
     for (const z of CONFIG.views) { const q = Math.hypot(m.p.x - z.x, m.p.z - z.z); push((1 - sstep(z.r * .45, z.r, q)) * free, z.dist, z.pitch, z.fwd, z.right, z.up || 0); }
     const px = m.p.x, pz = m.p.z, wide = asp >= 1 ? 1 : 0, B = CONFIG.follow, T = C.target;
     // the opening picture is held until the first steps, then the crane lets go of it
-    g.x = lerp(lerp(HERO_POS.x + 1.9, T[0], wide), px + ox + B.fx, free); g.y = lerp(T[1], m.y + B.fy + oy, free); g.z = lerp(lerp(HERO_POS.z - 3.3, T[2], wide), pz + oz + B.fz, free); g.d = lerp(C.dist, B.dist * d, free); g.p = lerp(C.pitch, B.pitch + p, free); return g;
+    g.x = lerp(lerp(HERO_POS.x + 1.9, T[0], wide), px + ox + B.fx, free); g.y = lerp(T[1], m.y + B.fy + oy, free); g.z = lerp(lerp(HERO_POS.z - 3.3, T[2], wide), pz + oz + B.fz, free); const nar = asp < 1.5 ? Math.min(2.3, 1.5 / asp) : 1; g.d = lerp(C.dist * nar ** .55, B.dist * d * nar ** .38, free);       // narrow screens step back, less once the courier leads
+    g.p = lerp(C.pitch, B.pitch + p, free); return g;
   }
+  snap(asp) { Object.assign(this.s, this.aim(asp)); this.s.ax = this.s.az = 0; Object.assign(this.a, this.s); }
   step(dt, asp) { const m = this.m, s = this.s, B = CONFIG.follow; Object.assign(this.a, s); if (m.travel > .3) this.moved = Math.min(1, this.moved + dt / 1.8); const e = this.moved, k = this.moved; this.moved = k * k * (3 - 2 * k); const g = this.aim(asp); this.moved = e; const la = m.sp > .3 ? B.ahead / CONFIG.move.run : 0; damp(s, 'ax', m.vx * la, .95, dt); damp(s, 'az', m.vz * la, .95, dt); damp(s, 'x', g.x + s.ax * k, .34, dt); damp(s, 'z', g.z + s.az * k, .34, dt); damp(s, 'y', g.y, .60, dt); damp(s, 'd', g.d, 1.5, dt); damp(s, 'p', g.p, 1.5, dt); }
   show(k) { for (const n of ['x', 'y', 'z', 'd', 'p']) this.shown[n] = lerp(this.a[n], this.s[n], k); return this.shown; }
 }

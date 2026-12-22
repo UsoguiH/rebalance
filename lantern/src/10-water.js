@@ -67,7 +67,7 @@ function makeWater() {
       float gl=pow(nh,1100.)*20.+pow(nh,190.)*.42; gl*=.35+1.3*smoothstep(.35,.75,texture(tNoise,P.xz*.6+wg*.6+uTime*.01).g);
       col+=uSunCol*gl*vis*uW.z;
       // ripple crests catch the sun and the sky as thin moving lines
-      { float rs=dot(rg,normalize(uGlintDir.xz)); float cr=smoothstep(.05,.42,rs)+.35*smoothstep(.07,.45,-rs); col+=(uSunCol*vis*.30+uSkyCol*.16+uLCol[0]*.05/(1.+dot(P-uLPos[0].xyz,P-uLPos[0].xyz)))*cr*uW.z; }
+      { float rs=dot(rg,normalize(uGlintDir.xz)); float cr=smoothstep(.03,.30,rs)+.35*smoothstep(.05,.36,-rs); col*=1.-.30*smoothstep(.02,.22,-rs); col+=(uSunCol*vis*.46+uSkyCol*.34+uLCol[0]*.05/(1.+dot(P-uLPos[0].xyz,P-uLPos[0].xyz)))*cr*uW.z; }
       // lamps reflect as wobbling streaks
       for(int i=0;i<${MAX_LIGHTS};i++){ vec3 Lp=uLPos[i].xyz; if(Lp.y<-90.) continue; vec3 Lm=vec3(Lp.x,-Lp.y,Lp.z); vec3 d=normalize(Lm-uCam); float tt=-uCam.y/d.y; vec2 hp=(uCam+d*tt).xz; vec2 q=P.xz+wg*1.5-hp; vec2 ax=normalize(uCam.xz-hp); float al=dot(q,ax),cr=dot(q,vec2(-ax.y,ax.x)); float s=exp(-cr*cr*26.)*exp(-pow(max(abs(al)-.1,0.)*1.1,2.)); s*=.35+.9*smoothstep(.35,.7,texture(tNoise,P.xz*vec2(.7)+uTime*.02+wg).r); col+=uLCol[i]*s*.055; }
       // foam follows the real contour, broken by noise, with a fainter echo behind it
@@ -75,7 +75,7 @@ function makeWater() {
       float e1=.045+.045*br+(n-.5)*.16, w1=.022+.030*smoothstep(.4,.7,n2);
       float f1=smoothstep(w1,w1*.35,abs(shore-max(e1,.02)))*smoothstep(.38,.58,n2*.6+n*.45); f1=max(f1,smoothstep(.05,.0,shore)*.55*smoothstep(.35,.6,n2));
       float e2=.27+.09*br+(n-.5)*.34; float f2=smoothstep(.030,.006,abs(shore-e2))*smoothstep(.48,.66,n2*.55+n*.5)*.42;
-      float ff=smoothstep(.06,.55,ringH)*smoothstep(.40,.62,n2*.6+texture(tNoise,P.xz*2.7+rg*.2).g*.45+ringH*.12); float foam=sat(f1+f2+ff*.75)*uW.w*step(.0001,sh.g+.01);
+      float ff=smoothstep(.04,.42,ringH)*smoothstep(.40,.62,n2*.6+texture(tNoise,P.xz*2.7+rg*.2).g*.45+ringH*.12); float foam=sat(f1+f2+ff*1.05)*uW.w*step(.0001,sh.g+.01);
       vec3 fc=vec3(.86,.80,.72)*(uSkyCol*.8+uSunCol*(vis*uSunDir.y*1.15+.05));
       col=mix(col,fc,foam*.85);
       gl_FragColor=vec4(applyFog(col,P),1.);
