@@ -9,7 +9,7 @@ const KINDS = { cut: [ALB.cut, .42], cliff: [ALB.cliff, .5], sand: [ALB.sand, .5
 class Stage {
   constructor(id, o = {}) {
     this.id = id; this.parts = {}; this.cloths = []; this.lamps = []; this.ghosts = []; this.inst = { frond: [[], []], grass: [[], []], reed: [[]], pebble: [[], []], lily: [[], []] }; this.R = RNG(o.seed || 11); this.leaves = new G(); this.ground = o.ground || (() => 0); this.water = o.water ?? 0; this.data = {}; Object.assign(this, o); }
-  // name is material, or material@when: in = only while the courier is inside, out = only while outside, roof = seen by light alone, prop = no occluder
+  // name is material, or material@when: in = only while the courier is inside, out = only while outside, roof = seen by light alone, prop = no occluder, slab = a door that fire opens, s = the hidden room
   g(name) { return this.parts[name] || (this.parts[name] = new G()); }
   add(name, g) { this.g(name).add(g); return g; }
   M4(x, y, z, ry = 0, s = 1, rx = 0, rz = 0) { return new THREE.Matrix4().compose(V3(x, y, z), new THREE.Quaternion().setFromEuler(new THREE.Euler(rx, ry, rz, 'YXZ')), typeof s === 'number' ? V3(s, s, s) : V3(...s)); }

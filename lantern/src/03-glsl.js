@@ -17,6 +17,7 @@ const U = {
   uFogWarm: { value: V3() }, uFogCool: { value: V3() }, uFog: { value: new THREE.Vector4() }, uMist: { value: 0 },
   tRipple: { value: null }, uRipRect: { value: new THREE.Vector4(-10.6, -1.9, 20.48, 10.24) }, tPrint: { value: null }, uPrintRect: { value: new THREE.Vector4(0, 0, 18.4, 18.4) }, uJit: { value: 0 }, uHole: { value: new THREE.Vector4(0, -99, 0, 0) }, uHoleDir: { value: V3(0, 1, 0) },
   uWaterY: { value: 0 }, uCaus: { value: 1 }, uGate: { value: new THREE.Vector4() }, uEnvK: { value: V3(1, 1, 1) }, uDeepGlow: { value: new THREE.Vector4(0, 0, 0, 1.4) },
+  uTrA: { value: [0, 1].map(() => new THREE.Vector4(0, -999, 0, 0)) }, uTrB: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRing: { value: new THREE.Vector4(0, 0, 0, 0) }, uRingY: { value: new THREE.Vector2() },      // burning lines, and the wave of a great blow
   uBeacon: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeaconCol: { value: V3() }, uWave: { value: 0 }, uLampCol: { value: V3() }, uLampK: { value: new THREE.Vector2(1, 1) }, uOut: { value: 0 },
   uWLamp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) }, uHoleK: { value: 1 },
@@ -31,7 +32,7 @@ uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec3 uLCol[${MAX_LIGHTS}];
 uniform samplerCube tLantern; uniform float uLanternShadow;
 uniform vec3 uFogWarm,uFogCool; uniform vec4 uFog; uniform float uMist;
 uniform sampler2D tRipple,tPrint; uniform vec4 uRipRect,uPrintRect; uniform float uJit;
-uniform float uWaterY,uWave,uCaus; uniform vec3 uEnvK,uBeaconCol,uLampCol; uniform vec4 uBeacon,uDeepGlow; uniform vec2 uLampK;
+uniform vec4 uTrA[2],uTrB[2],uRing; uniform vec2 uRingY; uniform float uWaterY,uWave,uCaus; uniform vec3 uEnvK,uBeaconCol,uLampCol; uniform vec4 uBeacon,uDeepGlow; uniform vec2 uLampK;
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
 // Last line of defence: replace NaN and infinity by black (bit test, so no compiler can optimise it away)
@@ -162,6 +163,9 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
   env=mix(env,(bake.rgb*uSunCol+uGndCol*.5),sat(-R.y*1.4+.1)*.8);   // downward reflections see lit ground, not sky
   col+=env*Fe*so*mix(1.,1.25,s.metal);
   // small lights near the camera
+  // a burning line lights from its nearest point, a shock ring from the nearest point of its circle
+  for(int i=0;i<2;i++) if(uTrA[i].w>0.){ vec3 a=uTrA[i].xyz,e=uTrB[i].xyz-a; float t=clamp(dot(P-a,e)/max(dot(e,e),1e-4),0.,1.); vec3 L=a+e*t-P; float d2=dot(L,L),r=uTrB[i].w; if(d2>r*r) continue; float x=d2/(r*r); L/=sqrt(d2)+1e-4; col+=vec3(1.,.50,.17)*uTrA[i].w*2.1*(1.-x)*(1.-x)/(d2+.22)*sat(dot(N,L)*.75+.25)*(dif+s.transCol*s.trans*.4); }
+  if(uRing.w>0.){ vec2 q=P.xz-uRing.xy; float l=length(q); vec3 L=vec3(uRing.x+q.x/max(l,.01)*uRing.z,uRingY.x+.35,uRing.y+q.y/max(l,.01)*uRing.z)-P; float d2=dot(L,L); if(d2<9.){ float x=d2/9.; L/=sqrt(d2)+1e-4; col+=vec3(1.,.07,.34)*uRing.w*(1.-x)*(1.-x)/(d2+.3)*sat(dot(N,L)*.75+.25)*dif; } }
   for(int i=0;i<${MAX_LIGHTS};i++){
     vec3 L=uLPos[i].xyz-P; float d2=dot(L,L),r=uLPos[i].w; if(d2>r*r) continue;
     float d=sqrt(d2); L/=d; float x=d2/(r*r); float att=(1.-x)*(1.-x)/(d2+.55);

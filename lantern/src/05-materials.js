@@ -233,6 +233,9 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
     #ifdef HOLE
     uniform vec4 uHole; uniform vec3 uHoleDir; uniform float uHoleK;
     #endif
+    #ifdef SLAB
+    uniform float uHot;
+    #endif
     #ifdef BAKE_UNI
     uniform vec2 uWetLine;
     #endif
@@ -248,6 +251,9 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
       vec3 c=shade(s,vP,N,vBake,vLit.x,lit);
       #ifdef VOID
       c*=vCol.r*vCol.r*6.;                         // rock where the model is cut open: it sinks into darkness
+      #endif
+      #ifdef SLAB
+      { float e=vCol.a, n=texture(tNoise,vO.zy*.9).r; c+=vec3(1.,.50,.15)*uHot*(e*e*3.2+smoothstep(.45,.75,n)*.35+.06); }      // fire runs through the carving before the door gives way
       #endif
       gl_FragColor=vec4(c,sat(lit));              // alpha carries sunlit amount, so AO never dirties direct light
     }` });

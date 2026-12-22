@@ -149,8 +149,8 @@ function makeBirds(centre) {
 
 // the secret behind the wall: a thin warm line that creeps out over the floor where no lamp stands
 function makeLeak(l) {
-  const g = new THREE.PlaneGeometry(1, 1, 1, 1), m = new THREE.ShaderMaterial({ ...FXBASE, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: new THREE.Vector4(l.x, l.y, l.z, l.w) } },
-    vertexShader: `uniform vec4 uPos; varying vec2 q; varying vec3 vP; void main(){ q=vec2(position.x+.5,position.y*2.); vP=uPos.xyz+vec3(q.x*1.5-.05,.012,q.y*uPos.w*.62); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
-    fragmentShader: `varying vec2 q; varying vec3 vP;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ if(worldAt(gl_FragCoord.xy/uRes).y>vP.y+.07) discard; float e=1.-smoothstep(.70,.86,abs(q.y)+.10*(texture(tNoise,vec2(q.y*.4,.2)).r-.5)), n=texture(tNoise,vec2(q.y*.55,uTime*.012)).r, n2=texture(tNoise,vP.xz*.9).a, br=.80+.20*sin(uTime*.8+sin(uTime*.37)*2.); float line=exp(-q.x*q.x*900.)*7.+exp(-q.x*5.5)*.55*(.4+1.2*n); gl_FragColor=vec4(vec3(1.,.56,.19)*line*e*br*(.6+.8*n2),1.); }` });
+  const g = new THREE.PlaneGeometry(1, 1, 1, 1), m = new THREE.ShaderMaterial({ ...FXBASE, side: THREE.DoubleSide, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: new THREE.Vector4(l.x, l.y, l.z, l.w) }, uSide: { value: l.s }, uOpen: { value: 0 }, uOn: { value: 1 } },
+    vertexShader: `uniform vec4 uPos; uniform float uSide,uOpen; varying vec2 q; varying vec3 vP; void main(){ q=vec2(position.x+.5,position.y*2.); vP=uPos.xyz+vec3((q.x*1.5*(1.+uOpen*1.6)-.05)*uSide,.012,q.y*uPos.w*.62*(1.+uOpen*.35*q.x)); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+    fragmentShader: `varying vec2 q; varying vec3 vP; uniform float uOpen,uOn;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ if(worldAt(gl_FragCoord.xy/uRes).y>vP.y+.07) discard; float e=1.-smoothstep(.70,.86,abs(q.y)+.10*(texture(tNoise,vec2(q.y*.4,.2)).r-.5)), n=texture(tNoise,vec2(q.y*.55,uTime*.012)).r, n2=texture(tNoise,vP.xz*.9).a, br=.80+.20*sin(uTime*.8+sin(uTime*.37)*2.); float line=mix(exp(-q.x*q.x*900.)*7.+exp(-q.x*5.5)*.55*(.4+1.2*n),.85*pow(1.-q.x,1.5),uOpen); gl_FragColor=vec4(vec3(1.,.56,.19)*line*e*br*(.6+.8*n2)*uOn,1.); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
 }

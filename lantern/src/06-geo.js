@@ -40,6 +40,7 @@ class G {
 
 // Bevelled, worn, optionally chipped block. Origin at its centre.
 let blockSeed = 1;
+const aside = f => { const b = blockSeed; f(); blockSeed = b; };          // build something without changing how the stones after it are chipped
 function block(w, h, d, o = {}) {
   const { b = 0.022, cell = 0.5, rough = 0.006, chips = 0, wear = 0, tint = 0.05, crack = 0 } = o;
   const sd = blockSeed++ * 13.37, rnd = RNG(blockSeed * 7919 + 11);
