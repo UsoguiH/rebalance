@@ -4,13 +4,20 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1" />
 <title>Ebbmarket</title>
-<meta name="claude:search" content="A walk through a hazy harbour street at dusk, drawn in real time in 3D. Fly a free camera past market stalls, a salvage shop, puddles, washing lines and a drained tidal basin with giant tide gates. Look test for a third-person dungeon and shopkeeping game; needs a desktop browser with WebGL 2." />
+<meta name="claude:search" content="A walk through a hazy harbour street at dusk, drawn in real time in 3D. Walk, run and dodge as Oda Venn, a salvager in a long canvas coat with a pack that fills, past market stalls, puddles, washing lines and a drained tidal basin with giant tide gates. Milestone build of a third-person dungeon and shopkeeping game; needs a desktop browser with WebGL 2." />
 <link rel="stylesheet" href="/src/ui/style.css" />
 </head>
 <body>
-<canvas id="view" aria-label="Ebbmarket street, free camera"></canvas>
+<canvas id="view" aria-label="Ebbmarket street at dusk, with Oda Venn"></canvas>
 <div id="shot" aria-live="polite"></div>
-<div id="hint"><b>WASD</b> move <b>Q E</b> down, up <b>Drag</b> look <b>Shift</b> faster <b>1 to 8</b> views <b>O</b> quality <b>I</b> frame stats</div>
+<div id="hint"></div>
+<div id="cargo"><p><span id="kilos">0</span> <small>kg of 38</small></p><span id="burden">Light</span></div>
+<form id="settings" inert aria-label="Settings"><h2>Settings</h2>
+<label>Camera shake<input id="set-shake" type="range" min="0" max="1" step="0.05" /><output></output></label>
+<label>Motion blur<input id="set-blur" type="range" min="0" max="1" step="0.05" /><output></output></label>
+<label>Look speed<input id="set-look" type="range" min="0.3" max="2" step="0.05" /><output></output></label>
+<label>Text size<input id="set-text" type="range" min="0.8" max="1.6" step="0.05" /><output></output></label>
+</form>
 <div id="stats"></div>
 <div id="load"><h1>Ebbmarket</h1><div id="line"><i id="bar"></i></div><p id="label">Lighting the lamps</p></div>
 <script type="module" src="/src/main.ts"></script>

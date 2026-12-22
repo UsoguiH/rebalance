@@ -26,6 +26,10 @@ export const U = {
   uShadowTexel: { value: new Vector4(1, 1, 1, 1) },
   uShadowPx: { value: 1 / 4096 },
   uShadowTaps: { value: 8 },
+  uFade: { value: 1 },
+  /** Her two boots and her body, each with the radius it darkens. */
+  uNear: { value: [new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.6)] },
+  uRim: { value: 1 },
   uVol: { value: null as Data3DTexture | null },
   uVolMin: { value: new Vector3() },
   uVolInv: { value: new Vector3(1, 1, 1) },
@@ -54,6 +58,12 @@ attribute vec4 iTint;
 #endif
 flat varying vec2 vLay;
 varying vec4 vTint; varying vec3 vMix; varying vec2 vUvM; varying vec3 vWp;
+#ifdef ACTOR
+varying vec3 vRest;
+#endif
+#ifdef REST
+attribute vec3 aRest;
+#endif
 ${WIND}
 `;
 
@@ -64,13 +74,27 @@ vec4 ebWp=vec4(transformed,1.);
   ebWp=instanceMatrix*ebWp; vTint.rgb*=iTint.rgb; vUvM+=iTint.a*vec2(7.31,3.17)*step(aMat.y,30.5);
 #endif
 vWp=(modelMatrix*ebWp).xyz;
+#ifdef REST
+  vRest=aRest;
+#elif defined(ACTOR)
+  vRest=position;
+#endif
 `;
 
 const FRAG_PARS = /* glsl */ `
 #define SIGN 31
 flat varying vec2 vLay;
 varying vec4 vTint; varying vec3 vMix; varying vec2 vUvM; varying vec3 vWp;
-uniform highp sampler2DArray uAlb; uniform highp sampler2DArray uNrm; uniform sampler2D uMacro; uniform sampler2D uSigns;
+// Wear is painted in the space the object was made in: people carry their stains with them.
+#ifdef ACTOR
+varying vec3 vRest; uniform float uFade;
+#define SP vRest
+#else
+#define SP vWp
+#endif
+uniform vec4 uNear[3]; uniform float uRim;
+uniform highp sampler2DArray uAlb;
+uniform highp sampler2DArray uNrm; uniform sampler2D uMacro; uniform sampler2D uSigns;
 uniform highp sampler3D uVol; uniform vec3 uVolMin; uniform vec3 uVolInv; uniform vec3 uBounce; uniform float uTime;
 const float TILE[${TILE_METRES.length}]=float[${TILE_METRES.length}](${TILE_METRES.map((t) => t.toFixed(2)).join(',')});
 ${HAZE}
@@ -93,7 +117,13 @@ vec3 gN=inverseTransformDirection(normalize(vNormal),viewMatrix);
 #ifdef DOUBLE_SIDED
   gN*=gl_FrontFacing?1.:-1.;
 #endif
-vec2 mp=abs(gN.y)>.6?vWp.xz:vec2(vWp.x+vWp.z,vWp.y);
+#ifdef ACTOR
+  // A body too close to the lens dissolves instead of filling the screen.
+  if(uFade<1.&&ign(gl_FragCoord.xy)>=uFade) discard;
+  vec2 mp=vec2(SP.x+SP.z,SP.y)*3.;
+#else
+  vec2 mp=abs(gN.y)>.6?vWp.xz:vec2(vWp.x+vWp.z,vWp.y);
+#endif
 vec4 m1=texture(uMacro,mp*.057), m2=texture(uMacro,mp*.41+.37);
 float seam=0., wet=0.;
 #ifdef GROUND
@@ -139,17 +169,24 @@ alb.rgb*=(.70+.60*m1.r)*(.86+.28*m2.r);
 alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
 #ifndef GROUND
   float side=1.-smoothstep(.35,.75,abs(gN.y));
-  float streak=texture(uMacro,vec2((vWp.x+vWp.z)*.27,vWp.y*.022+m1.b*.02)).g;
+  float streak=texture(uMacro,vec2((SP.x+SP.z)*.27,SP.y*.022+m1.b*.02)).g;
   float s1=smoothstep(.52,.80,streak)*side*smoothstep(.3,.6,m1.r+.15);
   if(!shiny) alb.rgb*=1.-.34*s1;
   // Splash-back and grime in the first metre and a half.
+#ifdef ACTOR
+  float gr=1.-smoothstep(.04,.62,SP.y+(m2.r-.5)*.5);
+#else
   float gr=side*(1.-smoothstep(.02,1.35,vWp.y+(m2.r-.5)*1.3))*step(-.6,vWp.y);
+#endif
   alb.rgb=mix(alb.rgb,alb.rgb*vec3(.50,.42,.34)+vec3(.012,.008,.005),gr*.80); nr.b=mix(nr.b,.95,gr*.7);
   // Worn, bleached edges.
   float wear=smoothstep(.40,.62,vMix.z*.62+(m2.b-.5)*.8+(m2.g-.5)*.5);
   alb.rgb=mix(alb.rgb,alb.rgb*1.55+vec3(.035,.028,.02),wear*step(.01,vMix.z)); 
   // Dust settles on whatever faces up.
   float dust=(1.-wet)*smoothstep(.45,.92,gN.y)*(.40+.6*smoothstep(.25,.6,m2.r))*(shiny?.35:1.);
+#ifdef ACTOR
+  dust*=.45;
+#endif
   alb.rgb=mix(alb.rgb,vec3(.335,.232,.148)*(.75+.5*m2.b),dust*.62); alb.a*=1.-dust*.8; nr.b=mix(nr.b,.95,dust*.8);
 #else
   float dust=0.;
@@ -171,6 +208,16 @@ reflectedLight.indirectDiffuse*=ao*mix(.09,1.45,skyV);
 // Warm light returned by nearby sunlit ground and walls.
 reflectedLight.indirectDiffuse+=material.diffuseContribution*uBounce*(vol.g*(.62-.38*gN.y))*ao*RECIPROCAL_PI;
 float so=mix(ao*skyV,1.,0.);
+#ifdef ACTOR
+  // Sky wrapping round her from behind: keeps her edge legible against ground of the same tone.
+  vec3 vr=normalize(vWp-cameraPosition); float edge=pow(1.-clamp(-dot(vr,gN),0.,1.),2.6);
+  reflectedLight.indirectDiffuse*=.80;
+  reflectedLight.indirectDiffuse+=(material.diffuseContribution*.75+.055)*hazeSky(normalize(vr+gN*.9+vec3(0.,.35,0.)))*edge*(.30+.70*smoothstep(-.4,.7,gN.y))*mix(.35,1.3,skyV)*uRim*ao;
+#else
+  // Ground and walls close to her lose some of their sky.
+  float shade=1.; for(int i=0;i<3;i++){ vec3 q=vWp-uNear[i].xyz; float r=uNear[i].w; shade*=1.-(i==2?.42:.62)*exp(-dot(q,q)/(r*r)); }
+  reflectedLight.indirectDiffuse*=shade; so*=mix(1.,shade,.6);
+#endif
 #ifdef GROUND
   // Puddles: walk the reflected ray through the ambient volume, so walls block the bright sky.
   vec3 vd=normalize(vWp-cameraPosition); vec3 rd=reflect(vd,inverseTransformDirection(normal,viewMatrix)); rd.y=abs(rd.y)+.02;
@@ -182,16 +229,17 @@ reflectedLight.directDiffuse*=mix(.55,1.,nr.a)*mix(.8,1.,vTint.a);
 #ifdef CLOTH
   // Backlit canvas glows with the colour of its own weave.
   float back=max(0.,-dot(gN,uSunDir)); 
-  reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.80,.56)*uSunColC*back*sunVis*.30*(.55+.45*nr.a);
+  reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.80,.56)*uSunColC*back*sunVis*CLOTH*(.55+.45*nr.a);
 #endif
 totalEmissiveRadiance+=vMix.y*vMix.y*vTint.rgb*vec3(8.,4.1,1.55)*(.65+.7*m2.g);
 `;
 
-export type WorldVariant = 'solid' | 'ground' | 'cloth';
+export type WorldVariant = 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth';
+const DEFINES: Record<WorldVariant, string> = { solid: '', ground: '#define GROUND\n', cloth: '#define CLOTH .30\n', actor: '#define ACTOR\n', actorCloth: '#define ACTOR\n#define REST\n#define CLOTH (ly==21?.26:.07)\n' };
 
 function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant) {
   Object.assign(shader.uniforms, U, { uSunColC: U.uSunCol });
-  const defs = variant === 'ground' ? '#define GROUND\n' : variant === 'cloth' ? '#define CLOTH\n' : '';
+  const defs = DEFINES[variant];
   shader.vertexShader = defs + shader.vertexShader
     .replace('#include <common>', '#include <common>\n' + VERT_PARS)
     .replace('#include <beginnormal_vertex>', '#include <beginnormal_vertex>\nvec3 ebPos=position;\n#ifdef CLOTH\n ebPos+=windOffset(position,objectNormal,aExt.y);\n#endif')
@@ -208,11 +256,11 @@ function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant
       float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);`)
     .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
     .replace('#include <aomap_fragment>', FRAG_AMBIENT)
-    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\ngl_FragColor.rgb=applyHaze(gl_FragColor.rgb,cameraPosition,vWp);\n#ifdef GROUND\n gl_FragColor.a=1.-wet;\n#endif');
+    .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef ACTOR\n gl_FragColor.rgb=mix(gl_FragColor.rgb,applyHaze(gl_FragColor.rgb,cameraPosition,vWp),smoothstep(1.5,9.,distance(cameraPosition,vWp))*.7+.3);\n#else\n gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,cameraPosition,vWp);\n#endif\n#ifdef GROUND\n gl_FragColor.a=1.-wet;\n#endif\n#ifdef ACTOR\n gl_FragColor.a=2.;\n#endif');
 }
 
 export function worldMaterial(variant: WorldVariant): MeshStandardMaterial {
-  const m = new MeshStandardMaterial({ side: variant === 'cloth' ? DoubleSide : FrontSide });
+  const m = new MeshStandardMaterial({ side: variant === 'cloth' || variant === 'actorCloth' ? DoubleSide : FrontSide });
   m.onBeforeCompile = (s) => patch(s, variant);
   m.customProgramCacheKey = () => 'ebb-' + variant;
   return m;

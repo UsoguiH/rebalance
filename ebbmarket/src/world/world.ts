@@ -3,7 +3,9 @@ import { Builder, ShadowSoup } from '../assets/builder';
 import { Rng } from '../assets/rng';
 import { clothCaster, worldMaterial } from '../render/materials';
 import type { SunShadows } from '../render/shadows';
+import { L } from '../render/layers';
 import { buildHouses } from './buildings';
+import { Collider } from './collide';
 import { buildDistance } from './distance';
 import { buildDressing } from './dressing';
 import { PropField } from './field';
@@ -15,7 +17,7 @@ import { buildRim } from './rim';
 /** The street is cut into lengths so that whatever is off screen costs nothing. */
 const CUTS = [0, 9, 18, 28, 42, 64];
 
-export interface World { group: Group; props: PropField; lamps: LampSpot[]; stats: { staticTriangles: number; props: number } }
+export interface World { group: Group; props: PropField; lamps: LampSpot[]; collider: Collider; stats: { staticTriangles: number; props: number } }
 
 export async function buildWorld(scene: Scene, shadows: SunShadows, progress: (label: string, t: number) => Promise<void>): Promise<World> {
   const group = new Group(), props = new PropField();
@@ -46,11 +48,13 @@ export async function buildWorld(scene: Scene, shadows: SunShadows, progress: (l
     group.add(mesh);
     tris += b.triangleCount;
   };
+  const collider = new Collider();
   const soups = kits.map(() => new ShadowSoup()), caster = clothCaster();
   kits.forEach((k, i) => {
     add(k.b, solid);
     add(k.c, cloth);
     k.b.appendTo(soups[i]!);
+    if (i < CUTS.length) k.b.collide(collider, true, [L.rope]);
     if (k.c.vertexCount) shadows.add(k.c.build(), caster);
   });
   add(road, ground);
@@ -60,8 +64,10 @@ export async function buildWorld(scene: Scene, shadows: SunShadows, progress: (l
   road.appendTo(under);
 
   await progress('Setting out the stalls', 0.68);
-  await props.build(group, solid, (z) => soups[chunk(-z)]!);
+  await props.build(group, solid, (z) => soups[chunk(-z)]!, collider);
+  await progress('Clearing a way through', 0.76);
+  collider.finish();
   for (const s of [...soups, under]) if (!s.empty) shadows.add(s.build());
   scene.add(group);
-  return { group, props, lamps: kits.flatMap((k) => k.lamps), stats: { staticTriangles: tris, props: props.count } };
+  return { group, props, lamps: kits.flatMap((k) => k.lamps), collider, stats: { staticTriangles: tris, props: props.count } };
 }

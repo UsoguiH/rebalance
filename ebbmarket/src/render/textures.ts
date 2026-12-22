@@ -162,6 +162,17 @@ const SURFACES: { n: number; glsl: string }[] = [
     float brush=fbm(vec2(uv.x*70.,uv.y*3.)+5.,vec2(70,3),3);
     vec3 paint=vec3(.66,.64,.60)*(.84+.22*brush+.12*a); vec3 wd=vec3(.47,.42,.36)*(.62+.72*grain)*(.85+.3*fine);
     A=mix(paint*(1.+.10*curl),wd,fl); H=.55+.10*(brush-.5)+.09*curl-.16*fl+.12*(grain-.5)*(.4+fl); R=mix(.62+.12*brush,.92,fl); O=1.-.22*fl;` },
+  // 21 ribbed knit: columns of paired loops, every other pair sunk
+  { n: 9, glsl: `
+    float x=uv.x*24., id=floor(x), fx=fract(x)-.5; float wob=.10*(fbm(uv*9.,vec2(9),3)-.5); float y=uv.y*30.+abs(fx)*1.25+wob, fy=fract(y)-.5;
+    float leg=1.-ss(.05,.30,abs(abs(fx)-.23)), loop=1.-pow(abs(fy)*2.,3.), rib=step(2.,mod(id,4.)); float fz=fbm(uv*90.,vec2(90),3), a=fbm(uv*4.,vec2(4),5);
+    float st=leg*(.45+.55*loop); H=.18+.34*rib+.34*st+.10*(fz-.5); A=vec3(.66,.64,.60)*(.66+.28*st+.08*rib)*(.80+.40*fz)*(.86+.28*a); R=.97; O=.45+.35*st+.2*rib;` },
+  // 22 waxed cloth: tight twill, worn pale along its creases, darker where the wax pooled
+  { n: 9, glsl: `
+    float a=fbm(uv*4.,vec2(4),6), b=fbm(uv*17.,vec2(17),4), c=fbm(uv*70.,vec2(70),3); float tw=.5+.5*sin((uv.x*150.+uv.y*150.)*6.28318);
+    float k1=abs(fbm(uv*vec2(5,3)+3.,vec2(5,3),5)-.5), k2=abs(fbm(uv*vec2(8,6)+9.,vec2(8,6),4)-.5); float cr=(1.-ss(.0,.022,k1))*ss(.44,.60,b)+.7*(1.-ss(.0,.018,k2))*ss(.50,.62,a);
+    float pool=ss(.52,.70,a); float w1=fbm(uv*vec2(3,7)+4.*vec2(a,b),vec2(3,7),4), w2=fbm(uv*vec2(9,5)+2.*vec2(b,a)+3.,vec2(9,5),3); H=.5+.016*tw+.42*(1.-abs(w1*2.-1.))+.22*(1.-abs(w2*2.-1.))+.10*(b-.5)-.05*cr; A=vec3(.635,.62,.59)*(.80+.30*a+.14*(b-.5))*(.95+.08*tw)*(.92+.16*c);
+    A=mix(A,A*vec3(1.30,1.26,1.18),cr*.75); A*=1.-.24*pool; R=.60+.20*b-.14*pool+.18*cr; O=.90+.1*tw;` },
 ];
 
 const surfaceShader = (i: number) => /* glsl */ `

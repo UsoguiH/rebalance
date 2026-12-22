@@ -1,0 +1,105 @@
+import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three';
+import { clamp, ease, mix, smooth, Spring, wrap } from '../player/motion';
+import type { Collider } from '../world/collide';
+
+export interface Subject { pos: Vector3; vel: Vector3; yaw: number; phase: number; dodging: boolean }
+const BACK = 3.2, SIDE = 0.5, HEIGHT = 1.46, FOV = 65, FOV_SPRINT = 74;
+const REVEAL = 4.2, BLEND = 1;
+const noise = (t: number, k: number) => Math.sin(t * 13.1 + k * 7.7) * 0.5 + Math.sin(t * 21.7 + k * 3.1) * 0.3 + Math.sin(t * 37.3 + k * 11.3) * 0.2;
+
+/** Over-the-shoulder camera with weight, plus the opening reveal that flows into it. */
+export class FollowCamera {
+  speed = 0;
+  yaw = 0;
+  pitch = -0.10;
+  /** 0 to 1, from the settings. */
+  shakeAmount = 0.6;
+  /** Seconds into the reveal, or -1. */
+  shot = -1;
+  onHud: (on: boolean) => void = () => {};
+  private aimYaw = 0;
+  private aimPitch = -0.10;
+  private px = new Spring(0, 1.55, 1);
+  private pz = new Spring(0, 1.55, 1);
+  private py = new Spring(0, 1.7, 1);
+  private fov = new Spring(FOV, 1.35, 1);
+  private reach = 1;
+  private side = 1;
+  private trauma = 0;
+  private t = 0;
+  private was = new Vector3();
+  private path: { a: Vector3; b: Vector3; c: Vector3; la: Vector3; lb: Vector3 } | null = null;
+  private hudOn = true;
+
+  constructor(readonly camera: PerspectiveCamera, private world: Collider) {}
+  get facing() { return this.yaw; }
+  /** Direction on the ground that "forward" means. */
+  forward(out: Vector3) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
+  shake(k: number) { this.trauma = Math.min(1, this.trauma + k); }
+
+  snap(h: Subject, yaw = h.yaw + Math.PI, pitch = -0.10) {
+    this.yaw = this.aimYaw = yaw; this.pitch = this.aimPitch = pitch;
+    this.px.set(h.pos.x); this.pz.set(h.pos.z); this.py.set(h.pos.y); this.fov.set(FOV); this.reach = 1; this.side = 1; this.trauma = 0; this.shot = -1; this.path = null; this.hud(true);
+    this.update(0, h, 0, 0, 9, false);
+    this.was.copy(this.camera.position); this.speed = 0;
+  }
+  private hud(on: boolean) { if (on !== this.hudOn) { this.hudOn = on; this.onHud(on); } }
+
+  /** Low beside something close, up over the street, then round behind her in one move. */
+  reveal(a: Vector3, b: Vector3, c: Vector3, la: Vector3, lb: Vector3) { this.path = { a, b, c, la, lb }; this.shot = 0; this.hud(false); this.was.copy(a); }
+  skip() { if (this.shot >= 0 && this.shot < REVEAL) this.shot = REVEAL; }
+
+  update(dt: number, h: Subject, lookX: number, lookY: number, sinceLook: number, sprint: boolean) {
+    this.t += dt;
+    const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
+    if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
+    // Left alone, it drifts round behind her; never when she is running at the lens.
+    if (sinceLook > 1.1 && v > 0.8 && !h.dodging) {
+      const off = wrap(h.yaw + Math.PI - this.aimYaw), k = Math.abs(off) > 2.3 ? 0 : smooth(1.1, 2.6, sinceLook) * clamp(v / 4);
+      this.aimYaw += clamp(off, -1.1, 1.1) * k * 1.15 * dt; this.aimPitch += (-0.10 - this.aimPitch) * k * 0.6 * dt;
+    }
+    this.yaw += (this.aimYaw - this.yaw) * ease(15, dt); this.pitch += (this.aimPitch - this.pitch) * ease(15, dt);
+    this.px.step(h.pos.x + h.vel.x * 0.155, dt); this.pz.step(h.pos.z + h.vel.z * 0.155, dt); this.py.step(h.pos.y, dt);
+    const run = smooth(4.2, 6, v) * (sprint ? 1 : 0.4);
+    // About half a second to open, a little longer to close.
+    cam.fov = this.fov.step(mix(FOV, FOV_SPRINT, run), dt);
+
+    const swing = h.phase * Math.PI * 2, sway = run * 0.016, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
+    const pivot = new Vector3(this.px.x, this.py.x + HEIGHT, this.pz.x);
+    const shoulder = new Vector3(pivot.x + cy * SIDE, pivot.y, pivot.z - sy * SIDE);
+    this.side += (this.world.sweep(pivot, shoulder) - this.side) * ease(9, dt);
+    shoulder.lerpVectors(pivot, shoulder, this.side);
+    const far = new Vector3(shoulder.x + sy * cp * BACK, shoulder.y - sp * BACK, shoulder.z + cy * cp * BACK);
+    const free = this.world.sweep(shoulder, far);
+    // In quickly so it never clips, out slowly so it does not pump.
+    this.reach = dt === 0 ? free : free < this.reach ? Math.max(free, this.reach - Math.max(3.2 * dt, (this.reach - free) * ease(22, dt))) : this.reach + (free - this.reach) * ease(2.6, dt);
+    if (this.reach > free + 0.25) this.reach = free + 0.25;
+    const pos = new Vector3().lerpVectors(shoulder, far, Math.max(0.08, this.reach));
+    pos.x += cy * Math.sin(swing) * sway; pos.z -= sy * Math.sin(swing) * sway; pos.y += Math.sin(swing * 2) * sway * 0.7;
+    pos.y = Math.max(pos.y, this.world.height(pos.x, pos.z) + 0.16);
+
+    this.trauma = Math.max(0, this.trauma - dt * 1.7);
+    const j = this.trauma * this.trauma * this.shakeAmount, T = this.t;
+    const q = new Quaternion().setFromAxisAngle(new Vector3(0, 1, 0), this.yaw + j * 0.035 * noise(T, 1)).multiply(new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), this.pitch + 0.035 + j * 0.03 * noise(T, 2))).multiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), j * 0.03 * noise(T, 3) + Math.sin(swing) * run * 0.0045));
+
+    if (this.path && this.shot >= 0) {
+      this.shot += dt;
+      const P = this.path, k = clamp(this.shot / (REVEAL + BLEND * 0.5)), e = k * k * (3 - 2 * k), m = 1 - e;
+      const a = new Vector3().addScaledVector(P.a, m * m).addScaledVector(P.b, 2 * m * e).addScaledVector(P.c, e * e), l = new Vector3().lerpVectors(P.la, P.lb, smooth(0.1, 0.95, k));
+      const o = new PerspectiveCamera(); o.position.copy(a); o.lookAt(l);
+      const w = clamp((this.shot - REVEAL) / BLEND), s = w * w * w * (w * (w * 6 - 15) + 10);
+      if (w >= 0.7) this.hud(true);
+      // Swing round her rather than through her: blend angle, distance and height separately.
+      const ra = Math.atan2(a.x - pivot.x, a.z - pivot.z), rb = Math.atan2(pos.x - pivot.x, pos.z - pivot.z), da = Math.hypot(a.x - pivot.x, a.z - pivot.z), db = Math.hypot(pos.x - pivot.x, pos.z - pivot.z), an = ra + wrap(rb - ra) * s, ds = mix(da, db, s);
+      cam.position.set(pivot.x + Math.sin(an) * ds, mix(a.y, pos.y, s), pivot.z + Math.cos(an) * ds);
+      cam.quaternion.slerpQuaternions(o.quaternion, q, s);
+      cam.fov = mix(58, cam.fov, s);
+      if (w >= 1) { this.path = null; this.shot = -1; }
+    } else { cam.position.copy(pos); cam.quaternion.copy(q); }
+    cam.updateProjectionMatrix();
+    if (dt > 0) this.speed += (this.was.distanceTo(cam.position) / dt - this.speed) * ease(12, dt);
+    this.was.copy(cam.position);
+  }
+  /** How solid she should be drawn: dissolves when the lens is pushed right up to her. */
+  opacity(h: Subject): number { return MathUtils.smoothstep(Math.hypot(this.camera.position.x - h.pos.x, this.camera.position.z - h.pos.z, (this.camera.position.y - h.pos.y - 1.1) * 0.6), 0.45, 0.95); }
+}

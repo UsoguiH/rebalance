@@ -1,4 +1,4 @@
-import { MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import { Euler, MathUtils, PerspectiveCamera, Vector3 } from 'three';
 import { toWorld } from '../world/street';
 
 export interface Shot { name: string; s: number; t: number; y: number; yaw: number; pitch: number; fov: number }
@@ -18,6 +18,7 @@ export const SHOTS: Shot[] = [
 export class FreeCamera {
   readonly camera = new PerspectiveCamera(65, 16 / 9, 0.08, 1400);
   speed = 0;
+  enabled = true;
   onInput: () => void = () => {};
   private yaw = 0;
   private pitch = 0;
@@ -30,16 +31,15 @@ export class FreeCamera {
 
   constructor(el: HTMLElement) {
     this.camera.rotation.order = 'YXZ';
-    addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; this.keys.add(e.code); const d = /^Digit([1-9])$/.exec(e.code); if (d && SHOTS[+d[1]! - 1]) this.go(SHOTS[+d[1]! - 1]!); this.onInput(); });
+    addEventListener('keydown', (e) => { if (!this.enabled || e.ctrlKey || e.metaKey) return; this.keys.add(e.code); const d = /^Digit([1-9])$/.exec(e.code); if (d && SHOTS[+d[1]! - 1]) this.go(SHOTS[+d[1]! - 1]!); this.onInput(); });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     let drag = false;
-    el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); this.onInput(); });
+    el.addEventListener('pointerdown', (e) => { if (!this.enabled) return; drag = true; el.setPointerCapture(e.pointerId); this.onInput(); });
     el.addEventListener('pointerup', () => (drag = false));
     el.addEventListener('pointercancel', () => (drag = false));
-    el.addEventListener('dblclick', () => void Promise.resolve(el.requestPointerLock?.()).catch(() => {}));
-    el.addEventListener('pointermove', (e) => { if (drag || document.pointerLockElement === el) this.look(e.movementX * 0.0023, e.movementY * 0.0023); });
-    el.addEventListener('wheel', (e) => { e.preventDefault(); this.pace = MathUtils.clamp(this.pace * Math.exp(-e.deltaY * 0.001), 0.6, 16); }, { passive: false });
+    el.addEventListener('pointermove', (e) => { if (!this.enabled) { drag = false; return; } if (drag || document.pointerLockElement === el) this.look(e.movementX * 0.0023, e.movementY * 0.0023); });
+    el.addEventListener('wheel', (e) => { e.preventDefault(); if (!this.enabled) return; this.pace = MathUtils.clamp(this.pace * Math.exp(-e.deltaY * 0.001), 0.6, 16); }, { passive: false });
   }
   private look(dx: number, dy: number) { this.aimYaw -= dx; this.aimPitch = MathUtils.clamp(this.aimPitch - dy, -1.35, 1.35); }
 
@@ -51,6 +51,11 @@ export class FreeCamera {
     this.fov = this.camera.fov = s.fov;
     this.vel.set(0, 0, 0);
     this.apply();
+  }
+  /** Carries on from wherever the camera is now. */
+  take() {
+    const e = new Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
+    this.yaw = this.aimYaw = e.y; this.pitch = this.aimPitch = e.x; this.fov = 65; this.vel.set(0, 0, 0); this.keys.clear(); this.apply();
   }
   private apply() { this.camera.rotation.set(this.pitch, this.yaw, 0); this.camera.updateProjectionMatrix(); }
 

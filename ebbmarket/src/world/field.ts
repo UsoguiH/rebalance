@@ -3,6 +3,7 @@ import { Builder, type ShadowSoup, type V3 } from '../assets/builder';
 import { PROPS, type PropDef, type PropName } from '../assets/props';
 import { Rng } from '../assets/rng';
 import { loadModelSlot } from '../assets/slots';
+import type { Collider } from './collide';
 
 interface Item { m: Matrix4; tint: V3; pos: Vector3; r: number }
 interface Level { meshes: InstancedMesh[]; n: number }
@@ -26,7 +27,7 @@ export class PropField {
     this.count++;
   };
 
-  async build(group: Group, material: Material, soupFor: (z: number) => ShadowSoup) {
+  async build(group: Group, material: Material, soupFor: (z: number) => ShadowSoup, collider: Collider) {
     for (const [name, items] of this.map) {
       const def = PROPS[name] as PropDef, slot = await loadModelSlot(`props/${name}`);
       const levels: Level[] = [];
@@ -43,7 +44,7 @@ export class PropField {
         levels.push({ meshes: slot.parts.map((p) => make(p.geometry, p.material)), n: 0 });
         for (const p of slot.parts) {
           const pos = p.geometry.getAttribute('position'), idx = p.geometry.index?.array ?? Uint32Array.from({ length: pos.count }, (_, i) => i);
-          if (!def.litter) for (const it of items) soupFor(it.pos.z).add(pos.array, pos.count, idx, idx.length, it.m);
+          if (!def.litter) for (const it of items) { soupFor(it.pos.z).add(pos.array, pos.count, idx, idx.length, it.m); collider.add(pos.array, idx, idx.length, false, it.m); }
         }
       } else {
         for (const q of DETAIL) {
@@ -51,7 +52,7 @@ export class PropField {
           def.build(b);
           b.contact(0, 0.14, 0.42);
           levels.push({ meshes: [make(b.build(), material)], n: 0 });
-          if (q === 0.55 && !def.litter) for (const it of items) b.appendTo(soupFor(it.pos.z), it.m);
+          if (q === 0.55 && !def.litter) for (const it of items) { b.appendTo(soupFor(it.pos.z), it.m); b.collide(collider, false, [], it.m); }
         }
       }
       this.kinds.push({ name, items, levels, far: def.far ?? 95 });

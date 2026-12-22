@@ -1,6 +1,6 @@
 import {
   DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter, OrthographicCamera, PerspectiveCamera, PlaneGeometry, RGBAFormat,
-  Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, WebGLRenderer, WebGLRenderTarget, type IUniform,
+  Scene, ShaderMaterial, UnsignedByteType, Vector2, Vector3, Vector4, WebGLRenderer, WebGLRenderTarget, type IUniform,
 } from 'three';
 import { FULLSCREEN_VS, HAZE } from './glsl';
 import { U } from './materials';
@@ -61,7 +61,7 @@ void main(){ vec4 c=texture(uT,vUv); float s=c.r, w=1.;
   o=vec4(s/w,c.g,0.,1.); }`;
 
 const COMBINE_FS = /* glsl */ `${COMMON}
-uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt, uTime; uniform mat4 uVP;
+uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt, uTime; uniform mat4 uVP; uniform vec4 uRip[4];
 // Depth-aware upsample keeps half-resolution results from haloing around silhouettes.
 float up(sampler2D t, float z){ vec2 r=vec2(textureSize(t,0)); vec2 p=vUv*r-.5, i=floor(p), f=fract(p); float s=0.,w=0.;
   for(int k=0;k<4;k++){ vec2 g=vec2(float(k&1),float(k>>1)); vec4 c=texture(t,(i+g+.5)/r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)/(1e-3+abs(c.g-z)/z); s+=c.r*b; w+=b; } return s/max(w,1e-5); }
@@ -69,6 +69,9 @@ float up(sampler2D t, float z){ vec2 r=vec2(textureSize(t,0)); vec2 p=vUv*r-.5, 
 vec3 puddle(vec3 c, float wet, float d){
   vec3 p=worldAt(vUv,d), v=normalize(p-uCam);
   vec2 w=p.xz; vec3 n=normalize(vec3(sin(w.x*11.+w.y*5.+uTime*.9)*.0035+sin(w.x*19.-w.y*13.-uTime*1.3)*.0015,1.,sin(w.y*9.-w.x*4.+uTime*.7)*.0035));
+  // Rings spreading from her last few steps: xy where, z when, w how hard.
+  for(int i=0;i<4;i++){ float a=uTime-uRip[i].z; if(a>2.2) continue; vec2 q=w-uRip[i].xy; float l=length(q), e=(l-a*.75)/.11; n.xz+=q/max(l,.02)*sin(e*3.14159)*exp(-e*e*.35)*.085*uRip[i].w*(1.-a/2.2)*smoothstep(1.6,.2,l); }
+  n=normalize(n);
   vec3 r=reflect(v,n); r.y=max(r.y,.01); float t=.08, was=0.; vec2 hit=vec2(-1.);
   for(int i=0;i<30;i++){
     vec4 q=uVP*vec4(p+r*t,1.); if(q.w<=0.) break; vec2 u=q.xy/q.w*.5+.5; if(any(lessThan(u,vec2(0.)))||any(greaterThan(u,vec2(1.)))) break;
@@ -89,10 +92,12 @@ void main(){
   float wet=clamp(1.-px.a,0.,1.); if(wet>.03) c=puddle(c,wet,zd);
   float ao=mix(1.,up(uAO,z),uAOAmt*exp(-z*.035));
   c*=mix(vec3(1.),vec3(ao*.96+.04,ao*.98+.02,ao),1.); c*=mix(vec3(1.10,1.03,.96),vec3(1.),ao);
-  c+=uShaftCol*up(uShaft,z);
+  // The air between the lens and her is thinned a little, so that she stays the darkest thing nearby.
+  c+=uShaftCol*up(uShaft,z)*mix(1.,.45,clamp(px.a-1.,0.,1.)*smoothstep(12.,4.,z));
   // A stray NaN would spread through the bloom chain as a black square.
   if(!(c.r+c.g+c.b<1e9)) c=vec3(.05);
-  o=vec4(clamp(c,0.,60.),1.);
+  // Alpha above one marks people, who stay sharp while the world streaks past them.
+  o=vec4(clamp(c,0.,60.),clamp(px.a,1.,2.));
 }`;
 
 const DOWN_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o; uniform sampler2D uT; uniform vec2 uPx; uniform float uThr;
@@ -112,8 +117,9 @@ uniform sampler2D uT, uBloom; uniform mat4 uPrevVP; uniform float uBlur, uBloomA
 void main(){
   vec2 v=vec2(0.); 
   if(uBlur>.001){ vec3 p=worldAt(vUv,texture(uDepth,vUv).r); vec4 q=uPrevVP*vec4(p,1.); v=(vUv-(q.xy/q.w*.5+.5))*uBlur; float l=length(v); v*=min(1.,.045/max(l,1e-5)); }
-  vec3 c=texture(uT,vUv).rgb+texture(uBloom,vUv).rgb*uBloomAmt;
-  if(dot(v,v)>1e-7){ float j=ign2(gl_FragCoord.xy); for(int i=0;i<9;i++){ vec2 u=vUv+v*((float(i)+j)/9.-.5); c+=texture(uT,u).rgb+texture(uBloom,u).rgb*uBloomAmt; } c/=10.; }
+  vec4 me=texture(uT,vUv); v*=1.-smoothstep(1.05,1.6,me.a);
+  vec3 c=me.rgb+texture(uBloom,vUv).rgb*uBloomAmt;
+  if(dot(v,v)>1e-7){ float j=ign2(gl_FragCoord.xy), n=1.; for(int i=0;i<9;i++){ vec2 u=vUv+v*((float(i)+j)/9.-.5); vec4 s=texture(uT,u); float k=1.-smoothstep(1.02,1.3,s.a); c+=(s.rgb+texture(uBloom,u).rgb*uBloomAmt)*k; n+=k; } c/=n; }
   o=vec4(c,1.);
 }`;
 
@@ -181,6 +187,10 @@ const srgbVec = (hex: string) => new Vector3(...[1, 3, 5].map((i) => parseInt(he
 export class Post {
   exposure = 0.62;
   motionBlur = 1;
+  /** Where standing water was last disturbed. */
+  readonly ripples = Array.from({ length: 4 }, () => new Vector4(0, 0, -99, 0));
+  private rip = 0;
+  ripple(x: number, z: number, t: number, k: number) { this.ripples[this.rip]!.set(x, z, t, k); this.rip = (this.rip + 1) % 4; }
   /** Cost of the visible picture alone, without shadows and full-screen passes. */
   viewTriangles = 0;
   viewCalls = 0;
@@ -213,7 +223,7 @@ export class Post {
     make('ao', AO_FS, { ...view, uRes: { value: new Vector2() }, uProj: { value: 1 }, uSamples: { value: 12 } });
     make('shaft', SHAFT_FS, { ...view, ...U, uSteps: { value: 18 } });
     make('blur', BLUR_FS, { uT: { value: null }, uDir: { value: new Vector2() } });
-    make('combine', COMBINE_FS, { ...view, uT: { value: null }, uAO: { value: null }, uShaft: { value: null }, uShaftCol: { value: new Vector3(1.0, 0.6, 0.31).multiplyScalar(0.10) }, uAOAmt: { value: 1 }, uVP: { value: this.vp }, uTime: U.uTime });
+    make('combine', COMBINE_FS, { ...view, uT: { value: null }, uAO: { value: null }, uShaft: { value: null }, uShaftCol: { value: new Vector3(1.0, 0.6, 0.31).multiplyScalar(0.10) }, uAOAmt: { value: 1 }, uVP: { value: this.vp }, uTime: U.uTime, uRip: { value: this.ripples } });
     make('down', DOWN_FS, { uT: { value: null }, uPx: { value: new Vector2() }, uThr: { value: 0 } });
     make('up', UP_FS, { uT: { value: null }, uBase: { value: null }, uPx: { value: new Vector2() }, uMix: { value: 0.6 } });
     make('motion', MOTION_FS, { ...view, uT: { value: null }, uBloom: { value: null }, uPrevVP: { value: this.prevVP }, uBlur: { value: 0 }, uBloomAmt: { value: 0.35 } });

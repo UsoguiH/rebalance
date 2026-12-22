@@ -1,4 +1,4 @@
-import { AdditiveBlending, BufferAttribute, BufferGeometry, GLSL3, Points, ShaderMaterial } from 'three';
+import { BufferAttribute, BufferGeometry, CustomBlending, GLSL3, OneFactor, Points, ShaderMaterial, ZeroFactor } from 'three';
 import { HAZE } from '../render/glsl';
 import { U } from '../render/materials';
 import { SHADOW_GLSL } from '../render/shadows';
@@ -9,7 +9,8 @@ export function dustMotes(count: number, heightPx: { value: number }): Points {
   for (let i = 0; i < p.length; i++) p[i] = Math.random();
   g.setAttribute('position', new BufferAttribute(p, 3));
   const m = new ShaderMaterial({
-    glslVersion: GLSL3, transparent: true, depthWrite: false, blending: AdditiveBlending,
+    glslVersion: GLSL3, transparent: true, depthWrite: false, // Alpha in the picture marks wet ground and people, so it is left alone.
+    blending: CustomBlending, blendSrc: OneFactor, blendDst: OneFactor, blendSrcAlpha: ZeroFactor, blendDstAlpha: OneFactor,
     uniforms: { ...U, uPxH: heightPx },
     vertexShader: /* glsl */ `
       precision highp sampler2DShadow;

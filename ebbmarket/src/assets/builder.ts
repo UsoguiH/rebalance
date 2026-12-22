@@ -416,6 +416,11 @@ export class Builder {
   /** Appends transformed positions and indices to a shadow-only mesh. */
   appendTo(out: ShadowSoup, m?: Matrix4) { out.add(this.P.a, this.count, this.I.a, this.I.n, m); }
 
+  /** Raw arrays for collision; `skip` leaves out whole texture layers such as rope. */
+  collide(into: { add(p: ArrayLike<number>, i: ArrayLike<number>, n: number, see: boolean, m?: Matrix4, skip?: (v: number) => boolean): void }, see: boolean, skip: number[] = [], m?: Matrix4) {
+    into.add(this.P.a, this.I.a, this.I.n, see, m, skip.length ? (v) => skip.includes(this.D.a[v * 4]!) : undefined);
+  }
+
   build(): BufferGeometry {
     const g = new BufferGeometry(), n = this.count;
     const N8 = new Int16Array(n * 4);

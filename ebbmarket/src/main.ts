@@ -1,7 +1,12 @@
 import { DirectionalLight, MathUtils, NoToneMapping, Scene, Vector3, WebGLRenderer } from 'three';
 import { assetFiles } from './assets/slots';
 import { buildSignAtlas } from './assets/signs';
+import { FollowCamera, type Subject } from './camera/follow';
 import { FreeCamera, SHOTS } from './camera/free';
+import { Puffs } from './effects/puffs';
+import { Hero, JOG, SPRINT, WALK, type Order } from './player/hero';
+import { Input } from './player/input';
+import { SuppliedHero } from './player/supplied';
 import { bakeAmbient } from './render/ambient';
 import { Lamps } from './render/lamps';
 import { U } from './render/materials';
@@ -13,6 +18,7 @@ import { skyDome, skyEnvironment } from './render/sky';
 import { bakeTextures } from './render/textures';
 import { Overlay } from './ui/overlay';
 import { dustMotes } from './world/motes';
+import { toWorld } from './world/street';
 import { buildWorld } from './world/world';
 
 const query = new URLSearchParams(location.search);
@@ -62,8 +68,66 @@ async function start() {
   const pxH = { value: 1080 };
   scene.add(dustMotes(900, pxH));
 
+  // Oda joins after the fixed shadow tile and the ambient bake, so she leaves no ghost in either.
+  await ui.progress('Lacing her boots', 0.92);
+  const hero = new Hero(shadows, world.collider), puffs = new Puffs();
+  scene.add(hero.group, puffs.mesh);
+  const supplied = await SuppliedHero.load(scene, shadows);
+  if (supplied) hero.use(supplied);
+
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
+  hero.motion.onStep = (p, force, yaw) => {
+    if (puffs.step(p, force, yaw)) post.ripple(p.x, p.z, U.uTime.value, Math.min(1, 0.35 + force * 0.4));
+    if (force > 1.4) follow.shake(0.32);
+  };
+  const follow = new FollowCamera(cam.camera, world.collider), input = new Input(canvas);
+  follow.onHud = (on) => ui.aside(!on);
+  const subject = (): Subject => ({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: hero.motion.phase, dodging: !!hero.dodging });
+  const at = (s: number, t: number, y: number) => { const [x, z] = toWorld(s, t); return new Vector3(x, y, z); };
+  const begin = (reveal: boolean) => {
+    const p = at(0.9, 0.35, 0);
+    hero.place(p.x, p.z, Math.PI); follow.snap(subject());
+    if (reveal) follow.reveal(at(-3.5, 2.05, 0.34), at(-5.2, 1.7, 1.6), at(-5.0, 0.2, 5.4), at(5, 0.2, 1.1), at(22, -3.5, 3.4));
+  };
+  const free = (on: boolean) => {
+    if (on && !cam.enabled) cam.take();
+    cam.enabled = on;
+    if (!on) follow.snap(subject(), follow.yaw, follow.pitch);
+    ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
+      : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
+  };
+  begin(false);
+  free(query.has('view') || query.has('manual'));
+  const order: Order = { x: 0, z: 0, pace: 0, dodge: false }, ahead = new Vector3();
+  let wantDodge = false;
+  input.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
+  input.onPress = (code) => {
+    if (code === 'KeyP') { ui.toggleSettings(); input.release(); return; }
+    if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
+    if (cam.enabled) return;
+    if (code === 'Space') wantDodge = true;
+    if (code === 'BracketLeft' || code === 'BracketRight') { hero.cargo = Math.min(1, Math.max(0, hero.cargo + (code === 'BracketRight' ? 0.125 : -0.125))); }
+    if (code === 'KeyR') begin(true);
+  };
+  /** One step of play: input to body to lens. */
+  const play = (dt: number) => {
+    if (cam.enabled) { hero.view = null; order.x = order.z = order.pace = 0; order.dodge = false; }
+    else {
+      input.poll(dt);
+      follow.forward(ahead);
+      const held = follow.shot >= 0 && follow.shot < 4.2;
+      order.x = held ? 0 : ahead.x * input.y - ahead.z * input.x; order.z = held ? 0 : ahead.z * input.y + ahead.x * input.x;
+      order.pace = input.sprint ? SPRINT : input.walk ? WALK : JOG; order.dodge = wantDodge && !held;
+      hero.view = ahead;
+    }
+    wantDodge = false;
+    hero.update(dt, order);
+    if (cam.enabled) cam.update(dt);
+    else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint);
+    settle(dt);
+  };
+  const settle = (dt: number) => { puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
   cam.go(SHOTS[Math.max(0, Math.min(SHOTS.length - 1, Number(query.get('view') ?? 1) - 1))]!);
 
   let scale = quality.maxScale;
@@ -79,8 +143,18 @@ async function start() {
     cam.camera.updateProjectionMatrix();
   };
   resize();
+  // Kept in this browser if it allows it.
+  const saved = (k: string, d: number) => { try { const v = localStorage.getItem('ebbmarket.' + k); return v === null || !Number.isFinite(+v) ? d : +v; } catch { return d; } };
+  const keep = (k: string, v: number) => { try { localStorage.setItem('ebbmarket.' + k, String(v)); } catch { /* private window */ } };
+  const setting = (id: string, d: number, set: (v: number) => void) => ui.slider('set-' + id, saved(id, d), (v) => { set(v); keep(id, v); });
+  setting('shake', 0.6, (v) => (follow.shakeAmount = v));
+  setting('blur', 1, (v) => (post.motionBlur = v));
+  setting('look', 1, (v) => (input.sensitivity = v));
+  setting('text', 1, (v) => document.body.style.setProperty('--text', String(v)));
   addEventListener('resize', resize);
   addEventListener('keydown', (e) => {
+    if (e.code === 'Escape' && ui.settingsOpen) ui.toggleSettings(false);
+    if (e.target instanceof HTMLInputElement) { if (e.code === 'KeyP') ui.toggleSettings(false); return; }
     if (e.code === 'KeyI') ui.showStats = !ui.showStats;
     if (e.code === 'KeyO') {
       const names = Object.keys(QUALITY) as QualityName[], next = names[(names.indexOf(quality.name) + 1) % names.length]!;
@@ -89,7 +163,7 @@ async function start() {
       if (kept && !query.has('q')) location.reload();
       else { const u = new URL(location.href); u.searchParams.set('q', next); location.href = u.href; }
     }
-    const d = /^Digit([1-9])$/.exec(e.code); if (d && SHOTS[+d[1]! - 1]) ui.announce(SHOTS[+d[1]! - 1]!.name);
+    const d = /^Digit([1-9])$/.exec(e.code); if (d && cam.enabled && SHOTS[+d[1]! - 1]) ui.announce(SHOTS[+d[1]! - 1]!.name);
   });
 
   const stats = { view: 0, calls: 0, shadowCalls: 0, triangles: 0, ms: 0 };
@@ -114,7 +188,7 @@ async function start() {
     stats.shadowCalls = shadows.calls;
     const want = metered(c);
     post.exposure = fresh ? want : post.exposure + (want - post.exposure) * (1 - Math.exp(-dt * 3));
-    post.render(scene, c, dt, cam.speed, fresh);
+    post.render(scene, c, dt, cam.enabled ? cam.speed : follow.speed, fresh);
     fresh = false;
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
@@ -138,9 +212,10 @@ async function start() {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, puffs, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
+  if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   frame(1 / 60);
   ui.ready();
   let last = performance.now();
@@ -148,7 +223,7 @@ async function start() {
     const ms = now - last;
     last = now;
     const dt = Math.min(0.05, ms / 1000);
-    cam.update(dt);
+    play(dt);
     frame(dt);
     adapt(ms);
     ui.readout(`${(1000 / Math.max(1, stats.ms || ms)).toFixed(0)} fps  ${quality.name}  ${(scale * 100).toFixed(0)}%\n${stats.calls} draws  ${(stats.view / 1e6).toFixed(2)} M triangles`);
