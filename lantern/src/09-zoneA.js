@@ -8,7 +8,6 @@ const LAND = { y: ST.y(ST.i1), z0: ST.z(ST.i1), z1: -10.2 }, WEIR = -10.9;
 const HERO_POS = V3(-.85, ST.y(3) + .012, ST.z(3) - .20);
 const T0 = V3(...CONFIG.camera.target);
 const F = (fwd, right) => [T0.x + (-fwd + right) * Math.SQRT1_2, T0.z + (-fwd - right) * Math.SQRT1_2];
-const ALB = { cut: [.62, .36, .21], cliff: [.55, .27, .145], sand: [.66, .41, .235], wood: [.3, .2, .13], bark: [.28, .17, .10] };
 
 function terrain(x, z) {                                     // lagoon bed and right bank
   let y = -2.35 - 2.2 * sstep(-8, -24, x) + .22 * fbm3(x * .3, 0, z * .3, 3);
@@ -158,5 +157,7 @@ function buildZoneA() {
     const more = (kind, cx, cz, n, sp, a, b) => { for (let i = 0; i < n; i++) { const q = r() * TAU, d = sp * Math.sqrt(r()), t = r.range(.4, .62), X = cx + Math.cos(q) * d, Z = cz + Math.sin(q) * d; if (clear(X, Z)) inst[kind][r.int(0, 1)].push({ x: X, z: Z, y: null, s: r.range(a, b), ry: r() * TAU, t: [t * r.range(.95, 1.2), t, t * .8] }); } }, peb = (cx, cz, n, sp) => { for (let i = 0; i < n; i++) { const q = r() * TAU, d = sp * Math.pow(r(), .8), X = cx + Math.cos(q) * d, Z = cz + Math.sin(q) * d; if (clear(X, Z)) inst.pebble[r.int(0, 2)].push({ x: X, z: Z, y: null, s: lerp(.03, .11, Math.pow(r(), 3)), ry: r() * TAU, t: r.range(.42, .58) }); } };
     for (const [x, z, n, sp] of [[13.2, -5.6, 40, 1.1], [14.6, -2.2, 46, 1.4], [13.3, .4, 34, .9], [14.4, 2.6, 44, 1.3], [16.2, .2, 40, 1.5], [15.2, 5.2, 36, 1.4], [16.6, -3.4, 34, 1.4]]) more('grass', x, z, n, sp, .5, 1.15); for (const [x, z, n, sp] of [[14.0, -1.0, 60, 1.6], [15.0, 3.4, 60, 1.8]]) peb(x, z, n, sp);
     more('reed', 8.6, 2.6, 16, .55, .8, 1.35); more('reed', 9.4, 4.3, 18, .8, .8, 1.3); more('grass', 11.5, -3.6, 24, .5, .5, 1.0); more('grass', 11.3, 2.2, 22, .6, .5, 1.0); more('grass', 11.6, -6.3, 20, .5, .5, 1.0); peb(11.2, 2.7, 46, 1.0); peb(11.4, -5.2, 40, .8); peb(11.6, -.5, 34, .6); peb(5.5, 1.2, 26, .6); peb(9.2, 3.1, 30, .7); }
-  return { gm, SC, floorY: gy + .9, cut, cliff, sand, wood, bark, brass, clayP, farCut, farRock, glow, leaves, inst, cloths, M4, ay, AX, AZ, pL, pR, gate: { p: gp, y: gy, rotY } };
+  for (const l of inst.pebble) for (const e of l) if (e.sink === undefined) e.sink = e.s * .3;
+  const S = new Stage('A', { inst, cloths, leaves, nav: { x0: -10.4, z0: -17.6, x1: 19, z1: 6.4, top: 9, low: -1 }, rect: [-46, -18.2, 21, 30], water: { y: 0, rect: [-42, -11.6, 64, 48], sheet: [-41, -10.8, 62, 40.7], rip: [-10.6, -1.9, 20.48, 10.24] } });
+  S.parts = { cut, cliff, sand, wood, bark, brass, clayP, farCut, farRock }; S.data = { gm: gm.elements, SC, floorY: gy + .9, glow: { p: Float32Array.from(glow.p), i: Uint32Array.from(glow.i) }, gate: { p: gp, y: gy, rotY } }; return S;
 }

@@ -19,11 +19,11 @@ uniform float uTime;
 ${GLSL_WIND}
 attribute vec4 aCol;
 #ifdef BAKE_ATTR
-attribute vec4 aBake; attribute float aSun;
+attribute vec4 aBake,aLit; attribute vec3 aDir;
 #elif defined(BAKE_INST)
-attribute vec4 iBake; attribute vec4 iTint;
+attribute vec4 iBake,iTint,iLit;
 #else
-uniform vec4 uObjBake;
+uniform vec4 uObjBake,uObjLit; uniform vec3 uObjDir;
 #endif
 #ifdef BONES
 attribute vec3 aSkin; uniform mat4 uBones[BONES];
@@ -31,7 +31,7 @@ attribute vec3 aSkin; uniform mat4 uBones[BONES];
 #if FLEX==4
 uniform sampler2D tRipple; uniform vec4 uRipRect;
 #endif
-varying vec3 vP,vN; varying vec4 vCol,vBake; varying float vFar; varying vec2 vUv; varying vec3 vO;
+varying vec3 vP,vN; varying vec4 vCol,vBake; varying vec4 vLit; varying vec3 vDir; varying vec2 vUv; varying vec3 vO;
 void main(){
   vec4 p=vec4(position,1.); vec3 n=normal;
   #ifdef BONES
@@ -55,18 +55,18 @@ void main(){
     w.xyz+=vec3(uWind.x*.24,.10,uWind.y*.24)*f*(g*.9+.55*sin(s-uTime*2.6)*g+.18*sin(s*2.3-uTime*4.4)); }
   #endif
   vP=w.xyz; vN=n; vUv=uv; vO=position;
-  vCol=aCol; vFar=1.;
+  vCol=aCol; vLit=vec4(1.,0.,0.,0.); vDir=vec3(0.,1.,0.);
   #ifdef BAKE_ATTR
-  vBake=aBake; vFar=aSun;
+  vBake=aBake*2.; vLit=aLit*4.; vDir=aDir;
   #elif defined(BAKE_INST)
-  vBake=iBake; vCol.rgb*=iTint.rgb;
+  vBake=iBake; vCol.rgb*=iTint.rgb; vLit=iLit;
   #else
-  vBake=uObjBake;
+  vBake=uObjBake; vLit=uObjLit; vDir=uObjDir;
   #endif
   gl_Position=projectionMatrix*viewMatrix*w;
 }`;
 const FRAG_HEAD = /* glsl */`
-varying vec3 vP,vN; varying vec4 vCol,vBake; varying float vFar; varying vec2 vUv; varying vec3 vO;
+varying vec3 vP,vN; varying vec4 vCol,vBake; varying vec2 vUv; varying vec3 vO;
 `;
 const GLSL_TRI = /* glsl */`
 vec3 triW(vec3 n){ vec3 w=pow(abs(n),vec3(5.)); return w/(w.x+w.y+w.z); }
@@ -83,7 +83,7 @@ const SURF = {
   stone: /* glsl */`
   const vec3 DEEP=vec3(.355,.125,.066), MID=vec3(.66,.315,.155), PALE=vec3(.80,.575,.355), ROSE=vec3(.50,.185,.115), SAND=vec3(.74,.415,.205), DUST=vec3(.20,.085,.055);
   Surf surface(vec3 P,vec3 N){
-    Surf s; vec3 w=triW(N);
+    Surf s; vec3 w=triW(N); float wy=P.y-uWaterY;
     float far=smoothstep(35.,75.,distance(P,uCam));
     vec4 L=tri(tNoise,P*.043,w), M=tri(tNoise,P*.27,w), F=tri(tNoise,P*1.35,w);
     // sediment: irregular bands, continuous in world height
@@ -130,7 +130,7 @@ const SURF = {
     c=mix(c,SAND*(.86+.3*F.a),sand);
     vec3 g=triG(P*.27,w,false)*(.85+far*.7)+triG(P*1.35,w,true)*(.85*(1.-far));
     #ifdef SANDY
-    { float q=dot(P.xz,vec2(.55,.84))*2.9+(L.r-.5)*9.+(M.r-.5)*2.2; g+=vec3(.55,0.,.84)*cos(q*6.283*.55)*.20*step(0.,P.y); }
+    { float q=dot(P.xz,vec2(.55,.84))*2.9+(L.r-.5)*9.+(M.r-.5)*2.2; g+=vec3(.55,0.,.84)*cos(q*6.283*.55)*.20*step(0.,wy); }
     #endif
     #ifdef CUT
     float bk=1.25;
@@ -140,18 +140,18 @@ const SURF = {
     s.N=bump(N,g,mix(bk,.45,max(sand,path*.6)));
     s.rough=mix(.80+.15*M.g,.95,sand)-path*.10;
     // the waterline: darker, shinier
-    float wet=(1.-smoothstep(.04,.34,P.y+(M.r-.5)*.30))*step(-6.,P.y)*step(-12.,P.z);
+    float wet=(1.-smoothstep(.04,.34,wy+(M.r-.5)*.30))*step(-6.,wy)*step(-12.,P.z+step(20.,P.x)*90.-min(uWaterY,0.)*9.);
     #ifdef PRINTS
-    vec2 pu=(P.xz-uPrintRect.xy)/uPrintRect.zw;
-    if(N.y>.5&&all(greaterThan(pu,vec2(0.)))&&all(lessThan(pu,vec2(1.)))){ vec4 pr=textureLod(tPrint,pu,0.); float wp=smoothstep(.05,.55,pr.r+(F.a-.5)*.35*step(.02,pr.r)); wet=max(wet,wp*.92);
+    vec2 pu=P.xz/uPrintRect.zw;
+    if(N.y>.5&&distance(P,uPrintRect.xyx*vec3(1.,0.,0.)+vec3(0.,P.y,uPrintRect.y))<8.6){ vec4 pr=textureLod(tPrint,pu,0.); float wp=smoothstep(.05,.55,pr.r+(F.a-.5)*.35*step(.02,pr.r)); wet=max(wet,wp*.92);
       #ifdef SANDY
       vec2 e=vec2(.012)/uPrintRect.zw; float gx=textureLod(tPrint,pu+vec2(e.x,0.),0.).g-textureLod(tPrint,pu-vec2(e.x,0.),0.).g,gz=textureLod(tPrint,pu+vec2(0.,e.y),0.).g-textureLod(tPrint,pu-vec2(0.,e.y),0.).g; s.N=normalize(s.N+vec3(gx,0.,gz)*.95); c*=1.-.30*smoothstep(.1,.8,pr.g);
       #endif
     }
     #endif
-    float algae=smoothstep(.16,-.25,P.y+(M.g-.5)*.4)*step(-6.,P.y)*step(-12.,P.z);
+    float algae=smoothstep(.16,-.25,wy+(M.g-.5)*.4)*step(-6.,wy)*step(-12.,P.z+step(20.,P.x)*90.-min(uWaterY,0.)*9.);
     c*=mix(1.,.52,wet); c=mix(c,c*vec3(.52,.92,.70),algae*.7);
-    s.rough=mix(s.rough,P.y>0.?.32:.9,wet);
+    s.rough=mix(s.rough,wy>0.?.32:.9,wet);
     s.alb=c; s.metal=0.; s.trans=0.; s.transCol=vec3(0.); s.sheen=.12*sand; s.emit=vec3(0.); s.cav=1.-ck*.5; s.wet=wet;
     return s; }`,
   leaf: /* glsl */`
@@ -209,18 +209,19 @@ const SURF = {
     s.alb=c; s.rough=.52+.2*M.g; s.metal=0.; s.N=bump(N,triG(vO*6.,w,true),.5); s.trans=0.; s.transCol=vec3(0.); s.sheen=.15; s.emit=vec3(0.); s.cav=1.; s.wet=0.; return s; }`,
   wood: /* glsl */`
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 w=triW(N); vec4 M=tri(tNoise,vO*vec3(.35,1.6,1.6),w), F=tri(tNoise,vO*vec3(1.2,7.,7.),w); vec3 c=mix(vec3(.15,.085,.052),vec3(.42,.285,.185),M.r*.6+F.r*.4)*vCol.rgb*2.; c=mix(c,vec3(.55,.42,.30),vCol.a*.5);
-    float wet=1.-smoothstep(.02,.2,P.y); c*=1.-.45*wet;
+    float wet=1.-smoothstep(.02,.2,P.y-uWaterY); c*=1.-.45*wet;
     s.alb=c; s.rough=mix(.82,.35,wet); s.metal=0.; s.N=bump(N,triG(vO*vec3(.8,4.,4.),w,false),.7); s.trans=0.; s.transCol=vec3(0.); s.sheen=.1; s.emit=vec3(0.); s.cav=1.; s.wet=wet; return s; }`,
 };
 const DEPTH_FRAG = /* glsl */`void main(){ gl_FragColor=vec4(gl_FragCoord.z,0.,0.,1.); }`;
 const DIST_FRAG = /* glsl */`varying vec3 vP; uniform vec4 uLPos[${MAX_LIGHTS}]; void main(){ gl_FragColor=vec4(distance(vP,uLPos[0].xyz),0.,0.,1.); }`;
 
 const ALL_MATS = [];
+const putLight = (u, v) => { u.uObjBake.value.set(v[0], v[1], v[2], v[3]); u.uObjLit.value.set(1, v[5], v[6], v[7]); u.uObjDir.value.set(v[8], v[9], v[10]); };      // what a Ground.probe() found, for things that move
 function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, defines = {}, extra = {} } = {}) {
   if (kind === 'stone') defines = { PRINTS: 1, ...defines };
   const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') { def.LSELF = def.LSELF || '.55'; def.BAKE_UNI = 1; extra = { uWetLine: { value: new THREE.Vector2(-9, 0) }, ...extra }; }
   if (bake === 'attr') def.BAKE_ATTR = 1; if (bake === 'inst') def.BAKE_INST = 1;
-  const uniforms = { ...U, uObjBake: { value: new THREE.Vector4(0, 0, 0, 1) }, ...extra };
+  const uniforms = { ...U, uObjBake: { value: new THREE.Vector4(0, 0, 0, 1) }, uObjLit: { value: new THREE.Vector4(1, 0, 0, 0) }, uObjDir: { value: V3(0, 1, 0) }, ...extra };
   const m = new THREE.ShaderMaterial({ defines: def, uniforms, side, toneMapped: false, vertexShader: VERT,
     fragmentShader: FRAG_HEAD + GLSL_COMMON + GLSL_LIGHT + GLSL_TRI + SURF[kind] + /* glsl */`
     #ifdef HOLE
@@ -238,7 +239,7 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
       #ifdef BAKE_UNI
       { float w=uWetLine.y*smoothstep(.035,-.030,vP.y-uWetLine.x+(texture(tNoise,vO.xy*3.+vO.z).r-.5)*.09); s.alb*=mix(1.,.46,w); s.rough=mix(s.rough,.24,w*.85); s.sheen*=1.-w; }   // clay that has been in the water
       #endif
-      vec3 c=shade(s,vP,N,vBake,vFar,lit);
+      vec3 c=shade(s,vP,N,vBake,vLit.x,lit);
       gl_FragColor=vec4(c,sat(lit));              // alpha carries sunlit amount, so AO never dirties direct light
     }` });
   const vary = frag => new THREE.ShaderMaterial({ defines: { ...def }, uniforms, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: frag, toneMapped: false });

@@ -48,7 +48,7 @@ function buildHero() {
   mk(clay, M.clay); mk(brass, M.brass); mk(leather, M.leather); mk(bronze, M.brass); mk(headB, M.brass).userData.noLantern = true;
   const glassM = makeGlass(glassG); glassM.matrixAutoUpdate = false; glassM.matrixWorldAutoUpdate = false; glassM.frustumCulled = false;
   const cape = new Cape(M.cape); cape.mesh.userData.near = true; root.add(cape.mesh);
-  return { root, glass: glassM, M, cape, bones: uBones.value, wetLine: hx.uWetLine.value, bakeV: [0, 0, 0, 1], setBake(b, k = 1) { for (let i = 0; i < 4; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; for (const m in M) M[m].uniforms.uObjBake.value.set(...this.bakeV); } };
+  return { root, glass: glassM, M, cape, bones: uBones.value, wetLine: hx.uWetLine.value, bakeV: [0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0], setBake(b, k = 1) { for (let i = 0; i < 11; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; for (const m in M) putLight(M[m].uniforms, this.bakeV); } };
 }
 // Verlet cape, pinned round the shoulders, colliding with the body
 class Cape {

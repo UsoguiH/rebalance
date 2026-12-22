@@ -32,10 +32,10 @@ class G {
     for (const k of ['p', 'n', 'c', 'u']) { const s = o[k], d = this[k]; for (let q = 0; q < s.length; q++) d.push(s[q]); }
     for (let q = 0; q < o.i.length; q++) this.i.push(o.i[q] + b); return this; }
   clone() { const g = new G(); for (const k of ['p', 'n', 'c', 'u', 'i']) g[k] = this[k].slice(); return g; }
-  build() { if (!this.n.length) this.normals(); const b = new THREE.BufferGeometry();
-    b.setAttribute('position', new THREE.BufferAttribute(new Float32Array(this.p), 3)); b.setAttribute('normal', new THREE.BufferAttribute(new Float32Array(this.n), 3));
-    b.setAttribute('aCol', new THREE.BufferAttribute(new Float32Array(this.c), 4)); b.setAttribute('uv', new THREE.BufferAttribute(new Float32Array(this.u), 2));
-    b.setIndex(new THREE.BufferAttribute(this.count > 65535 ? new Uint32Array(this.i) : new Uint16Array(this.i), 1)); return b; }
+  raw() { if (!this.n.length) this.normals(); const a = (l, k) => ({ array: new Float32Array(l), count: l.length / k }), n = this.count;
+    return { attributes: { position: a(this.p, 3), normal: a(this.n, 3), aCol: a(this.c, 4), uv: a(this.u, 2) }, index: { array: new Uint32Array(this.i), count: this.i.length }, count: n }; }
+  build() { const r = this.raw(), b = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aCol', 4], ['uv', 2]]) b.setAttribute(k, new THREE.BufferAttribute(r.attributes[k].array, n));
+    b.setIndex(new THREE.BufferAttribute(this.count > 65535 ? r.index.array : new Uint16Array(r.index.array), 1)); return b; }
 }
 
 // Bevelled, worn, optionally chipped block. Origin at its centre.

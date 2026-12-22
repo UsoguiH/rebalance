@@ -34,7 +34,7 @@ const CONFIG = {
   ambient: {
     sky: '#5C93B8', skyI: 0.62,
     ground: '#C9784E', groundI: 0.10,
-    env: 0.30,          // directional ambient from the procedural sky
+    env: 0.30, envK: '#FFFFFF',          // directional ambient from the procedural sky, and a tint for it
     bounce: 0.75,        // baked one-bounce light
     aoPower: 1.25,
   },
@@ -42,7 +42,7 @@ const CONFIG = {
     warm: '#D89A7C', cool: '#3D5F82', density: 0.0125, base: -58, height: 30,
     mist: 0.05, inscatter: 0.62,
   },
-  shafts: { strength: 0.11, steps: 22 },
+  shafts: { strength: 0.11, steps: 22 }, vol: { top: 9.5, low: -.05 }, glow: { color: '#000000', intensity: 0, height: 1.4 },
   water: { shallow: '#4FC3B5', deep: '#0F4C5C', clarity: 0.62, waves: 1.0, reflect: 1.0, glint: 1.0, foam: 0.9 },
   lantern: { color: '#FFC36B', intensity: 3.9, radius: 5.0 },
   ao: { radius: 0.8, strength: 1.0, tint: '#14282c' },
@@ -54,6 +54,20 @@ const CONFIG = {
     vignette: 0.16, grain: 0.012,
   },
   wind: { dir: [-0.86, 0.5], strength: 1.0 },
+  // --- the light of each zone. Only what differs from the values above (which are zone A) is written down.
+  //     "lit" is what changes for good once the beacon of that zone burns. Zones blend into each other over blend seconds.
+  blend: 2.6,
+  lamps: { color: '#FF9B4A', intensity: 2.3, beacon: '#FFB45C', beaconI: 34 },
+  zones: {
+    A: { lit: { ambient: { ground: '#D98A5A', groundI: .13 }, grade: { exposure: 1.03 } } },
+    B: { sun: { color: '#FFC98A', intensity: 3.5, cloud: .16 }, ambient: { sky: '#6470B4', skyI: .56, ground: '#C98A56', groundI: .11, bounce: .85 }, fog: { warm: '#DDA878', cool: '#4A4E7C', density: .0118, mist: 0 }, grade: { lift: '#4A4E7C', liftI: .05, gain: '#FFDDAE' }, vol: { top: 14, low: 5.0 },
+      lit: { sun: { color: '#FFC480' }, ambient: { sky: '#7A74A8', groundI: .20, bounce: 1.0 }, fog: { warm: '#E8A96C', cool: '#5C4F7E' }, grade: { exposure: 1.05, saturation: 1.08, gain: '#FFD49C', gainI: .42 } } },
+    C: { sun: { color: '#FFD09A', intensity: 5.2, cloud: 0 }, ambient: { sky: '#1E6474', skyI: .50, ground: '#1C8C8A', groundI: .16, env: .22, envK: '#4E8C98', bounce: .60, aoPower: 1.1 }, fog: { warm: '#3E7A78', cool: '#12414D', density: .0150, mist: .10, inscatter: .50 }, shafts: { strength: .30 }, water: { shallow: '#3FD0C0', deep: '#07323C', clarity: .55 }, grade: { lift: '#12414D', liftI: .07, exposure: 1.10, gainI: .30 }, glow: { color: '#2FE0CC', intensity: .55, height: 5.2 }, vol: { top: 13, low: -.05 }, lantern: { intensity: 4.6 },
+      lit: { ambient: { sky: '#3A6C74', ground: '#B0784E', groundI: .24 }, fog: { warm: '#8E7A5E', cool: '#1B4A54' }, grade: { exposure: 1.14, saturation: 1.08 } } },
+    D: { sun: { color: '#FFC183', intensity: 5.5, cloud: 0 }, ambient: { sky: '#1D2440', skyI: .85, ground: '#2A2036', groundI: .32, env: .10, envK: '#2A2C46', bounce: .55, aoPower: .9 }, fog: { warm: '#1E1C30', cool: '#131830', density: .0100, mist: 0, inscatter: .55 }, shafts: { strength: .42 }, grade: { lift: '#1D2440', liftI: .09, exposure: 1.18, gain: '#FFD0A0', gainI: .40 }, vol: { top: 7.5, low: .6 }, lantern: { intensity: 6.4, radius: 6.0 },
+      lit: { ambient: { sky: '#33304E', ground: '#8A5434', groundI: .42 }, fog: { warm: '#3A2A30', cool: '#201D34' }, grade: { exposure: 1.22, saturation: 1.10 } } },
+    E: { sun: { color: '#8FB4E8', intensity: 1.75, elevation: 34, azimuth: 92, softness: .02, cloud: .22 }, ambient: { sky: '#39407E', skyI: .52, ground: '#2A2350', groundI: .30, env: .30, envK: '#6A74B4', bounce: .8 }, fog: { warm: '#4A4478', cool: '#2A2350', density: .0095, mist: .09, inscatter: .55 }, shafts: { strength: .10 }, water: { shallow: '#2A6A8E', deep: '#0C1838', clarity: .5, glint: 1.3 }, grade: { lift: '#2A2350', liftI: .08, gain: '#CFE0FF', gainI: .22, exposure: 1.16, saturation: 1.06 }, vol: { top: -42, low: -55 }, lantern: { intensity: 5.0, radius: 5.4 } },
+  },
   quality: {
     high:   { scale: 1.0,  msaa: 4, shadow: 4096, taps: 26, dof: true,  vol: 0.5,  volSteps: 22, ao: 0.5,  aoTaps: 14, lanternShadow: true },
     medium: { scale: 1.0,  msaa: 2, shadow: 2048, taps: 10, dof: true,  vol: 0.33, volSteps: 16, ao: 0.5,  aoTaps: 9,  lanternShadow: false },

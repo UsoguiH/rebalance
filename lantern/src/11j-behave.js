@@ -8,7 +8,7 @@ class Machine {
   constructor(D, parts, nb, spec) {
     const M = parts.mesh(nb); this.mesh = M.o; this.mat = M.mat; this.u = M.u; this.n = nb; this.D = D; this.nav = D.nav; this.k = spec; this.home = { ...spec.at }; this.R = RNG(spec.seed || 5);
     const A = () => ({ p: new Float32Array(nb * 3), q: new Float32Array(nb * 4) }); this.cur = A(); this.prev = A(); this.pile = A(); this.t = Array.from({ length: 14 }, () => V3()); this.qa = Array.from({ length: 6 }, () => new THREE.Quaternion()); this.eu = new THREE.Euler(0, 0, 0, 'YXZ'); this.m4 = new THREE.Matrix4();
-    this.vel = new Float32Array(nb * 3); this.av = new Float32Array(nb * 3); this.p = V3(); this.ev = []; this.bakeV = [0, 0, 0, 1]; this.jolt = this.jx = this.jz = 0; const S = () => ({ x: 0, v: 0 }); this.s = { pit: S(), rol: S(), bob: S() }; this.glint = 0; this.reset();
+    this.vel = new Float32Array(nb * 3); this.av = new Float32Array(nb * 3); this.p = V3(); this.ev = []; this.bakeV = [0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0]; this.jolt = this.jx = this.jz = 0; const S = () => ({ x: 0, v: 0 }); this.s = { pit: S(), rol: S(), bob: S() }; this.glint = 0; this.reset();
   }
   reset() { const h = this.home; this.p.set(h.x, 0, h.z); this.nav.resolve(this.p, this.k.r); this.yaw = h.yaw; this.yawV = 0; this.vx = this.vz = this.kx = this.kz = 0; this.y = this.nav.bil(this.nav.body, this.p.x, this.p.z); this.hp = this.k.hp; this.poise = this.k.poise; this.poiseT = 0; this.solid = 0; this.side = this.R() < .5 ? -1 : 1; this.glow = 0; this.hurt = 0; this.flash = 0; this.rise = 0; this.lost = 0; this.dead = false; this.gone = false; this.bury = 1; this.go('dormant'); this.first = true; this.init(); }
   go(s) { this.st = s; this.ts = 0; }
@@ -55,9 +55,9 @@ class Machine {
     const { prev: a, cur: b } = this, q = this.qa[5], v = this.t[13], one = this.t[11].set(1, 1, 1), B = this.u.uBones.value, j = this.D.stop > 0 && this.jolt ? this.jolt * (this.D.stop % 2 ? 1 : -1) : 0;
     for (let i = 0; i < this.n; i++) { const p = i * 3, r = i * 4, s = a.q[r] * b.q[r] + a.q[r + 1] * b.q[r + 1] + a.q[r + 2] * b.q[r + 2] + a.q[r + 3] * b.q[r + 3] < 0 ? -1 : 1; q.set(lerp(a.q[r] * s, b.q[r], k), lerp(a.q[r + 1] * s, b.q[r + 1], k), lerp(a.q[r + 2] * s, b.q[r + 2], k), lerp(a.q[r + 3] * s, b.q[r + 3], k)).normalize(); v.set(lerp(a.p[p], b.p[p], k) + j * this.jx, lerp(a.p[p + 1], b.p[p + 1], k), lerp(a.p[p + 2], b.p[p + 2], k) + j * this.jz); B[i].compose(v, q, one); }
     { const S = this.mesh.boundingSphere, c = S.center.set(0, 0, 0), n = this.n, e = B; for (let i = 0; i < n; i++) { const m = e[i].elements; c.x += m[12] / n; c.y += m[13] / n; c.z += m[14] / n; } let r = 0; for (let i = 0; i < n; i++) { const m = e[i].elements; r = Math.max(r, Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z)); } S.radius = r + .95; this.mesh.userData.near = Math.hypot(c.x - this.D.m.p.x, c.z - this.D.m.p.z) < 4.4; }
-    this.u.uMach.value.set(this.flash > 0 ? 1 : 0, this.glow, this.hurt, this.bury); if (this.flash > 0) { this.flash--; this.flashT -= dt; if (this.flash <= 0 && this.flashT > .004) this.flash = 1; } for (let e = 0; e < 4; e++) this.mat.uniforms.uObjBake.value.setComponent(e, this.bakeV[e]);
+    this.u.uMach.value.set(this.flash > 0 ? 1 : 0, this.glow, this.hurt, this.bury); if (this.flash > 0) { this.flash--; this.flashT -= dt; if (this.flash <= 0 && this.flashT > .004) this.flash = 1; } putLight(this.mat.uniforms, this.bakeV);
   }
-  bake(b, k) { for (let i = 0; i < 4; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; }
+  bake(b, k) { for (let i = 0; i < 11; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; }
   world(out, i, x, y, z) { return out.set(x, y, z).applyQuaternion(this.qa[5].fromArray(this.cur.q, i * 4)).add(this.t[13].fromArray(this.cur.p, i * 3)); }
   // shared thinking: wake, lose interest, go home
   lead(dt) {
