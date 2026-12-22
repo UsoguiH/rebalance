@@ -16,7 +16,7 @@ const U = {
   tLantern: { value: null }, uLanternShadow: { value: 0 },
   uFogWarm: { value: V3() }, uFogCool: { value: V3() }, uFog: { value: new THREE.Vector4() }, uMist: { value: 0 },
   tRipple: { value: null }, uRipRect: { value: new THREE.Vector4(-10.6, -1.9, 20.48, 10.24) }, tPrint: { value: null }, uPrintRect: { value: new THREE.Vector4(-5.8, -10.9, 18.4, 14.2) }, uJit: { value: 0 }, uHole: { value: new THREE.Vector4(0, -99, 0, 0) }, uHoleDir: { value: V3(0, 1, 0) },
-  uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) },
+  uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) }, uHoleK: { value: 1 },
 };
 
 const GLSL_COMMON = /* glsl */`

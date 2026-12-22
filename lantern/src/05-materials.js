@@ -184,6 +184,24 @@ const SURF = {
     vec3 brass=mix(vec3(.62,.36,.115),vec3(.92,.62,.24),vCol.a)*vCol.rgb*2.;
     s.alb=mix(brass,vec3(.115,.27,.215),pat); s.metal=1.-pat*.9; s.rough=mix(mix(.42,.20,vCol.a)+.14*F.r,.85,pat);
     s.N=bump(N,triG(q*3.4,w,false),.35); s.trans=0.; s.transCol=vec3(0.); s.sheen=0.; s.emit=vec3(0.); s.cav=1.; s.wet=0.; return s; }`,
+  // the machines: one shader for clay, bronze, stone and the living glow, chosen per vertex by uv.x, so a whole machine is one draw call
+  machine: /* glsl */`
+  uniform vec4 uMach; uniform vec3 uGlow;            // white flash, danger, damage, dust
+  Surf surface(vec3 P,vec3 N){ Surf s; vec3 q=vO+vUv.y*vec3(3.1,1.7,2.3), w=triW(N); vec4 L=tri(tNoise,q*.55,w), M=tri(tNoise,q*1.5+.2,w), F=tri(tNoise,q*5.3,w); float id=vUv.x, e=vCol.a, occ=1.-vBake.a;
+    float ck=smoothstep(.34,.86,M.b), soot=smoothstep(.45,.75,L.g);
+    // clay: thrown, fired unevenly, rubbed at the edges
+    vec3 clay=mix(vec3(.30,.105,.060),vec3(.60,.265,.140),smoothstep(.25,.75,M.r)); clay=mix(clay,vec3(.70,.43,.27),e*smoothstep(.3,.7,F.r)*.7); clay=mix(clay,clay*vec3(.50,.42,.42),soot*.6);
+    // stone: the same sediment the canyon is cut from
+    float b=texture(tNoise,vec2(q.y*.52+(M.r-.5)*.16,.31)).r; vec3 st=mix(vec3(.50,.235,.135),vec3(.78,.545,.345),smoothstep(.32,.66,b)); st*=.72+.5*L.r; st=mix(st,vec3(.86,.66,.45),e*smoothstep(.25,.7,M.r+F.a*.3)*.75); st=mix(st,st*vec3(.56,.52,.56),soot*.5); st*=.86+.28*F.a;
+    // bronze: green where rain sits, bright where it rubs
+    float pat=smoothstep(.33,.62,M.r*.6+L.g*.5-e*.85); vec3 br=mix(vec3(.56,.31,.10),vec3(.95,.64,.26),e);
+    float isB=step(.5,id)*step(id,1.5), isS=step(1.5,id)*step(id,2.5), isG=step(2.5,id), isC=1.-min(1.,isB+isS+isG);
+    vec3 c=clay*isC+st*isS+mix(br,vec3(.062,.190,.175),pat)*isB+vec3(.03,.01,.012)*isG; c*=vCol.rgb*2.; ck*=1.-isB*.9; c=mix(c,vec3(.075,.030,.024),ck*.8);
+    s.metal=isB*(1.-pat*.9); s.rough=mix(.80+.14*F.a,mix(mix(.40,.16,e)+.14*F.r,.85,pat),isB); 
+    float dust=uMach.w*smoothstep(.15,.75,N.y+(M.r-.5)*.7+(F.a-.5)*.4); c=mix(c,vec3(.74,.415,.205)*(.8+.35*F.a),dust); s.metal*=1.-dust; s.rough=mix(s.rough,.95,dust);
+    s.alb=c; s.N=bump(N,triG(q*1.5,w,false)*.7+triG(q*5.3,w,true)*.6,mix(1.,.30,isB)*(1.-.5*dust)); s.trans=0.; s.transCol=vec3(0.); s.sheen=.35*isC; s.cav=1.-ck*.5; s.wet=0.;
+    float hot=smoothstep(.40,.95,M.b+(uMach.z-.5)*.5)*(1.-isB)*(uMach.z*1.1+uMach.y*.35), pulse=.82+.18*sin(uTime*5.+q.x*9.);
+    float vein=.55+.9*smoothstep(.25,.75,M.r), rim=pow(sat(dot(N,normalize(uCam-P))),1.5); s.emit=uGlow*(isG*(.10+3.6*uMach.y)*mix(.30,1.,rim)*vein*pulse+hot*1.7*pulse)+vec3(1.,.36,.42)*isG*rim*rim*vein*uMach.y*uMach.y*.55; s.emit+=vec3(2.7,2.25,1.65)*uMach.x*(.45+.40*N.y+.9*pow(1.-sat(dot(N,normalize(uCam-P))),2.)); return s; }`,
   leather: /* glsl */`
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 w=triW(N); vec4 M=tri(tNoise,vO*2.3,w); vec3 c=mix(vec3(.13,.055,.028),vec3(.30,.145,.07),M.r)*vCol.rgb*2.; c=mix(c,c*2.1,vCol.a*.6);
     s.alb=c; s.rough=.52+.2*M.g; s.metal=0.; s.N=bump(N,triG(vO*6.,w,true),.5); s.trans=0.; s.transCol=vec3(0.); s.sheen=.15; s.emit=vec3(0.); s.cav=1.; s.wet=0.; return s; }`,
@@ -198,20 +216,20 @@ const DIST_FRAG = /* glsl */`varying vec3 vP; uniform vec4 uLPos[${MAX_LIGHTS}];
 const ALL_MATS = [];
 function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, defines = {}, extra = {} } = {}) {
   if (kind === 'stone') defines = { PRINTS: 1, ...defines };
-  const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') { def.LSELF = '.55'; def.BAKE_UNI = 1; extra = { uWetLine: { value: new THREE.Vector2(-9, 0) }, ...extra }; }
+  const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') { def.LSELF = def.LSELF || '.55'; def.BAKE_UNI = 1; extra = { uWetLine: { value: new THREE.Vector2(-9, 0) }, ...extra }; }
   if (bake === 'attr') def.BAKE_ATTR = 1; if (bake === 'inst') def.BAKE_INST = 1;
   const uniforms = { ...U, uObjBake: { value: new THREE.Vector4(0, 0, 0, 1) }, ...extra };
   const m = new THREE.ShaderMaterial({ defines: def, uniforms, side, toneMapped: false, vertexShader: VERT,
     fragmentShader: FRAG_HEAD + GLSL_COMMON + GLSL_LIGHT + GLSL_TRI + SURF[kind] + /* glsl */`
     #ifdef HOLE
-    uniform vec4 uHole; uniform vec3 uHoleDir;
+    uniform vec4 uHole; uniform vec3 uHoleDir; uniform float uHoleK;
     #endif
     #ifdef BAKE_UNI
     uniform vec2 uWetLine;
     #endif
     void main(){
       #ifdef HOLE
-      { vec3 q=vP-uHole.xyz; float t=dot(q,uHoleDir); if(t>.55){ float d=length(q-uHoleDir*t); if(ign(gl_FragCoord.xy)>=mix(1.,smoothstep(.62,1.55,d)+.05,uHole.w)) discard; } }
+      { vec3 q=vP-uHole.xyz; float t=dot(q,uHoleDir); if(t>.55){ float d=length(q-uHoleDir*t)/uHoleK; if(ign(gl_FragCoord.xy)>=mix(1.,smoothstep(.62,1.55,d)+.05,uHole.w)) discard; } }
       #endif
       vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
       Surf s=surface(vP,N); float lit;

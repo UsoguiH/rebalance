@@ -70,8 +70,10 @@ class Cape {
       for (let j = 1; j < H; j++) for (let i = 0; i < W; i++) { const k = (j * W + i) * 3; v.set(p[k], p[k + 1], p[k + 2]).applyMatrix4(this.inv); const r = v.y > .28 ? .142 : .125, d = Math.hypot(v.x * .92, v.z); if (d < r && v.y < .72) { const s = r / Math.max(d, .001); v.x *= s; v.z *= s; } if (v.y < .02) v.y = .02; if (v.z > .05 && Math.abs(v.x) < .16) v.z = .05; v.applyMatrix4(m); p[k] = v.x; p[k + 1] = v.y; p[k + 2] = v.z; }
       // arms, legs and blade push the cloth outwards, away from the body's axis, so nothing pokes through
       const cx = m.elements[12] + m.elements[4] * .4, cz = m.elements[14] + m.elements[6] * .4; for (const c of caps) { const ux = c[3] - c[0], uy = c[4] - c[1], uz = c[5] - c[2], uu = ux * ux + uy * uy + uz * uz || 1, r = c[6]; for (let k = W * 3; k < p.length; k += 3) { const px = p[k] - c[0], py = p[k + 1] - c[1], pz = p[k + 2] - c[2], t = clamp((px * ux + py * uy + pz * uz) / uu); let dx = px - ux * t, dy = py - uy * t, dz = pz - uz * t; if (Math.abs(dx) > r || Math.abs(dy) > r || Math.abs(dz) > r) continue; const d = Math.hypot(dx, dy, dz); if (d >= r) continue; let ox = c[0] + ux * t - cx, oz = c[2] + uz * t - cz; const ol = Math.hypot(ox, oz) || 1; dx = dx / r + ox / ol * .9; dz = dz / r + oz / ol * .9; dy /= r; const l = Math.hypot(dx, dy, dz) || 1, s = (r - d) / l; p[k] += dx * s; p[k + 1] += dy * s; p[k + 2] += dz * s; } } }
+    if (this.floor !== undefined) { const f = this.floor + .012; for (let k = W * 3 + 1; k < p.length; k += 3) if (p[k] < f) p[k] = f; }
     if (this.fresh !== false) { this.a.set(p); this.fresh = false; }
   }
   show(k) { const { a, p, r } = this; for (let i = 0; i < r.length; i++) r[i] = a[i] + (p[i] - a[i]) * k; this.geo.attributes.position.needsUpdate = true; this.geo.computeVertexNormals(); }
+  hold() { this.a.set(this.p); }
   shift(x, y, z) { for (const b of [this.p, this.q, this.a]) for (let i = 0; i < b.length; i += 3) { b[i] += x; b[i + 1] += y; b[i + 2] += z; } }
 }

@@ -94,10 +94,10 @@ function makeFlame() {
     void main(){ vec2 p=q; float h=p.y*.5+.5; float t=uTime;
       float n1=texture(tNoise,vec2(p.x*.10+.3,p.y*.09-t*.21)).r-.5,n2=texture(tNoise,vec2(p.x*.24,p.y*.2-t*.42)+.4).r-.5;
       p.x+=(n1*1.1+n2*.55)*h*h*1.2-uLean*h*h;
-      float w=.50*pow(sat(h*1.35+.02),.42)*pow(sat(1.-h),.78)*1.32*uLife; float d=w-abs(p.x);
+      float w=.50*pow(sat(h*1.35+.02),.42)*pow(sat(1.-h),.78)*1.32*mix(.74,1.,uLife); float d=w-abs(p.x);
       float body=smoothstep(0.,.13,d), core=smoothstep(.10,.34,d+.10*(1.-h))*smoothstep(1.,.25,h);
       vec3 hot=mix(vec3(.9,.10,.02),vec3(1.,.70,.30),uLife),edge=mix(vec3(.5,.02,.01),vec3(1.,.26,.045),uLife);
-      vec3 c=mix(edge*4.5,hot*11.,smoothstep(.02,.24,d)); c=mix(c,vec3(1.,.84,.54)*18.,core); c=mix(c,vec3(.30,.34,.9)*1.6,smoothstep(.16,.0,h)*.45);
+      vec3 c=mix(edge*4.5,hot*11.,smoothstep(.02,.24,d)); c=mix(c,mix(vec3(1.,.27,.07)*9.,vec3(1.,.84,.54)*18.,uLife),core); c=mix(c,vec3(.30,.34,.9)*1.6,smoothstep(.16,.0,h)*.45);
       float a=body*softDepth(vP,.01)*uFlick; gl_FragColor=vec4(c*a,a*.9); }` });
   const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); f.renderOrder = 5; f.frustumCulled = false; return f;
 }
@@ -105,6 +105,12 @@ function makeHalo(pos, size, col, k) {
   const m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: pos }, uSize: { value: new THREE.Vector2(size, size) }, uToCam: { value: .35 }, uCol: { value: col }, uK: { value: k } }, vertexShader: BILL.replace('BILLUP', '0.'),
     fragmentShader: `varying vec2 q; varying vec3 vP; uniform vec3 uCol; uniform float uK;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ float r=length(q); if(r>1.) discard; float a=pow(1.-r,2.6)+.35*pow(1.-r,9.); gl_FragColor=vec4(uCol*a*uK*mix(.55,1.,softDepth(vP,.8)),1.); }` });
   const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); f.renderOrder = 7; f.frustumCulled = false; return f;
+}
+function makeGlint() {
+  const m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: V3() }, uSize: { value: new THREE.Vector2(1, 1) }, uToCam: { value: .35 }, uK: { value: 0 } }, vertexShader: BILL.replace('BILLUP', '0.'),
+    fragmentShader: `varying vec2 q; varying vec3 vP; uniform float uK;` + `void main(){ float r=length(q); if(r>1.) discard; vec2 a=abs(q); float s=exp(-a.y*26.)*pow(1.-min(1.,a.x),3.)+exp(-a.x*30.)*pow(1.-min(1.,a.y*1.25),3.); vec2 d=abs(mat2(.7071,.7071,-.7071,.7071)*q); s+=.35*(exp(-d.y*40.)*pow(1.-min(1.,d.x*1.8),3.)+exp(-d.x*40.)*pow(1.-min(1.,d.y*1.8),3.)); float c=exp(-r*r*46.); vec3 col=vec3(1.,.05,.24)*(s*2.6+pow(1.-r,4.)*.9)+vec3(1.,.72,.80)*(c*3.2+s*s*2.0); gl_FragColor=vec4(col*uK,1.); }` });
+  const f = new THREE.Mesh(new THREE.PlaneGeometry(1, 1), m); f.renderOrder = 8; f.frustumCulled = false; f.visible = false;
+  f.aim = D => { let b = null; for (const e of D.foes) if (e.glint > .02 && !e.dead && (!b || e.glint > b.glint)) b = e; f.visible = !!b; if (b) { const u = m.uniforms, k = b.glint; b.world(u.uPos.value, SN.disc, 0, SN.r, .05); u.uK.value = Math.min(1.2, k) * 1.1; const z = 1.1 + .9 * (1.25 - k); u.uSize.value.set(z, z); } }; return f;
 }
 function makeGlass(geo) {
   const m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.CustomBlending, blendSrc: THREE.OneFactor, blendDst: THREE.OneMinusSrcAlphaFactor, uniforms: { ...U, ...S }, vertexShader: `varying vec3 vP,vN; void main(){ vec4 w=modelMatrix*vec4(position,1.); vP=w.xyz; vN=normalize(mat3(modelMatrix)*normal); gl_Position=projectionMatrix*viewMatrix*w; }`,

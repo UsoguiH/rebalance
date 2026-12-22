@@ -9,6 +9,15 @@ const CONFIG = {
   camera: { fov: 24, pitch: 38, yaw: 45, dist: 31, target: [0.5, 1.9, -4.1] },
   move: { run: 2.95, accel: 13, brake: 17, pivot: .17 },                 // m/s, m/s2, seconds
   follow: { dist: 23.5, pitch: 38, fx: .15, fy: .85, fz: -.65, ahead: 1.15 },
+  fight: {                                                                // seconds, metres, points of light
+    swing: [[.090, .070, .180], [.070, .070, .180], [.180, .080, .320]],  // anticipation, strike, recovery
+    step: [.18, .18, .46], damage: [1, 1, 2], reach: .84, link: .55, buffer: .150,
+    roll: { time: .380, safe: [.040, .260], dist: 2.15 },
+    stop: [.067, .067, .083, .083], flash: 1, light: 5, rebuild: 16,
+    sweeper: { raise: .52, hold: .26, sweep: .27, recover: 1.05, damage: 1 },
+    sentinel: { wind: 1.15, warn: .34, thrust: .13, lunge: .62, recover: 1.45, damage: 2 },
+  },
+  feel: { shake: 1 },
   views: [                                                                // camera zones: place, radius, distance factor, pitch change, shift into the scene / right
     { x: .9, z: -8.6, r: 5.2, dist: 1.24, pitch: -.6, fwd: 1.3, right: .4 },     // the arch: pull back, let the gate in
     { x: 9.6, z: -1.6, r: 5.0, dist: 1.0, pitch: .5, fwd: .6, right: -1.6 },     // the beach
