@@ -44,6 +44,7 @@ export class Overlay {
     const el = document.getElementById(id) as HTMLInputElement, out = el.nextElementSibling as HTMLElement, show = () => { out.textContent = `${Math.round(+el.value * 100)}`; el.style.setProperty('--at', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`); change(+el.value); };
     el.value = String(value); el.addEventListener('input', show); show();
   }
+  rename(id: string, text: string) { document.getElementById(id)!.textContent = text; }
   readout(text: string) { this.stats.textContent = this.showStats ? text : ''; }
   hide() { document.body.classList.add('bare'); }
 }

@@ -1,6 +1,7 @@
 import { MathUtils } from 'three';
+import type { Touch } from './touch';
 
-/** Keyboard, mouse and gamepad in one place. Movement is relative to the view. */
+/** Keyboard, mouse, gamepad and touch in one place. Movement is relative to the view. */
 export class Input {
   x = 0; y = 0; lookX = 0; lookY = 0;
   walk = false; sprint = false;
@@ -15,7 +16,7 @@ export class Input {
   private pad = new Map<number, boolean>();
   dx = 0; dy = 0;
 
-  constructor(private el: HTMLElement) {
+  constructor(private el: HTMLElement, private touch: Touch) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
       if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
@@ -25,9 +26,9 @@ export class Input {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     let drag = false;
-    el.addEventListener('pointerdown', (e) => { drag = true; el.setPointerCapture(e.pointerId); this.onAny(); if (e.pointerType === 'mouse') void Promise.resolve(el.requestPointerLock?.()).catch(() => {}); });
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; drag = true; el.setPointerCapture(e.pointerId); this.onAny(); void Promise.resolve(el.requestPointerLock?.()).catch(() => {}); });
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => (drag = false));
-    el.addEventListener('pointermove', (e) => { if (drag || document.pointerLockElement === el) { this.dx += e.movementX * 0.0023; this.dy += e.movementY * 0.0023; } });
+    el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (drag || document.pointerLockElement === el)) { this.dx += e.movementX * 0.0023; this.dy += e.movementY * 0.0023; } });
   }
   release() { if (document.pointerLockElement === this.el) document.exitPointerLock(); }
 
@@ -46,8 +47,14 @@ export class Input {
       this.sprint ||= !!pad.buttons[10]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.4;
       for (const [b, code] of [[1, 'Space'], [0, 'Space'], [9, 'KeyP'], [4, 'BracketLeft'], [5, 'BracketRight']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
     }
-    const m = Math.hypot(x, y); if (m > 1) { x /= m; y /= m; }
+    const t = this.touch, [tx, ty] = t.look();
+    if (t.x || t.y) { x = t.x; y = t.y; this.walk = Math.hypot(x, y) < 0.55 && !t.sprint; }
+    this.sprint ||= t.sprint; this.lookX += tx * this.sensitivity; this.lookY += ty * this.sensitivity;
+    // A light push is a walk at walking pace, not a crawl.
+    let m = Math.hypot(x, y);
+    if (m > 0 && m < 0.55 && this.walk) { const k = Math.min(1, m / 0.25) / m; x *= k; y *= k; m *= k; }
+    if (m > 1) { x /= m; y /= m; }
     this.x = x; this.y = y; this.active = m > 0.05;
-    this.sinceLook = MathUtils.clamp(Math.abs(this.lookX) + Math.abs(this.lookY) > 1e-5 ? 0 : this.sinceLook + dt, 0, 99);
+    this.sinceLook = MathUtils.clamp(Math.abs(this.lookX) + Math.abs(this.lookY) > 1e-5 || t.looking ? 0 : this.sinceLook + dt, 0, 99);
   }
 }

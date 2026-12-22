@@ -7,6 +7,7 @@ import { Puffs } from './effects/puffs';
 import { Hero, JOG, SPRINT, WALK, type Order } from './player/hero';
 import { Input } from './player/input';
 import { SuppliedHero } from './player/supplied';
+import { Touch } from './player/touch';
 import { bakeAmbient } from './render/ambient';
 import { Lamps } from './render/lamps';
 import { U } from './render/materials';
@@ -26,7 +27,7 @@ const ui = new Overlay();
 const BASE_EXPOSURE = 0.84;
 
 const stored = () => { try { return localStorage.getItem('ebbmarket.quality'); } catch { return null; } };
-const pickQuality = (): QualityName => { const v = query.get('q') ?? stored(); return v && v in QUALITY ? (v as QualityName) : 'high'; };
+const pickQuality = (): QualityName => { const v = query.get('q') ?? stored(); return v && v in QUALITY ? (v as QualityName) : matchMedia('(pointer: coarse)').matches ? 'low' : 'high'; };
 
 async function start() {
   const canvas = document.getElementById('view') as HTMLCanvasElement;
@@ -81,7 +82,8 @@ async function start() {
     if (puffs.step(p, force, yaw)) post.ripple(p.x, p.z, U.uTime.value, Math.min(1, 0.35 + force * 0.4));
     if (force > 1.4) follow.shake(0.32);
   };
-  const follow = new FollowCamera(cam.camera, world.collider), input = new Input(canvas);
+  const follow = new FollowCamera(cam.camera, world.collider), touch = new Touch(canvas), input = new Input(canvas, touch);
+  cam.touch = touch;
   follow.onHud = (on) => ui.aside(!on);
   const subject = (): Subject => ({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: hero.motion.phase, dodging: !!hero.dodging });
   const at = (s: number, t: number, y: number) => { const [x, z] = toWorld(s, t); return new Vector3(x, y, z); };
@@ -97,15 +99,29 @@ async function start() {
     if (on && !cam.enabled) cam.take();
     cam.enabled = on;
     if (!on) follow.snap(subject(), follow.yaw, follow.pitch);
-    ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
+    document.body.classList.toggle('roaming', on);
+    tell();
+  };
+  /** What the controls are, for the hands in use. */
+  const tell = () => {
+    const on = cam.enabled;
+    if (touch.on) ui.hints(touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
+    else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
       : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
+  touch.onMode = tell;
   begin(false);
   free(query.has('view') || query.has('manual'));
   const order: Order = { x: 0, z: 0, pace: 0, dodge: false }, ahead = new Vector3();
   let wantDodge = false;
-  input.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
-  input.onPress = (code) => {
+  input.onAny = touch.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
+  let shotNo = 0;
+  input.onPress = touch.onPress = (code) => {
+    if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
+    if (code === 'KeyO') { nextQuality(); return; }
+    if (code === 'Full') { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); return; }
+    if (code === 'NextView') { shotNo = (shotNo + 1) % SHOTS.length; cam.go(SHOTS[shotNo]!); fresh = true; ui.announce(SHOTS[shotNo]!.name); return; }
+    if (touch.on && ui.settingsOpen && (code === 'KeyR' || code === 'KeyV')) ui.toggleSettings(false);
     if (code === 'KeyP') { ui.toggleSettings(); input.release(); return; }
     if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
     if (cam.enabled) return;
@@ -114,7 +130,9 @@ async function start() {
     if (code === 'KeyR') begin(true);
   };
   /** One step of play: input to body to lens. */
+  let told = false;
   const play = (dt: number) => {
+    if (touch.taught && !told) { told = true; tell(); }
     if (cam.enabled) { hero.view = null; order.x = order.z = order.pace = 0; order.dodge = false; }
     else {
       input.poll(dt);
@@ -154,18 +172,20 @@ async function start() {
   setting('blur', 1, (v) => (post.motionBlur = v));
   setting('look', 1, (v) => (input.sensitivity = v));
   setting('text', 1, (v) => document.body.style.setProperty('--text', String(v)));
+  const nextQuality = () => {
+    const names = Object.keys(QUALITY) as QualityName[], next = names[(names.indexOf(quality.name) + 1) % names.length]!;
+    let kept = false;
+    try { localStorage.setItem('ebbmarket.quality', next); kept = stored() === next; } catch { /* private window: the address carries the choice instead */ }
+    if (kept && !query.has('q')) location.reload();
+    else { const u = new URL(location.href); u.searchParams.set('q', next); location.href = u.href; }
+  };
+  ui.rename('t-quality', `Quality: ${quality.name}`);
+  if (!document.fullscreenEnabled) document.getElementById('t-full')!.remove();
+  canvas.addEventListener('pointerdown', () => { if (touch.on && ui.settingsOpen) ui.toggleSettings(false); });
   addEventListener('resize', resize);
   addEventListener('keydown', (e) => {
     if (e.code === 'Escape' && ui.settingsOpen) ui.toggleSettings(false);
     if (e.target instanceof HTMLInputElement) { if (e.code === 'KeyP') ui.toggleSettings(false); return; }
-    if (e.code === 'KeyI') ui.showStats = !ui.showStats;
-    if (e.code === 'KeyO') {
-      const names = Object.keys(QUALITY) as QualityName[], next = names[(names.indexOf(quality.name) + 1) % names.length]!;
-      let kept = false;
-      try { localStorage.setItem('ebbmarket.quality', next); kept = stored() === next; } catch { /* private window: the address carries the choice instead */ }
-      if (kept && !query.has('q')) location.reload();
-      else { const u = new URL(location.href); u.searchParams.set('q', next); location.href = u.href; }
-    }
     const d = /^Digit([1-9])$/.exec(e.code); if (d && cam.enabled && SHOTS[+d[1]! - 1]) ui.announce(SHOTS[+d[1]! - 1]!.name);
   });
 
@@ -220,6 +240,11 @@ async function start() {
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   frame(1 / 60);
   ui.ready();
+  if (query.has('probe')) { // Read-only state for tools/touch.mjs.
+    let dodges = 0, was = false;
+    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, sheet: ui.settingsOpen }) });
+    setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
+  }
   let last = -1;
   renderer.setAnimationLoop((now: number) => {
     // The first timestamp can predate a slow first frame, so the clock starts from it and never runs backwards.

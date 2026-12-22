@@ -1,5 +1,7 @@
 import { Euler, MathUtils, PerspectiveCamera, Vector3 } from 'three';
+import type { Touch } from '../player/touch';
 import { toWorld } from '../world/street';
+import { tall } from './follow';
 
 export interface Shot { name: string; s: number; t: number; y: number; yaw: number; pitch: number; fov: number }
 /** Bookmarked views, on keys 1 to 8. Yaw is degrees left of the street. */
@@ -25,6 +27,9 @@ export class FreeCamera {
   private aimYaw = 0;
   private aimPitch = 0;
   private fov = 65;
+  private lens = 65;
+  /** Fingers, when there are any. */
+  touch: Touch | null = null;
   private vel = new Vector3();
   private keys = new Set<string>();
   private pace = 3.8;
@@ -35,7 +40,7 @@ export class FreeCamera {
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
     let drag = false;
-    el.addEventListener('pointerdown', (e) => { if (!this.enabled) return; drag = true; el.setPointerCapture(e.pointerId); this.onInput(); });
+    el.addEventListener('pointerdown', (e) => { if (!this.enabled || e.pointerType !== 'mouse') return; drag = true; el.setPointerCapture(e.pointerId); this.onInput(); });
     el.addEventListener('pointerup', () => (drag = false));
     el.addEventListener('pointercancel', () => (drag = false));
     el.addEventListener('pointermove', (e) => { if (!this.enabled) { drag = false; return; } if (drag || document.pointerLockElement === el) this.look(e.movementX * 0.0023, e.movementY * 0.0023); });
@@ -48,16 +53,16 @@ export class FreeCamera {
     this.camera.position.set(x, s.y, z);
     this.yaw = this.aimYaw = MathUtils.degToRad(s.yaw);
     this.pitch = this.aimPitch = MathUtils.degToRad(s.pitch);
-    this.fov = this.camera.fov = s.fov;
+    this.fov = this.lens = s.fov;
     this.vel.set(0, 0, 0);
     this.apply();
   }
   /** Carries on from wherever the camera is now. */
   take() {
     const e = new Euler().setFromQuaternion(this.camera.quaternion, 'YXZ');
-    this.yaw = this.aimYaw = e.y; this.pitch = this.aimPitch = e.x; this.fov = 65; this.vel.set(0, 0, 0); this.keys.clear(); this.apply();
+    this.yaw = this.aimYaw = e.y; this.pitch = this.aimPitch = e.x; this.fov = this.lens = 65; this.vel.set(0, 0, 0); this.keys.clear(); this.apply();
   }
-  private apply() { this.camera.rotation.set(this.pitch, this.yaw, 0); this.camera.updateProjectionMatrix(); }
+  private apply() { this.camera.fov = tall(this.lens, this.camera.aspect); this.camera.rotation.set(this.pitch, this.yaw, 0); this.camera.updateProjectionMatrix(); }
 
   update(dt: number) {
     const on = (...c: string[]) => (c.some((k) => this.keys.has(k)) ? 1 : 0);
@@ -69,6 +74,7 @@ export class FreeCamera {
       this.look(ax(2) * dt * 2.4, ax(3) * dt * 1.9);
       if (ax(0) || ax(1) || ax(2) || ax(3)) this.onInput();
     }
+    if (this.touch) { const t = this.touch, [lx, ly] = t.look(); r += t.x; f += t.y; fast = Math.max(fast, t.sprint ? 1 : 0); this.look(lx, ly); }
     const want = new Vector3(r, 0, -f).applyEuler(this.camera.rotation).add(new Vector3(0, u, 0));
     if (want.lengthSq() > 1) want.normalize();
     want.multiplyScalar(this.pace * (fast ? 2.6 : 1));
@@ -82,7 +88,7 @@ export class FreeCamera {
     this.pitch += (this.aimPitch - this.pitch) * k;
     // Lens opens a little with speed.
     const fov = this.fov + 9 * MathUtils.smoothstep(this.speed, 4, 9);
-    this.camera.fov += (fov - this.camera.fov) * (1 - Math.exp(-dt * 5));
+    this.lens += (fov - this.lens) * (1 - Math.exp(-dt * 5));
     this.apply();
   }
 }

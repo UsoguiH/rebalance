@@ -1,5 +1,5 @@
 import {
-  AdditiveBlending, ClampToEdgeWrapping, Data3DTexture, DataUtils, DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter,
+  AdditiveBlending, ClampToEdgeWrapping, Data3DTexture, DepthTexture, FloatType, GLSL3, HalfFloatType, LinearFilter, Matrix4, Mesh, NearestFilter,
   OrthographicCamera, PlaneGeometry, RedFormat, RGBAFormat, Scene, ShaderMaterial, UnsignedByteType, Vector3, WebGLRenderer, WebGLRenderTarget,
 } from 'three';
 import { FULLSCREEN_VS } from './glsl';
@@ -88,8 +88,11 @@ export function bakeAmbient(renderer: WebGLRenderer, shadows: SunShadows, sun: V
   shoot(sun.clone(), [0, 1, 1, 0]);
   renderer.autoClear = auto;
 
-  const raw = new Uint16Array(acc.width * acc.height * 4);
-  renderer.readRenderTargetPixels(acc, 0, 0, acc.width, acc.height, raw);
+  // Read as 32-bit float: the one format every WebGL 2 device must allow here. Half floats are optional on phones.
+  const raw = new Float32Array(acc.width * acc.height * 4), gl = renderer.getContext();
+  renderer.setRenderTarget(acc);
+  gl.readPixels(0, 0, acc.width, acc.height, gl.RGBA, gl.FLOAT, raw);
+  renderer.setRenderTarget(null);
   const n = nx * ny * nz;
   const sky = new Float32Array(n), sunV = new Float32Array(n);
   const at = (x: number, y: number, z: number) => x + nx * (y + ny * z);
@@ -97,8 +100,8 @@ export function bakeAmbient(renderer: WebGLRenderer, shadows: SunShadows, sun: V
     const ox = (y % cols) * nx, oz = Math.floor(y / cols) * nz;
     for (let z = 0; z < nz; z++) for (let x = 0; x < nx; x++) {
       const k = ((oz + z) * acc.width + ox + x) * 4, i = at(x, y, z);
-      sky[i] = DataUtils.fromHalfFloat(raw[k]!) / total;
-      sunV[i] = DataUtils.fromHalfFloat(raw[k + 1]!);
+      sky[i] = raw[k]! / total;
+      sunV[i] = raw[k + 1]!;
     }
   }
   // Voxels buried in walls would darken the wall surface; give them their neighbours' light instead.

@@ -7,6 +7,9 @@ const BACK = 3.2, SIDE = 0.5, HEIGHT = 1.46, FOV = 65, FOV_SPRINT = 74;
 const REVEAL = 4.2, BLEND = 1;
 const noise = (t: number, k: number) => Math.sin(t * 13.1 + k * 7.7) * 0.5 + Math.sin(t * 21.7 + k * 3.1) * 0.3 + Math.sin(t * 37.3 + k * 11.3) * 0.2;
 
+/** Upright screens see a little more up and down, so that they do not lose the street on either side. */
+export const tall = (fov: number, aspect: number) => (aspect >= 1 ? fov : (Math.atan(Math.tan((fov * Math.PI) / 360) * mix(1.32, 1, clamp((aspect - 0.5) / 0.5))) * 360) / Math.PI);
+
 /** Over-the-shoulder camera with weight, plus the opening reveal that flows into it. */
 export class FollowCamera {
   speed = 0;
@@ -67,7 +70,9 @@ export class FollowCamera {
 
     const swing = h.phase * Math.PI * 2, sway = run * 0.016, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const pivot = new Vector3(this.px.x, this.py.x + HEIGHT, this.pz.x);
-    const shoulder = new Vector3(pivot.x + cy * SIDE, pivot.y, pivot.z - sy * SIDE);
+    // An upright screen has little width to spare, so she stands nearer its middle.
+    const aside = SIDE * mix(0.55, 1, smooth(0.6, 1.1, cam.aspect));
+    const shoulder = new Vector3(pivot.x + cy * aside, pivot.y, pivot.z - sy * aside);
     this.side += (this.world.sweep(pivot, shoulder) - this.side) * ease(9, dt);
     shoulder.lerpVectors(pivot, shoulder, this.side);
     const far = new Vector3(shoulder.x + sy * cp * BACK, shoulder.y - sp * BACK, shoulder.z + cy * cp * BACK);
@@ -109,6 +114,7 @@ export class FollowCamera {
       cam.fov = mix(58, cam.fov, s);
       if (w >= 1) { this.path = null; this.shot = -1; }
     } else { cam.position.copy(pos); cam.quaternion.copy(q); }
+    cam.fov = tall(cam.fov, cam.aspect);
     cam.updateProjectionMatrix();
     if (dt > 0) this.speed += (this.was.distanceTo(cam.position) / dt - this.speed) * ease(12, dt);
     this.was.copy(cam.position);

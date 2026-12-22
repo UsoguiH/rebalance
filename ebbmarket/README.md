@@ -29,6 +29,10 @@ npm run build      # static files in dist/
 | O | | Quality: Low, Medium, High (reloads) |
 | I | | Frame rate, resolution, draw calls, triangles |
 
+On a phone or tablet: the left thumb moves (light push walks, full push jogs), the right thumb looks, and Sprint, Dodge and Pack are printed on screen.
+Sprint stays on until you tap it again or let go of the stick. Settings also holds the opening shot, free camera, quality, frame rate and,
+where the browser allows it, full screen. Touch devices start on Low.
+
 `?q=low|medium|high` sets the quality, `?view=1` to `8` starts in the free camera.
 
 ## Where things are
@@ -38,7 +42,7 @@ npm run build      # static files in dist/
 | `src/render` | Materials baked at load, sun shadows, ambient volume, haze, sky, lamps, post chain, presets |
 | `src/world` | Street layout, building kit, stalls, overhead lines, prop stories, far basin |
 | `src/assets` | Geometry builder, procedural props, signs, asset slots |
-| `src/player` | Skeleton, body and clothes, layered motion, cloth, input, slot for a supplied model |
+| `src/player` | Skeleton, body and clothes, layered motion, cloth, input, touch, slot for a supplied model |
 | `src/effects` | Dust and droplets |
 | `src/camera` | Follow camera with the opening shot, free camera |
 | `src/ui` | Loading line, hints, cargo line, settings, stats |
@@ -52,10 +56,11 @@ npm run typecheck
 sh tools/check.sh          # props, kit parts, and Oda: speeds, foot slip, turn order, dodge, cloth delay
 npm run preview &          # then:
 node tools/start.mjs       # opens the page as a player does: opening shot, HUD, keys, stand-in gamepad
+node tools/touch.mjs       # plays as a phone does; add --view=portrait
 node tools/roam.mjs        # walks at random through the real street: collisions, camera, cloth
 node tools/hero.mjs        # stills of Oda: --do=turnaround,close,gaits,play,dodge,laden,effects,reveal
 npm run shots              # the eight views: brightness, draw calls, triangles
 ```
 
-The last four need Playwright with Chromium.
+The last five need Playwright with Chromium.
 Collisions use a distance field built from the finished street. No physics library is in use yet.
