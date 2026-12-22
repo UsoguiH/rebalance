@@ -81,6 +81,22 @@ vWp=(modelMatrix*ebWp).xyz;
 #endif
 `;
 
+/** What every shader needs to sit in the same air: light volume, haze and sun shadow. */
+export const FRAG_AIR = /* glsl */ `
+uniform highp sampler3D uVol; uniform vec3 uVolMin; uniform vec3 uVolInv; uniform vec3 uBounce; uniform float uTime;
+${HAZE}
+${SHADOW_GLSL}
+vec4 ambientVolume(vec3 p){
+  vec3 q=(p-uVolMin)*uVolInv; vec3 e=abs(q-.5); float inside=1.-smoothstep(.44,.5,max(e.x,max(e.y,e.z)));
+  return mix(vec4(1.,.35,1.,1.),texture(uVol,q),inside);
+}
+mat3 surfaceFrame(vec3 p, vec3 n, vec2 uv){
+  vec3 dp1=dFdx(p), dp2=dFdy(p); vec2 d1=dFdx(uv), d2=dFdy(uv);
+  vec3 a=cross(dp2,n), b=cross(n,dp1); vec3 t=a*d1.x+b*d2.x, s=a*d1.y+b*d2.y;
+  float m=max(dot(t,t),dot(s,s)); float k=m==0.?0.:inversesqrt(m); return mat3(t*k,s*k,n);
+}
+`;
+
 const FRAG_PARS = /* glsl */ `
 #define SIGN 31
 flat varying vec2 vLay;
@@ -95,19 +111,8 @@ varying vec3 vRest; uniform float uFade;
 uniform vec4 uNear[3]; uniform float uRim;
 uniform highp sampler2DArray uAlb;
 uniform highp sampler2DArray uNrm; uniform sampler2D uMacro; uniform sampler2D uSigns;
-uniform highp sampler3D uVol; uniform vec3 uVolMin; uniform vec3 uVolInv; uniform vec3 uBounce; uniform float uTime;
 const float TILE[${TILE_METRES.length}]=float[${TILE_METRES.length}](${TILE_METRES.map((t) => t.toFixed(2)).join(',')});
-${HAZE}
-${SHADOW_GLSL}
-vec4 ambientVolume(vec3 p){
-  vec3 q=(p-uVolMin)*uVolInv; vec3 e=abs(q-.5); float inside=1.-smoothstep(.44,.5,max(e.x,max(e.y,e.z)));
-  return mix(vec4(1.,.35,1.,1.),texture(uVol,q),inside);
-}
-mat3 surfaceFrame(vec3 p, vec3 n, vec2 uv){
-  vec3 dp1=dFdx(p), dp2=dFdy(p); vec2 d1=dFdx(uv), d2=dFdy(uv);
-  vec3 a=cross(dp2,n), b=cross(n,dp1); vec3 t=a*d1.x+b*d2.x, s=a*d1.y+b*d2.y;
-  float m=max(dot(t,t),dot(s,s)); float k=m==0.?0.:inversesqrt(m); return mat3(t*k,s*k,n);
-}
+${FRAG_AIR}
 `;
 
 /** Samples the layer pair, then ages the surface: macro tone, streaks, grime, dust, worn edges. */
@@ -194,7 +199,7 @@ alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
 diffuseColor.rgb=min(alb.rgb,vec3(.92));
 `;
 
-const FRAG_LIGHTS = ShaderChunk.lights_fragment_begin.replace(
+export const FRAG_LIGHTS = ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color*=sunVis;',
 );
@@ -253,7 +258,11 @@ function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant
     .replace('#include <normal_fragment_maps>', `
       vec2 nxy=nr.xy*2.-1.; mat3 fr=surfaceFrame(-vViewPosition,normal,vUvM);
       normal=normalize(fr*vec3(nxy,sqrt(max(.05,1.-dot(nxy,nxy)))));
-      float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);`)
+      float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);
+        #ifdef ACTOR
+          // Knit and creases turned edge-on to the sun would sparkle; let the light arrive softly.
+          sunVis*=smoothstep(.0,.16,dot(gN,uSunDir));
+        #endif`)
     .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
     .replace('#include <aomap_fragment>', FRAG_AMBIENT)
     .replace('#include <opaque_fragment>', '#include <opaque_fragment>\n#ifdef ACTOR\n gl_FragColor.rgb=mix(gl_FragColor.rgb,applyHaze(gl_FragColor.rgb,cameraPosition,vWp),smoothstep(1.5,9.,distance(cameraPosition,vWp))*.7+.3);\n#else\n gl_FragColor.rgb=applyHaze(gl_FragColor.rgb,cameraPosition,vWp);\n#endif\n#ifdef GROUND\n gl_FragColor.a=1.-wet;\n#endif\n#ifdef ACTOR\n gl_FragColor.a=2.;\n#endif');
@@ -285,7 +294,11 @@ export function adoptMaterial(m: MeshStandardMaterial): MeshStandardMaterial {
         vec4 ambientVolume(vec3 p){ vec3 q=(p-uVolMin)*uVolInv; vec3 e=abs(q-.5); float i=1.-smoothstep(.44,.5,max(e.x,max(e.y,e.z))); return mix(vec4(1.,.35,1.,1.),texture(uVol,q),i); }`)
       .replace('#include <normal_fragment_maps>', `vec3 gN=inverseTransformDirection(normal,viewMatrix);
         #include <normal_fragment_maps>
-        float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);`)
+        float sunVis=sunVisibility(vWp,gN,gl_FragCoord.xy);
+        #ifdef ACTOR
+          // Knit and creases turned edge-on to the sun would sparkle; let the light arrive softly.
+          sunVis*=smoothstep(.0,.16,dot(gN,uSunDir));
+        #endif`)
       .replace('#include <lights_fragment_begin>', FRAG_LIGHTS)
       .replace('#include <aomap_fragment>', `#include <aomap_fragment>
         vec4 vol=ambientVolume(vWp+gN*.42); reflectedLight.indirectDiffuse*=mix(.035,1.,vol.r); reflectedLight.indirectSpecular*=vol.r;

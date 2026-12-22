@@ -132,4 +132,15 @@ export class Collider {
     }
     return start < 0 ? 1 : Math.max(0, start - 1) / n;
   }
+
+  /** Whether nothing below roof height stands between a point and a far light. */
+  sees(p: Vector3, dir: Vector3): boolean {
+    for (let d = 0.45; d < 24; d += 0.11) {
+      const y = p.y + dir.y * d; if (y > 6.9) return true;
+      const i = Math.floor((p.x + dir.x * d - X0) / VOX), k = Math.floor((p.z + dir.z * d - Z0) / VOX);
+      if (i < 0 || k < 0 || i >= VX || k >= VZ) return true;
+      if (y > 0 && this.vox[i + VX * (Math.floor(y / VOX) + VY * k)]) return false;
+    }
+    return true;
+  }
 }

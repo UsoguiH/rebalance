@@ -109,11 +109,11 @@ export function buildBody(): Skinned {
     b.tube(Array.from({ length: 24 }, (_, i) => { const t = i / 23; return torso(-Math.PI / 2 + (t * 2 - 1) * 1.15, 1.285 - 0.02 * Math.cos((t * 2 - 1) * 2), 0.0015); }), 0.0026, 5);
     // Stand collar under the neck cloth.
     b.mat(L.waxed, WEAR.coat.map((x) => x * 0.9) as V3);
-    loft(b, 32, 8, (a, v) => { const c = v * Math.PI * 1.9 - 0.3, y = 1.418 + 0.030 * Math.cos(c); return [Math.cos(a) * (0.088 + 0.006 * Math.sin(c)), y, -0.014 + Math.sin(a) * (0.080 + 0.006 * Math.sin(c))]; });
+    loft(b, 32, 8, (a, v) => { const c = v * Math.PI * 1.9 - 0.3, y = 1.400 + 0.026 * Math.cos(c); return [Math.cos(a) * (0.088 + 0.006 * Math.sin(c)), y, -0.014 + Math.sin(a) * (0.080 + 0.006 * Math.sin(c))]; });
     // Front edge with a storm flap, and horn buttons down it.
     b.mat(L.waxed, WEAR.coat.map((x) => x * 0.86) as V3);
-    b.surf((u, v) => torso(Math.PI / 2 - 0.10 + u * 0.36, mix(0.96, 1.40, v), 0.008 + 0.003 * Math.sin(v * 17)), 4, 18, { flip: false });
-    b.surf((u, v) => torso(Math.PI / 2 - 0.10 + u * 0.36, mix(0.96, 1.40, v), 0.008 + 0.003 * Math.sin(v * 17)), 4, 18, { flip: true });
+    b.surf((u, v) => torso(Math.PI / 2 - 0.10 + u * 0.36, mix(0.96, 1.372, v), 0.008 + 0.003 * Math.sin(v * 17)), 4, 18, { flip: false });
+    b.surf((u, v) => torso(Math.PI / 2 - 0.10 + u * 0.36, mix(0.96, 1.372, v), 0.008 + 0.003 * Math.sin(v * 17)), 4, 18, { flip: true });
     for (let i = 0; i < 5; i++) { const p = torso(Math.PI / 2 + 0.2, 1.06 + i * 0.075, 0.014); b.mat(L.brass, grey(0.75)).cyl(0.0085, 0.0075, 0.005, 10, { x: p[0], y: p[1], z: p[2], rx: Math.PI / 2, bevel: 0.0015 }); }
   });
   // Belt, rope wound over it, brass buckle.
@@ -144,48 +144,30 @@ export function buildBody(): Skinned {
     b.at({ x: p[0], y: p[1], z: p[2], ry: -0.98 }, () => { b.mat(L.organic, WEAR.strap).blob(0.052, 0.058, 0.030, { pow: 0.6, lump: 0.05, seg: 16 }); b.mat(L.organic, WEAR.strap.map((x) => x * 0.8) as V3).surf((u, v) => [(u - 0.5) * 0.112, 0.062 - 0.075 * v - 0.012 * Math.sin(u * Math.PI) * v, 0.018 + 0.021 * Math.sin(v * 1.5) ], 6, 5, {}); b.mat(L.brass).cyl(0.006, 0.005, 0.005, 8, { y: -0.012, z: 0.038, rx: Math.PI / 2, bevel: 0.001 }); });
   });
 
-  // Neck and head. The face stays plain and in shade: cap low, cloth high.
-  part((_x, y) => blend([['Spine2', 0, 0], ['Neck', 1.39, 1.43], ['Head', 1.46, 1.54]], y), () => {
-    b.mat(L.organic, WEAR.skin);
-    loft(b, 14, 6, (a, v) => [Math.cos(a) * 0.054, mix(1.39, 1.54, v), -0.008 + v * 0.012 + Math.sin(a) * 0.056]);
-  });
+  // Head, hair and eyes are a separate piece: see face/face.ts.
   part(on('Head'), () => {
-    b.mat(L.organic, WEAR.skin);
-    // Skull and jaw as one form: narrow chin, flat cheeks, brow set forward of the eyes.
-    loft(b, 30, 24, (a, v) => {
-      const y = mix(1.478, 1.70, v), t = (y - 1.478) / 0.222, s = Math.sin(a), c = Math.cos(a), front = Math.max(0, s);
-      const env = Math.sqrt(Math.max(0, 1 - Math.pow(Math.abs(t * 2 - 1), 2.6)));
-      let rx = 0.074 * env * mix(0.70, 1, smooth(0, 0.45, t)), rz = 0.091 * env * mix(0.86, 1, smooth(0, 0.5, t));
-      const eye = Math.exp(-(((t - 0.53) / 0.07) ** 2)) * Math.exp(-(((Math.abs(c) - 0.36) / 0.20) ** 2)) * front;
-      const brow = Math.exp(-(((t - 0.64) / 0.06) ** 2)) * front, cheek = Math.exp(-(((t - 0.38) / 0.12) ** 2)) * Math.exp(-(((Math.abs(c) - 0.6) / 0.22) ** 2)) * front;
-      const nose = smooth(0.62, 0.40, t) * smooth(0.27, 0.35, t) * Math.exp(-((c / 0.17) ** 2)) * front;
-      const k = -0.011 * eye + 0.005 * brow + 0.004 * cheek; rx += k; rz += k + 0.021 * nose;
-      return [pw(c, 0.95) * rx, y, 0.018 + s * rz];
-    }, { ao: (u, v) => 1 - 0.5 * Math.exp(-(((v - 0.53) / 0.06) ** 2)) * Math.max(0, Math.sin(u * Math.PI * 2)) });
-    for (const s of [1, -1]) { b.mat(L.organic, grey(0.10)).blob(0.0135, 0.0052, 0.008, { x: s * 0.031, y: 1.5935, z: 0.0915, lump: 0, seg: 12, ry: s * 0.28 }); b.mat(L.organic, WEAR.skin.map((k) => k * 0.72) as V3).blob(0.0175, 0.0062, 0.0105, { x: s * 0.031, y: 1.6010, z: 0.0900, lump: 0, seg: 12, ry: s * 0.28, rz: s * -0.10 }); b.mat(L.organic, WEAR.skin).blob(0.010, 0.026, 0.017, { x: s * 0.075, y: 1.585, z: 0.006, ry: s * 0.25, seg: 9 }); }
-    // Dark hair at the nape and temples, under the cap.
-    b.mat(L.organic, hue('#2b1c14', 0.5));
-    loft(b, 48, 10, (a, v) => { const y = mix(1.50, 1.65, v), back = smooth(0.55, -0.1, Math.sin(a)), lock = 0.0035 * Math.sin(a * 17 + Math.sin(v * 5 + a * 3) * 1.4) + 0.002 * Math.sin(a * 31), nape = mix(0.93, 1.01, smooth(0, 0.75, v)); return [Math.cos(a) * (0.0765 * mix(0.84, 1.03, back) * nape + lock), y, 0.012 + Math.sin(a) * (mix(0.068, 0.0965, back) * nape + lock)]; }, { ao: (u) => 0.55 + 0.45 * Math.abs(Math.sin(u * Math.PI * 17)) });
     // Knitted cap: turned-up brim, soft crown leaning back.
     b.mat(L.knit, WEAR.cap);
-    loft(b, 34, 18, (a, v) => {
-      const t = Math.pow(v, 0.9), y = mix(1.618, 1.742, Math.sin(t * Math.PI * 0.5)), r = Math.sqrt(Math.max(0, 1 - Math.pow(t, 2.25)));
-      const slouch = smooth(0.25, 0.95, t), dent = 0.004 * Math.sin(a * 4 + 1) * t + 0.003 * Math.sin(a * 7) * t;
-      return [Math.cos(a) * (0.088 * r + dent), y + 0.010 * slouch * Math.sin(a * 2 + 0.6), 0.008 - 0.042 * slouch + Math.sin(a) * (0.104 * r + dent)];
+    // Worn high on the forehead and low at the nape, so the face catches the light.
+    const rise = (a: number) => 0.020 * Math.sin(a) + 0.010 * Math.max(0, Math.sin(a)) + 0.004 * Math.cos(a * 2 + 0.7);
+    loft(b, 48, 24, (a, v) => {
+      const t = Math.pow(v, 0.9), y = mix(1.630 + rise(a), 1.733, Math.sin(t * Math.PI * 0.5)), r = Math.sqrt(Math.max(0, 1 - Math.pow(t, 1.9)));
+      const slouch = smooth(0.25, 0.95, t), dent = (0.004 * Math.sin(a * 4 + 1) + 0.003 * Math.sin(a * 7)) * t * (1 - Math.pow(t, 8));
+      return [Math.cos(a) * (0.0800 * r + dent), y + 0.010 * slouch * Math.sin(a * 2 + 0.6), -0.003 - 0.034 * slouch + Math.sin(a) * (0.0985 * r + dent)];
     });
     b.mat(L.knit, WEAR.cap.map((x) => x * 1.08) as V3);
-    const brim = (a: number, c: number): V3 => { const low = 0.012 * Math.sin(a), R = 0.0065 * Math.sin(c) + 0.0035; const dy = 0.021 * Math.cos(c); return [Math.cos(a) * (0.0895 + R), 1.627 - Math.max(0, -Math.sin(a)) * 0.014 + low * -0.2 + dy + 0.003 * Math.sin(a * 3), 0.008 + Math.sin(a) * (0.1055 + R)]; };
-    b.surf((u, v) => brim(-u * Math.PI * 2, (v - 0.5) * Math.PI * 1.98), 36, 10, { closeU: true, flip: true });
+    const brim = (a: number, c: number): V3 => { const low = 0.5 - 0.5 * Math.cos(c), R = 0.0058 * Math.sin(c) + 0.0016 + 0.0014 * Math.sin(a * 5 + 1) - 0.0045 * low, dy = 0.0175 * Math.cos(c); return [Math.cos(a) * (0.0800 + R), 1.631 + rise(a) + dy + 0.0022 * Math.sin(a * 3), -0.003 + Math.sin(a) * (0.0985 + R)]; };
+    b.surf((u, v) => brim(-u * Math.PI * 2, (v - 0.5) * Math.PI * 1.98), 64, 14, { closeU: true, flip: true });
   });
-  // Neck cloth: three slack turns, high enough to hide the mouth.
-  ([[1.415, 0.104, 0.100, 0.036, 0.056, 0.16, 0.2], [1.470, 0.095, 0.104, 0.032, 0.058, -0.16, 1.7], [1.524, 0.081, 0.102, 0.025, 0.062, 0.10, 3.1]] as const).forEach(([y, rx, rz, t, h, tilt, ph], i) => {
-    part((_x, yy) => blend([['Spine2', 0, 0], ['Neck', 1.40, 1.45], ['Head', 1.475, 1.545]], yy), () => {
+  // Neck cloth: three slack turns, worn low so the mouth and jaw are free.
+  ([[1.402, 0.120, 0.118, 0.034, 0.050, -0.004, 0.2], [1.436, 0.102, 0.106, 0.027, 0.050, 0.012, 1.7], [1.468, 0.083, 0.092, 0.019, 0.046, 0.022, 3.1]] as const).forEach(([y, rx, rz, t, h, back, ph], i) => {
+    part((_x, yy) => blend([['Spine2', 0, 0], ['Neck', 1.40, 1.45], ['Head', 1.50, 1.60]], yy), () => {
       b.mat(L.knit, WEAR.scarf.map((x) => x * [0.90, 1, 1.05][i]!) as V3);
       b.surf((u, v) => {
-        const a = -u * Math.PI * 2, c = v * Math.PI * 2, w = 0.005 * Math.sin(a * 5 + ph * 3 + c) + 0.0045 * Math.sin(a * 9 + c * 2 + ph) + 0.003 * Math.sin(a * 14 - c * 3), k = 1 + 0.16 * Math.sin(a * 3 + ph);
-        const R = Math.cos(c) * t * k + w, fold = 0.0035 * Math.sin(c * 4 + a * 3 + ph);
-        return [Math.cos(a) * (rx + R + fold), y + Math.sin(c) * h * 0.62 * k + 0.09 * tilt * Math.sin(a + ph) + 0.006 * Math.sin(a * 4), -0.002 + 0.010 * i + Math.sin(a) * (rz + R + fold)];
-      }, 56, 18, { closeU: true, flip: true, ao: (_u, v) => 0.62 + 0.38 * Math.max(0, Math.cos(v * Math.PI * 2)) });
+        const a = -u * Math.PI * 2, c = v * Math.PI * 2, w = 0.0036 * Math.sin(a * 5 + ph * 3 + c) + 0.0016 * Math.sin(a * 9 + ph), k = 1 + 0.16 * Math.sin(a * 3 + ph);
+        const R = Math.cos(c) * t * k + w, fold = 0.0012 * Math.sin(c * 3 + a * 3 + ph);
+        return [Math.cos(a) * (rx + R + fold), y + Math.sin(c) * h * 0.62 * k - back * Math.sin(a) + 0.005 * Math.cos(a + ph) + 0.004 * Math.sin(a * 4), -0.004 + 0.006 * i + Math.sin(a) * (rz + R + fold)];
+      }, 84, 24, { closeU: true, flip: true, ao: (_u, v) => 0.62 + 0.38 * Math.max(0, Math.cos(v * Math.PI * 2)) });
     });
   });
 

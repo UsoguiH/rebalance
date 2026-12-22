@@ -19,6 +19,13 @@ export class FollowCamera {
   shakeAmount = 0.6;
   /** Seconds into the reveal, or -1. */
   shot = -1;
+  /** Held in front of her face instead of behind her shoulder. */
+  close = false;
+  private near = 0;
+  private round = 0;
+  private tilt = 0;
+  private front = 0;
+  private face = new Vector3();
   onHud: (on: boolean) => void = () => {};
   private aimYaw = 0;
   private aimPitch = -0.10;
@@ -38,11 +45,21 @@ export class FollowCamera {
   get facing() { return this.yaw; }
   /** Direction on the ground that "forward" means. */
   forward(out: Vector3) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
+  /** Comes round to face her, choosing the clearest side to stand on. */
+  meet(on: boolean, h: Subject, head: Vector3) {
+    if (on === this.close) return;
+    this.close = on;
+    if (!on) return;
+    const d = 1.5, at = (a: number) => new Vector3(head.x + Math.sin(a) * d, head.y + 0.06, head.z + Math.cos(a) * d);
+    let best = -1; this.front = h.yaw + 0.3;
+    for (const o of [0.3, -0.3, 0.7, -0.7, 1.05, -1.05]) { const k = this.world.sweep(head, at(h.yaw + o)) - Math.abs(o) * 0.08; if (k > best) { best = k; this.front = h.yaw + o; } }
+    if (this.near === 0) { this.round = this.tilt = 0; this.face.copy(head); }
+  }
   shake(k: number) { this.trauma = Math.min(1, this.trauma + k); }
 
   snap(h: Subject, yaw = h.yaw + Math.PI, pitch = -0.10) {
     this.yaw = this.aimYaw = yaw; this.pitch = this.aimPitch = pitch;
-    this.px.set(h.pos.x); this.pz.set(h.pos.z); this.py.set(h.pos.y); this.fov.set(FOV); this.reach = 1; this.side = 1; this.trauma = 0; this.shot = -1; this.path = null; this.hud(true);
+    this.px.set(h.pos.x); this.pz.set(h.pos.z); this.py.set(h.pos.y); this.fov.set(FOV); this.reach = 1; this.side = 1; this.trauma = 0; this.shot = -1; this.path = null; this.close = false; this.near = 0; this.hud(true);
     this.update(0, h, 0, 0, 9, false);
     this.was.copy(this.camera.position); this.speed = 0;
   }
@@ -52,10 +69,11 @@ export class FollowCamera {
   reveal(a: Vector3, b: Vector3, c: Vector3, la: Vector3, lb: Vector3) { this.path = { a, b, c, la, lb }; this.shot = 0; this.hud(false); }
   skip() { if (this.shot >= 0 && this.shot < REVEAL) this.shot = REVEAL; }
 
-  update(dt: number, h: Subject, lookX: number, lookY: number, sinceLook: number, sprint: boolean) {
+  update(dt: number, h: Subject, lookX: number, lookY: number, sinceLook: number, sprint: boolean, head?: Vector3) {
     dt = Math.max(0, dt);
     this.t += dt;
     const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
+    if (this.close) { this.round = clamp(this.round - lookX, -2.2, 2.2); this.tilt = clamp(this.tilt + lookY, -0.45, 0.6); lookX = lookY = 0; }
     if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
     // Left alone, it drifts round behind her; never when she is running at the lens.
     if (sinceLook > 1.1 && v > 0.8 && !h.dodging) {
@@ -114,11 +132,22 @@ export class FollowCamera {
       cam.fov = mix(58, cam.fov, s);
       if (w >= 1) { this.path = null; this.shot = -1; }
     } else { cam.position.copy(pos); cam.quaternion.copy(q); }
-    cam.fov = tall(cam.fov, cam.aspect);
+    this.near = clamp(this.near + (this.close ? dt / 1.1 : -dt / 0.7));
+    if (this.near > 0 && head) {
+      const s = smooth(0, 1, this.near), view = 30, a = this.front + this.round, wide = Math.min(1, cam.aspect * 1.5), t = this.tilt;
+      this.face.lerp(head, dt === 0 ? 1 : ease(9, dt));
+      const f = new Vector3(this.face.x, this.face.y + 0.075, this.face.z), to = new Vector3(Math.sin(a) * Math.cos(t), Math.sin(t), Math.cos(a) * Math.cos(t)), d = 0.46 / (2 * Math.tan((view * Math.PI) / 360) * wide);
+      const free = this.world.sweep(f, new Vector3().copy(f).addScaledVector(to, d + 0.15)), stand = Math.max(0.42, Math.min(d, (d + 0.15) * free - 0.12));
+      // Round her, not through her: angle, distance and height each find their own way.
+      const p = cam.position, ra = Math.atan2(p.x - f.x, p.z - f.z), da = Math.hypot(p.x - f.x, p.z - f.z), turn = ra + wrap(a - ra) * s, dist = mix(da, stand * Math.cos(t), s);
+      p.set(f.x + Math.sin(turn) * dist, mix(p.y, f.y + stand * Math.sin(t), s), f.z + Math.cos(turn) * dist);
+      const o = new PerspectiveCamera(); o.position.copy(p); o.lookAt(f); cam.quaternion.slerp(o.quaternion, smooth(0, 0.55, this.near));
+      cam.fov = mix(tall(cam.fov, cam.aspect), view, s);
+    } else cam.fov = tall(cam.fov, cam.aspect);
     cam.updateProjectionMatrix();
     if (dt > 0) this.speed += (this.was.distanceTo(cam.position) / dt - this.speed) * ease(12, dt);
     this.was.copy(cam.position);
   }
   /** How solid she should be drawn: dissolves when the lens is pushed right up to her. */
-  opacity(h: Subject): number { return MathUtils.smoothstep(Math.hypot(this.camera.position.x - h.pos.x, this.camera.position.z - h.pos.z, (this.camera.position.y - h.pos.y - 1.1) * 0.6), 0.45, 0.95); }
+  opacity(h: Subject): number { if (this.near > 0.3) return 1; return MathUtils.smoothstep(Math.hypot(this.camera.position.x - h.pos.x, this.camera.position.z - h.pos.z, (this.camera.position.y - h.pos.y - 1.1) * 0.6), 0.45, 0.95); }
 }

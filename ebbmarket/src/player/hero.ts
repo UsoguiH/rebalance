@@ -2,10 +2,12 @@ import { BufferAttribute, Group, Matrix4, Mesh, SkinnedMesh, Vector3, type Buffe
 import { U, worldMaterial } from '../render/materials';
 import type { SunShadows } from '../render/shadows';
 import type { Collider } from '../world/collide';
+import { SUN_DIR } from '../render/palette';
 import { buildBody, buildPack } from './body';
+import type { Face } from './face/face';
 import { Hangings } from './cloth';
 import { clamp, dodgeCurve, ease, mix, Motion, smooth, wrap, type Dodge, type Drive } from './motion';
-import { makeRig } from './skeleton';
+import { makeRig, type Rig } from './skeleton';
 import type { SuppliedHero } from './supplied';
 
 export const WALK = 1.6, JOG = 3.8, SPRINT = 6.2;
@@ -26,6 +28,10 @@ export class Hero {
   triangles = 0;
   supplied: SuppliedHero | null = null;
   view: Vector3 | null = null;
+  face: Face | null = null;
+  /** Where the lens is: close by, she notices it. */
+  readonly lens = new Vector3(0, 99, 0);
+  readonly rig: Rig;
   private speed = 0;
   private accel = 0;
   private yawRate = 0;
@@ -36,7 +42,7 @@ export class Hero {
 
   constructor(shadows: SunShadows, private world: Collider) {
     const rig = makeRig(), solid = worldMaterial('actor'), cloth = worldMaterial('actorCloth'), id = new Matrix4();
-    this.motion = new Motion(rig, (x, z) => world.height(x, z));
+    this.rig = rig; this.motion = new Motion(rig, (x, z) => world.height(x, z));
     this.group.add(rig.root);
     const skin = (g: BufferGeometry) => {
       const m = new SkinnedMesh(g, solid), c = new SkinnedMesh(g, shadows.caster);
@@ -55,6 +61,26 @@ export class Hero {
     this.group.add(h); this.own.push(h, hc);
     this.triangles = body.triangles + empty.triangles + this.hangings.triangles;
   }
+
+  wear(f: Face) { this.face = f; this.own.push(...f.meshes); for (const m of f.meshes) if (!m.parent) this.group.add(m); this.triangles += f.triangles; if (this.supplied) for (const m of f.meshes) m.visible = false; }
+
+  /** Her face, given what the body is doing. */
+  private live(dt: number) {
+    const a = this.motion.attention, h = this.rig.bones.Head!.matrixWorld, fwd = this.fwd.set(h.elements[8]!, h.elements[9]!, h.elements[10]!);
+    this.shade += ((this.world.sees(this.motion.joint('Head'), SUN_DIR) ? 1 : 0) - this.shade) * ease(3, dt);
+    const to = this.eye.copy(this.lens).applyMatrix4(this.inv.copy(h).invert()); to.y -= 0.097; to.z -= 0.066;
+    const far = to.length(), x = Math.atan2(to.x, to.z), y = -Math.atan2(to.y, Math.hypot(to.x, to.z));
+    const side = wrap(Math.atan2(this.lens.x - this.pos.x, this.lens.z - this.pos.z) - this.motion.facing), near = far < 2.2 && this.speed < 0.4;
+    // She turns most of the way toward a lens held close, and lets her eyes do the rest.
+    this.motion.regard = near && Math.abs(side) < 1.35 ? clamp(side * 0.78, -0.8, 0.8) : null;
+    const meet = far < 2.4 && Math.abs(x) < 0.62 && Math.abs(y) < 0.4 && this.speed < 0.5 ? { x, y } : null;
+    this.face!.update(dt, { wish: a.wish, at: a.at, nod: a.nod, effort: clamp(smooth(3.2, 6.0, this.speed) * (0.7 + 0.5 * this.load) + (this.dodging ? 0.5 : 0)), forward: fwd, sun: this.shade, meet });
+    this.face!.detail(this.lens.distanceTo(this.pos));
+  }
+  private fwd = new Vector3();
+  private eye = new Vector3();
+  private inv = new Matrix4();
+  private shade = 1;
 
   /** Swaps in a supplied model. The procedural body keeps running underneath, unseen, to drive steps and collision. */
   use(s: SuppliedHero) { this.supplied = s; for (const m of this.own) m.visible = false; }
@@ -134,6 +160,7 @@ export class Hero {
     this.hangings.update(dt, U.uTime.value, this.motion.capsules, (x, z) => this.world.height(x, z));
     const near = U.uNear.value, L = this.motion.joint('LeftToeBase'), R = this.motion.joint('RightToeBase');
     near[0]!.set(L.x, L.y - 0.03, L.z, 0.17); near[1]!.set(R.x, R.y - 0.03, R.z, 0.17); near[2]!.set(this.pos.x, this.pos.y + 0.25, this.pos.z, 0.62);
+    if (this.face && !this.supplied) this.live(dt);
     this.supplied?.update(dt, this);
   }
   private drive(wish: number): Drive { return { pos: this.pos, vel: this.vel, push: this.push, yaw: this.yaw, yawRate: this.yawRate, load: this.load, wish, dodge: this.dodging, view: this.view }; }

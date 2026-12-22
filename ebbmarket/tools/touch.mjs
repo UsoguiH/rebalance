@@ -25,8 +25,8 @@ say('starts on the light preset with touch controls', start.quality === 'low' &&
 await page.touchscreen.tap(w * 0.7, h * 0.4); // skips the opening shot
 await page.waitForFunction(() => !document.body.classList.contains('aside'), null, { timeout: 25000 });
 await wait(500); await shot('0-ready');
-const boxes = await page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
-say('buttons on screen, 44 px or more', boxes.length === 5 && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
+const boxes = await page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
+say('buttons on screen, 44 px or more', boxes.length === 6 && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
 const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => a[0] + '/' + b[0]));
 say('no buttons overlap', !overlap.length, overlap.join(' '));
 
@@ -58,5 +58,7 @@ await page.touchscreen.tap(...(await mid('#more [data-code=KeyV]')).slice(0, 2))
 await page.touchscreen.tap(...(await mid('#t-next')).slice(0, 2)); await wait(1500); await shot('3-views');
 say('free camera and next view', (await probe()).free && !(await probe()).sheet);
 await page.touchscreen.tap(...(await mid('#t-back')).slice(0, 2)); await wait(500); say('back to Oda', !(await probe()).free);
+await page.touchscreen.tap(...(await mid('#t-face')).slice(0, 2)); say('look at Oda', await until((p) => p.close, 9000));
+await page.touchscreen.tap(...(await mid('#t-face')).slice(0, 2)); say('step back', await until((p) => !p.close, 9000));
 say('no errors', !errors.length, errors.join(' | '));
 await browser.close(); process.exit(bad ? 1 : 0);

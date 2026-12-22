@@ -4,6 +4,7 @@ import { buildSignAtlas } from './assets/signs';
 import { FollowCamera, type Subject } from './camera/follow';
 import { FreeCamera, SHOTS } from './camera/free';
 import { Puffs } from './effects/puffs';
+import { Face } from './player/face/face';
 import { Hero, JOG, SPRINT, WALK, type Order } from './player/hero';
 import { Input } from './player/input';
 import { SuppliedHero } from './player/supplied';
@@ -75,6 +76,7 @@ async function start() {
   scene.add(hero.group, puffs.mesh);
   const supplied = await SuppliedHero.load(scene, shadows);
   if (supplied) hero.use(supplied);
+  else hero.wear(await Face.load(hero.rig.skeleton, shadows, quality.name === 'low' ? 4 : 8));
 
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
@@ -95,7 +97,14 @@ async function start() {
     if (reveal) follow.reveal(at(-3.5, 2.05, 0.34), at(-5.2, 1.7, 1.6), at(-5.0, 0.2, 5.4), at(5, 0.2, 1.1), at(22, -3.5, 3.4));
     follow.update(0, subject(), 0, 0, 9, false);
   };
+  /** A close look at her, until she walks off or it is asked for again. */
+  const meet = (on: boolean) => {
+    if (on === follow.close) return;
+    follow.skip(); follow.meet(on, subject(), hero.motion.joint('Head'));
+    const b = document.getElementById('t-face')!; b.textContent = on ? 'Step back' : 'Look at Oda'; b.setAttribute('aria-pressed', String(on));
+  };
   const free = (on: boolean) => {
+    meet(false);
     if (on && !cam.enabled) cam.take();
     cam.enabled = on;
     if (!on) follow.snap(subject(), follow.yaw, follow.pitch);
@@ -107,7 +116,7 @@ async function start() {
     const on = cam.enabled;
     if (touch.on) ui.hints(touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
+      : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
   begin(false);
@@ -125,9 +134,10 @@ async function start() {
     if (code === 'KeyP') { ui.toggleSettings(); input.release(); return; }
     if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
     if (cam.enabled) return;
+    if (code === 'KeyF') { meet(!follow.close); return; }
     if (code === 'Space') wantDodge = true;
     if (code === 'BracketLeft' || code === 'BracketRight') { hero.cargo = Math.min(1, Math.max(0, hero.cargo + (code === 'BracketRight' ? 0.125 : -0.125))); }
-    if (code === 'KeyR') begin(true);
+    if (code === 'KeyR') { meet(false); begin(true); }
   };
   /** One step of play: input to body to lens. */
   let told = false;
@@ -140,12 +150,13 @@ async function start() {
       const held = follow.shot >= 0 && follow.shot < 4.2;
       order.x = held ? 0 : ahead.x * input.y - ahead.z * input.x; order.z = held ? 0 : ahead.z * input.y + ahead.x * input.x;
       order.pace = input.sprint ? SPRINT : input.walk ? WALK : JOG; order.dodge = wantDodge && !held;
-      hero.view = ahead;
+      if (follow.close && (wantDodge || Math.hypot(order.x, order.z) > 0.25)) meet(false);
+      hero.view = follow.close ? null : ahead;
     }
     wantDodge = false;
-    hero.update(dt, order);
+    hero.lens.copy(cam.camera.position); hero.update(dt, order);
     if (cam.enabled) cam.update(dt);
-    else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint);
+    else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint, hero.motion.joint('Head'));
     settle(dt);
   };
   const settle = (dt: number) => { puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
@@ -234,7 +245,7 @@ async function start() {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, puffs, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -242,7 +253,7 @@ async function start() {
   ui.ready();
   if (query.has('probe')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, sheet: ui.settingsOpen }) });
+    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;

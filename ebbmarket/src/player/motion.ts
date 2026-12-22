@@ -76,6 +76,10 @@ export class Motion {
   private shiftTo = 0.028;
   private nextShift = 4;
   private nextGlance = 2.5;
+  /** Where she means to look, where her head has got to, and how far it is bowed. */
+  readonly attention = { wish: 0, at: 0, nod: 0 };
+  /** Someone worth facing, as an angle from where her body points. */
+  regard: number | null = null;
   private glance = new Spring(0, 1.3, 0.85);
   private glanceTo = 0;
   private nod = new Spring(0, 1.3, 0.9);
@@ -281,8 +285,10 @@ export class Motion {
     // Head: level, a little late, with glances.
     if (T > this.nextGlance) { const back = this.glanceTo === 0 || this.rng.chance(0.4); this.glanceTo = back ? this.rng.pick([-1, 1]) * this.rng.f(0.25, 0.75) : 0; this.nodTo = back ? this.rng.f(-0.10, 0.14) : 0.02; this.nextGlance = T + (back ? this.rng.f(1.1, 2.4) : this.rng.f(2.2, 5)); }
     let gx = this.glanceTo * mix(1, 0.35, go), gn = this.nodTo * still;
+    if (this.regard !== null) { gx = this.regard; gn *= 0.3; }
     if (d.view && v > 0.5) { const a = wrap(Math.atan2(d.view.x, d.view.z) - this.hips.x); if (Math.abs(a) < 1.7) gx += clamp(a, -0.8, 0.8) * 0.55; }
-    gx = this.glance.step(clamp(gx + clamp(d.yawRate * 0.05, -0.2, 0.2), -1.1, 1.1), dt); gn = this.nod.step(gn + 0.10 * load, dt);
+    const seen = this.attention; seen.wish = clamp(gx + clamp(d.yawRate * 0.05, -0.2, 0.2), -1.1, 1.1);
+    gx = seen.at = this.glance.step(seen.wish, dt); gn = seen.nod = this.nod.step(gn + 0.10 * load, dt);
     const hy = this.hips.x + wrap(this.head.x - this.hips.x);
     this.place('Neck', 'Spine2');
     lean(W.Neck!, 0.7, hump * 0.62 + tuck).multiply(q1.setFromAxisAngle(UP, hy + gx * 0.4)).multiply(q2.setFromAxisAngle(X, 0.04 + gn * 0.4)).normalize();
