@@ -30,7 +30,7 @@ const CONFIG = {
     { x: 37.0, z: -2.5, r: 8.4, dist: 1.06, pitch: 2.4, fwd: .6, right: 0 },      // at the water
     { x: 44.4, z: -27.5, r: 13, dist: .84, pitch: .6, fwd: .5, right: 0 },       // the hall: closer
     { x: 44.5, z: -39.2, r: 6.2, dist: 1.20, pitch: -2.6, fwd: 1.7, right: 0 },  // the third beacon and the door
-    { x: -37.1, z: -72.4, r: 60, dist: 1.78, pitch: -20.5, fwd: 3.2, right: -.6, up: 5.8, hold: .55 },   // the giant
+    { x: -37.1, z: -72.4, r: 60, dist: 1.78, pitch: -20.5, fwd: 3.2, right: -.6, up: 5.8, hold: .55, tallView: { dist: .34, right: -3.0, up: 1.5, hold: .30 } },   // the giant
   ],
   sound: { volume: 0.8 },
   sun: {
