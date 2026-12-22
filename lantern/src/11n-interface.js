@@ -2,8 +2,8 @@
 // 11n. INTERFACE: a title that is the place itself, a pause menu, two languages, line icons cut like the gate
 // =====================================================================
 const STR = {
-  en: { title: 'Lantern of the Drowned Canyon', begin: 'Begin', paused: 'Paused', resume: 'Resume', options: 'Options', back: 'Back', graphics: 'Graphics', high: 'High', medium: 'Medium', low: 'Low', volume: 'Volume', controls: 'Controls', shake: 'Camera shake', lamp: 'Light indicator', on: 'On', off: 'Off', language: 'Language', move: 'Move', attack: 'Strike', roll: 'Roll', dash: 'Ember Dash', steps: 'Show the way', pause: 'Pause', slow: 'Walk slowly', stick: 'Left stick', drag: 'Drag anywhere', click: 'Click', space: 'Space', shift: 'Shift', enter: 'Enter', wait: 'The next place is being carved', light: 'Light', kindle: 'Strike a fire bowl. Its shield will break.', heart: 'Strike its heart!', wake: 'Touch to wake it', wakeKey: 'Press any key to wake it', end1: 'The Gatekeeper was never keeping you in.', end2: 'It was keeping this asleep.', end3: 'And you lit its way.' },
-  ar: { title: 'فانوس الوادي الغارق', begin: 'ابدأ', paused: 'توقّف مؤقت', resume: 'تابع اللعب', options: 'الإعدادات', back: 'رجوع', graphics: 'جودة الرسوم', high: 'عالية', medium: 'متوسطة', low: 'منخفضة', volume: 'مستوى الصوت', controls: 'التحكّم', shake: 'اهتزاز الكاميرا', lamp: 'مؤشّر الضوء', on: 'مفعّل', off: 'متوقّف', language: 'اللغة', move: 'تحرّك', attack: 'اضرب', roll: 'تدحرج', dash: 'اندفاعة الجمر', steps: 'دلّني على الطريق', pause: 'إيقاف مؤقت', slow: 'امشِ ببطء', stick: 'العصا اليسرى', drag: 'اسحب في أي مكان', click: 'نقرة', space: 'المسافة', shift: 'Shift', enter: 'Enter', wait: 'يُنحت المكان التالي', light: 'الضوء', kindle: 'اضرب موقد النار ليشتعل… وينكسر درعه', heart: 'اضرب قلبه الآن!', wake: 'المس لتوقظه', wakeKey: 'اضغط أي زر لتوقظه', end1: 'لم يكن الحارس يحبسك.', end2: 'كان يحرس نوم هذا.', end3: 'وأنت أشعلت له الطريق.',
+  en: { title: 'Lantern of the Drowned Canyon', begin: 'Begin', paused: 'Paused', resume: 'Resume', options: 'Options', back: 'Back', graphics: 'Graphics', high: 'High', medium: 'Medium', low: 'Low', volume: 'Volume', controls: 'Controls', shake: 'Camera shake', lamp: 'Light indicator', on: 'On', off: 'Off', language: 'Language', move: 'Move', attack: 'Strike', roll: 'Roll', dash: 'Ember Dash', steps: 'Show the way', pause: 'Pause', slow: 'Walk slowly', stick: 'Left stick', drag: 'Drag anywhere', click: 'Click', space: 'Space', shift: 'Shift', enter: 'Enter', wait: 'The next place is being carved', light: 'Light', kindle: 'Strike a fire bowl. Its shield will break.', heart: 'Strike its heart!', end1: 'The Gatekeeper was never keeping you in.', end2: 'It was keeping this asleep.', end3: 'And you lit its way.' },
+  ar: { title: 'فانوس الوادي الغارق', begin: 'ابدأ', paused: 'توقّف مؤقت', resume: 'تابع اللعب', options: 'الإعدادات', back: 'رجوع', graphics: 'جودة الرسوم', high: 'عالية', medium: 'متوسطة', low: 'منخفضة', volume: 'مستوى الصوت', controls: 'التحكّم', shake: 'اهتزاز الكاميرا', lamp: 'مؤشّر الضوء', on: 'مفعّل', off: 'متوقّف', language: 'اللغة', move: 'تحرّك', attack: 'اضرب', roll: 'تدحرج', dash: 'اندفاعة الجمر', steps: 'دلّني على الطريق', pause: 'إيقاف مؤقت', slow: 'امشِ ببطء', stick: 'العصا اليسرى', drag: 'اسحب في أي مكان', click: 'نقرة', space: 'المسافة', shift: 'Shift', enter: 'Enter', wait: 'يُنحت المكان التالي', light: 'الضوء', kindle: 'اضرب موقد النار ليشتعل… وينكسر درعه', heart: 'اضرب قلبه الآن!', end1: 'لم يكن الحارس يحبسك.', end2: 'كان يحرس نوم هذا.', end3: 'وأنت أشعلت له الطريق.',
     'Opening the canyon': 'نفتح الوادي', 'Mixing pigments': 'نمزج الأصباغ', 'Cutting stone': 'ننحت الحجر', 'Stacking the canyon': 'نرصّ طبقات الوادي', 'Letting the light settle': 'ندع الضوء يستقرّ', 'Planting reeds': 'نزرع القصب', 'Lighting the lantern': 'نوقد الفانوس' },
 };
 // every icon is built from the crow-step, the disc and the pillar of the gate
@@ -79,17 +79,17 @@ class UI {
     if (this.part) this.ending();
   }
   // --- THE END. The gate goes black, and the first screen of the game is there again, as if nothing had been played ------------------
-  // act: gate (the keeper leads) > black > ask (it waits to be touched, like the first time) > open (it is awake) > gone (the menu of the night)
+  // act: gate (the keeper leads) > black > again (it sleeps there, like the first time) > open (it wakes by itself) > gone (the menu of the night)
   end() { if (this.state !== 'play') return; this.state = 'end'; this.act_('gate'); input.drop(); INTRO.again.make(); }
   act_(a) { this.part = a; this.at0 = performance.now(); this.beat = -1; }
-  black() { if (this.part !== 'gate') return; this.over = true; INTRO.again.dark(this.s(input.device === 'touch' ? 'wake' : 'wakeKey'), [1, 2, 3].map(i => this.s('end' + i)), () => { input.device = 'touch'; this.poke(); }); this.act_('black'); }
+  black() { if (this.part !== 'gate') return; this.over = true; INTRO.again.dark([1, 2, 3].map(i => this.s('end' + i)), () => { input.device = 'touch'; this.poke(); }); this.act_('black'); }
   poke() {
-    sound.start(); const t = (performance.now() - this.at0) / 1000; if (this.part === 'ask' && t > .5) { INTRO.again.open(0); this.act_('open'); this.line = -1; sound.play('stone', .5, .5, 0); }
+    sound.start(); const t = (performance.now() - this.at0) / 1000; if (this.part === 'again' && t > .5) { INTRO.again.open(0); this.act_('open'); this.line = -1; sound.play('stone', .5, .5, 0); }
     // a touch turns to the next line, but never past the last one
     else if (this.part === 'open' && this.line >= 0 && this.line < 2 && t - END_T.said[this.line] > 1.3) { const to = END_T.said[this.line + 1] - .05; this.at0 = performance.now() - to * 1000; INTRO.again.open(to); this.beat = Math.floor((to - 1.4) / .6); }
   }
   ending() {
-    const t = (performance.now() - this.at0) / 1000, L = INTRO.again, E = END_T; if (this.part === 'black') { if (t > 1.7) { L.ask(); this.act_('ask'); } } else if (this.part === 'ask') { if (t > 13) this.poke(); }
+    const t = (performance.now() - this.at0) / 1000, L = INTRO.again, E = END_T; if (this.part === 'black') { if (t > 1.7) { L.rest(); this.act_('again'); } } else if (this.part === 'again') { if (t > 3.4) this.poke(); }
     else if (this.part === 'open') {
       let n = -1; if (t < E.dark - .35) for (const x of E.said) if (t >= x) n++; if (n !== this.line) { this.line = n; L.say(n); }
       // a heart, two beats at a time

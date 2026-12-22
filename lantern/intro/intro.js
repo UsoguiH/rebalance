@@ -1,6 +1,7 @@
 // =====================================================================
 // 0. THE FIRST THING YOU SEE. It starts before anything else has arrived and needs nothing but itself.
-//    A touch wakes it (no browser gives sound before that). The picture is painted on a thread of its own, so the loading cannot make it stumble:
+//    It begins by itself. Where the browser gives sound only after a touch, it begins without, and the sound falls in on the beat at the first touch, wherever that is.
+//    The picture is painted on a thread of its own, so the loading cannot make it stumble:
 //    where it stumbles, it was told to.
 // =====================================================================
 %BEAT%
@@ -66,8 +67,8 @@ function introPainter(canvas, say, last_) {
 }
 const INTRO = (() => {
   const q = new URLSearchParams(location.search), box = document.getElementById('load'), $ = i => document.getElementById(i), off = q.has('still') || q.has('nointro'), SR = 44100, S = introScore(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let opt = {}; try { opt = JSON.parse(localStorage.getItem('lantern') || '{}'); } catch (e) {}
-  const lang = opt.lang || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'), TX = { en: ['Touch to wake it', 'Press any key to wake it', 'Skip', 'Lantern of the', 'Drowned Canyon'], ar: ['المس لتوقظه', 'اضغط أي زر لتوقظه', 'تخطّ', 'فانوس', 'الوادي الغارق'] }[lang], touch = matchMedia('(pointer: coarse)').matches;
-  const I = { off, ctx: null, state: off ? 'off' : 'wait', ready: false, plan: [], ended: null }; const over = new Promise(r => { I.ended = r; }); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const lang = opt.lang || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'), TX = { en: ['Lantern of the', 'Drowned Canyon'], ar: ['فانوس', 'الوادي الغارق'] }[lang], touch = matchMedia('(pointer: coarse)').matches;
+  const I = { off, ctx: null, state: off ? 'off' : 'wait', ready: false, plan: [], ended: null }; const over = new Promise(r => { I.ended = r; }); let went; I.begun = off ? Promise.resolve() : new Promise(r => { went = r; }); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   // --- the thread that paints. In a worker with an OffscreenCanvas if there is one, or right here ---
   const size = () => { const d = Math.min(devicePixelRatio || 1, 1440 / Math.max(innerWidth, innerHeight), 2); return { w: Math.round(innerWidth * d), h: Math.round(innerHeight * d), dpr: d }; }, SRC = () => `${introScore};const INTRO_POSES=${JSON.stringify(INTRO_POSES)},END_POSES=${JSON.stringify(END_POSES)},END_T=${JSON.stringify(END_T)};${introState};${endState};${introPainter};`;
   function brush(cv, o, heard, last) {
@@ -78,41 +79,54 @@ const INTRO = (() => {
   I.again = (() => {
     let el = null, post = null, cv, say = [], src = null; const sizes = () => post && post('size', size());
     const M = { faces: 0, get on() { return !!el; },
-      make() { if (el) return; el = document.createElement('div'); el.id = 'load'; el.className = 'last'; el.style.visibility = 'hidden'; el.innerHTML = '<canvas id="face"></canvas><p id="wake"></p>' + '<p class="say" role="status"></p>'.repeat(3); document.body.appendChild(el); cv = el.firstChild; say = [...el.querySelectorAll('.say')]; M.faces = 0; post = brush(cv, { ...size(), calm, fine: !touch, small: q.has('small') }, (k, v) => { if (k === 'nogl') cv.remove(); else if (k === 'face') M.faces = v; }, true); addEventListener('resize', sizes); },
-      dark(wake, lines, poke) { M.make(); el.style.visibility = ''; el.children[el.children.length - 4].textContent = wake; M.lines = lines; el.addEventListener('pointerup', poke); },
-      ask() { el.classList.add('seen'); }, open(t) { el.classList.add('woken'); post('plan', [{ k: 'z', n: 0, o: 0, at: performance.timeOrigin + performance.now() - t * 1000 }]); },
+      make() { if (el) return; el = document.createElement('div'); el.id = 'load'; el.className = 'last'; el.style.visibility = 'hidden'; el.innerHTML = '<canvas id="face"></canvas>' + '<p class="say" role="status"></p>'.repeat(3); document.body.appendChild(el); cv = el.firstChild; say = [...el.querySelectorAll('.say')]; M.faces = 0; post = brush(cv, { ...size(), calm, fine: !touch, small: q.has('small') }, (k, v) => { if (k === 'nogl') cv.remove(); else if (k === 'face') M.faces = v; }, true); addEventListener('resize', sizes); },
+      dark(lines, poke) { M.make(); el.style.visibility = ''; M.lines = lines; el.addEventListener('pointerup', poke); },
+      rest() { el.classList.add('seen'); }, open(t) { el.classList.add('woken'); post('plan', [{ k: 'z', n: 0, o: 0, at: performance.timeOrigin + performance.now() - t * 1000 }]); },
       say(n) { say.forEach((p, i) => { if (i === n) p.textContent = M.lines[i]; p.classList.toggle('on', i === n); }); },
       // the last blow of the beat, s seconds from now
       blow(s, vol) { const c = I.ctx; if (!c || c.fake || c.state !== 'running' || !I.lastBlow) return false; const g = c.createGain(); g.gain.value = .95 * vol; g.connect(c.destination); src = c.createBufferSource(); src.buffer = I.lastBlow; src.connect(g); src.start(c.currentTime + Math.max(0, s - (c.outputLatency || c.baseLatency || 0)), 4 * S.T - .004); src.onended = () => g.disconnect(); g.gain.setTargetAtTime(0, c.currentTime + s + 3.2, .55); return true; },
       lift() { const e = el, p = post; removeEventListener('resize', sizes); el = post = null; e.classList.add('done'); setTimeout(() => { p('free'); e.remove(); }, 1300); } }; return M;
   })();
   I.fail = m => { box.className = 'failed'; $('loadmsg').textContent = m; I.state = 'failed'; if (I.kill) I.kill(); };
-  I.finish = () => { I.ready = true; I.readyAt = performance.now() / 1000; if (off) { box.remove(); return Promise.resolve(); } if (I.state === 'play') { aim(); offer(); if (I.hurry) I.skip(); } return over; }; if (off) { box.classList.add('off'); return I; }
+  I.finish = () => { I.ready = true; I.readyAt = performance.now() / 1000; if (off) { box.remove(); return Promise.resolve(); } if (I.state === 'play') aim(); return over; }; if (off) { box.classList.add('off'); return I; }
   const cv = $('face'); let post = () => {}, local = null; const heard = (k, v) => { if (k === 'end') end(); else if (k === 'nogl') { cv.remove(); I.blind = true; } else if (k === 'face') { I.faces = v; box.classList.add('seen'); } };
-  const name = async () => { try { await document.fonts.load(lang === 'ar' ? '90px "Reem Kufi"' : '90px Marcellus', TX[4]); } catch (e) {} const c = document.createElement('canvas'), ar = lang === 'ar'; c.width = 900; c.height = 330; const x = c.getContext('2d'); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = ar ? 'rtl' : 'ltr'; const F = s => s + 'px ' + (ar ? '"Reem Kufi"' : 'Marcellus') + ',Georgia,serif'; x.font = F(ar ? 84 : 62); x.fillText(TX[3], 450, ar ? 92 : 98); x.font = F(ar ? 124 : 100); x.fillText(TX[4], 450, ar ? 212 : 196); x.lineWidth = 5; x.beginPath(); for (const [X, Y, m] of [[40, 40, 1], [350, 40], [350, 28], [390, 28], [390, 16], [430, 16], [430, 5], [470, 5], [470, 16], [510, 16], [510, 28], [550, 28], [550, 40], [860, 40], [860, 290], [40, 290], [40, 38]]) m ? x.moveTo(X, Y) : x.lineTo(X, Y); x.stroke(); return createImageBitmap(c); };
+  const name = async () => { try { await document.fonts.load(lang === 'ar' ? '90px "Reem Kufi"' : '90px Marcellus', TX[1]); } catch (e) {} const c = document.createElement('canvas'), ar = lang === 'ar'; c.width = 900; c.height = 330; const x = c.getContext('2d'); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = ar ? 'rtl' : 'ltr'; const F = s => s + 'px ' + (ar ? '"Reem Kufi"' : 'Marcellus') + ',Georgia,serif'; x.font = F(ar ? 84 : 62); x.fillText(TX[0], 450, ar ? 92 : 98); x.font = F(ar ? 124 : 100); x.fillText(TX[1], 450, ar ? 212 : 196); x.lineWidth = 5; x.beginPath(); for (const [X, Y, m] of [[40, 40, 1], [350, 40], [350, 28], [390, 28], [390, 16], [430, 16], [430, 5], [470, 5], [470, 16], [510, 16], [510, 28], [550, 28], [550, 40], [860, 40], [860, 290], [40, 290], [40, 38]]) m ? x.moveTo(X, Y) : x.lineTo(X, Y); x.stroke(); return createImageBitmap(c); };
   name().then(b => { const o = { ...size(), name: b, calm, fine: !touch, small: q.has('small') }; if (q.has('hold')) { local = introPainter(cv, heard, q.get('hold') === 'end'); local.init(o); I.local = local; return; } post = brush(cv, o, heard); if (I.plan.length) post('plan', I.plan.map(p => ({ k: p.k, n: p.n, o: p.o, at: wall(p.t) }))); });
   I.kill = () => { post('free'); }; const onSize = () => post('size', size()); addEventListener('resize', onSize);
   // --- the thread that drums ---
   let beat = null; const got = new Promise(r => { const slow = () => setTimeout(() => r(introBeat(SR)), 60); try { const b = new Worker(URL.createObjectURL(new Blob([`${introScore};${introBeat};const B=introBeat(${SR});postMessage(B,Object.values(B).flat().map(x=>x.buffer));close();`], { type: 'text/javascript' }))); b.onmessage = e => r(e.data); b.onerror = slow; } catch (e) { slow(); } }).then(b => { beat = b; I.beat = true; });
-  // --- the first touch ---
-  $('wake').textContent = touch ? TX[0] : TX[1]; $('skip').textContent = TX[2]; let buf = {}, out, t0 = 0, clock = 0, timer = 0;
-  const wall = t => performance.timeOrigin + performance.now() + (t - I.ctx.currentTime + (I.ctx.outputLatency || I.ctx.baseLatency || 0)) * 1000;
-  function lay(k, at, o = 0) { const c = I.ctx, s = c.createBufferSource(); s.buffer = buf[k]; s.connect(out); s.start(at, o); const p = { k, t: at, o, s, n: lay.n = (lay.n || 0) + 1 }; I.plan.push(p); tell(); return p; }
+  // --- the clock: the page's own until there is sound, then the sound card's. The picture never notices the change ---
+  const AC = window.AudioContext || window.webkitAudioContext, page = () => performance.now() / 1000, late = () => real.outputLatency || real.baseLatency || 0; let real = null, live = false, shift = 0, own = 0, buf = {}, out = null, timer = 0, gone = 0;
+  try { real = AC ? new AC({ latencyHint: 'interactive' }) : null; } catch (e) {} I.ctx = real || { fake: true, state: 'none' };
+  I.now = () => live ? real.currentTime + shift : page() + own; const wall = t => performance.timeOrigin + performance.now() + (t - I.now() + (live ? late() : 0)) * 1000;
+  function voice(p) { if (p.s) { try { p.s.stop(); } catch (e) {} p.s = null; } if (!live) return; const b = buf[p.k], n = I.now() + .02, d = Math.max(0, n - p.t); if (p.o + d >= b.duration || p.x && p.x <= n) return; const s = p.s = real.createBufferSource(); s.buffer = b; s.connect(out); s.start(p.t + d - shift, p.o + d); if (p.x) s.stop(p.x - shift); }
+  const stop = (p, x) => { p.x = x; if (p.s) try { p.s.stop(x - shift); } catch (e) {} };
+  // sound has come: whatever is playing or laid ahead is heard from exactly where it is
+  function join() { if (live || !buf.a || real.state !== 'running' || I.state === 'over') return; shift = page() + own + late() - real.currentTime; live = true; const g = out.gain, t = real.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.linearRampToValueAtTime(.80 * (opt.vol === undefined ? .8 : opt.vol), t + .05); I.plan.forEach(voice); tell(); }
+  // and if the device takes it away again, the picture goes on without
+  function part() { own = I.now() - page(); live = false; I.plan.forEach(p => { if (p.s) voice(p); }); tell(); }
+  const free = () => { if (real && real.state !== 'running' && I.state !== 'over') real.resume().catch(() => {}); }; if (real) { real.onstatechange = () => { if (real.state === 'running') join(); }; free(); }
+  function lay(k, at, o = 0) { const p = { k, t: at, o, n: lay.n = (lay.n || 0) + 1 }; I.plan.push(p); voice(p); tell(); return p; }
   const tell = () => post('plan', I.plan.map(p => ({ k: p.k, n: p.n, o: p.o, at: wall(p.t) })));
   // twelve pieces (30 s) are always laid ahead, so a busy moment of the loading cannot break the beat. This is the loading screen: it plays once from start to end if the canyon is ready by then.
   // If not, the beat goes on, and the moment the canyon is ready everything stops dead, one last blow falls on the next beat, and the game is there
-  function aim() { const c = I.ctx, L = I.plan; if (!L.length || I.last) return; const now = c.currentTime, i = Math.max(0, L.filter(p => p.t <= now + .12).length - 1), cur = L[i]; if (I.ready && i >= 2) { const T = S.T, x = cur.t + (Math.ceil((now + .15 - cur.t) / T - .625) + .625) * T; for (const p of L.splice(0)) { if (p.t < x) { p.s.stop(x); L.push(p); } else p.s.stop(); } I.last = lay('c', x, 3.625 * T); } else if (I.ready && i >= 1) { for (const p of L.splice(i + 1)) p.s.stop(); I.last = lay('c', cur.t + S.bar); } else while (L.length < i + 13) { const e = L[L.length - 1]; let t = e.t + S.bar; while (t < now + .05) t += S.bar; lay(e.k === 'b' ? 'd' : 'b', t); } }
-  async function wake() {
-    if (I.state !== 'wait') return; I.state = 'woken'; box.classList.add('woken'); const AC = window.AudioContext || window.webkitAudioContext; try { I.ctx = new AC({ latencyHint: 'interactive' }); I.ctx.resume(); } catch (e) {} await got; const c = I.ctx; if (!c) { I.state = 'play'; I.mute(); return; }
-    for (const k in beat) { const b = c.createBuffer(2, beat[k][0].length, SR); beat[k].forEach((d, i) => b.copyToChannel(d, i)); buf[k] = b; } I.lastBlow = buf.c; out = I.out = c.createGain(); out.gain.value = .80 * (opt.vol === undefined ? .8 : opt.vol); out.connect(c.destination); await Promise.race([c.resume(), new Promise(r => setTimeout(r, 400))]); if (c.state !== 'running') { I.mute(); return; } I.state = 'play'; box.classList.add('play'); lay('a', c.currentTime + .12); lay('b', I.plan[0].t + S.bar); aim(); timer = setInterval(aim, 120); setTimeout(offer, 1450); }
-  // the way past it is offered as soon as there is something behind it
-  const offer = () => { if (I.ready && I.state === 'play' && I.ctx.currentTime - I.plan[0].t > 1.2) box.classList.add('skippable'); };
-  // no sound to be had: the same score, counted by the clock of the page
-  I.mute = () => { const z = performance.now() / 1000; I.ctx = { get currentTime() { return performance.now() / 1000 - z; }, createBufferSource: () => ({ connect() {}, start() {}, stop() {} }), fake: true, state: 'none' }; out = null; I.state = 'play'; box.classList.add('play'); lay('a', .1); lay('b', .1 + S.bar); aim(); timer = setInterval(aim, 120); setTimeout(offer, 1450); };
-  I.skip = () => { if (I.state !== 'play' || I.skipped) return; if (!I.ready) { I.hurry = true; return; } I.skipped = true; clearInterval(timer); if (out) { out.gain.setTargetAtTime(0, I.ctx.currentTime, .09); } end(); };
+  function aim() {
+    const L = I.plan; if (!L.length || I.state !== 'play') return; if (live && real.state !== 'running' && !document.hidden) { if (++gone > 8) part(); } else gone = 0; const now = I.now(), e = I.last; if (e) { if (now > e.t + 4 * S.T - e.o + 3.4) end(); return; }      // the painter says when it is over; if there is none, the clock does
+    const i = Math.max(0, L.filter(p => p.t <= now + .12).length - 1), cur = L[i];
+    if (I.ready && i >= 2) { const T = S.T, x = cur.t + (Math.ceil((now + .15 - cur.t) / T - .625) + .625) * T; for (const p of L.splice(0)) if (p.t < x) { stop(p, x); L.push(p); } else stop(p, 0); I.last = lay('c', x, 3.625 * T); } else if (I.ready && i >= 1) { for (const p of L.splice(i + 1)) stop(p, 0); I.last = lay('c', cur.t + S.bar); } else while (L.length < i + 13) { const e = L[L.length - 1]; let t = e.t + S.bar; while (t < now + .05) t += S.bar; lay(e.k === 'b' ? 'd' : 'b', t); }
+  }
+  // it begins by itself: the drums are ready, and the faces are painted, or have had their time
+  async function begin() {
+    await got; if (real) try { for (const k in beat) { const b = real.createBuffer(2, beat[k][0].length, SR); beat[k].forEach((d, i) => b.copyToChannel(d, i)); buf[k] = b; } I.lastBlow = buf.c; out = I.out = real.createGain(); out.connect(real.destination); } catch (e) { buf = {}; }
+    const t0 = page(); let seen = 0; await new Promise(r => { const f = () => { const t = page(); if (I.faces && !seen) seen = t; if (I.blind || seen && t - seen > 1.4 && (I.faces >= INTRO_POSES.length || t - seen > 3.6) || t - t0 > 12) r(); else setTimeout(f, 60); }; f(); });
+    if (I.state !== 'wait') return; I.state = 'play'; box.classList.add('woken'); join(); lay('a', I.now() + .12); lay('b', I.plan[0].t + S.bar); aim(); timer = setInterval(aim, 120); I.t0 = page(); went();
+  }
+  begin();
   function end() { if (I.state === 'over') return; I.state = 'over'; I.took = +(performance.now() / 1000 - I.readyAt).toFixed(2); clearInterval(timer); I.ended(); }
   // called when the world behind the curtain is ready to be seen
   I.lift = () => { box.classList.add('done'); removeEventListener('resize', onSize); setTimeout(() => { post('free'); box.remove(); }, 900); };
-  const key = e => { if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F1' || e.key === 'Tab' || e.repeat)) return; if (I.state === 'over' || I.state === 'failed') return; if (I.state !== 'over') { e.preventDefault && e.cancelable && e.preventDefault(); e.stopImmediatePropagation(); } if (I.state === 'wait') wake(); else if (I.state === 'play' && (e.type === 'keydown' || box.classList.contains('skippable') && e.target.closest && e.target.closest('#skip')) && I.ctx.currentTime - I.plan[0].t > 1.2) I.skip(); };
-  addEventListener('keydown', key, true); box.addEventListener('pointerup', key); const pads = () => { if (I.state === 'over') return; if (navigator.getGamepads) for (const p of navigator.getGamepads()) if (p && p.buttons.some(b => b.pressed)) { if (I.state === 'wait') wake(); else if (I.state === 'play' && !I.padHeld && p.buttons.some((b, i) => b.pressed && (i === 1 || i === 9))) I.skip(); I.padHeld = true; } else if (p) I.padHeld = false; setTimeout(pads, 80); }; pads(); return I;
+  // nothing here answers to a touch or a key, and none of them reaches the game behind; each is only asked for the sound
+  const key = e => { if (I.state === 'over' || I.state === 'failed') return; free(); if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || e.key === 'F1' || e.key === 'Tab') return; e.preventDefault(); e.stopImmediatePropagation(); };
+  for (const n of ['keydown', 'pointerup', 'touchend', 'click']) addEventListener(n, key, true); document.addEventListener('visibilitychange', () => { if (!real || I.state === 'over') return; if (document.hidden) { if (live) real.suspend(); } else real.resume().then(tell).catch(() => {}); });
+  return I;
 })();

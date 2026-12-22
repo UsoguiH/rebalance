@@ -11,13 +11,12 @@
   *{box-sizing:border-box}
   html,body{margin:0;height:100%;background:#0d1a22;overflow:hidden;color:#f2cfa0;font-family:Marcellus,"Reem Kufi","Geeza Pro","Noto Naskh Arabic","Segoe UI",Georgia,serif}
   canvas#view{position:fixed;inset:0;width:100%;height:100%;display:block;touch-action:none}
-  #load{position:fixed;inset:0;background:#000;z-index:9;cursor:pointer;transition:opacity .8s ease;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation} #load.off{display:none} #load.done{opacity:0;pointer-events:none}
+  #load{position:fixed;inset:0;background:#000;z-index:9;transition:opacity .8s ease;-webkit-tap-highlight-color:transparent;user-select:none;-webkit-user-select:none;touch-action:manipulation} #load.off{display:none} #load.done{opacity:0;pointer-events:none}
   #face{position:absolute;inset:0;width:100%;height:100%;opacity:0;transition:opacity 1.6s ease} #load.seen #face,#load.woken #face{opacity:1} #load.woken #face{transition-duration:.1s}
   #load h1{position:absolute;width:1px;height:1px;overflow:hidden;clip-path:inset(50%);margin:0}
-  #load p{position:absolute;inset-inline:0;margin:0;text-align:center;padding:0 24px} #wake{bottom:13%;font-size:clamp(19px,2.2vw,25px);color:#cdbb9a;opacity:0;transition:opacity .28s ease} #load.seen #wake{opacity:1;animation:wk 3.1s ease-in-out infinite} #load.woken #wake{opacity:0;animation:none} @keyframes wk{0%,100%{opacity:.82}46%{opacity:.40}50%{opacity:.95}54%{opacity:.48}}
-  #load.last{transition-duration:1.2s} #load.last.seen #face{transition-duration:1.6s} #load.last p.say{bottom:max(13%,60px);font-size:clamp(23px,3vw,34px);line-height:1.5;color:#ecdcc0;text-shadow:0 1px 3px #000,0 0 22px #000,0 0 34px #000;text-wrap:balance;opacity:0;transition:opacity .28s ease} #load.last p.say.on{opacity:1} #load.last:not(.seen) #wake{opacity:0;animation:none}
-  #loadmsg{display:none} #load.failed #loadmsg{display:block;top:42%;font-size:18px;line-height:1.5;color:#e9d1ab} #load.failed #face,#load.failed #wake,#load.failed #skip{display:none}
-  #skip{position:absolute;inset-inline-end:env(safe-area-inset-right);top:env(safe-area-inset-top);padding:18px 22px 22px;font-size:16px;color:#a09277;opacity:0;transition:opacity .28s ease} #load.skippable #skip{opacity:1}
+  #load p{position:absolute;inset-inline:0;margin:0;text-align:center;padding:0 24px}
+  #load.last{transition-duration:1.2s} #load.last.seen #face{transition-duration:1.6s} #load.last p.say{bottom:max(13%,60px);font-size:clamp(23px,3vw,34px);line-height:1.5;color:#ecdcc0;text-shadow:0 1px 3px #000,0 0 22px #000,0 0 34px #000;text-wrap:balance;opacity:0;transition:opacity .28s ease} #load.last p.say.on{opacity:1}
+  #loadmsg{display:none} #load.failed #loadmsg{display:block;top:42%;font-size:18px;line-height:1.5;color:#e9d1ab} #load.failed #face{display:none}
   #dbg{position:fixed;top:12px;right:12px;width:290px;max-height:calc(100% - 24px);overflow:auto;padding:14px 16px;z-index:4;display:none;
     background:rgba(13,26,34,.88);border:1px solid rgba(242,207,160,.25);font:13px/1.4 ui-sans-serif,system-ui,sans-serif;color:#e9d6b6}
   #dbg.on{display:block}
@@ -79,7 +78,7 @@
   #lamps{position:fixed;top:max(20px,env(safe-area-inset-top));inset-inline-start:max(18px,env(safe-area-inset-left));display:flex;gap:3px;z-index:2;opacity:0;transition:opacity .3s ease;pointer-events:none} #lamps.on{opacity:.9} #lamps svg{width:20px;height:20px;fill:none;stroke:#f2cfa0;stroke-width:1.4;stroke-opacity:.75;filter:drop-shadow(0 1px 3px rgba(13,26,34,.8))} #lamps .c{fill:#ffc857;stroke:none;opacity:0;transition:opacity .25s ease} #lamps .lit .c{opacity:1}
   @media (orientation:landscape) and (max-height:520px){.steps{margin:8px 0 4px} #ui .big{font-size:24px;padding:4px 0} #menu .mb{width:min(640px,100%)} #menu .line{min-height:44px} #menu h2{font-size:26px}}
   @media (max-width:460px){#menu .line{font-size:17px;gap:12px} .seg{gap:15px} #menu .line.wide{grid-template-columns:24px 1fr}}
-  @media (prefers-reduced-motion:reduce){#hint .mv,#wake,#hint2 .b{animation:none}}
+  @media (prefers-reduced-motion:reduce){#hint .mv,#hint2 .b{animation:none}}
 </style>
 <script type="importmap">
 {"imports":{
@@ -90,12 +89,12 @@
 </head>
 <body>
 <canvas id="view"></canvas>
-<div id="load" role="status" aria-live="polite"><canvas id="face" aria-hidden="true"></canvas><h1>Lantern of the Drowned Canyon</h1><p id="wake"></p><p id="loadmsg"></p>
-  <span id="skip"></span></div>
+<div id="load" role="status" aria-live="polite"><canvas id="face" aria-hidden="true"></canvas><h1>Lantern of the Drowned Canyon</h1><p id="loadmsg"></p></div>
 <script>
 // =====================================================================
 // 0. THE FIRST THING YOU SEE. It starts before anything else has arrived and needs nothing but itself.
-//    A touch wakes it (no browser gives sound before that). The picture is painted on a thread of its own, so the loading cannot make it stumble:
+//    It begins by itself. Where the browser gives sound only after a touch, it begins without, and the sound falls in on the beat at the first touch, wherever that is.
+//    The picture is painted on a thread of its own, so the loading cannot make it stumble:
 //    where it stumbles, it was told to.
 // =====================================================================
 // THE BEAT. Written for this place: a skin drum driven too hard, bronze plates, a saw bass that growls in D, a bell that will not stop ringing.
@@ -219,8 +218,9 @@ void main(){
   c/=float(N); nm/=float(N); c*=1.+uLight.w*vec3(1.0,.96,.88)*2.2; c+=uLight.w*uLight.w*vec3(.05,.048,.043); c=mix(c,vec3(.90,.80,.60)*(.55+.45*uLight.x+uLight.w),nm*uName.x);
   float g=h(fc*.71+7.)-.5, sc=.96+.04*sin(fc.y*1.9), dirt=smoothstep(.9988,1.,h(floor(fc/3.)))*.35; c=c*(1.+g*uName.w*.55)*sc+g*uName.w*.012+dirt*uLight.x*.25;
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
-  float in0=mix(smoothstep(-.7,.7,gable(p+vec2(uOff.x*uPic.w*-.0,0.),uPic.zw)),1.,uName.z); vec2 q=(fc/uRes-.5)*2.; in0*=mix(1.,1.-.75*smoothstep(.45,1.5,length(q)),uName.z);
-  o=vec4(pow(clamp(c,0.,1.),vec3(.4545))*in0,1.); }`); face = prog(`#version 300 es
+  // the opening has an edge only while light falls through it; otherwise the picture sinks into the dark, and the grain of the film lies over everything
+  float fl=clamp(uLight.w*2.5,0.,1.), in0=mix(smoothstep(-.7,mix(uPic.w*.34,.7,fl),gable(p,uPic.zw)),1.,uName.z); vec2 q=(fc/uRes-.5)*2.; in0*=mix(1.,1.-.75*smoothstep(.45,1.5,length(q)),uName.z);
+  vec3 dust=max(vec3(0.),vec3(g*uName.w*.012)); dust=dust*(2.51*dust+.03)/(dust*(2.43*dust+.59)+.14); o=vec4(pow(clamp(mix(dust,c,in0),0.,1.),vec3(.4545)),1.); }`); face = prog(`#version 300 es
 precision highp float; precision highp int;
 // THE DROWNED ONE. A cracked clay face in black water, a fire still burning in its skull. Marched once per pose into a picture.
 layout(location=0) out vec4 o0;      // the lit face (square root) and, in alpha, the fire
@@ -330,8 +330,8 @@ void main(){
 }
 const INTRO = (() => {
   const q = new URLSearchParams(location.search), box = document.getElementById('load'), $ = i => document.getElementById(i), off = q.has('still') || q.has('nointro'), SR = 44100, S = introScore(), calm = matchMedia('(prefers-reduced-motion:reduce)').matches; let opt = {}; try { opt = JSON.parse(localStorage.getItem('lantern') || '{}'); } catch (e) {}
-  const lang = opt.lang || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'), TX = { en: ['Touch to wake it', 'Press any key to wake it', 'Skip', 'Lantern of the', 'Drowned Canyon'], ar: ['المس لتوقظه', 'اضغط أي زر لتوقظه', 'تخطّ', 'فانوس', 'الوادي الغارق'] }[lang], touch = matchMedia('(pointer: coarse)').matches;
-  const I = { off, ctx: null, state: off ? 'off' : 'wait', ready: false, plan: [], ended: null }; const over = new Promise(r => { I.ended = r; }); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
+  const lang = opt.lang || ((navigator.language || '').toLowerCase().startsWith('ar') ? 'ar' : 'en'), TX = { en: ['Lantern of the', 'Drowned Canyon'], ar: ['فانوس', 'الوادي الغارق'] }[lang], touch = matchMedia('(pointer: coarse)').matches;
+  const I = { off, ctx: null, state: off ? 'off' : 'wait', ready: false, plan: [], ended: null }; const over = new Promise(r => { I.ended = r; }); let went; I.begun = off ? Promise.resolve() : new Promise(r => { went = r; }); document.documentElement.lang = lang; document.documentElement.dir = lang === 'ar' ? 'rtl' : 'ltr';
   // --- the thread that paints. In a worker with an OffscreenCanvas if there is one, or right here ---
   const size = () => { const d = Math.min(devicePixelRatio || 1, 1440 / Math.max(innerWidth, innerHeight), 2); return { w: Math.round(innerWidth * d), h: Math.round(innerHeight * d), dpr: d }; }, SRC = () => `${introScore};const INTRO_POSES=${JSON.stringify(INTRO_POSES)},END_POSES=${JSON.stringify(END_POSES)},END_T=${JSON.stringify(END_T)};${introState};${endState};${introPainter};`;
   function brush(cv, o, heard, last) {
@@ -342,43 +342,56 @@ const INTRO = (() => {
   I.again = (() => {
     let el = null, post = null, cv, say = [], src = null; const sizes = () => post && post('size', size());
     const M = { faces: 0, get on() { return !!el; },
-      make() { if (el) return; el = document.createElement('div'); el.id = 'load'; el.className = 'last'; el.style.visibility = 'hidden'; el.innerHTML = '<canvas id="face"></canvas><p id="wake"></p>' + '<p class="say" role="status"></p>'.repeat(3); document.body.appendChild(el); cv = el.firstChild; say = [...el.querySelectorAll('.say')]; M.faces = 0; post = brush(cv, { ...size(), calm, fine: !touch, small: q.has('small') }, (k, v) => { if (k === 'nogl') cv.remove(); else if (k === 'face') M.faces = v; }, true); addEventListener('resize', sizes); },
-      dark(wake, lines, poke) { M.make(); el.style.visibility = ''; el.children[el.children.length - 4].textContent = wake; M.lines = lines; el.addEventListener('pointerup', poke); },
-      ask() { el.classList.add('seen'); }, open(t) { el.classList.add('woken'); post('plan', [{ k: 'z', n: 0, o: 0, at: performance.timeOrigin + performance.now() - t * 1000 }]); },
+      make() { if (el) return; el = document.createElement('div'); el.id = 'load'; el.className = 'last'; el.style.visibility = 'hidden'; el.innerHTML = '<canvas id="face"></canvas>' + '<p class="say" role="status"></p>'.repeat(3); document.body.appendChild(el); cv = el.firstChild; say = [...el.querySelectorAll('.say')]; M.faces = 0; post = brush(cv, { ...size(), calm, fine: !touch, small: q.has('small') }, (k, v) => { if (k === 'nogl') cv.remove(); else if (k === 'face') M.faces = v; }, true); addEventListener('resize', sizes); },
+      dark(lines, poke) { M.make(); el.style.visibility = ''; M.lines = lines; el.addEventListener('pointerup', poke); },
+      rest() { el.classList.add('seen'); }, open(t) { el.classList.add('woken'); post('plan', [{ k: 'z', n: 0, o: 0, at: performance.timeOrigin + performance.now() - t * 1000 }]); },
       say(n) { say.forEach((p, i) => { if (i === n) p.textContent = M.lines[i]; p.classList.toggle('on', i === n); }); },
       // the last blow of the beat, s seconds from now
       blow(s, vol) { const c = I.ctx; if (!c || c.fake || c.state !== 'running' || !I.lastBlow) return false; const g = c.createGain(); g.gain.value = .95 * vol; g.connect(c.destination); src = c.createBufferSource(); src.buffer = I.lastBlow; src.connect(g); src.start(c.currentTime + Math.max(0, s - (c.outputLatency || c.baseLatency || 0)), 4 * S.T - .004); src.onended = () => g.disconnect(); g.gain.setTargetAtTime(0, c.currentTime + s + 3.2, .55); return true; },
       lift() { const e = el, p = post; removeEventListener('resize', sizes); el = post = null; e.classList.add('done'); setTimeout(() => { p('free'); e.remove(); }, 1300); } }; return M;
   })();
   I.fail = m => { box.className = 'failed'; $('loadmsg').textContent = m; I.state = 'failed'; if (I.kill) I.kill(); };
-  I.finish = () => { I.ready = true; I.readyAt = performance.now() / 1000; if (off) { box.remove(); return Promise.resolve(); } if (I.state === 'play') { aim(); offer(); if (I.hurry) I.skip(); } return over; }; if (off) { box.classList.add('off'); return I; }
+  I.finish = () => { I.ready = true; I.readyAt = performance.now() / 1000; if (off) { box.remove(); return Promise.resolve(); } if (I.state === 'play') aim(); return over; }; if (off) { box.classList.add('off'); return I; }
   const cv = $('face'); let post = () => {}, local = null; const heard = (k, v) => { if (k === 'end') end(); else if (k === 'nogl') { cv.remove(); I.blind = true; } else if (k === 'face') { I.faces = v; box.classList.add('seen'); } };
-  const name = async () => { try { await document.fonts.load(lang === 'ar' ? '90px "Reem Kufi"' : '90px Marcellus', TX[4]); } catch (e) {} const c = document.createElement('canvas'), ar = lang === 'ar'; c.width = 900; c.height = 330; const x = c.getContext('2d'); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = ar ? 'rtl' : 'ltr'; const F = s => s + 'px ' + (ar ? '"Reem Kufi"' : 'Marcellus') + ',Georgia,serif'; x.font = F(ar ? 84 : 62); x.fillText(TX[3], 450, ar ? 92 : 98); x.font = F(ar ? 124 : 100); x.fillText(TX[4], 450, ar ? 212 : 196); x.lineWidth = 5; x.beginPath(); for (const [X, Y, m] of [[40, 40, 1], [350, 40], [350, 28], [390, 28], [390, 16], [430, 16], [430, 5], [470, 5], [470, 16], [510, 16], [510, 28], [550, 28], [550, 40], [860, 40], [860, 290], [40, 290], [40, 38]]) m ? x.moveTo(X, Y) : x.lineTo(X, Y); x.stroke(); return createImageBitmap(c); };
+  const name = async () => { try { await document.fonts.load(lang === 'ar' ? '90px "Reem Kufi"' : '90px Marcellus', TX[1]); } catch (e) {} const c = document.createElement('canvas'), ar = lang === 'ar'; c.width = 900; c.height = 330; const x = c.getContext('2d'); x.fillStyle = x.strokeStyle = '#fff'; x.textAlign = 'center'; x.textBaseline = 'middle'; x.direction = ar ? 'rtl' : 'ltr'; const F = s => s + 'px ' + (ar ? '"Reem Kufi"' : 'Marcellus') + ',Georgia,serif'; x.font = F(ar ? 84 : 62); x.fillText(TX[0], 450, ar ? 92 : 98); x.font = F(ar ? 124 : 100); x.fillText(TX[1], 450, ar ? 212 : 196); x.lineWidth = 5; x.beginPath(); for (const [X, Y, m] of [[40, 40, 1], [350, 40], [350, 28], [390, 28], [390, 16], [430, 16], [430, 5], [470, 5], [470, 16], [510, 16], [510, 28], [550, 28], [550, 40], [860, 40], [860, 290], [40, 290], [40, 38]]) m ? x.moveTo(X, Y) : x.lineTo(X, Y); x.stroke(); return createImageBitmap(c); };
   name().then(b => { const o = { ...size(), name: b, calm, fine: !touch, small: q.has('small') }; if (q.has('hold')) { local = introPainter(cv, heard, q.get('hold') === 'end'); local.init(o); I.local = local; return; } post = brush(cv, o, heard); if (I.plan.length) post('plan', I.plan.map(p => ({ k: p.k, n: p.n, o: p.o, at: wall(p.t) }))); });
   I.kill = () => { post('free'); }; const onSize = () => post('size', size()); addEventListener('resize', onSize);
   // --- the thread that drums ---
   let beat = null; const got = new Promise(r => { const slow = () => setTimeout(() => r(introBeat(SR)), 60); try { const b = new Worker(URL.createObjectURL(new Blob([`${introScore};${introBeat};const B=introBeat(${SR});postMessage(B,Object.values(B).flat().map(x=>x.buffer));close();`], { type: 'text/javascript' }))); b.onmessage = e => r(e.data); b.onerror = slow; } catch (e) { slow(); } }).then(b => { beat = b; I.beat = true; });
-  // --- the first touch ---
-  $('wake').textContent = touch ? TX[0] : TX[1]; $('skip').textContent = TX[2]; let buf = {}, out, t0 = 0, clock = 0, timer = 0;
-  const wall = t => performance.timeOrigin + performance.now() + (t - I.ctx.currentTime + (I.ctx.outputLatency || I.ctx.baseLatency || 0)) * 1000;
-  function lay(k, at, o = 0) { const c = I.ctx, s = c.createBufferSource(); s.buffer = buf[k]; s.connect(out); s.start(at, o); const p = { k, t: at, o, s, n: lay.n = (lay.n || 0) + 1 }; I.plan.push(p); tell(); return p; }
+  // --- the clock: the page's own until there is sound, then the sound card's. The picture never notices the change ---
+  const AC = window.AudioContext || window.webkitAudioContext, page = () => performance.now() / 1000, late = () => real.outputLatency || real.baseLatency || 0; let real = null, live = false, shift = 0, own = 0, buf = {}, out = null, timer = 0, gone = 0;
+  try { real = AC ? new AC({ latencyHint: 'interactive' }) : null; } catch (e) {} I.ctx = real || { fake: true, state: 'none' };
+  I.now = () => live ? real.currentTime + shift : page() + own; const wall = t => performance.timeOrigin + performance.now() + (t - I.now() + (live ? late() : 0)) * 1000;
+  function voice(p) { if (p.s) { try { p.s.stop(); } catch (e) {} p.s = null; } if (!live) return; const b = buf[p.k], n = I.now() + .02, d = Math.max(0, n - p.t); if (p.o + d >= b.duration || p.x && p.x <= n) return; const s = p.s = real.createBufferSource(); s.buffer = b; s.connect(out); s.start(p.t + d - shift, p.o + d); if (p.x) s.stop(p.x - shift); }
+  const stop = (p, x) => { p.x = x; if (p.s) try { p.s.stop(x - shift); } catch (e) {} };
+  // sound has come: whatever is playing or laid ahead is heard from exactly where it is
+  function join() { if (live || !buf.a || real.state !== 'running' || I.state === 'over') return; shift = page() + own + late() - real.currentTime; live = true; const g = out.gain, t = real.currentTime; g.cancelScheduledValues(t); g.setValueAtTime(0, t); g.linearRampToValueAtTime(.80 * (opt.vol === undefined ? .8 : opt.vol), t + .05); I.plan.forEach(voice); tell(); }
+  // and if the device takes it away again, the picture goes on without
+  function part() { own = I.now() - page(); live = false; I.plan.forEach(p => { if (p.s) voice(p); }); tell(); }
+  const free = () => { if (real && real.state !== 'running' && I.state !== 'over') real.resume().catch(() => {}); }; if (real) { real.onstatechange = () => { if (real.state === 'running') join(); }; free(); }
+  function lay(k, at, o = 0) { const p = { k, t: at, o, n: lay.n = (lay.n || 0) + 1 }; I.plan.push(p); voice(p); tell(); return p; }
   const tell = () => post('plan', I.plan.map(p => ({ k: p.k, n: p.n, o: p.o, at: wall(p.t) })));
   // twelve pieces (30 s) are always laid ahead, so a busy moment of the loading cannot break the beat. This is the loading screen: it plays once from start to end if the canyon is ready by then.
   // If not, the beat goes on, and the moment the canyon is ready everything stops dead, one last blow falls on the next beat, and the game is there
-  function aim() { const c = I.ctx, L = I.plan; if (!L.length || I.last) return; const now = c.currentTime, i = Math.max(0, L.filter(p => p.t <= now + .12).length - 1), cur = L[i]; if (I.ready && i >= 2) { const T = S.T, x = cur.t + (Math.ceil((now + .15 - cur.t) / T - .625) + .625) * T; for (const p of L.splice(0)) { if (p.t < x) { p.s.stop(x); L.push(p); } else p.s.stop(); } I.last = lay('c', x, 3.625 * T); } else if (I.ready && i >= 1) { for (const p of L.splice(i + 1)) p.s.stop(); I.last = lay('c', cur.t + S.bar); } else while (L.length < i + 13) { const e = L[L.length - 1]; let t = e.t + S.bar; while (t < now + .05) t += S.bar; lay(e.k === 'b' ? 'd' : 'b', t); } }
-  async function wake() {
-    if (I.state !== 'wait') return; I.state = 'woken'; box.classList.add('woken'); const AC = window.AudioContext || window.webkitAudioContext; try { I.ctx = new AC({ latencyHint: 'interactive' }); I.ctx.resume(); } catch (e) {} await got; const c = I.ctx; if (!c) { I.state = 'play'; I.mute(); return; }
-    for (const k in beat) { const b = c.createBuffer(2, beat[k][0].length, SR); beat[k].forEach((d, i) => b.copyToChannel(d, i)); buf[k] = b; } I.lastBlow = buf.c; out = I.out = c.createGain(); out.gain.value = .80 * (opt.vol === undefined ? .8 : opt.vol); out.connect(c.destination); await Promise.race([c.resume(), new Promise(r => setTimeout(r, 400))]); if (c.state !== 'running') { I.mute(); return; } I.state = 'play'; box.classList.add('play'); lay('a', c.currentTime + .12); lay('b', I.plan[0].t + S.bar); aim(); timer = setInterval(aim, 120); setTimeout(offer, 1450); }
-  // the way past it is offered as soon as there is something behind it
-  const offer = () => { if (I.ready && I.state === 'play' && I.ctx.currentTime - I.plan[0].t > 1.2) box.classList.add('skippable'); };
-  // no sound to be had: the same score, counted by the clock of the page
-  I.mute = () => { const z = performance.now() / 1000; I.ctx = { get currentTime() { return performance.now() / 1000 - z; }, createBufferSource: () => ({ connect() {}, start() {}, stop() {} }), fake: true, state: 'none' }; out = null; I.state = 'play'; box.classList.add('play'); lay('a', .1); lay('b', .1 + S.bar); aim(); timer = setInterval(aim, 120); setTimeout(offer, 1450); };
-  I.skip = () => { if (I.state !== 'play' || I.skipped) return; if (!I.ready) { I.hurry = true; return; } I.skipped = true; clearInterval(timer); if (out) { out.gain.setTargetAtTime(0, I.ctx.currentTime, .09); } end(); };
+  function aim() {
+    const L = I.plan; if (!L.length || I.state !== 'play') return; if (live && real.state !== 'running' && !document.hidden) { if (++gone > 8) part(); } else gone = 0; const now = I.now(), e = I.last; if (e) { if (now > e.t + 4 * S.T - e.o + 3.4) end(); return; }      // the painter says when it is over; if there is none, the clock does
+    const i = Math.max(0, L.filter(p => p.t <= now + .12).length - 1), cur = L[i];
+    if (I.ready && i >= 2) { const T = S.T, x = cur.t + (Math.ceil((now + .15 - cur.t) / T - .625) + .625) * T; for (const p of L.splice(0)) if (p.t < x) { stop(p, x); L.push(p); } else stop(p, 0); I.last = lay('c', x, 3.625 * T); } else if (I.ready && i >= 1) { for (const p of L.splice(i + 1)) stop(p, 0); I.last = lay('c', cur.t + S.bar); } else while (L.length < i + 13) { const e = L[L.length - 1]; let t = e.t + S.bar; while (t < now + .05) t += S.bar; lay(e.k === 'b' ? 'd' : 'b', t); }
+  }
+  // it begins by itself: the drums are ready, and the faces are painted, or have had their time
+  async function begin() {
+    await got; if (real) try { for (const k in beat) { const b = real.createBuffer(2, beat[k][0].length, SR); beat[k].forEach((d, i) => b.copyToChannel(d, i)); buf[k] = b; } I.lastBlow = buf.c; out = I.out = real.createGain(); out.connect(real.destination); } catch (e) { buf = {}; }
+    const t0 = page(); let seen = 0; await new Promise(r => { const f = () => { const t = page(); if (I.faces && !seen) seen = t; if (I.blind || seen && t - seen > 1.4 && (I.faces >= INTRO_POSES.length || t - seen > 3.6) || t - t0 > 12) r(); else setTimeout(f, 60); }; f(); });
+    if (I.state !== 'wait') return; I.state = 'play'; box.classList.add('woken'); join(); lay('a', I.now() + .12); lay('b', I.plan[0].t + S.bar); aim(); timer = setInterval(aim, 120); I.t0 = page(); went();
+  }
+  begin();
   function end() { if (I.state === 'over') return; I.state = 'over'; I.took = +(performance.now() / 1000 - I.readyAt).toFixed(2); clearInterval(timer); I.ended(); }
   // called when the world behind the curtain is ready to be seen
   I.lift = () => { box.classList.add('done'); removeEventListener('resize', onSize); setTimeout(() => { post('free'); box.remove(); }, 900); };
-  const key = e => { if (e.type === 'keydown' && (e.ctrlKey || e.metaKey || e.altKey || e.key === 'F1' || e.key === 'Tab' || e.repeat)) return; if (I.state === 'over' || I.state === 'failed') return; if (I.state !== 'over') { e.preventDefault && e.cancelable && e.preventDefault(); e.stopImmediatePropagation(); } if (I.state === 'wait') wake(); else if (I.state === 'play' && (e.type === 'keydown' || box.classList.contains('skippable') && e.target.closest && e.target.closest('#skip')) && I.ctx.currentTime - I.plan[0].t > 1.2) I.skip(); };
-  addEventListener('keydown', key, true); box.addEventListener('pointerup', key); const pads = () => { if (I.state === 'over') return; if (navigator.getGamepads) for (const p of navigator.getGamepads()) if (p && p.buttons.some(b => b.pressed)) { if (I.state === 'wait') wake(); else if (I.state === 'play' && !I.padHeld && p.buttons.some((b, i) => b.pressed && (i === 1 || i === 9))) I.skip(); I.padHeld = true; } else if (p) I.padHeld = false; setTimeout(pads, 80); }; pads(); return I;
+  // nothing here answers to a touch or a key, and none of them reaches the game behind; each is only asked for the sound
+  const key = e => { if (I.state === 'over' || I.state === 'failed') return; free(); if (e.type !== 'keydown' || e.ctrlKey || e.metaKey || e.altKey || e.key === 'F1' || e.key === 'Tab') return; e.preventDefault(); e.stopImmediatePropagation(); };
+  for (const n of ['keydown', 'pointerup', 'touchend', 'click']) addEventListener(n, key, true); document.addEventListener('visibilitychange', () => { if (!real || I.state === 'over') return; if (document.hidden) { if (live) real.suspend(); } else real.resume().then(tell).catch(() => {}); });
+  return I;
 })();
 </script>
 <div id="hint" aria-hidden="true"></div>
@@ -3681,8 +3694,8 @@ class Keeper {
 // 11n. INTERFACE: a title that is the place itself, a pause menu, two languages, line icons cut like the gate
 // =====================================================================
 const STR = {
-  en: { title: 'Lantern of the Drowned Canyon', begin: 'Begin', paused: 'Paused', resume: 'Resume', options: 'Options', back: 'Back', graphics: 'Graphics', high: 'High', medium: 'Medium', low: 'Low', volume: 'Volume', controls: 'Controls', shake: 'Camera shake', lamp: 'Light indicator', on: 'On', off: 'Off', language: 'Language', move: 'Move', attack: 'Strike', roll: 'Roll', dash: 'Ember Dash', steps: 'Show the way', pause: 'Pause', slow: 'Walk slowly', stick: 'Left stick', drag: 'Drag anywhere', click: 'Click', space: 'Space', shift: 'Shift', enter: 'Enter', wait: 'The next place is being carved', light: 'Light', kindle: 'Strike a fire bowl. Its shield will break.', heart: 'Strike its heart!', wake: 'Touch to wake it', wakeKey: 'Press any key to wake it', end1: 'The Gatekeeper was never keeping you in.', end2: 'It was keeping this asleep.', end3: 'And you lit its way.' },
-  ar: { title: 'فانوس الوادي الغارق', begin: 'ابدأ', paused: 'توقّف مؤقت', resume: 'تابع اللعب', options: 'الإعدادات', back: 'رجوع', graphics: 'جودة الرسوم', high: 'عالية', medium: 'متوسطة', low: 'منخفضة', volume: 'مستوى الصوت', controls: 'التحكّم', shake: 'اهتزاز الكاميرا', lamp: 'مؤشّر الضوء', on: 'مفعّل', off: 'متوقّف', language: 'اللغة', move: 'تحرّك', attack: 'اضرب', roll: 'تدحرج', dash: 'اندفاعة الجمر', steps: 'دلّني على الطريق', pause: 'إيقاف مؤقت', slow: 'امشِ ببطء', stick: 'العصا اليسرى', drag: 'اسحب في أي مكان', click: 'نقرة', space: 'المسافة', shift: 'Shift', enter: 'Enter', wait: 'يُنحت المكان التالي', light: 'الضوء', kindle: 'اضرب موقد النار ليشتعل… وينكسر درعه', heart: 'اضرب قلبه الآن!', wake: 'المس لتوقظه', wakeKey: 'اضغط أي زر لتوقظه', end1: 'لم يكن الحارس يحبسك.', end2: 'كان يحرس نوم هذا.', end3: 'وأنت أشعلت له الطريق.',
+  en: { title: 'Lantern of the Drowned Canyon', begin: 'Begin', paused: 'Paused', resume: 'Resume', options: 'Options', back: 'Back', graphics: 'Graphics', high: 'High', medium: 'Medium', low: 'Low', volume: 'Volume', controls: 'Controls', shake: 'Camera shake', lamp: 'Light indicator', on: 'On', off: 'Off', language: 'Language', move: 'Move', attack: 'Strike', roll: 'Roll', dash: 'Ember Dash', steps: 'Show the way', pause: 'Pause', slow: 'Walk slowly', stick: 'Left stick', drag: 'Drag anywhere', click: 'Click', space: 'Space', shift: 'Shift', enter: 'Enter', wait: 'The next place is being carved', light: 'Light', kindle: 'Strike a fire bowl. Its shield will break.', heart: 'Strike its heart!', end1: 'The Gatekeeper was never keeping you in.', end2: 'It was keeping this asleep.', end3: 'And you lit its way.' },
+  ar: { title: 'فانوس الوادي الغارق', begin: 'ابدأ', paused: 'توقّف مؤقت', resume: 'تابع اللعب', options: 'الإعدادات', back: 'رجوع', graphics: 'جودة الرسوم', high: 'عالية', medium: 'متوسطة', low: 'منخفضة', volume: 'مستوى الصوت', controls: 'التحكّم', shake: 'اهتزاز الكاميرا', lamp: 'مؤشّر الضوء', on: 'مفعّل', off: 'متوقّف', language: 'اللغة', move: 'تحرّك', attack: 'اضرب', roll: 'تدحرج', dash: 'اندفاعة الجمر', steps: 'دلّني على الطريق', pause: 'إيقاف مؤقت', slow: 'امشِ ببطء', stick: 'العصا اليسرى', drag: 'اسحب في أي مكان', click: 'نقرة', space: 'المسافة', shift: 'Shift', enter: 'Enter', wait: 'يُنحت المكان التالي', light: 'الضوء', kindle: 'اضرب موقد النار ليشتعل… وينكسر درعه', heart: 'اضرب قلبه الآن!', end1: 'لم يكن الحارس يحبسك.', end2: 'كان يحرس نوم هذا.', end3: 'وأنت أشعلت له الطريق.',
     'Opening the canyon': 'نفتح الوادي', 'Mixing pigments': 'نمزج الأصباغ', 'Cutting stone': 'ننحت الحجر', 'Stacking the canyon': 'نرصّ طبقات الوادي', 'Letting the light settle': 'ندع الضوء يستقرّ', 'Planting reeds': 'نزرع القصب', 'Lighting the lantern': 'نوقد الفانوس' },
 };
 // every icon is built from the crow-step, the disc and the pillar of the gate
@@ -3758,17 +3771,17 @@ class UI {
     if (this.part) this.ending();
   }
   // --- THE END. The gate goes black, and the first screen of the game is there again, as if nothing had been played ------------------
-  // act: gate (the keeper leads) > black > ask (it waits to be touched, like the first time) > open (it is awake) > gone (the menu of the night)
+  // act: gate (the keeper leads) > black > again (it sleeps there, like the first time) > open (it wakes by itself) > gone (the menu of the night)
   end() { if (this.state !== 'play') return; this.state = 'end'; this.act_('gate'); input.drop(); INTRO.again.make(); }
   act_(a) { this.part = a; this.at0 = performance.now(); this.beat = -1; }
-  black() { if (this.part !== 'gate') return; this.over = true; INTRO.again.dark(this.s(input.device === 'touch' ? 'wake' : 'wakeKey'), [1, 2, 3].map(i => this.s('end' + i)), () => { input.device = 'touch'; this.poke(); }); this.act_('black'); }
+  black() { if (this.part !== 'gate') return; this.over = true; INTRO.again.dark([1, 2, 3].map(i => this.s('end' + i)), () => { input.device = 'touch'; this.poke(); }); this.act_('black'); }
   poke() {
-    sound.start(); const t = (performance.now() - this.at0) / 1000; if (this.part === 'ask' && t > .5) { INTRO.again.open(0); this.act_('open'); this.line = -1; sound.play('stone', .5, .5, 0); }
+    sound.start(); const t = (performance.now() - this.at0) / 1000; if (this.part === 'again' && t > .5) { INTRO.again.open(0); this.act_('open'); this.line = -1; sound.play('stone', .5, .5, 0); }
     // a touch turns to the next line, but never past the last one
     else if (this.part === 'open' && this.line >= 0 && this.line < 2 && t - END_T.said[this.line] > 1.3) { const to = END_T.said[this.line + 1] - .05; this.at0 = performance.now() - to * 1000; INTRO.again.open(to); this.beat = Math.floor((to - 1.4) / .6); }
   }
   ending() {
-    const t = (performance.now() - this.at0) / 1000, L = INTRO.again, E = END_T; if (this.part === 'black') { if (t > 1.7) { L.ask(); this.act_('ask'); } } else if (this.part === 'ask') { if (t > 13) this.poke(); }
+    const t = (performance.now() - this.at0) / 1000, L = INTRO.again, E = END_T; if (this.part === 'black') { if (t > 1.7) { L.rest(); this.act_('again'); } } else if (this.part === 'again') { if (t > 3.4) this.poke(); }
     else if (this.part === 'open') {
       let n = -1; if (t < E.dark - .35) for (const x of E.said) if (t >= x) n++; if (n !== this.line) { this.line = n; L.say(n); }
       // a heart, two beats at a time
@@ -4280,7 +4293,7 @@ function makeLamps(max = 128) {
       gl_FragColor=vec4(c,sat(a)); }` });
   const o = new THREE.Mesh(g, m); o.renderOrder = 6; o.frustumCulled = false; o.a = a; o.b = b; o.max = max; return o;
 }
-const INST_GEO = { frond: i => frond(i + 1), grass: i => blades(i + 1, { n: 30, h: .6, spread: .13, w: .010, bend: .75 }), reed: i => blades(i + 7, { n: 13, h: 1.15, spread: .15, w: .015, bend: .28 }), lily: i => lily(i + 1), pebble: i => boulder(1, i + 60, { det: 3, flat: .62 }) };
+const INST_GEO = { frond: i => frond(i + 1), grass: i => blades(i + 1, { n: 30, h: .6, spread: .13, w: .010, bend: .75 }), reed: i => blades(i + 7, { n: 13, h: 1.15, spread: .15, w: .015, bend: .28 }), lily: i => lily(i + 1), pebble: i => boulder(1, i + 60, { det: 3, flat: .62 }), pebbleLow: i => boulder(1, i + 60, { det: 2, flat: .62 }) };
 const instGeo = {}, SHADE_MAT = new THREE.MeshBasicMaterial({ side: THREE.DoubleSide }); SHADE_MAT.userData.depth = SHADE_MAT.userData.dist = new THREE.ShaderMaterial({ side: THREE.DoubleSide, vertexShader: 'void main(){ gl_Position=projectionMatrix*viewMatrix*vec4(position,1.); }', fragmentShader: 'void main(){ gl_FragColor=vec4(gl_FragCoord.z,0.,0.,1.); }' });
 class World {
   constructor(renderer) { this.r = renderer; this.z = {}; this.ground = new Ground(); this.at = 'A'; this.from = copyLook(LOOK); this.t = 1; this.flames = []; this.lampO = makeLamps(); this.lit = { B: false, C: false, D: false }; this.home = null; this.shore = ''; this.waters = {}; this.doors = []; this.wait = 0; this.hush = 0; this.seq = null; this.ev = []; U.uLampCol.value.copy(lin(CONFIG.lamps.color)).multiplyScalar(CONFIG.lamps.intensity); U.uBeaconCol.value.copy(lin(CONFIG.lamps.beacon)).multiplyScalar(CONFIG.lamps.beaconI); }
@@ -4295,11 +4308,11 @@ class World {
     if (p.data.beacon) { const b = p.data.beacon; z.uBeacon.value.set(b.x, b.y, b.z, 0); } const M = this.mats(z), at = (a, n, norm) => new THREE.BufferAttribute(a, n, norm), geos = z.geos = [];
     const base = b => ({ position: at(b.position, 3), normal: at(b.normal, b.normal.length / b.position.length > 1.2 ? 4 : 3, !(b.normal instanceof Float32Array)), aCol: at(b.aCol, 4, !(b.aCol instanceof Float32Array)), uv: at(b.uv, 2), aBake: at(b.aBake, 4, true), aLit: at(b.aLit, 4, true), aDir: at(b.aDir, 4, true) });
     for (const b of p.batches) { const att = base({ ...b, position: p.kernel.P.subarray(b.start * 3, (b.start + b.n) * 3) }), far = b.mat.startsWith('far'), [solid, holed] = b.flag === 'titan' ? M.titan : b.flag === 'gate' ? M.gate : b.flag === 'slab' ? M.slab[b.mat] : M[b.mat]; for (const c of b.chunks) { const g = new THREE.BufferGeometry(); for (const k in att) g.setAttribute(k, att[k]); g.setIndex(at(c.index, 1)); g.boundingBox = new THREE.Box3(V3(...c.box.slice(0, 3)), V3(...c.box.slice(3))); g.boundingSphere = g.boundingBox.getBoundingSphere(new THREE.Sphere()); if (['cut', 'cliff', 'sand', 'wood'].includes(b.mat) && b.flag !== 'roof') { if (b.flag !== 'broke') geos.push(g); if (b.flag !== 'whole' && b.flag !== 'float' && b.flag !== 'titan') (z.geosHi = z.geosHi || []).push(g); }
-        const m = new THREE.Mesh(g, solid); m.name = b.mat; m.userData.flag = b.flag; m.userData.zone = p.id; m.matrixAutoUpdate = false; if (!far) { m.userData.cast = true; if (b.flag === 'float') z.float = m; if (b.flag === 'titan') { z.titan = m; m.frustumCulled = false; m.userData.near = true; g.boundingSphere.radius = 40; } else if (b.flag === 'roof') { m.userData.ghost = true; m.visible = false; } else { m.userData.solid = solid; m.userData.holed = holed || solid; chunks.push(m); } } (far ? z.far : z.own).push(m); z.root.add(m); } }
+        const m = new THREE.Mesh(g, solid); m.name = b.mat; m.userData.flag = b.flag; m.userData.zone = p.id; m.matrixAutoUpdate = false; if (!far) { m.userData.cast = true; if (b.flag === 'float') z.float = m; if (b.flag === 'titan') { z.titan = m; m.frustumCulled = false; m.userData.near = true; g.boundingSphere.radius = 40; } else if (b.flag === 'roof') { m.userData.ghost = true; m.visible = false; } else { m.userData.solid = solid; m.userData.holed = holed || solid; chunks.push(m); if (!b.flag || b.flag === 'in' || b.flag === 'out' || b.flag === 'whole' || b.flag === 'broke') nearby.add(m); } } (far ? z.far : z.own).push(m); z.root.add(m); } }
     if (p.shade) { const g = new THREE.BufferGeometry(); g.setAttribute('position', at(p.shade.p, 3)); g.setIndex(at(p.shade.i, 1)); const m = new THREE.Mesh(g, SHADE_MAT); m.userData.ghost = m.userData.cast = m.userData.noLantern = true; m.userData.zone = p.id; m.visible = false; m.frustumCulled = false; z.root.add(m); casters.push(m); }
     const thin = (b, mat, grow) => { const g = new THREE.BufferGeometry(), t = base(b); for (const k in t) g.setAttribute(k, t[k]); g.setIndex(at(b.index, 1)); g.computeBoundingSphere(); g.boundingSphere.radius += grow; const m = new THREE.Mesh(g, mat); m.userData.cast = true; m.matrixAutoUpdate = false; z.own.push(m); z.root.add(m); }; p.cloths.forEach(c => thin(c, M.cloth, .9)); if (p.leaves) thin(p.leaves, M.leaf, .1);
     for (const e of p.inst) { const key = e.kind + e.variant, G0 = instGeo[key] || (instGeo[key] = INST_GEO[e.kind](e.variant).build()), g = new THREE.BufferGeometry(); for (const k in G0.attributes) g.setAttribute(k, G0.attributes[k]); g.setIndex(G0.index); g.setAttribute('iBake', new THREE.InstancedBufferAttribute(e.bake, 4)); g.setAttribute('iTint', new THREE.InstancedBufferAttribute(e.tint, 4)); g.setAttribute('iLit', new THREE.InstancedBufferAttribute(e.lit, 4));
-      const m = new THREE.InstancedMesh(g, M[e.kind], e.n); m.userData.kind = e.kind; m.instanceMatrix = new THREE.InstancedBufferAttribute(e.m, 16); m.boundingSphere = new THREE.Box3(V3(...e.box.slice(0, 3)), V3(...e.box.slice(3))).getBoundingSphere(new THREE.Sphere()); m.boundingSphere.radius += e.kind === 'frond' ? 3 : 1.4; m.userData.cast = true; m.matrixAutoUpdate = false; z.own.push(m); z.root.add(m); }
+      const m = new THREE.InstancedMesh(g, M[e.kind], e.n); m.userData.kind = e.kind; m.userData.variant = e.variant; m.instanceMatrix = new THREE.InstancedBufferAttribute(e.m, 16); m.boundingSphere = new THREE.Box3(V3(...e.box.slice(0, 3)), V3(...e.box.slice(3))).getBoundingSphere(new THREE.Sphere()); m.boundingSphere.radius += e.kind === 'frond' ? 3 : 1.4; m.userData.cast = true; m.matrixAutoUpdate = false; z.own.push(m); z.root.add(m); scatter.add(m); }
     if (p.id === 'C') { const o = this.plug = new THREE.Mesh(block(2.7, 6, .1, { b: .01, cell: 2 }).tint(.01).move(44, 3.0, -15.3).build(), makeMat('stone', { bake: 'uni', defines: { CUT: 1, VOID: 1 } })); z.root.add(o); z.own.push(o); }      // the dark behind the door of the hall, while the hall itself is asleep
     for (const o of z.own) o.userData.zone = p.id; for (const o of [...z.own, ...z.far]) (o.userData.cast ? casters : hidden).push(o);
     if (p.water) { z.shore = buildShoreMap(this.r, geos, new THREE.Vector4(...p.water.rect), p.water.y, ...(p.water.res || [1024, 768])); const w = z.waterMesh = makeWater(...p.water.sheet, p.water.y); fx.add(w); if (p.id === 'E') z.shoreHi = buildShoreMap(this.r, z.geosHi, new THREE.Vector4(...p.water.rect), p.data.enter.y + .055, ...(p.water.res || [1024, 768])); }
@@ -4362,6 +4375,54 @@ class World {
 }
 
 // =====================================================================
+// 12c. ONLY WHAT CAN BE SEEN. Grass, pebbles, reeds and palm leaves are drawn as many copies of one shape. Before a picture is drawn the copies
+//      that can appear in it are moved to the front of their list: first the ones whose shadow falls into it, then the rest. Nothing changes on screen.
+// =====================================================================
+class Scatter {
+  constructor() { this.all = []; this.f = new THREE.Frustum(); this.M = new THREE.Matrix4(); this.s = new THREE.Sphere(); this.at = new Float64Array(12).fill(1e9); this.off = false; }
+  add(m) {
+    const g = m.geometry; if (!g.boundingSphere) g.computeBoundingSphere(); const list = [m.instanceMatrix, g.attributes.iBake, g.attributes.iTint, g.attributes.iLit], n = m.count, c = new Float32Array(n * 4), a = m.instanceMatrix.array, b = g.boundingSphere;
+    for (let i = 0; i < n; i++) { const k = i * 16, s = Math.hypot(a[k], a[k + 1], a[k + 2]), t = Math.hypot(a[k + 4], a[k + 5], a[k + 6]), u = Math.hypot(a[k + 8], a[k + 9], a[k + 10]), p = T1.copy(b.center); c[i * 4] = a[k] * p.x + a[k + 4] * p.y + a[k + 8] * p.z + a[k + 12]; c[i * 4 + 1] = a[k + 1] * p.x + a[k + 5] * p.y + a[k + 9] * p.z + a[k + 13]; c[i * 4 + 2] = a[k + 2] * p.x + a[k + 6] * p.y + a[k + 10] * p.z + a[k + 14]; c[i * 4 + 3] = b.radius * Math.max(s, t, u); }
+    if (m.userData.kind === 'pebble') { const v = pebbleNo[m.userData.variant] || (pebbleNo[m.userData.variant] = INST_GEO.pebbleLow(m.userData.variant).build()); m.userData.fine = { a: { ...g.attributes }, i: g.index }; m.userData.rough = { a: v.attributes, i: v.index }; this.detail(m); }
+    for (const l of list) l.setUsage(THREE.DynamicDrawUsage); m.userData.sc = { list, src: list.map(l => l.array.slice()), c, n, near: n, now: new Int32Array(n).fill(-1), sway: m.userData.kind === 'frond' ? 1.2 : .4 }; this.all.push(m); this.at.fill(1e9);
+  }
+  // a pebble is ten to twenty dots wide on a phone: below the highest quality it has a quarter of the triangles
+  detail(m) { for (const o of m ? [m] : this.all) if (o.userData.fine) { const q = quality === 'high' ? o.userData.fine : o.userData.rough, g = o.geometry; for (const k in o.userData.rough.a) g.setAttribute(k, q.a[k]); g.setIndex(q.i); } }
+  // the camera, the light and the middle of the shadow, as numbers: while they hardly move the lists stay as they are
+  moved(cam, S, sun) { const q = cam.quaternion, e = cam.projectionMatrix.elements, v = [cam.position.x, cam.position.y, cam.position.z, S.x, S.y, S.z, sun.x * 60, sun.y * 60, sun.z * 60, e[0] * 40, e[5] * 40, (q.x + q.y * 2) * 160]; let d = 0; for (let i = 0; i < 12; i++) d = Math.max(d, Math.abs(v[i] - this.at[i])); if (d < .7) return false; for (let i = 0; i < 12; i++) this.at[i] = v[i]; return true; }
+  cull(cam, S, sun, reach) {
+    if (this.off || !this.moved(cam, S, sun)) return; cam.updateMatrixWorld(); this.f.setFromProjectionMatrix(this.M.multiplyMatrices(cam.projectionMatrix, cam.matrixWorldInverse)); const s = this.s, pl = this.f.planes;
+    for (const m of this.all) {
+      const q = m.userData.sc, c = q.c, A = Scatter.a, B = Scatter.b; let a = 0, b = 0;
+      for (let i = 0; i < q.n; i++) { const x = c[i * 4], y = c[i * 4 + 1], z = c[i * 4 + 2], r = c[i * 4 + 3] + q.sway + 1.2, dx = x - S.x, dy = y - S.y, dz = z - S.z, k = dx * sun.x + dy * sun.y + dz * sun.z, ex = dx - sun.x * k, ey = dy - sun.y * k, ez = dz - sun.z * k; if (ex * ex + ey * ey + ez * ez < (reach + r) * (reach + r)) A[a++] = i; else { s.center.set(x, y, z); let inn = true; for (let p = 0; p < 4 && inn; p++) inn = pl[p].distanceToPoint(s.center) > -r; if (inn) B[b++] = i; } }
+      const n = a + b, now = q.now; let same = q.near === a && m.count === n; if (same) for (let i = 0; i < n && same; i++) same = now[i] === (i < a ? A[i] : B[i - a]); q.near = a; m.count = n; if (same) continue;
+      for (let i = 0; i < n; i++) now[i] = i < a ? A[i] : B[i - a]; q.list.forEach((l, j) => { const w = l.itemSize, src = q.src[j], d = l.array; for (let i = 0; i < n; i++) { const f = now[i] * w, t = i * w; for (let e = 0; e < w; e++) d[t + e] = src[f + e]; } l.clearUpdateRanges(); if (n) { l.addUpdateRange(0, n * w); l.needsUpdate = true; } });
+    }
+  }
+}
+Scatter.a = new Int32Array(4096); Scatter.b = new Int32Array(4096);
+const scatter = new Scatter(), pebbleNo = {};
+// The same for the shadow of the lantern. The carved stone is a few very large pieces, and that shadow is drawn six times, once for every side. Each large piece is
+// sorted into cells once, and a list of the triangles the lantern can reach is rebuilt when it has gone a step further.
+class Near {
+  constructor() { this.all = []; this.off = false; this.reach = 0; this.lamp = V3(1e9, 0, 0); }
+  add(m) {
+    const g = m.geometry, I = g.index && g.index.array; if (!I || I.length < 9000) return; const P = g.attributes.position.array, n = I.length / 3, S = 2.5, map = new Map(), of = new Int32Array(n), cells = [];
+    for (let t = 0; t < n; t++) { const a = I[t * 3] * 3, k = Math.floor(P[a] / S) + 4096 + (Math.floor(P[a + 1] / S) + 512) * 8192 + (Math.floor(P[a + 2] / S) + 4096) * 8388608; let c = map.get(k); if (c === undefined) { map.set(k, c = cells.length); cells.push({ n: 0, lo: [1e9, 1e9, 1e9], hi: [-1e9, -1e9, -1e9] }); } of[t] = c; const q = cells[c]; q.n += 3; for (let e = 0; e < 3; e++) { const v = I[t * 3 + e] * 3; for (let d = 0; d < 3; d++) { const x = P[v + d]; if (x < q.lo[d]) q.lo[d] = x; if (x > q.hi[d]) q.hi[d] = x; } } }
+    let o = 0; for (const c of cells) { c.at = o; o += c.n; c.w = 0; c.x = (c.lo[0] + c.hi[0]) / 2; c.y = (c.lo[1] + c.hi[1]) / 2; c.z = (c.lo[2] + c.hi[2]) / 2; c.r = Math.hypot(c.hi[0] - c.lo[0], c.hi[1] - c.lo[1], c.hi[2] - c.lo[2]) / 2; } const T = new I.constructor(I.length); for (let t = 0; t < n; t++) { const c = cells[of[t]], w = c.at + c.w; T[w] = I[t * 3]; T[w + 1] = I[t * 3 + 1]; T[w + 2] = I[t * 3 + 2]; c.w += 3; }
+    const twin = () => { const q = new THREE.BufferGeometry(); for (const k in g.attributes) q.setAttribute(k, g.attributes[k]); q.setIndex(new THREE.BufferAttribute(new I.constructor(I.length), 1).setUsage(THREE.DynamicDrawUsage)); q.boundingSphere = g.boundingSphere; q.setDrawRange(0, 0); return q; };
+    this.all.push({ m, g, T, cells, lamp: null, twin }); this.lamp.x = 1e9;
+  }
+  fill(e, q, test) { const A = q.index.array; let n = 0; for (const c of e.cells) if (test(c)) { A.set(e.T.subarray(c.at, c.at + c.n), n); n += c.n; } q.setDrawRange(0, n); q.index.clearUpdateRanges(); if (n) { q.index.addUpdateRange(0, n); q.index.needsUpdate = true; } }
+  forLamp(L, reach) {
+    if (this.off) return; if (this.lamp.distanceToSquared(L) > .25 || reach !== this.reach) { this.lamp.copy(L); this.reach = reach; for (const e of this.all) { if (!e.m.userData.near) { if (e.lamp) e.lamp.setDrawRange(0, 0); continue; } this.fill(e, e.lamp || (e.lamp = e.twin()), c => { const d = reach + .6 + c.r; return (c.x - L.x) ** 2 + (c.y - L.y) ** 2 + (c.z - L.z) ** 2 < d * d; }); } }
+    for (const e of this.all) if (e.lamp && e.lamp.drawRange.count) e.m.geometry = e.lamp;
+  }
+  back() { for (const e of this.all) e.m.geometry = e.g; }
+}
+const nearby = new Near();
+
+// =====================================================================
 // 13. BOOT, FRAME LOOP, QUALITY, DEBUG PANEL
 // =====================================================================
 const params = new URLSearchParams(location.search), canvas = document.getElementById('view');
@@ -4414,15 +4475,17 @@ function renderShadows() {
   U.uShadowView.value.copy(shadowCam.matrixWorldInverse); U.uShadowMat.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(shadowCam.projectionMatrix).multiply(shadowCam.matrixWorldInverse); U.uShadowInfo.value.w = LOOK.sun.softness;
   U.tShadow.value = null; U.tShadowRaw.value = null;
   // a caster whose shadow cannot fall into the picture is left out
+  scatter.cull(cam, SH.centre, s, SH.reach); for (const m of scatter.all) { m.userData.sc.all = m.count; m.count = scatter.off ? m.count : m.userData.sc.near; }
   const far = [], only = 'CDE'.includes(world.at) ? world.at : 'AB'; for (const o of casters) { if (o.visible && (o.name === 'sand' || o.userData.kind === 'pebble' && quality !== 'high' || o.userData.kind === 'grass' && quality === 'low' || o.userData.zone && !only.includes(o.userData.zone))) {     // flat sand has nothing to throw a shadow on
-      o.visible = false; far.push(o); continue; } const b = o.boundingSphere || (o.geometry && o.geometry.boundingSphere); if (!o.visible || !b || !o.userData.zone && !o.isInstancedMesh) continue; const v = T3.copy(b.center).sub(SH.centre), k = v.dot(s); v.addScaledVector(s, -k); if (v.length() > SH.reach + b.radius) { o.visible = false; far.push(o); } }
-  withDepthMats('depth', () => { renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); }); for (const o of far) o.visible = true;
+      o.visible = false; far.push(o); continue; } const b = o.boundingSphere || (o.geometry && o.geometry.boundingSphere); if (o.isInstancedMesh && !o.count && o.visible) { o.visible = false; far.push(o); continue; } if (!o.visible || !b || !o.userData.zone && !o.isInstancedMesh) continue; const v = T3.copy(b.center).sub(SH.centre), k = v.dot(s); v.addScaledVector(s, -k); if (v.length() > SH.reach + b.radius) { o.visible = false; far.push(o); } }
+  withDepthMats('depth', () => { renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); }); for (const o of far) o.visible = true; for (const m of scatter.all) m.count = m.userData.sc.all;
   U.tShadow.value = shadowRT.depthTexture; U.tShadowRaw.value = shadowRT.texture;
   if (Q.lanternShadow) { if (!lanternCube) { const rt = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); lanternCube = new THREE.CubeCamera(.06, 9, rt); scene.add(lanternCube); }
-    lanternCube.position.copy(heroLight); U.tLantern.value = null; withDepthMats('dist', () => { renderer.setClearColor(0xffffff, 1); const ac = renderer.autoClear; renderer.autoClear = true; const g = 99; renderer.setClearColor(new THREE.Color(g, g, g), 1); lanternCube.update(renderer, scene); renderer.autoClear = ac; }); U.tLantern.value = lanternCube.renderTarget.texture; U.uLanternShadow.value = 1; } else U.uLanternShadow.value = 0;
+    lanternCube.position.copy(heroLight); U.tLantern.value = null; nearby.forLamp(heroLight, Math.ceil(lamp.r + .3)); withDepthMats('dist', () => { renderer.setClearColor(0xffffff, 1); const ac = renderer.autoClear; renderer.autoClear = true; const g = 99; renderer.setClearColor(new THREE.Color(g, g, g), 1); lanternCube.update(renderer, scene); renderer.autoClear = ac; }); nearby.back(); U.tLantern.value = lanternCube.renderTarget.texture; U.uLanternShadow.value = 1; } else U.uLanternShadow.value = 0;
 }
 
 async function boot() {
+  await Promise.race([INTRO.begun, new Promise(r => setTimeout(r, 7000))]);      // the heavy work starts behind the first beat, never in front of it
   ui = new UI(); if (ui.o.q && !params.get('q')) { quality = ui.o.q; Q = CONFIG.quality[quality]; autoQ = autoS = false; }
   const T = performance.now(); setBar(.02, 'Mixing pigments'); await paint();
   applyConfig(); buildTextures(renderer); buildSky(renderer);
@@ -4461,9 +4524,9 @@ async function boot() {
   buildDebug();
   window.__info = { bakeMs: Math.round(bakeMs), loadMs: Math.round(performance.now() - T), ...pack.stat };
   { const ids = Object.keys(ZONES).filter(k => k !== 'A'); const only = params.get('zones'), pick = only === null ? ids : ids.filter(i => only.includes(i)); if (pick.length) world.begin(pick, {}, +(params.get('rays') || (touch ? 16 : 28))); } window.__w = world; window.__visit = visit; window.__zoneAt = ZONE_AT; window.__count = () => { const n = {}; renderer.info.reset(); const R0 = renderer.render.bind(renderer); let last = 0; renderer.render = (a, b) => { R0(a, b); const c = renderer.info.render.calls, k = b.isOrthographicCamera && a === scene ? 'shadow' : a === scene ? 'main' : a === fx ? 'fx' : 'screen'; n[k] = (n[k] || 0) + c - last; last = c; }; frame(1); delete renderer.render; return n; };
-  window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__m = motion; window.__foes = l => { for (const e of D.foes) scene.remove(e.mesh); D.foes.length = 0; for (const [k, x, z, yaw, sd] of l) addFoe(new (k === 'sweeper' ? Sweeper : Sentinel)(D, { x, z, yaw }, sd)); }; window.__g = { ember, steps, get keeper() { return keeper; }, get crest() { return crest; }, get echo() { return echo; }, cam, scene, rig, traces, sound, hero, input, life, fight, D, lamp };
+  window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__step = n => { paused = true; window.__input = null; for (let i = 0; i < n; i++) { time += 1 / 60; tick(1 / 60); } }; window.__run = () => { paused = false; }; window.__m = motion; window.__foes = l => { for (const e of D.foes) scene.remove(e.mesh); D.foes.length = 0; for (const [k, x, z, yaw, sd] of l) addFoe(new (k === 'sweeper' ? Sweeper : Sentinel)(D, { x, z, yaw }, sd)); }; window.__g = { ember, steps, get keeper() { return keeper; }, get crest() { return crest; }, get echo() { return echo; }, cam, scene, rig, traces, sound, hero, input, life, fight, D, lamp };
   window.__shot = (t, n = 10) => { paused = true; if (t !== undefined) { while (time < t) { time += 1 / 60; tick(1 / 60); } } for (let i = 0; i < n - 1; i++) frame(1); renderer.info.reset(); frame(1); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
-  window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__LOOK = () => LOOK; window.__C = CONFIG;
+  window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__LOOK = () => LOOK; window.__C = CONFIG; window.__sc = scatter; window.__nb = nearby;
   window.__zones = async () => { if (!world.done) return {}; await world.done; while (world.settle()); await new Promise(r => { const f = () => world.gridN >= Object.values(world.z).filter(z => z.pack.nav && z.id !== 'E').length && (!world.z.E || world.gridE) ? r() : setTimeout(f, 50); f(); }); return Object.fromEntries(Object.values(world.z).map(z => [z.id, { ...z.pack.stat, up: Math.round(z.ms) }])); };
   menu = new NightMenu(); window.__menu = menu; sound.cook(); window.__ui = ui; if (!params.has('still') || params.has('title')) { ui.title(!INTRO.off); for (let i = 0; i < 40; i++) { time += 1 / 60; tick(1 / 60, true); } rig.snap(cam.aspect); menu.t = menu.qt = 0; if (!INTRO.off) lamp.gut = 0; } else ui.state = 'play';
   await INTRO.finish(); if (INTRO.ctx && !INTRO.ctx.fake) sound.start(); if (!INTRO.off) { frame(1); await paint(); INTRO.lift(); sound.start(); }
@@ -4530,7 +4593,7 @@ function loop(t) {
     else if (autoS && !autoQ && fps > 0) { if (fps < 47 && sharp > 1) { sharp = Math.max(1, sharp - .25); calmN = -1e9; resize(); } else if (fps > 56 && sharp < Math.min(1.75, devicePixelRatio || 1)) { if (++calmN > 3) { calmN = 0; sharp += .25; resize(); } } else if (calmN > 0) calmN = 0; } }
 }
 let sharp = 1, autoS = !params.has('q') && !params.has('still'), calmN = 0;
-function setQuality(q) { sharp = 1; calmN = 0; quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
+function setQuality(q) { sharp = 1; calmN = 0; quality = q; Q = CONFIG.quality[q]; ALL_MATS.forEach(m => { m.defines.TAPS = Q.taps; m.needsUpdate = true; }); scatter.detail(); setupShadow(); resize(); document.querySelectorAll('#dbg [data-q]').forEach(b => b.setAttribute('aria-pressed', b.dataset.q === q)); }
 function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePixelRatio || 1, quality === 'high' ? Math.max(1.5, sharp) : sharp) * Q.scale; renderer.setPixelRatio(1); const W = Math.max(2, Math.round(w * d)), H = Math.max(2, Math.round(h * d)); renderer.setSize(W, H, false); cam.aspect = w / h; pipe.resize(W, H, Q); traces.bits.m.uniforms.uPx.value = H / (2 * Math.tan(CONFIG.camera.fov * Math.PI / 360)); }
 
 const actsE = document.getElementById('acts'); let actsS = ''; function acts() { const s = input.device === 'touch' && !ui.block && motion.travel > 1.2 && !D.down ? (D.heat > .15 || D.near(3) ? 'on hot' : 'on') + (D.ember ? ' em' : '') : ''; if (s !== actsS) actsE.className = actsS = s; }

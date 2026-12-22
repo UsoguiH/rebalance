@@ -26,5 +26,6 @@ void main(){
   c/=float(N); nm/=float(N); c*=1.+uLight.w*vec3(1.0,.96,.88)*2.2; c+=uLight.w*uLight.w*vec3(.05,.048,.043); c=mix(c,vec3(.90,.80,.60)*(.55+.45*uLight.x+uLight.w),nm*uName.x);
   float g=h(fc*.71+7.)-.5, sc=.96+.04*sin(fc.y*1.9), dirt=smoothstep(.9988,1.,h(floor(fc/3.)))*.35; c=c*(1.+g*uName.w*.55)*sc+g*uName.w*.012+dirt*uLight.x*.25;
   c=c*(2.51*c+.03)/(c*(2.43*c+.59)+.14);
-  float in0=mix(smoothstep(-.7,.7,gable(p+vec2(uOff.x*uPic.w*-.0,0.),uPic.zw)),1.,uName.z); vec2 q=(fc/uRes-.5)*2.; in0*=mix(1.,1.-.75*smoothstep(.45,1.5,length(q)),uName.z);
-  o=vec4(pow(clamp(c,0.,1.),vec3(.4545))*in0,1.); }
+  // the opening has an edge only while light falls through it; otherwise the picture sinks into the dark, and the grain of the film lies over everything
+  float fl=clamp(uLight.w*2.5,0.,1.), in0=mix(smoothstep(-.7,mix(uPic.w*.34,.7,fl),gable(p,uPic.zw)),1.,uName.z); vec2 q=(fc/uRes-.5)*2.; in0*=mix(1.,1.-.75*smoothstep(.45,1.5,length(q)),uName.z);
+  vec3 dust=max(vec3(0.),vec3(g*uName.w*.012)); dust=dust*(2.51*dust+.03)/(dust*(2.43*dust+.59)+.14); o=vec4(pow(clamp(mix(dust,c,in0),0.,1.),vec3(.4545)),1.); }
