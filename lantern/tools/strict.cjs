@@ -20,13 +20,16 @@ const HOOK = () => {
   await p.addInitScript(HOOK);
   if (process.env.NM) await p.route('https://cdn.jsdelivr.net/**', r => r.fulfill({ body: fs.readFileSync(path.join(process.env.NM, r.request().url().replace(/^.*\/npm\//, '').replace(/@[\d.]+/, ''))), contentType: 'text/javascript', headers: { 'access-control-allow-origin': '*' } }));
   await p.route('http://game.local/**', r => r.fulfill({ body: fs.readFileSync(process.env.HTML || path.join(__dirname, '../index.html')), contentType: 'text/html' }));
-  await p.goto('http://game.local/?still&q=' + q); await p.waitForFunction('window.__ready', null, { timeout: 100000 });
+  await p.goto('http://game.local/?still&rays=2&q=' + q); await p.waitForFunction('window.__ready', null, { timeout: 100000 }); await p.evaluate(() => window.__zones()); await p.waitForFunction('window.__w.gridDone', null, { timeout: 60000 });
   // opening picture, then running through water, over sand past reeds and animals, and under the arch: every shader must have been on screen
   const places = { opening: null, wading: [-1.6, .9, 1.57, 1, 0, 45], beach: [9.6, -2.6, .2, -.1, .9, 45], arch: [2.4, -7.0, 3.1, .3, .9, 30],
+    // the other places, unlit and lit, and the moments a beacon wakes
+    zoneB: { z: 'B' }, zoneC: { z: 'C' }, zoneD: { z: 'D' }, zoneE: { z: 'E' }, wake: { z: 'C', wake: true },
     // combat: a blow landing, the mirror flashing, an attack and its red trail reaching the courier, a machine coming apart, the lantern going out
     hit: 'hit', glint: 'glint', hurt: 'hurt', kill: 'kill', out: 'out' }, only = (process.env.PLACES || Object.keys(places).join()).split(','), r = { shadersPatched: 0, badValues: {} }; let img;
   for (const n of only) { const o = await p.evaluate(a => {
-    if (typeof a === 'string') { const g = window.__g, D = g.D, m = window.__m, f = a === 'glint' ? 1 : 0, e = D.foes[f], s = Math.sin(e.yaw), c = Math.cos(e.yaw), shot = n => window.__shot(undefined, n); m.travel = 9; if (e.dead) e.reset(); g.lamp.hp = 5; m.place(e.p.x + s * 1.1, e.p.z + c * 1.1, e.yaw + Math.PI, g.hero.cape); e.rise = 1; e.bury = .1; e.st = 'circle'; e.ts = 0; e.wait = 9; window.__sim(20); g.rig.snap(innerWidth / innerHeight);
+    if (a && a.z) { const w = window.__w, Z = w.z[a.z], q = Z.data.enter || {}, h = Z.data.beacon && Z.data.beacon.home; window.__visit(a.z === 'E' ? { id: 'E', ...q } : { id: a.z, x: h[0], z: h[1], yaw: h[2] }); a.z === 'E' ? window.__sim(100) : window.__sim(100, .3, .2); window.__g.rig.snap(innerWidth / innerHeight); window.__shot(undefined, 2); if (a.wake) { w.kindle(a.z); window.__sim(70); window.__shot(undefined, 2); } else { for (const k of a.z === 'E' ? 'BCD' : a.z) w.force(k); window.__sim(30); window.__shot(undefined, 2); } }
+    else if (typeof a === 'string') { const g = window.__g, D = g.D, m = window.__m, f = a === 'glint' ? 1 : 0, e = D.foes[f], s = Math.sin(e.yaw), c = Math.cos(e.yaw), shot = n => window.__shot(undefined, n); m.travel = 9; if (e.dead) e.reset(); g.lamp.hp = 5; m.place(e.p.x + s * 1.1, e.p.z + c * 1.1, e.yaw + Math.PI, g.hero.cape); e.rise = 1; e.bury = .1; e.st = 'circle'; e.ts = 0; e.wait = 9; window.__sim(20); g.rig.snap(innerWidth / innerHeight);
       if (a === 'hit' || a === 'kill') { if (a === 'kill') e.hp = 1; g.fight.press('attack'); let k = 0; while (D.stop <= 0 && k++ < 30) window.__sim(1); shot(1); if (a === 'kill') { window.__sim(30); shot(1); } }
       else if (a === 'out') { g.lamp.hp = 1; D.hurt(1, .5, .8, null); shot(1); window.__sim(70); shot(1); }
       else { e.st = 'windup'; e.ts = 0; let k = 0; const h = g.lamp.hp; while (k++ < 120 && (a === 'glint' ? e.glint < .8 : g.lamp.hp === h)) window.__sim(1); if (k > 119) throw new Error(a + ' never happened'); shot(1); } }

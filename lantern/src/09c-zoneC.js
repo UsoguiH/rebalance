@@ -13,7 +13,7 @@ function stairUnit(w, h, d, seed) { const g = new G(), r = RNG(seed * 7 + 1), n 
   g.add(block(w * .30, .09, d + .06, { b: .02, cell: .3, chips: 1 }).move(0, h + .04, d / 2)); return g; }
 const nicheG = (w, h, d, seed) => { const g = new G(); g.add(block(w, h, .10, { b: .02, cell: .3, tint: 0 }).tint(.26).move(0, h / 2, -d + .02)); for (const s of [-1, 1]) g.add(block(.20, h, d, { b: .022, cell: .26, chips: 1 }).move(s * (w / 2 + .08), h / 2, -d / 2 + .06)); g.add(archRing(w / 2, .20, d, 9, { seed }).move(0, h, -d / 2 + .06)); g.add(block(w + .5, .12, d + .16, { b: .022, cell: .26, chips: 1 }).move(0, -.05, -d / 2 + .12)); return g; };
 function buildZoneC() {
-  const S = new Stage('C', { seed: 31, ground: () => .35, rect: [26, -14.75, 60, 20], nav: { no: [[25, -15, 28.05, -8.4], [25, -5.6, 28.05, 9]], x0: 27.2, z0: -14.8, x1: 49.6, z1: 10, top: 8.4, low: -1.2 }, water: { y: 0, rect: [29, -10.5, 16, 16], res: [640, 640], sheet: [32.7, -6.8, 8.6, 8.6], rip: [26.8, -7.6, 20.48, 10.24] } }), R = S.R, cut = S.g('cut'), cliff = S.g('cliff'), wood = S.g('wood'), clay = S.g('clayP');
+  const S = new Stage('C', { seed: 31, ground: () => .35, rect: [26, -14.75, 60, 20], nav: { under: [[42.94, -14.7, 45.04, -13.55, 3.9]], no: [[25, -15, 28.05, -8.4], [25, -5.6, 28.05, 9]], x0: 27.2, z0: -14.8, x1: 49.6, z1: 10, top: 8.4, low: -1.2 }, water: { y: 0, rect: [29, -10.5, 16, 16], res: [640, 640], sheet: [32.7, -6.8, 8.6, 8.6], rip: [26.8, -7.6, 20.48, 10.24] } }), R = S.R, cut = S.g('cut'), cliff = S.g('cliff'), wood = S.g('wood'), clay = S.g('clayP');
   const CX = 37, CZ = -2.5, L = .35, T = 5.6, M = 2.2;
   // --- the light: a wall in the sky with one cleft in it
   ghostPlate(S, 'z', -15, 26, 72, -4, 30, [[43.0, 45.3, 6.5, 9.1]]);
