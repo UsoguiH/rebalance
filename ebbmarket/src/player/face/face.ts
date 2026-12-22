@@ -5,7 +5,6 @@ import type { SunShadows } from '../../render/shadows';
 import { BONE_INDEX } from '../skeleton';
 import { clamp, ease, mix, smooth, Spring } from '../motion';
 import { FACE, flesh } from './materials';
-import headUrl from './head.bin?url';
 import skinUrl from './skin.jpg?url';
 import reliefUrl from './skin-relief.jpg?url';
 import hairUrl from './hair.png?url';
@@ -110,7 +109,7 @@ export class Face {
 
   static async load(skeleton: Skeleton, shadows: SunShadows, anisotropy: number): Promise<Face> {
     const loader = new TextureLoader(), get = async (u: string, colour = false): Promise<Texture> => { const t = await loader.loadAsync(u); t.flipY = false; if (colour) t.colorSpace = SRGBColorSpace; t.anisotropy = anisotropy; t.minFilter = LinearMipmapLinearFilter; t.magFilter = LinearFilter; return t; };
-    const [data, skin, relief, hair, fringe] = await Promise.all([fetch(headUrl).then((r) => { if (!r.ok) throw new Error('Her face did not load. Check the connection, then reload.'); return r.arrayBuffer(); }), get(skinUrl, true), get(reliefUrl), get(hairUrl), get(fringeUrl)]);
+    const [data, skin, relief, hair, fringe] = await Promise.all([import('./shape').then((m) => m.shape(), () => { throw new Error('Her face did not load. Check the connection, then reload.'); }), get(skinUrl, true), get(reliefUrl), get(hairUrl), get(fringeUrl)]);
     FACE.uSkin.value = skin; FACE.uRelief.value = relief; FACE.uHair.value = hair; FACE.uFringe.value = fringe;
     const h = JSON.parse(new TextDecoder().decode(new Uint8Array(data, 8, new DataView(data).getUint32(4, true)))) as Head;
     return new Face(data, h, h.morphs, skeleton, shadows);
