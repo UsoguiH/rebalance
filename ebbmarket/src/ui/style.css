@@ -81,6 +81,8 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 .touch #settings.on { transform: none; }
 .touch #settings h2 { display: none; }
 .touch #settings label { margin-bottom: 4px; }
+/* Short, wide screens: buttons first, sliders two abreast, so that nothing hides below the fold. */
+@media (max-height: 520px) and (min-width: 560px) { .touch #settings { display: grid; grid-template-columns: 1fr 1fr; gap: 0 24px; width: min(560px, calc(100vw - var(--l) - var(--r))); } .touch #settings #more { grid-column: 1 / -1; order: -1; margin: 0 0 8px; } }
 .touch #settings input { height: 34px; touch-action: none; }
 .touch #settings input::-webkit-slider-thumb { width: 14px; height: 26px; }
 .touch #settings input::-moz-range-thumb { width: 14px; height: 26px; }

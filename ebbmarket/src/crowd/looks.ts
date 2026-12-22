@@ -310,7 +310,7 @@ const CUTS: Cut[] = [
     t.apron(DYE.trim, L.canvas, 1.30, 0.44, 0.018); t.scarf(DYE.head, L.canvas, 2); t.hands(); } },
   { name: 'hooded', head: 'deck', hat: 'hood', shoulder: 0.176, girth: 1.0, belly: 0, bust: 0.006, stoop: 0.07, hand: 0.86, build: (t) => {
     t.trousers(L.waxed, DYE.lower, 0.30, 0.004); t.boots(0.34, DARKBOOT, SOLE); t.trunk(L.canvas, DYE.second, 0.90, 1.44, 0.004, { belt: 1.04 }); t.sleeves(L.canvas, DYE.second, 0.47, 0.012); t.belt(DYE.none, L.organic, 1.035, 0.045, 0.014, 0.6);
-    t.hem(L.waxed, DYE.head, 1.32, 0.16, 0.130, 0.052, { open: 0.62, pleats: 8, sway: 1.3 }); t.scarf(DYE.trim, L.knit, 2, true); t.hands(); } },
+    t.hem(L.waxed, DYE.head, 1.32, 0.16, 0.130, 0.052, { open: 0.62, pleats: 8, sway: 1.3 }); t.scarf(DYE.trim, L.knit, 0, true); t.hands(); } },
   { name: 'cook', head: 'cooper', hat: 'flat', shoulder: 0.188, girth: 1.34, belly: 0.075, bust: 0.016, stoop: -0.03, hand: 0.92, build: (t) => {
     t.trousers(L.waxed, DYE.lower, 0.09, 0.012); t.boots(0.12, DARKBOOT, SOLE); t.trunk(L.canvas, DYE.main, 0.90, 1.44, 0.006); t.sleeves(L.canvas, DYE.main, 0.27, 0.022, { roll: true, bare: true }); t.apron(DYE.trim, L.canvas, 1.33, 0.36, 0.014); t.scarf(DYE.second, L.canvas, 1); t.hands(); } },
   { name: 'reedcutter', head: 'gran', hat: 'straw', shoulder: 0.166, girth: 1.02, belly: 0.010, bust: 0.018, stoop: 0.12, hand: 0.82, build: (t) => {

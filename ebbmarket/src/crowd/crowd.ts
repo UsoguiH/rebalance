@@ -111,7 +111,7 @@ export class Crowd {
   }
 
   /** Lets the street run for a while before anybody sees it, so nobody starts in step. */
-  private warm() { for (let i = 0; i < 240; i++) this.update(1 / 20, true); }
+  private warm() { for (let i = 0; i < 240; i++) this.update(1 / 20, true); for (const p of this.people) { p.fig.write(this.batch.data, p.row * STRIDE, this.time); if (p.item) p.fig.writeItem(this.batch.data, p.itemRow * STRIDE); } }
 
   update(dt: number, unseen = false) {
     const t0 = performance.now(); this.time += dt; this.around.time = this.time; this.plans++;
@@ -138,7 +138,7 @@ export class Crowd {
       this.ball.center.set(f.x, f.y + 0.95, f.z); p.seen = this.frustum.intersectsSphere(this.ball);
       let fade = smooth(0.42, 0.95, d); const cast = d < 45 && (p.seen || d < 16);
       if (follow && al < 5) { const k = (dx * ax + dz * az) / (al * al), off = Math.abs(dx * az - dz * ax) / al; if (k > 0.05 && k < 0.86) fade = Math.min(fade, 1 - 0.78 * smooth(0.62, 0.34, off)); }
-      const o = p.row * STRIDE + 78 * 4 + 3; data[o]! += (fade - data[o]!) * 0.25; p.lod = l;
+      const o = p.row * STRIDE + 78 * 4 + 3; data[o]! += (fade - data[o]!) * 0.25;  if (Math.abs(fade - data[o]!) < 0.03) data[o] = fade; p.lod = l;
       const vis = p.seen && data[o]! > 0.03; this.batch.show(p.row, vis ? look.main[l]! : -1, cast ? look.cast[l === 2 ? 1 : 0]! : -1);
       const it = p.item && p.itemOn ? this.itemIds[p.item] : null; data[p.itemRow * STRIDE + 78 * 4 + 3] = data[o]!; this.batch.show(p.itemRow, it && vis ? it.main[l]! : -1, it && cast ? it.cast[0]! : -1);
       if (vis) { s.drawn++; s.triangles += look.tris[l]! + (it ? it.tris[l]! : 0); if (l === 0) s.near++; }

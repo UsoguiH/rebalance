@@ -35,6 +35,8 @@ export class Person {
   distance = 99; seen = true; private debt = 0;
   way: Way | null = null; leg = 0; pace = 1.25; stuck = 0; stop: Stop | null = null; lane = 1; speed = 0; private yawV = 0;
   readonly voice: number;
+  /** Which throat this is: even numbers are deep, odd ones higher. */
+  readonly speaks: number;
   /** Nobody shifts their weight at quite the same rate. */
   private readonly own: number;
   readonly talks = { on: 0, level: 0 };
@@ -45,16 +47,16 @@ export class Person {
 
   constructor(readonly name: string, readonly outfit: Look, readonly job: string, private act: Act, readonly rng: Rng, readonly around: Around) {
     this.fig = new Figure(outfit.rest, (x, z) => around.world.height(x, z));
-    this.phase = Array.from({ length: 12 }, () => rng.f(0, 99)); this.voice = rng.f(0, 1);
+    this.phase = Array.from({ length: 12 }, () => rng.f(0, 99)); this.voice = rng.f(0, 1); this.speaks = Math.floor(rng.f(0, 2.99)) * 2 + (['fishwife', 'gran', 'dyer', 'reedcutter'].includes(outfit.name) ? 1 : 0);
     this.own = rng.f(0.68, 1.45); this.t = rng.f(0, 30); this.glanceAt = rng.f(2, 9);
     this.fig.tempo = rng.f(0.86, 1.12) * (outfit.name === 'gran' ? 0.78 : 1);
-    this.fig.onStep = (x, y, z, force) => { if (this.distance < 14) around.sound('step', x, y, z, force * 0.5, this.voice); };
+    this.fig.onStep = (x, y, z, force) => { if (this.distance < 14) around.sound('step', x, y, z, force * 0.5, this.speaks); };
   }
   /** Slow, never-repeating drift between -1 and 1. */
   drift(hz: number, k = 0) { const t = this.around.time * hz * this.own * 6.283, a = this.phase[k % 12]!; return 0.55 * Math.sin(t + a) + 0.3 * Math.sin(t * 1.73 + a * 2.1) + 0.15 * Math.sin(t * 2.91 + a * 3.7); }
   /** True once when the current gesture has run its course; picks how long the next one lasts. */
   turn(lo: number, hi: number): boolean { if (this.beatT < this.beatEnd) return false; this.beatT = 0; this.beatEnd = this.rng.f(lo, hi); return true; }
-  noise(kind: Sound, force: number, at?: [number, number, number]) { if (this.distance < 26) { const h = this.fig.head; this.around.sound(kind, at?.[0] ?? h.x, at?.[1] ?? h.y, at?.[2] ?? h.z, force, this.voice); } }
+  noise(kind: Sound, force: number, at?: [number, number, number]) { if (this.distance < 26) { const h = this.fig.head; this.around.sound(kind, at?.[0] ?? h.x, at?.[1] ?? h.y, at?.[2] ?? h.z, force, this.speaks); } }
 
   /** Weight on one leg, then the other; arms hanging. Acts change what they need from here. */
   stand() {

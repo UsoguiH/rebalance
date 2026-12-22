@@ -60,5 +60,7 @@ say('free camera and next view', (await probe()).free && !(await probe()).sheet)
 await page.touchscreen.tap(...(await mid('#t-back')).slice(0, 2)); await wait(500); say('back to Oda', !(await probe()).free);
 await page.touchscreen.tap(...(await mid('#t-face')).slice(0, 2)); say('look at Oda', await until((p) => p.close, 9000));
 await page.touchscreen.tap(...(await mid('#t-face')).slice(0, 2)); say('step back', await until((p) => !p.close, 9000));
+const heard = await probe(); say('sound starts on a touch', heard.sound === 'running' && heard.voices?.shots > 5 && heard.voices.loops > 0, `${heard.sound}, ${JSON.stringify(heard.voices)}`);
+say('people in the street', heard.people >= 30, heard.people);
 say('no errors', !errors.length, errors.join(' | '));
 await browser.close(); process.exit(bad ? 1 : 0);

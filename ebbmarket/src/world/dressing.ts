@@ -7,6 +7,9 @@ import { frame, groundHeight, KERB, pool, rut, standHeight } from './street';
 
 type Item = [name: PropName, ds: number, dt: number, turn?: number, y?: number, scale?: number, tilt?: number];
 /** Props come in groups that say what someone was doing a minute ago. Offsets are in metres from (s,t). */
+const b0 = (k: Kit) => k.b.mat(L.iron, grey(0.55));
+/** The fire with a kettle on it. */
+export const KETTLE = [20.3, -5.65] as const;
 /** The brazier people gather round. */
 export const FIRE = [21.4, -3.0] as const;
 
@@ -91,7 +94,9 @@ export function buildDressing(kitAt: (s: number, detail?: number) => Kit) {
 /** What the townspeople need to hand. Kept apart, with its own dice, so that the street above stays exactly as it was. */
 function buildTrades(kitAt: (s: number, detail?: number) => Kit) {
   const r = new Rng(77);
-  { const [s, t] = FIRE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) - 0.004, 0.4), () => { k.put('brazier'); k.lamp(0, 0.95, 0, 0.85, 5.5); }); }
+  { const [s, t] = FIRE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) - 0.004, 0.4), () => { k.put('brazier'); k.lamp(0, 0.40, 0, 0.62, 5.5); }); }
+  // A kettle keeps warm on the fishermen's fire.
+  { const [s, t] = KETTLE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) + 0.655, 0.9), () => { b0(k).lathe([[0, 0], [0.10, 0.005], [0.125, 0.05], [0.115, 0.11], [0.06, 0.145], [0.03, 0.15], [0.03, 0.165], [0, 0.17]], 14); k.b.tube([[0.10, 0.05, 0], [0.17, 0.08, 0], [0.20, 0.14, 0]], (q) => 0.022 - 0.010 * q, 7); k.b.tube([[-0.09, 0.12, 0], [-0.07, 0.23, 0], [0.05, 0.23, 0], [0.08, 0.12, 0]], 0.007, 5); }); }
   // A washing line between two poles on the quay.
   const k = kitAt(7), { b, c } = k, s0 = 5.6, s1 = 8.2, t = -4.92, y = 1.95;
   for (const s of [s0, s1]) k.at(frame(s, t, 0, 0), () => b.mat(L.beam, grey(0.7)).cyl(0.036, 0.030, 2.05, 10, { rx: r.j(0.03), rz: r.j(0.03) }));

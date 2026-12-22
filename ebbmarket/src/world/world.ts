@@ -1,4 +1,4 @@
-import { Group, Mesh, type Material, type Scene } from 'three';
+import { Group, Mesh, type Material, type Scene, type Vector3 } from 'three';
 import { Builder, ShadowSoup } from '../assets/builder';
 import { Rng } from '../assets/rng';
 import { clothCaster, worldMaterial } from '../render/materials';
@@ -17,7 +17,7 @@ import { buildRim } from './rim';
 /** The street is cut into lengths so that whatever is off screen costs nothing. */
 const CUTS = [0, 9, 18, 28, 42, 64];
 
-export interface World { group: Group; props: PropField; lamps: LampSpot[]; collider: Collider; stats: { staticTriangles: number; props: number } }
+export interface World { group: Group; props: PropField; lamps: LampSpot[]; collider: Collider; flues: Vector3[]; stats: { staticTriangles: number; props: number } }
 
 export async function buildWorld(scene: Scene, shadows: SunShadows, progress: (label: string, t: number) => Promise<void>): Promise<World> {
   const group = new Group(), props = new PropField();
@@ -69,5 +69,5 @@ export async function buildWorld(scene: Scene, shadows: SunShadows, progress: (l
   collider.finish();
   for (const s of [...soups, under]) if (!s.empty) shadows.add(s.build());
   scene.add(group);
-  return { group, props, lamps: kits.flatMap((k) => k.lamps), collider, stats: { staticTriangles: tris, props: props.count } };
+  return { group, props, lamps: kits.flatMap((k) => k.lamps), collider, flues: kits.flatMap((k) => k.flues), stats: { staticTriangles: tris, props: props.count } };
 }

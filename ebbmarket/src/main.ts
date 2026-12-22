@@ -3,7 +3,10 @@ import { assetFiles } from './assets/slots';
 import { buildSignAtlas } from './assets/signs';
 import { FollowCamera, type Subject } from './camera/follow';
 import { FreeCamera, SHOTS } from './camera/free';
+import { groundAt, Mixer, Sound, type Source } from './audio/sound';
+import { buildBank } from './audio/voices';
 import { COUNT, Crowd } from './crowd/crowd';
+import { buildAirs, Gulls } from './effects/airs';
 import { Puffs } from './effects/puffs';
 import { Face } from './player/face/face';
 import { Hero, JOG, SPRINT, WALK, type Order } from './player/hero';
@@ -20,7 +23,9 @@ import { SunShadows } from './render/shadows';
 import { skyDome, skyEnvironment } from './render/sky';
 import { bakeTextures } from './render/textures';
 import { Overlay } from './ui/overlay';
+import { FIRE, KETTLE } from './world/dressing';
 import { dustMotes } from './world/motes';
+import { toStreet } from './world/collide';
 import { toWorld } from './world/street';
 import { buildWorld } from './world/world';
 
@@ -83,11 +88,37 @@ async function start() {
   const crowd = await Crowd.build(scene, shadows, world.collider, hero, COUNT[quality.name], quality.lod, async () => { await ui.progress('Waking the street', 0.96); });
   hero.others = crowd.block;
 
+  const spot = (s: number, t: number, y: number) => { const [x, z] = toWorld(s, t); return new Vector3(x, world.collider.height(x, z) + y, z); }, gulls = new Gulls();
+  const flues = world.flues.filter((_, i) => i % 3 !== 1);
+  scene.add(gulls.mesh, buildAirs({ chimneys: flues, fires: [spot(...FIRE, 0.62), spot(...KETTLE, 0.60)], steam: [spot(KETTLE[0] + 0.1, KETTLE[1] + 0.16, 0.80), spot(0.6, 3.38, 0.84), spot(-3.1, -2.3, 0.55)], eaves: [spot(5.4, 3.1, 4.6), spot(16.6, 2.9, 5.1), spot(-4.2, 2.9, 4.8), spot(25.0, 2.8, 5.4), spot(17.8, -2.6, 4.3)] }, { low: 0.55, medium: 0.8, high: 1 }[quality.name]));
+
+  await ui.progress('Tuning the harbour bell', 0.97);
+  const bank = await buildBank(() => ui.progress('Tuning the harbour bell', 0.98));
+  // What sounds all the time: talk, fires, the lamp overhead and the water below the quay.
+  const ear = { x: 0, y: 1.6, z: 0, rx: 1, rz: 0 }, fixed = (p: Vector3) => () => p;
+  const sources: Source[] = crowd.people.filter((p) => !p.job.startsWith('carry')).map((p) => ({ loop: 'talk' + (p.speaks % 4), at: () => p.fig.head, gain: () => 0.34 * p.talks.level, near: 1.5, far: 17 }));
+  for (const [s, t] of [FIRE, KETTLE]) sources.push({ loop: 'fire', at: fixed(spot(s, t, 0.7)), gain: () => 0.42, near: 1.3, far: 13 });
+  const under = new Vector3(), lit = new Vector3();
+  sources.push({ loop: 'water', at: () => { const [s] = toStreet(ear.x, ear.z), [x, z] = toWorld(Math.min(60, Math.max(-12, s)), -7.4); return under.set(x, -1.2, z); }, gain: () => 0.34, near: 2.2, far: 16 });
+  sources.push({ loop: 'lamp', at: () => { let d = 1e9; for (const l of world.lamps) { const q = Math.hypot(l.pos.x - ear.x, l.pos.y - ear.y, l.pos.z - ear.z); if (q < d) { d = q; lit.copy(l.pos); } } return lit; }, gain: () => 0.11, near: 0.8, far: 5 });
+  const sound = new Sound(bank, sources, { bell: spot(74, -14, 24), buoy: spot(30, -60, 0), creaks: [spot(12.1, -4.9, 0.4), spot(17.5, 0, 4.2), spot(4, -5.8, 5), spot(27, -5.8, 5)], flaps: [spot(4.1, -4, 2.4), spot(9.6, -4, 2.4), spot(14.6, -4, 2.4), spot(11, 0, 5.8), spot(-0.4, -4, 2.4), spot(30.6, -4, 2.4), spot(20, 0, 6.4)] });
+
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
   hero.motion.onStep = (p, force, yaw) => {
     if (puffs.step(p, force, yaw)) post.ripple(p.x, p.z, U.uTime.value, Math.min(1, 0.35 + force * 0.4));
     if (force > 1.4) follow.shake(0.32);
+    sound.shot(groundAt(p.x, p.z), p.x, p.y, p.z, Math.min(1.5, 0.35 + force * 0.55)); sound.shot('cloth', p.x, p.y + 0.8, p.z, 0.4 + 0.8 * force);
+  };
+  // She turns her head toward what she hears. The townspeople's noises go out with their own voices.
+  let heard = 0;
+  sound.onNotice = (p) => { if (U.uTime.value - heard < 4 || cam.enabled) return; heard = U.uTime.value; hero.motion.lookToward(new Vector3(p.x, p.y, p.z), hero.pos); };
+  crowd.onSound = (kind, x, y, z, force, voice) => {
+    if (kind === 'mutter') return;
+    if (kind === 'step') { sound.shot(groundAt(x, z), x, y, z, force * 0.8); const d = Math.hypot(x - hero.pos.x, z - hero.pos.z); if (d < 9) puffs.step(new Vector3(x, y, z), 0.30, 0); return; }
+    const n = kind === 'call' ? 6 : kind === 'laugh' ? 4 : 0;
+    sound.shot(kind, x, y, z, force, n ? { pick: (voice % n + 0.5) / n, gap: kind === 'call' ? 2.2 : 0.6 } : {});
+    if ((kind === 'call' || kind === 'laugh') && Math.hypot(x - hero.pos.x, z - hero.pos.z) < 11) sound.onNotice({ x, y, z });
   };
   const follow = new FollowCamera(cam.camera, world.collider), touch = new Touch(canvas), input = new Input(canvas, touch);
   cam.touch = touch;
@@ -129,10 +160,11 @@ async function start() {
   const order: Order = { x: 0, z: 0, pace: 0, dodge: false }, ahead = new Vector3();
   let wantDodge = false;
   input.onAny = touch.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
-  let shotNo = 0;
+  let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
     if (code === 'KeyO') { nextQuality(); return; }
+    if (code === 'KeyM') { const i = document.getElementById('set-sound') as HTMLInputElement; if (+i.value) { loud = i.value; i.value = '0'; } else i.value = loud; i.dispatchEvent(new Event('input')); ui.announce(+i.value ? 'Sound on' : 'Sound off'); return; }
     if (code === 'Full') { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); return; }
     if (code === 'NextView') { shotNo = (shotNo + 1) % SHOTS.length; cam.go(SHOTS[shotNo]!); fresh = true; ui.announce(SHOTS[shotNo]!.name); return; }
     if (touch.on && ui.settingsOpen && (code === 'KeyR' || code === 'KeyV')) ui.toggleSettings(false);
@@ -164,7 +196,15 @@ async function start() {
     else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint, hero.motion.joint('Head'));
     settle(dt);
   };
-  const settle = (dt: number) => { crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
+  let shelter = 0;
+  const listen = (dt: number) => {
+    const c = cam.camera, m = c.matrixWorld.elements, k = cam.enabled ? 0 : 0.4, h = hero.pos;
+    ear.x = c.position.x + (h.x - c.position.x) * k; ear.y = c.position.y + (h.y + 1.5 - c.position.y) * k; ear.z = c.position.z + (h.z - c.position.z) * k; ear.rx = m[0]!; ear.rz = m[2]!;
+    const roof = 1 - MathUtils.smoothstep(meter(probe.set(ear.x, ear.y, ear.z)), 0.10, 0.42); shelter += (roof - shelter) * (1 - Math.exp(-dt * 2.5));
+    let about = 0; for (const p of crowd.people) if (Math.hypot(p.fig.x - ear.x, p.fig.z - ear.z) < 16) about++;
+    sound.update(dt, U.uTime.value, ear, shelter, about);
+  };
+  const settle = (dt: number) => { listen(dt); crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
   cam.go(SHOTS[Math.max(0, Math.min(SHOTS.length - 1, Number(query.get('view') ?? 1) - 1))]!);
 
   let scale = quality.maxScale;
@@ -184,6 +224,7 @@ async function start() {
   const saved = (k: string, d: number) => { try { const v = localStorage.getItem('ebbmarket.' + k); return v === null || !Number.isFinite(+v) ? d : +v; } catch { return d; } };
   const keep = (k: string, v: number) => { try { localStorage.setItem('ebbmarket.' + k, String(v)); } catch { /* private window */ } };
   const setting = (id: string, d: number, set: (v: number) => void) => ui.slider('set-' + id, saved(id, d), (v) => { set(v); keep(id, v); });
+  setting('sound', 0.8, (v) => (sound.volume = v));
   setting('shake', 0.6, (v) => (follow.shakeAmount = v));
   setting('blur', 1, (v) => (post.motionBlur = v));
   setting('look', 1, (v) => (input.sensitivity = v));
@@ -223,6 +264,7 @@ async function start() {
     world.props.update(c.position, quality.lod, fresh);
     crowd.view(c, !cam.enabled);
     lamps.update(c.position, U.uTime.value);
+    gulls.update(U.uTime.value);
     shadows.update(renderer, c, fresh);
     stats.shadowCalls = shadows.calls;
     const want = metered(c);
@@ -251,7 +293,7 @@ async function start() {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -259,7 +301,7 @@ async function start() {
   ui.ready();
   if (query.has('probe')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen }) });
+    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;

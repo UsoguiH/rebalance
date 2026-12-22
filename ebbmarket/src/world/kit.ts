@@ -21,6 +21,8 @@ const TIMBER = grey(0.62);
 /** The building kit. Facade parts share one convention: wall plane at z=0 facing +Z, x along, y up. */
 export class Kit {
   readonly lamps: LampSpot[] = [];
+  /** Chimney mouths, for whatever comes out of them. */
+  readonly flues: Vector3[] = [];
   constructor(readonly b: Builder, readonly c: Builder, readonly r: Rng, readonly putProp: PutProp) {}
 
   at(t: Place | Matrix4, fn: () => void): this {
@@ -300,6 +302,7 @@ export class Kit {
     const { b, r } = this;
     this.at({ x, y, z, ry: r.j(0.06), rz: r.j(0.015) }, () => {
       const w = 0.32 + pots * 0.2;
+      this.flues.push(new Vector3((0.5 - pots / 2) * 0.27, h + 0.55, 0).applyMatrix4(b.matrix));
       b.mat(L.plaster, [0.9, 0.82, 0.72], { l2: L.brick, mix: 0.55 }).box(w, h, 0.5, { y: h / 2, bevel: 0.02, grain: 'y' });
       b.mat(L.brick).box(w + 0.1, 0.1, 0.6, { y: h, bevel: 0.015 }).box(w + 0.04, 0.08, 0.54, { y: h + 0.085, bevel: 0.015 });
       for (let i = 0; i < pots; i++) b.mat(L.ceramic, hue(r.pick(['#8f5a40', '#a2714e']))).lathe([[0.11, 0], [0.12, 0.02], [0.095, 0.1], [0.085, 0.34], [0.105, 0.37], [0.1, 0.42], [0.075, 0.42], [0.07, 0.2]], 12, { x: (i - (pots - 1) / 2) * 0.27, y: h + 0.12, rz: r.j(0.05) });
