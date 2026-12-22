@@ -186,13 +186,14 @@ const SURF = {
     s.N=bump(N,triG(q*3.4,w,false),.35); s.trans=0.; s.transCol=vec3(0.); s.sheen=0.; s.emit=vec3(0.); s.cav=1.; s.wet=0.; return s; }`,
   // the machines: one shader for clay, bronze, stone and the living glow, chosen per vertex by uv.x, so a whole machine is one draw call
   machine: /* glsl */`
+  uniform vec3 uHit;
   uniform vec4 uMach; uniform vec3 uGlow;            // white flash, danger, damage, dust
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 q=vO+vUv.y*vec3(3.1,1.7,2.3), w=triW(N); vec4 L=tri(tNoise,q*.55,w), M=tri(tNoise,q*1.5+.2,w), F=tri(tNoise,q*5.3,w); float id=vUv.x, e=vCol.a, occ=1.-vBake.a;
     float ck=smoothstep(.34,.86,M.b), soot=smoothstep(.45,.75,L.g);
     // clay: thrown, fired unevenly, rubbed at the edges
     vec3 clay=mix(vec3(.30,.105,.060),vec3(.60,.265,.140),smoothstep(.25,.75,M.r)); clay=mix(clay,vec3(.70,.43,.27),e*smoothstep(.3,.7,F.r)*.7); clay=mix(clay,clay*vec3(.50,.42,.42),soot*.6);
     // stone: the same sediment the canyon is cut from
-    float b=texture(tNoise,vec2(q.y*.52+(M.r-.5)*.16,.31)).r; vec3 st=mix(vec3(.50,.235,.135),vec3(.78,.545,.345),smoothstep(.32,.66,b)); st*=.72+.5*L.r; st=mix(st,vec3(.86,.66,.45),e*smoothstep(.25,.7,M.r+F.a*.3)*.75); st=mix(st,st*vec3(.56,.52,.56),soot*.5); st*=.86+.28*F.a;
+    float b=texture(tNoise,vec2(q.y*.52+(M.r-.5)*.16,.31)).r; vec3 st=mix(vec3(.108,.098,.118),vec3(.225,.195,.200),smoothstep(.32,.66,b)); st*=.72+.5*L.r; st=mix(st,vec3(.50,.415,.36),e*smoothstep(.25,.7,M.r+F.a*.3)*.80); st=mix(st,st*vec3(.56,.52,.56),soot*.5); st*=.86+.28*F.a;
     // bronze: green where rain sits, bright where it rubs
     float pat=smoothstep(.33,.62,M.r*.6+L.g*.5-e*.85); vec3 br=mix(vec3(.56,.31,.10),vec3(.95,.64,.26),e);
     float isB=step(.5,id)*step(id,1.5), isS=step(1.5,id)*step(id,2.5), isG=step(2.5,id), isC=1.-min(1.,isB+isS+isG);
@@ -201,7 +202,8 @@ const SURF = {
     float dust=uMach.w*smoothstep(.15,.75,N.y+(M.r-.5)*.7+(F.a-.5)*.4); c=mix(c,vec3(.74,.415,.205)*(.8+.35*F.a),dust); s.metal*=1.-dust; s.rough=mix(s.rough,.95,dust);
     s.alb=c; s.N=bump(N,triG(q*1.5,w,false)*.7+triG(q*5.3,w,true)*.6,mix(1.,.30,isB)*(1.-.5*dust)); s.trans=0.; s.transCol=vec3(0.); s.sheen=.35*isC; s.cav=1.-ck*.5; s.wet=0.;
     float hot=smoothstep(.40,.95,M.b+(uMach.z-.5)*.5)*(1.-isB)*(uMach.z*1.1+uMach.y*.35), pulse=.82+.18*sin(uTime*5.+q.x*9.);
-    float vein=.55+.9*smoothstep(.25,.75,M.r), rim=pow(sat(dot(N,normalize(uCam-P))),1.5); s.emit=uGlow*(isG*(.10+3.6*uMach.y)*mix(.30,1.,rim)*vein*pulse+hot*1.7*pulse)+vec3(1.,.36,.42)*isG*rim*rim*vein*uMach.y*uMach.y*.55; s.emit+=vec3(2.7,2.25,1.65)*uMach.x*(.45+.40*N.y+.9*pow(1.-sat(dot(N,normalize(uCam-P))),2.)); return s; }`,
+    float vein=.55+.9*smoothstep(.25,.75,M.r), rim=pow(sat(dot(N,normalize(uCam-P))),1.5); s.emit=uGlow*(isG*(.10+3.6*uMach.y)*mix(.30,1.,rim)*vein*pulse+hot*1.7*pulse)+vec3(1.,.36,.42)*isG*rim*rim*vein*uMach.y*uMach.y*.55; { vec3 hd=P-uHit; float hk=exp(-dot(hd,hd)*7.), hr=pow(1.-sat(dot(N,normalize(uCam-P))),1.5); s.emit+=uMach.x*(vec3(3.4,2.7,1.9)*hk+vec3(1.05,.40,.11)*(.30+.35*sat(N.y)+1.1*hr)); }   // white where the blade lands, cooling across the body
+    return s; }`,
   leather: /* glsl */`
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 w=triW(N); vec4 M=tri(tNoise,vO*2.3,w); vec3 c=mix(vec3(.13,.055,.028),vec3(.30,.145,.07),M.r)*vCol.rgb*2.; c=mix(c,c*2.1,vCol.a*.6);
     s.alb=c; s.rough=.52+.2*M.g; s.metal=0.; s.N=bump(N,triG(vO*6.,w,true),.5); s.trans=0.; s.transCol=vec3(0.); s.sheen=.15; s.emit=vec3(0.); s.cav=1.; s.wet=0.; return s; }`,

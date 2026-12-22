@@ -8,7 +8,7 @@ const scene = new THREE.Scene(), fx = new THREE.Scene(), cam = new THREE.Perspec
 scene.matrixWorldAutoUpdate = true;
 const setBar = (t, msg) => { document.getElementById('prog').style.strokeDashoffset = 100 * (1 - t); if (msg) document.getElementById('loadmsg').textContent = msg; };
 const touch = matchMedia('(pointer: coarse)').matches;
-let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3();
+let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3();
 let quality = params.get('q') || (touch ? 'medium' : 'high'), Q = CONFIG.quality[quality], pipe, shadowRT, shadowCam, lanternCube, hero, world, baker, heroLight = V3(), paused = false, time = 0;
 
 function applyConfig() {
@@ -98,7 +98,7 @@ async function boot() {
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
   fight = new Fight(motion); lamp = new Lamp(); D = new Director(motion, nav, lamp); fight.D = D; D.add(new Sweeper(D, { x: -3.05, z: -5.75, yaw: .75 }, 11)); D.add(new Sentinel(D, { x: 2.55, z: -8.25, yaw: .45 }, 23)); for (const e of D.foes) scene.add(e.mesh); fx.add(D.arcs.o); glint = makeGlint(); fx.add(glint);
   traces = new Traces(renderer); traces.bits.nav = nav; fx.add(traces.bits.o); life = new Life(nav, baker); for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); rig.D = D; D.rig = rig; if (matchMedia('(prefers-reduced-motion:reduce)').matches) CONFIG.feel.shake = 0; input = new Input(canvas, () => sound.start()); hint = new Hint(); hint2 = new FightHint(); sound.vol = CONFIG.sound.volume;
-  fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lamp.halo, .20), makeDust(900));
+  fx.add(makeWater(), makeFlame(), halo = makeHalo(heroLight, 2.0, lamp.halo, .20), makeDust(900));
   { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); fx.add(makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60)); fx.add(makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2)); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
   scene.traverse(o => { if (o.userData.cast) { casters.push(o); } else if (o.isMesh && !hidden.includes(o)) hidden.push(o); });
@@ -140,7 +140,7 @@ function frame(k = 1) {
   const s = rig.show(k); placeCamera(s); const V = T2; cam.getWorldDirection(V); WATER_U.uGlintDir.value.set(V.x * .62 - .42, .70, V.z * .62 + .42).normalize();
   // whatever stands between the lens and the courier opens in a soft round hole
   { const h = holeAt; let x = 0, z = 0, far = 0, n = 0; for (const e of D.foes) if (e.awake && e.dist < 4) { const w = 1 - sstep(2.6, 4, e.dist); x += (e.p.x - m.p.x) * w * .5; z += (e.p.z - m.p.z) * w * .5; far = Math.max(far, e.dist * w); n++; } const s = 1 - Math.exp(-frameDt * 5); h.x += ((n ? x / n : 0) - h.x) * s; h.z += ((n ? z / n : 0) - h.z) * s; h.k += (1 + far * .42 - h.k) * s; T1.set(U.uHero.value.x + h.x, m.y + .60, U.uHero.value.z + h.z); U.uHoleK.value = h.k; }
-  U.uHole.value.set(T1.x, T1.y, T1.z, 1); U.uHoleDir.value.copy(cam.position).sub(T1).normalize(); const hd = U.uHoleDir.value;
+  halo.material.uniforms.uK.value = .20 * (1 - .62 * D.heat); U.uHole.value.set(T1.x, T1.y, T1.z, 1); U.uHoleDir.value.copy(cam.position).sub(T1).normalize(); const hd = U.uHoleDir.value;
   if (!holdMats) for (const c of chunks) { const g = c.geometry.boundingSphere, x = g.center.x - T1.x, y = g.center.y - T1.y, z = g.center.z - T1.z, a = x * hd.x + y * hd.y + z * hd.z; c.material = a > -g.radius && Math.hypot(x - hd.x * a, y - hd.y * a, z - hd.z * a) < g.radius + 1.6 * holeAt.k ? c.userData.holed : c.userData.solid; }
   SH.centre.set(s.x + SH.off[0], 0, s.z + SH.off[1]); renderShadows();
   { const B = pipe.bodies, h = B[0] || (B[0] = { p: V3(), r: .66, h: 1.45 }); h.p.copy(U.uHero.value); h.r = fight.act === 'swing' ? .95 : .66; let i = 1; for (const e of D.foes) { if (i > 3) break; const q = e.tb || (e.tb = { p: V3(), r: 1.15, h: e.kind === 'sweeper' ? 1.75 : 2.6 }); q.p.set(lerp(e.prev.p[0], e.cur.p[0], k), e.y, lerp(e.prev.p[2], e.cur.p[2], k)); q.r = e.kind === 'sweeper' ? (e.attacking || e.st === 'recover' ? 1.75 : 1.0) : .9; B[i++] = q; } B.length = i; pipe.busy = fight.act === 'swing' || fight.act === 'roll' || D.foes.some(e => e.st === 'attack') ? 1 : 0; }
