@@ -21,6 +21,7 @@ const Synth = (() => {                                            // pure functi
     // skid: a drag of grit
     skid(s) { const o = buf(.42); mix(o, env(biquad(noise(.40, s), 'bp', 1900, .7, 900), .03, .11, 1.4), 1); mix(o, env(biquad(noise(.3, s + 4), 'lp', 260, .8), .01, .07), .6); return norm(o, .6); },
     // cloth and leather moving with the body
+    flutter(s) { const r = rnd(s), o = buf(.62), g = biquad(noise(.62, s), 'bp', 1300 + 250 * r(), .8, 700); for (let k = 0; k < o.length; k++) { const t = k / SR, f = 13.5 + 2.5 * t; o[k] = g[k] * Math.pow(Math.max(0, Math.sin(Math.PI * 2 * f * t)), 1.6) * Math.min(1, t * 40) * Math.pow(1 - t / .62, 1.3); } return norm(o, .5); },
     rustle(s) { const r = rnd(s), o = buf(.24), g = biquad(noise(.24, s), 'bp', 900 + 200 * r(), .6, 520); env(g, .07, .06, 1.6); mix(o, g, 1); return norm(o, .5); },
     drop(s) { const r = rnd(s), o = buf(.16); const f = 900 + 500 * Math.abs(r()); let ph = 0; for (let k = 0; k < o.length; k++) { const t = k / SR; ph += 2 * Math.PI * f * (1 + t * 9) / SR; o[k] = Math.sin(ph) * Math.exp(-t / .016) * Math.min(1, t * 1200); } return norm(o, .5); },
     // seamless beds: evening wind through the canyon, water breathing against stone
@@ -37,7 +38,7 @@ class Sound {
     const c = this.ctx = new AC({ latencyHint: 'interactive' }), mk = (...ch) => { const b = c.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; };
     this.out = c.createGain(); this.out.gain.value = 0; this.out.gain.linearRampToValueAtTime(this.vol, c.currentTime + 1.2); const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; this.out.connect(lim).connect(c.destination);
     const cv = c.createConvolver(); cv.buffer = mk(...Synth.room(1.9)); this.send = c.createGain(); this.send.gain.value = .22; this.send.connect(cv).connect(this.out);
-    this.b = {}; for (const [k, n] of [['stone', 7], ['sand', 6], ['water', 6], ['skid', 2], ['rustle', 4], ['drop', 4]]) this.b[k] = Array.from({ length: n }, (_, i) => mk(Synth[k](i * 11 + 3)));
+    this.b = {}; for (const [k, n] of [['stone', 7], ['sand', 6], ['water', 6], ['skid', 2], ['rustle', 4], ['drop', 4], ['flutter', 3]]) this.b[k] = Array.from({ length: n }, (_, i) => mk(Synth[k](i * 11 + 3)));
     const bed = (l, r, g) => { const s = c.createBufferSource(), a = c.createGain(); s.buffer = mk(l, r); s.loop = true; a.gain.value = g; s.connect(a).connect(this.out); s.start(); return a.gain; }; this.wind = bed(Synth.wind(11, 5), Synth.wind(11, 8), .085); this.lap = bed(Synth.lap(9, 5), Synth.lap(9, 12), .06);
   }
   setVol(v) { this.vol = v; if (this.out) this.out.gain.setTargetAtTime(v, this.ctx.currentTime, .05); }
@@ -45,5 +46,6 @@ class Sound {
   events(m, pan) { if (!this.ctx) return; for (const e of m.ev) { const d = -e.y;
       if (e.type === 'step') { if (d > .012) { this.play('water', (.10 + .30 * e.k) * lerp(.8, 1.1, sstep(0, .4, d)), lerp(1.12, .78, sstep(0, .5, d)), pan); if (d < .10) this.play('stone', .10 * e.k, .92, pan); } else if (e.kind === 'sand') this.play('sand', .10 + .26 * e.k, 1, pan, 0); else { this.play('stone', .07 + .30 * e.k, e.kind === 'wood' ? .7 : (e.s ? .97 : 1.03), pan); if (m.wet > .5) this.play('water', .05 * e.k, 1.5, pan); } if (e.k > .7) this.play('rustle', .045 * e.k, 1, pan, 0); }
       else if (e.type === 'lift' && d > .05) this.play('water', .07 * e.k, 1.35, pan); else if (e.type === 'pivot') this.play(d > .02 ? 'water' : 'skid', d > .02 ? .4 : .26, 1, pan); else if (e.type === 'stop' && e.k > .4) this.play('rustle', .10, .9, pan, 0); } }
+  life(l, m) { if (!this.ctx) return; for (const e of l.ev) { const d = Math.hypot(e.x - m.p.x, e.z - m.p.z), g = 1 / (1 + d * .45), pan = clamp(((e.x - m.p.x) - (e.z - m.p.z)) * .12, -.6, .6); if (e.type === 'flutter') this.play('flutter', .30 * g, .95 + .2 * Math.random(), pan); else this.play('rustle', .09 * g, 1.9, pan, 0); } }
   ambience(near, dt) { if (this.lap) this.lap.value += ((.022 + .085 * near) - this.lap.value) * Math.min(1, dt * 2); }
 }

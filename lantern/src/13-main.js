@@ -8,7 +8,7 @@ const scene = new THREE.Scene(), fx = new THREE.Scene(), cam = new THREE.Perspec
 scene.matrixWorldAutoUpdate = true;
 const setBar = (t, msg) => { document.getElementById('prog').style.strokeDashoffset = 100 * (1 - t); if (msg) document.getElementById('loadmsg').textContent = msg; };
 const touch = matchMedia('(pointer: coarse)').matches;
-let nav, motion, rig, traces, input, hint; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3();
+let nav, motion, rig, traces, input, hint, life; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3();
 let quality = params.get('q') || (touch ? 'medium' : 'high'), Q = CONFIG.quality[quality], pipe, shadowRT, shadowCam, lanternCube, hero, world, baker, heroLight = V3(), paused = false, time = 0;
 
 function applyConfig() {
@@ -37,7 +37,7 @@ function setupShadow() {
   shadowCam = shadowCam || new THREE.OrthographicCamera(-SH.size / 2, SH.size / 2, SH.size / 2, -SH.size / 2, 0, SH.range);
 }
 const casters = [], hidden = [];
-function withDepthMats(which, fn) { const back = casters.map(o => o.material); hidden.forEach(o => { o.visible = false; }); casters.forEach(o => { o.material = o.material.userData[which]; if (which === 'dist') { o.userData.v = o.visible; o.visible = !o.userData.noLantern && !!o.userData.near; } }); fn(); casters.forEach((o, i) => { o.material = back[i]; if (which === 'dist') o.visible = o.userData.v; }); hidden.forEach(o => { o.visible = true; }); }
+function withDepthMats(which, fn) { const back = casters.map(o => o.material); hidden.forEach(o => { o.userData.v = o.visible; o.visible = false; }); casters.forEach(o => { o.material = o.material.userData[which]; if (which === 'dist') { o.userData.v = o.visible; o.visible = !o.userData.noLantern && !!o.userData.near; } }); fn(); casters.forEach((o, i) => { o.material = back[i]; if (which === 'dist') o.visible = o.userData.v; }); hidden.forEach(o => { o.visible = o.userData.v; }); }
 function renderShadows() {
   // snap the frustum to whole texels in light space so edges never shimmer
   const s = U.uSunDir.value, texel = SH.size / Q.shadow, q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(s, V3(), V3(0, 1, 0))), iq = q.clone().invert(), c = SH.centre.clone().applyQuaternion(iq); c.x = Math.round(c.x / texel) * texel; c.y = Math.round(c.y / texel) * texel; c.applyQuaternion(q);
@@ -96,19 +96,21 @@ async function boot() {
   // --- hero ---
   hero = buildHero(); scene.add(hero.root); fx.add(hero.glass); U.uHero.value.copy(HERO_POS); hero.setBake(baker.probe(HERO_POS.x, HERO_POS.y + .55, HERO_POS.z, 32));
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
-  traces = new Traces(renderer); fx.add(traces.bits.o); rig = new Rig(motion); input = new Input(canvas, () => sound.start()); hint = new Hint(); sound.vol = CONFIG.sound.volume;
+  traces = new Traces(renderer); fx.add(traces.bits.o); life = new Life(nav, baker); for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); input = new Input(canvas, () => sound.start()); hint = new Hint(); sound.vol = CONFIG.sound.volume;
   fx.add(makeWater(), makeFlame(), makeHalo(heroLight, 2.0, lin(CONFIG.lantern.color), .34), makeDust(900));
-  { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); fx.add(makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60)); fx.add(makeWaterfall(at(-40, 33, 11), 4.4, 28, g.rotY, .2)); }
+  { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); fx.add(makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60)); fx.add(makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2)); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
   scene.traverse(o => { if (o.userData.cast) { casters.push(o); } else if (o.isMesh && !hidden.includes(o)) hidden.push(o); });
 
   setBar(.92, 'Lighting the lantern'); await paint();
   pipe = new Pipeline(renderer); setupShadow(); resize(); addEventListener('resize', resize);
   for (let i = 0; i < 160; i++) { time += 1 / 60; tick(1 / 60, true); }
-  chunks.forEach(m => { m.material = m.userData.holed; }); frame(1); await paint(); frame(1); motion.idle = 0;                                  // compile both versions of every material before the curtain opens setBar(1, ' '); await paint();
+  chunks.forEach(m => { m.material = m.userData.holed; }); frame(1); await paint(); frame(1); motion.idle = 0;
+  // (both versions of every material are compiled before the curtain opens)
+  setBar(1, ' '); await paint();
   document.getElementById('load').classList.add('done'); buildDebug();
   window.__info = { bakeMs: Math.round(bakeMs), loadMs: Math.round(performance.now() - T), workers: baker.workers, points: baker.points, verts: baker.count, tris: baker.tris };
-  window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__m = motion; window.__g = { rig, traces, sound, hero, input };
+  window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__m = motion; window.__g = { rig, traces, sound, hero, input, life };
   window.__shot = (t, n = 10) => { paused = true; if (t !== undefined) { while (time < t) { time += 1 / 60; tick(1 / 60); } } for (let i = 0; i < n - 1; i++) frame(1); renderer.info.reset(); frame(1); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
   window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__C = CONFIG;
   if (!params.has('still')) requestAnimationFrame(loop); window.__ready = true;
@@ -117,12 +119,12 @@ async function boot() {
 // --- one simulation step: always 1/60 s ---
 let probeN = 0;
 function tick(dt, warm = false) {
-  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time); if (!warm) { traces.step(dt, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } rig.step(dt, cam.aspect);
+  motion.begin(); motion.step(dt, input.read()); const m = motion; hero.cape.step(dt, m.chestM, time, m.caps); life.step(dt, m); if (!warm) { traces.step(dt, m); sound.life(life, m); sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); } rig.step(dt, cam.aspect);
   if (++probeN % 6 === 0) { hero.setBake(baker.probe(m.p.x, m.y + .55, m.p.z, 24), .3); const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
 }
 // --- one picture: anywhere between two steps ---
 function frame(k = 1) {
-  const m = motion, t = U.uTime.value = time - (1 - k) / 60; m.show(k); hero.cape.show(k); hero.glass.matrix.copy(m.headM); hero.glass.matrixWorld.copy(m.headM); heroLight.setFromMatrixPosition(m.headM); U.uHero.value.set(lerp(m.prev.p[0], m.cur.p[0], k), m.y, lerp(m.prev.p[2], m.cur.p[2], k)); hero.wetLine.set(m.y + m.wetTop, m.wet);
+  const m = motion, t = U.uTime.value = time - (1 - k) / 60; m.show(k); hero.cape.show(k); life.show(k); hero.glass.matrix.copy(m.headM); hero.glass.matrixWorld.copy(m.headM); heroLight.setFromMatrixPosition(m.headM); U.uHero.value.set(lerp(m.prev.p[0], m.cur.p[0], k), m.y, lerp(m.prev.p[2], m.cur.p[2], k)); hero.wetLine.set(m.y + m.wetTop, m.wet);
   // organic flicker: three layers of smooth noise, never a jump. Running makes the flame lean back and gutter; warming hands makes it swell
   const n = (f, o) => noise3(t * f, o, 0), sp = m.sp / CONFIG.move.run, warm = m.warming, fl = (1 + .06 * n(1.3, 1) + (.05 + .03 * sp) * n(4.1, 2) + (.03 + .04 * sp) * n(9.7, 3)) * (1 + .13 * warm); FLAME.uFlick.value = Math.min(1.12, fl); FLAME.uPos.value.copy(heroLight).add(T2.set(0, .012, 0)); FLAME.uLean.value = m.s.lean.x + (.16 * n(.9, 5) - .12) * (1 - .6 * sp); FLAME.uSize.value.set(.275 * (1 + .06 * warm), .310 * (1 + .05 * n(2.3, 7) + .10 * warm - m.s.leanD.x - .10 * Math.abs(m.s.lean.x)));
   U.uLPos.value[0].set(heroLight.x, heroLight.y, heroLight.z, CONFIG.lantern.radius); U.uLCol.value[0].copy(lanternCol).multiplyScalar(CONFIG.lantern.intensity * fl);

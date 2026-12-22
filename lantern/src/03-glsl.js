@@ -126,7 +126,6 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
   float vis=0.;
   bool thin=s.trans>0.;
   if(ngl>-.05||thin) vis=sunShadow(P,thin?(ngl<0.?-Ng:Ng):Ng,farVis,jit)*cloudShade(P);
-  vis-=dFdx(vis)*(mod(floor(gl_FragCoord.x),2.)-.5); vis-=dFdy(vis)*(mod(floor(gl_FragCoord.y),2.)-.5); vis=sat(vis);   // resolve penumbra noise across each 2x2 pixel quad
   float facing=smoothstep(-.02,.09,ngl);
   vec3 sun=uSunCol*vis;
   sunLit=vis*facing*sat(nl);
