@@ -12,10 +12,10 @@ function edt2(f, W, H) {                                        // squared dista
   for (let x = 0; x < W; x++) line(H, q => q * W + x); for (let y = 0; y < H; y++) line(W, q => y * W + q); return f;
 }
 const NAV = { x0: -10.4, z0: -10.7, cell: .08, step: .21, head: 1.32, deep: -.60, radius: .19 };          // one lattice for the whole world
-// vertical rays over one zone: up to three floors per cell. r = { x0, z0, x1, z1, top, low }
+// vertical rays over one zone: up to three floors per cell. r = { x0, z0, x1, z1, top, low, no: hollow places behind walls }
 function navRays(K, r, items) {
   const c = NAV.cell, i0 = Math.round((r.x0 - NAV.x0) / c), j0 = Math.round((r.z0 - NAV.z0) / c), W = Math.ceil((r.x1 - r.x0) / c), H = Math.ceil((r.z1 - r.z0) / c), n = W * H, L = 3, lay = new Float32Array(n * L).fill(-99), rock = new Uint8Array(n * L), top = r.top ?? 9, low = r.low ?? -1, name = tri => { const v = K.I[tri * 3]; let q = ''; for (const it of items) if (v >= it.start) q = it.name; return q; }; K.I = K.index;
-  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i, x = NAV.x0 + (i + i0 + .5 + (hash3(i + i0, j + j0, 1) - .5) * .7) * c, z = NAV.z0 + (j + j0 + .5 + (hash3(i + i0, j + j0, 2) - .5) * .7) * c; let y = top, depth = 0, ceil = 1e3, m = 0;
+  for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) { const k = j * W + i, x = NAV.x0 + (i + i0 + .5 + (hash3(i + i0, j + j0, 1) - .5) * .7) * c, z = NAV.z0 + (j + j0 + .5 + (hash3(i + i0, j + j0, 2) - .5) * .7) * c; if (r.no && r.no.some(q => x > q[0] && x < q[2] && z > q[1] && z < q[3])) continue; let y = top, depth = 0, ceil = 1e3, m = 0;
     for (let q = 0; q < 16 && m < L && y > low; q++) { if (!K.trace(x, y, z, 0, -1, 0, y - low + .2, false)) break; const h = K.hit(); y -= h.t; if (h.back) { if (depth > 0) depth--; if (!depth) ceil = y; } else { if (!depth && ceil - y > NAV.head) { const nm = name(h.i); rock[k * L + m] = nm.startsWith('cliff') ? 1 : (nm.startsWith('wood') && nm !== 'wood@walk') || nm.startsWith('brass') || nm.startsWith('clayP') ? 2 : 0; lay[k * L + m++] = y; } depth++; } y -= .002; } }
   return { i0, j0, W, H, lay, rock, deep: (r.water ?? 0) + NAV.deep };
 }

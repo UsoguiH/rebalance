@@ -114,6 +114,9 @@ const GLSL_LIGHT = /* glsl */`
 #undef PI
 #define ENVMAP_TYPE_CUBE_UV
 varying vec4 vLit; varying vec3 vDir;
+#ifdef SUNBAKE
+uniform float uHere;
+#endif
 #include <common>
 #include <cube_uv_reflection_fragment>
 float D_GGX2(float a,float nh){ float a2=a*a,d=nh*nh*(a2-1.)+1.; return a2/(PI*d*d); }
@@ -130,6 +133,9 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
   float ngl=dot(Ng,uSunDir), nl=dot(N,uSunDir);
   float vis=0.;
   bool thin=s.trans>0.;
+  #ifdef SUNBAKE
+  if(uHere<.5) vis=farVis*cloudShade(P); else      // a zone seen from outside keeps the sun that was baked for it
+  #endif
   if(ngl>-.05||thin) vis=sunShadow(P,thin?(ngl<0.?-Ng:Ng):Ng,farVis,jit)*cloudShade(P);
   float facing=smoothstep(-.02,.09,ngl);
   vec3 sun=uSunCol*vis;

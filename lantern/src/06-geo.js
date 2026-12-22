@@ -117,8 +117,11 @@ function mesa(path, y0, y1, o = {}) {
       const id = g.vert(x + n.x * d, y, z + n.z * d, sstep(.05, .5, st + joint(i, y) * .8) * .6, 0, .2); if (j === nv) top.push(id); } }
   for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * nu + i, b = j * nu + (i + 1) % nu; sg > 0 ? g.quad(a, a + nu, b + nu, b) : g.quad(b, b + nu, a + nu, a); }
   let cx = 0, cz = 0; for (const q of P) { cx += q.x; cz += q.z; } cx /= P.length; cz /= P.length;
-  const rings = Math.max(2, Math.min(14, Math.round(Math.sqrt(Math.abs(area) / 2 / Math.PI) / (res * 1.5)))); let prev = top;
-  for (let r = 1; r <= rings; r++) { const cur = []; const t = r / rings; for (let i = 0; i < nu; i++) { const b = top[i] * 3; const x = lerp(g.p[b], cx, t * .98), z = lerp(g.p[b + 2], cz, t * .98); cur.push(g.vert(x, lerp(g.p[b + 1], y1, Math.min(1, t * 1.5)) + topNoise * fbm3(x * .2 + seed, 9, z * .2, 4) * 1.5 * Math.min(1, t * 3) + Math.min(.5, t * 2) * topNoise, z)); }
-    for (let i = 0; i < nu; i++) { const a = prev[i], b = prev[(i + 1) % nu], c = cur[(i + 1) % nu], d = cur[i]; sg > 0 ? g.quad(a, d, c, b) : g.quad(b, c, d, a); } prev = cur; }
+  // the top: rings that lose vertices as they shrink, so nothing pinches together in the middle; weathered into low ledges
+  const rings = Math.max(3, Math.min(18, Math.round(Math.sqrt(Math.abs(area) / 2 / Math.PI) / (res * 1.4)))); let prev = top;
+  const stitch = (A, B) => { let a = 0, b = 0; const na = A.length, nb = B.length; while (a < na || b < nb) { const p = A[a % na], q = B[b % nb]; if (b >= nb || (a < na && (a + 1) / na <= (b + 1) / nb)) { const r = A[++a % na]; sg > 0 ? g.tri(p, q, r) : g.tri(p, r, q); } else { const r = B[++b % nb]; sg > 0 ? g.tri(p, q, r) : g.tri(p, r, q); } } };
+  for (let r = 1; r <= rings; r++) { const cur = [], t = r / rings, m = r === rings ? 1 : Math.max(5, Math.min(prev.length, Math.round(nu * (1 - t) * 1.15))); for (let i = 0; i < m; i++) { const u = i / m * nu, i0 = Math.floor(u), f = u - i0, a = top[i0 % nu] * 3, b = top[(i0 + 1) % nu] * 3, X = lerp(g.p[a], g.p[b], f), Y = lerp(g.p[a + 1], g.p[b + 1], f), Z = lerp(g.p[a + 2], g.p[b + 2], f), jt = m > 1 ? t + (hash3(i, r, seed) - .5) * .5 / rings : 1, x = lerp(X, cx, jt), z = lerp(Z, cz, jt), led = fbm3(x * .32 / Math.max(1, res) + seed, 4, z * .32 / Math.max(1, res), 3);
+      cur.push(g.vert(x, lerp(Y, y1, Math.min(1, t * 1.5)) + topNoise * fbm3(x * .2 + seed, 9, z * .2, 4) * 1.5 * Math.min(1, t * 3) + Math.min(.5, t * 2) * topNoise + topNoise * .55 * sstep(-.05, .08, led) * Math.min(1, t * 4), z, .25 * Math.exp(-Math.pow((led - .06) / .06, 2)))); }
+    if (m === 1) for (let i = 0; i < prev.length; i++) sg > 0 ? g.tri(prev[i], cur[0], prev[(i + 1) % prev.length]) : g.tri(prev[(i + 1) % prev.length], cur[0], prev[i]); else stitch(prev, cur); prev = cur; }
   return g.normals();
 }

@@ -40,7 +40,7 @@ function setupShadow() {
   shadowCam = shadowCam || new THREE.OrthographicCamera(-SH.size / 2, SH.size / 2, SH.size / 2, -SH.size / 2, 0, SH.range);
 }
 const casters = [], hidden = [];
-function withDepthMats(which, fn) { const back = casters.map(o => o.material); hidden.forEach(o => { o.userData.v = o.visible; o.visible = false; }); casters.forEach(o => { if (o.userData.ghost && which === 'depth') o.visible = world.at === o.userData.zone || o.userData.always; o.material = o.material.userData[which]; if (which === 'dist') { o.userData.v = o.visible; o.visible = !o.userData.noLantern && !!o.userData.near; } }); fn(); casters.forEach((o, i) => { o.material = back[i]; if (which === 'dist') o.visible = o.userData.v; else if (o.userData.ghost) o.visible = false; }); hidden.forEach(o => { o.visible = o.userData.v; }); }
+function withDepthMats(which, fn) { const back = casters.map(o => o.material); hidden.forEach(o => { o.userData.v = o.visible; o.visible = false; }); casters.forEach(o => { if (o.userData.ghost && which === 'depth') o.visible = world.at === o.userData.zone; o.material = o.material.userData[which]; if (which === 'dist') { o.userData.v = o.visible; o.visible = !o.userData.noLantern && !!o.userData.near; } }); fn(); casters.forEach((o, i) => { o.material = back[i]; if (which === 'dist') o.visible = o.userData.v; else if (o.userData.ghost) o.visible = false; }); hidden.forEach(o => { o.visible = o.userData.v; }); }
 function renderShadows() {
   // snap the frustum to whole texels in light space so edges never shimmer
   const s = U.uSunDir.value, texel = SH.size / Q.shadow, q = new THREE.Quaternion().setFromRotationMatrix(new THREE.Matrix4().lookAt(s, V3(), V3(0, 1, 0))), iq = q.clone().invert(), c = SH.centre.clone().applyQuaternion(iq); c.x = Math.round(c.x / texel) * texel; c.y = Math.round(c.y / texel) * texel; c.applyQuaternion(q);
@@ -96,7 +96,7 @@ async function boot() {
   window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__m = motion; window.__g = { rig, traces, sound, hero, input, life, fight, D, lamp };
   window.__shot = (t, n = 10) => { paused = true; if (t !== undefined) { while (time < t) { time += 1 / 60; tick(1 / 60); } } for (let i = 0; i < n - 1; i++) frame(1); renderer.info.reset(); frame(1); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
   window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__LOOK = () => LOOK; window.__C = CONFIG;
-  window.__zones = async () => { await world.done; while (world.settle()); await new Promise(r => { const f = () => world.gridN >= Object.values(world.z).filter(z => z.pack.nav && z.id !== 'E').length && (!world.z.E || world.gridE) ? r() : setTimeout(f, 50); f(); }); return Object.fromEntries(Object.values(world.z).map(z => [z.id, { ...z.pack.stat, up: Math.round(z.ms) }])); };
+  window.__zones = async () => { if (!world.done) return {}; await world.done; while (world.settle()); await new Promise(r => { const f = () => world.gridN >= Object.values(world.z).filter(z => z.pack.nav && z.id !== 'E').length && (!world.z.E || world.gridE) ? r() : setTimeout(f, 50); f(); }); return Object.fromEntries(Object.values(world.z).map(z => [z.id, { ...z.pack.stat, up: Math.round(z.ms) }])); };
   if (!params.has('still')) requestAnimationFrame(loop); window.__ready = true;
 }
 

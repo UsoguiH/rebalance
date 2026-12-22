@@ -26,7 +26,7 @@ class Motion {
   step(dt, inp) {
     const nav = this.nav, C = CONFIG.move, F = this.feet, ft = this.ft; this.time += dt; this.ev.length = 0; inp = ft.step(dt, inp, this); const act = ft.act, still0 = ft.hold || act === 'roll';
     // --- steering -------------------------------------------------------
-    const mag = Math.min(1, Math.hypot(inp.x, inp.z)), wx = mag > .05 ? inp.x : 0, wz = mag > .05 ? inp.z : 0; this.depth = Math.max(0, -this.ground);
+    const mag = Math.min(1, Math.hypot(inp.x, inp.z)), wx = mag > .05 ? inp.x : 0, wz = mag > .05 ? inp.z : 0; this.depth = Math.max(0, U.uWaterY.value - this.ground);
     const wade = sstep(.06, .55, this.depth), top = C.run * lerp(1, .42, wade) * (this.kind === 'sand' ? .93 : 1);
     let tx = wx * top, tz = wz * top; const v0 = Math.hypot(this.vx, this.vz), t0 = Math.hypot(tx, tz), dot = v0 > .01 && t0 > .01 ? (tx * this.vx + tz * this.vz) / v0 / t0 : 1;
     if (this.pivot <= 0 && !act && dot < -.35 && v0 > C.run * .55 && t0 > 1 && wade < .5) { this.pivot = C.pivot; this.emit('pivot', this.p); }

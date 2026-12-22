@@ -68,7 +68,7 @@ class Traces {
   constructor(r) { this.rip = new Ripples(r); this.pr = new Prints(r); this.bits = new Bits(); this.R = RNG(4242); this.legs = [V3(), V3()]; this.drip = 0; this.first = true; }
   step(dt, m) {
     const { rip, pr, bits, R } = this;
-    for (const e of m.ev) { const d = -e.y, water = d > .012, sand = e.kind === 'sand', fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
+    for (const e of m.ev) { const d = U.uWaterY.value - e.y, water = d > .012, sand = e.kind === 'sand', fx = Math.sin(e.yaw), fz = Math.cos(e.yaw);
       if (e.type === 'step') {
         if (water) { const k = e.k * clamp(.35 + d * 3); rip.add(e.x, e.z, .085, -.046 * k); this.crown(e.x, e.z, Math.round(4 + 12 * e.k * sstep(0, .08, d)), .7 + 1.0 * e.k, m); }
         else { if (m.wet > .25) pr.foot(e.x, e.z, e.yaw, e.s, clamp(.35 + m.wet * .8), false); if (sand) { pr.foot(e.x, e.z, e.yaw, e.s, .9, true); if (m.wet < .5) this.puff(e.x, e.y, e.z, 1 + Math.round(e.k), .20 * e.k, .10, .30 * e.k); } else if (m.wet < .2 && e.k > .8) this.puff(e.x, e.y, e.z, 1, .12, .07, .15); } }
@@ -80,7 +80,7 @@ class Traces {
       else if (e.type === 'pivot' && water) this.crown(e.x, e.z, 14, 1.6, m);
     }
     // legs pushing through the surface: raise it in front, draw it down behind
-    for (const s of [0, 1]) { const f = m.feet[s], l = this.legs[s], c = m.cur.p, a = BN.sh[s] * 3, b = BN.ft[s] * 3, ya = c[a + 1], yb = c[b + 1]; let t = clamp((ya - 0) / Math.max(.01, ya - yb)); const x = lerp(c[a], c[b], t), z = lerp(c[a + 2], c[b + 2], t); if (yb < .02 && !this.first) { const vx = (x - l.x) / dt, vz = (z - l.z) / dt, v = Math.hypot(vx, vz); if (v > .25 && v < 9) { const k = Math.min(v, 4) * .00145; rip.add(x + vx / v * .055, z + vz / v * .055, .070, k); rip.add(x - vx / v * .055, z - vz / v * .055, .070, -k); } } l.set(x, 0, z); }
+    for (const s of [0, 1]) { const f = m.feet[s], l = this.legs[s], c = m.cur.p, a = BN.sh[s] * 3, b = BN.ft[s] * 3, ya = c[a + 1], yb = c[b + 1]; const wy = U.uWaterY.value; let t = clamp((ya - wy) / Math.max(.01, ya - yb)); const x = lerp(c[a], c[b], t), z = lerp(c[a + 2], c[b + 2], t); if (yb < wy + .02 && !this.first) { const vx = (x - l.x) / dt, vz = (z - l.z) / dt, v = Math.hypot(vx, vz); if (v > .25 && v < 9) { const k = Math.min(v, 4) * .00145; rip.add(x + vx / v * .055, z + vz / v * .055, .070, k); rip.add(x - vx / v * .055, z - vz / v * .055, .070, -k); } } l.set(x, 0, z); }
     if (m.depth > .33) { const v = m.sp; if (v > .3) rip.add(m.p.x + m.vx / v * .10, m.p.z + m.vz / v * .10, .13, .0011 * v); }
     this.first = false;
     // dripping dry
@@ -89,6 +89,7 @@ class Traces {
     if (m.w.skid > .5 && R() < .35) { const h = m.head; bits.add(2, h.x, h.y + .16, h.z, m.vx * .3 + (R() - .5) * .5, .5 + R() * .5, m.vz * .3 + (R() - .5) * .5, .016, .5 + R() * .5, 1); }
     rip.step(dt); pr.step(dt); bits.step(dt, rip);
   }
+  clear() { this.rip.clear(); this.first = true; }
   // --- what blows leave in the air and on the ground -------------------------------------------------------------------
   spray(kind, x, y, z, hx, hz, n, v, wide, size, life, up = .35) { const R = this.R; for (let i = 0; i < n; i++) { const a = (R() - .5) * wide * 2, c = Math.cos(a), s = Math.sin(a), q = v * (.35 + .75 * R()); this.bits.add(kind, x + (R() - .5) * .06, y + (R() - .5) * .08, z + (R() - .5) * .06, (hx * c + hz * s) * q, q * (up * (R() * 1.5 - .15)) + .4 * R(), (-hx * s + hz * c) * q, size * (.55 + .9 * R()), life * (.6 + .7 * R()), 1); } }
   fight(dt, D) {
