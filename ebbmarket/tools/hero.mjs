@@ -54,6 +54,18 @@ const scenes = {
     await go(() => { k.put(2, 0.2, 180, 0.4); k.sim(60, { z: -1, pace: 3.8 }); });
     for (let i = 0; i < 6; i++) { await go((i) => { k.sim(i ? 5 : 3, { x: -1, pace: 3.8, dodge: i === 0 }); k.orbit(170, 4.2, 1.5, 0.8, 42); if (!i) ebb.cut(); }, i); await save(`dodge-${i}`, 1); }
   },
+  // Heavy pack: stoop, short steps, thumbs in the straps.
+  async laden() {
+    await go(() => { k.put(-4, 0.2, 180, 1); k.sim(150, { z: -1, pace: 1.6 }); });
+    for (const [i, a] of [150, 205, 40].entries()) { await go(([a, i]) => { k.sim(9, { z: -1, pace: 1.6 }); k.orbit(a, 2.9, 1.35, 0.9, 42); ebb.cut(); }, [a, i]); await save(`laden-${i}`, 1); }
+  },
+  // Dust on dry stone, water in a pool, seen low and close.
+  async effects() {
+    for (const [n, s, t, f, o] of [['dust', -6, 0.2, 80, { z: -1, pace: 6.2 }], ['splash', -0.2, -1.25, 62, { z: -1, pace: 3.8 }]]) {
+      await go(([s, t, f, o]) => { k.put(s, t, 180, 0.3); k.sim(f, o); }, [s, t, f, o]);
+      for (let i = 0; i < 3; i++) { await go(([o, i]) => { k.sim(4, o); k.orbit(200, 2.9, 0.75, 0.3, 48); if (!i) ebb.cut(); }, [o, i]); await save(`fx-${n}-${i}`, 1); }
+    }
+  },
   async reveal() {
     await go(() => { ebb.begin(true); ebb.cut(); });
     for (const [i, n] of [1, 100, 90, 58, 14, 14, 14, 40].entries()) { await go((n) => k.sim(n), n); await save(`reveal-${i}`, 1); }

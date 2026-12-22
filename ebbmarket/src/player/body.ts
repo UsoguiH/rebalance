@@ -7,8 +7,8 @@ import { ARM_DIR, BONE_INDEX, FOREARM, REST, UPPER_ARM } from './skeleton';
 
 /** Colours of her clothes. */
 export const WEAR = {
-  coat: hue('#5c7a6c', 0.80), lining: hue('#6b5a44', 0.6), trousers: hue('#6d5a45', 0.78), boots: hue('#4a2e1c', 0.60), sole: hue('#8a6a48', 0.62),
-  scarf: hue('#cf9630', 1.0), cap: hue('#7c3a2b', 0.80), glove: hue('#4d3322', 0.62), skin: hue('#a06c4a', 0.92), strap: hue('#5b3a22', 0.72), pack: hue('#94713f', 0.78),
+  coat: hue('#567a6b', 0.62), lining: hue('#6b5a44', 0.50), trousers: hue('#6d5a45', 0.64), boots: hue('#4a2e1c', 0.50), sole: hue('#8a6a48', 0.62),
+  scarf: hue('#cf9630', 1.0), cap: hue('#7c3a2b', 0.70), glove: hue('#4d3322', 0.62), skin: hue('#a06c4a', 0.92), strap: hue('#5b3a22', 0.72), pack: hue('#94713f', 0.78),
 };
 
 const clamp = (x: number, a = 0, b = 1) => Math.min(b, Math.max(a, x));

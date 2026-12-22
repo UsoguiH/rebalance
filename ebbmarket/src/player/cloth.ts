@@ -160,7 +160,7 @@ export class Hangings {
 
     // Coat skirts: two halves joined at the back down to a riding vent.
     const cols = HALF * 2 + 2;
-    const coat = new Sheet(cols, ROWS, (i, j) => coatPoint(coatAngle(i), j / (ROWS - 1), i > HALF + 9 ? 0.012 * smooth(HALF + 9, cols - 1, i) : 0), () => bones.Hips!, () => iH, { drag: 2.1, damp: 1.7, bendX: 0.16, bendY: 0.22, seam: { col: HALF, until: 4 }, pad: 0.014, wind: 0.8 });
+    const coat = new Sheet(cols, ROWS, (i, j) => coatPoint(coatAngle(i), j / (ROWS - 1), i > HALF + 9 ? 0.012 * smooth(HALF + 9, cols - 1, i) : 0), () => bones.Hips!, () => iH, { drag: 1.75, damp: 1.7, bendX: 0.16, bendY: 0.40, seam: { col: HALF, until: 4 }, pad: 0.014, wind: 0.8 });
     this.sheets.push(coat);
     for (const side of [0, 1]) {
       const c0 = side * (HALF + 1), nu = HALF * 4, nv = 32, from = b.mark();
@@ -168,7 +168,7 @@ export class Hangings {
       b.mat(L.waxed, WEAR.coat, { wear: 0.12 });
       // Pocket flap on each hip, in its own coordinates: inside when both are under 1.
       const pocket = (u: number, v: number): [number, number] => [((side ? 1 - u : u) - 0.33) / 0.115, (v - 0.20) / 0.062];
-      const salt = (u: number, v: number): V3 => { const h = smooth(0.80, 0.98, v + 0.05 * Math.sin(u * 23) + 0.03 * Math.sin(u * 61)), e = v > 0.965 ? 0.72 : 1, m = 0.60 * h, d = 1 - 0.16 * smooth(0.45, 0.9, v); const [pu, pv] = pocket(u, v), rim = Math.max(Math.abs(pu), Math.abs(pv)), line = rim > 1 && rim < 1.22 ? 0.6 : 1, patch = side === 0 && Math.abs(u - 0.70) < 0.065 && Math.abs(v - 0.62) < 0.085;
+      const salt = (u: number, v: number): V3 => { const h = smooth(0.80, 0.98, v + 0.05 * Math.sin(u * 23) + 0.03 * Math.sin(u * 61)), e = v > 0.965 ? 0.72 : 1, m = 0.42 * h, d = 1 - 0.16 * smooth(0.45, 0.9, v); const [pu, pv] = pocket(u, v), rim = Math.max(Math.abs(pu), Math.abs(pv)), line = rim > 1 && rim < 1.22 ? 0.6 : 1, patch = side === 0 && Math.abs(u - 0.70) < 0.065 && Math.abs(v - 0.62) < 0.085;
         return WEAR.coat.map((k, q) => ((patch ? WEAR.pack[q]! * 1.05 : k) * d * line * (1 - m) + [1.0, 0.86, 0.66][q]! * m * 0.62) * e) as V3; };
       b.surf((u, v) => coatPoint(ang(u), v), nu, nv, { exact: true, tint: salt, su: 0.95, sv: WAIST - HEM, ao: (_u, v) => 0.72 + 0.28 * smooth(0, 0.25, v) });
       const seed = side * 4.1;
@@ -176,7 +176,7 @@ export class Hangings {
     }
     // Neck cloth ends, knotted at the back of the neck.
     ([[0.052, 0.42, 0.095, 0.10], [0.012, 0.31, 0.085, -0.05]] as const).forEach(([x, len, w, lean], k) => {
-      const rows = 9, sheet = new Sheet(3, rows, (i, j) => { const v = j / (rows - 1), g = 0.35 + 0.65 * smooth(0, 0.35, v); return [x + (i - 1) * w * 0.5 * g + lean * v, 1.462 - k * 0.012 - v * len * 0.55, -0.118 - 0.008 * k - 0.20 * smooth(0, 0.5, v) - 0.05 * v]; }, () => bones.Neck!, () => iN, { drag: 4.6, damp: 0.7, bendY: 0.10, bendX: 0.35, pad: 0.012, wind: 1.7 });
+      const rows = 9, sheet = new Sheet(3, rows, (i, j) => { const v = j / (rows - 1), g = 0.35 + 0.65 * smooth(0, 0.35, v); return [x + (i - 1) * w * 0.5 * g + lean * v, 1.462 - k * 0.012 - v * len * 0.55, -0.118 - 0.008 * k - 0.20 * smooth(0, 0.5, v) - 0.05 * v]; }, () => bones.Neck!, () => iN, { drag: 1.9, damp: 0.7, bendY: 0.03, bendX: 0.35, pad: 0.012, wind: 1.7 });
       this.sheets.push(sheet);
       const from = b.mark();
       b.mat(L.knit, WEAR.scarf.map((q) => q * (0.98 - 0.08 * k)) as V3);

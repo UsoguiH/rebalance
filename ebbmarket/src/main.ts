@@ -85,10 +85,13 @@ async function start() {
   follow.onHud = (on) => ui.aside(!on);
   const subject = (): Subject => ({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: hero.motion.phase, dodging: !!hero.dodging });
   const at = (s: number, t: number, y: number) => { const [x, z] = toWorld(s, t); return new Vector3(x, y, z); };
+  let fresh = true;
   const begin = (reveal: boolean) => {
+    fresh = true;
     const p = at(0.9, 0.35, 0);
     hero.place(p.x, p.z, Math.PI); follow.snap(subject());
     if (reveal) follow.reveal(at(-3.5, 2.05, 0.34), at(-5.2, 1.7, 1.6), at(-5.0, 0.2, 5.4), at(5, 0.2, 1.1), at(22, -3.5, 3.4));
+    follow.update(0, subject(), 0, 0, 9, false);
   };
   const free = (on: boolean) => {
     if (on && !cam.enabled) cam.take();
@@ -167,7 +170,6 @@ async function start() {
   });
 
   const stats = { view: 0, calls: 0, shadowCalls: 0, triangles: 0, ms: 0 };
-  let fresh = true;
   const look = new Vector3(), probe = new Vector3();
   const metered = (c: FreeCamera['camera']) => {
     // Opens up when facing away from the sun or standing in shade; closes toward the light.
@@ -218,9 +220,10 @@ async function start() {
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   frame(1 / 60);
   ui.ready();
-  let last = performance.now();
+  let last = -1;
   renderer.setAnimationLoop((now: number) => {
-    const ms = now - last;
+    // The first timestamp can predate a slow first frame, so the clock starts from it and never runs backwards.
+    const ms = last < 0 ? 1000 / 60 : Math.max(0, now - last);
     last = now;
     const dt = Math.min(0.05, ms / 1000);
     play(dt);

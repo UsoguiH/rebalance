@@ -114,7 +114,7 @@ export class Collider {
     return hit;
   }
 
-  private solid(x: number, y: number, z: number): boolean {
+  solid(x: number, y: number, z: number): boolean {
     const i = Math.floor((x - X0) / VOX), j = Math.floor(y / VOX), k = Math.floor((z - Z0) / VOX);
     if (i < 0 || k < 0 || i >= VX || k >= VZ || j >= VY) return false;
     return j < 0 || this.vox[i + VX * (j + VY * k)] === 1;

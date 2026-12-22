@@ -46,10 +46,11 @@ export class FollowCamera {
   private hud(on: boolean) { if (on !== this.hudOn) { this.hudOn = on; this.onHud(on); } }
 
   /** Low beside something close, up over the street, then round behind her in one move. */
-  reveal(a: Vector3, b: Vector3, c: Vector3, la: Vector3, lb: Vector3) { this.path = { a, b, c, la, lb }; this.shot = 0; this.hud(false); this.was.copy(a); }
+  reveal(a: Vector3, b: Vector3, c: Vector3, la: Vector3, lb: Vector3) { this.path = { a, b, c, la, lb }; this.shot = 0; this.hud(false); }
   skip() { if (this.shot >= 0 && this.shot < REVEAL) this.shot = REVEAL; }
 
   update(dt: number, h: Subject, lookX: number, lookY: number, sinceLook: number, sprint: boolean) {
+    dt = Math.max(0, dt);
     this.t += dt;
     const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
     if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
@@ -71,9 +72,21 @@ export class FollowCamera {
     shoulder.lerpVectors(pivot, shoulder, this.side);
     const far = new Vector3(shoulder.x + sy * cp * BACK, shoulder.y - sp * BACK, shoulder.z + cy * cp * BACK);
     const free = this.world.sweep(shoulder, far);
+    // Feelers either side, so it starts closing in before a corner arrives.
+    let soon = free;
+    for (const a of [-0.30, -0.15, 0.15, 0.30]) { const s = Math.sin(this.yaw + a), c = Math.cos(this.yaw + a); soon = Math.min(soon, this.world.sweep(shoulder, new Vector3(shoulder.x + s * cp * BACK, far.y, shoulder.z + c * cp * BACK)) + Math.abs(a) * 1.3); }
     // In quickly so it never clips, out slowly so it does not pump.
-    this.reach = dt === 0 ? free : free < this.reach ? Math.max(free, this.reach - Math.max(3.2 * dt, (this.reach - free) * ease(22, dt))) : this.reach + (free - this.reach) * ease(2.6, dt);
-    if (this.reach > free + 0.25) this.reach = free + 0.25;
+    const before = this.reach;
+    this.reach = dt === 0 ? free : soon < this.reach ? Math.max(soon, this.reach - (this.reach - soon) * ease(free < this.reach ? 13 : 5, dt)) : this.reach + (soon - this.reach) * ease(2.6, dt);
+    // Never inside anything: take the nearest clear spot along the line, preferring to stay back.
+    const inside = (k: number) => this.world.solid(shoulder.x + (far.x - shoulder.x) * k, shoulder.y + (far.y - shoulder.y) * k, shoulder.z + (far.z - shoulder.z) * k);
+    if (inside(this.reach)) {
+      let k = -1;
+      for (let i = 1; i <= 16 && k < 0; i++) { const d = i * 0.03; if (this.reach + d <= 1 && !inside(this.reach + d)) k = this.reach + d; else if (this.reach - d > 0.05 && !inside(this.reach - d)) k = this.reach - d; }
+      // Deep inside: out within two or three frames rather than in one cut.
+      this.reach = k < 0 ? free : k;
+    }
+    if (dt > 0) this.reach = before + clamp(this.reach - before, -9 * dt, 9 * dt);
     const pos = new Vector3().lerpVectors(shoulder, far, Math.max(0.08, this.reach));
     pos.x += cy * Math.sin(swing) * sway; pos.z -= sy * Math.sin(swing) * sway; pos.y += Math.sin(swing * 2) * sway * 0.7;
     pos.y = Math.max(pos.y, this.world.height(pos.x, pos.z) + 0.16);

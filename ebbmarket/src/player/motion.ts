@@ -97,6 +97,7 @@ export class Motion {
   private fresh = true;
   /** How far each leg is stretched toward its foot; past 1 it cannot reach. */
   private over = [0, 0];
+  private overWas = [0, 0];
   private taut = [0, 0];
   private rng = new Rng(12);
   private legRest = [0, 1].map((i) => { const s = i ? 'Right' : 'Left'; return { upper: restInv(dirOf(s + 'UpLeg', s + 'Leg'), X), lower: restInv(dirOf(s + 'Leg', s + 'Foot'), X) } as Limb; });
@@ -151,7 +152,7 @@ export class Motion {
           if (p > 0.35) want += clamp((this.over[i]! - 0.99) * 14, 0, 0.45);
           if (f.age < 0.03) want = Math.max(want, -strike);
           // Turning can carry her past a planted foot. She picks it up early rather than dragging it.
-          const past = this.over[i]! > 0.999 && f.age > 0.06 && phi > duty * 0.3 && phi < duty && (other.down || run > 0.5 || this.over[i]! > 1.01);
+          const past = this.over[i]! > 0.999 && f.age > 0.06 && phi < duty && (other.down || run > 0.5 || this.over[i]! > 1.01);
           if (past) this.phase += duty - phi;
           if ((phi >= duty || past) && f.armed) { f.armed = false; this.launch(f, (1 - duty) / freq, by(v, 0.05, 0.055, 0.13, 0.20)); return; }
         } else if (!d.dodge) {
@@ -292,7 +293,8 @@ export class Motion {
     this.feet.forEach((f, i) => {
       const n = i ? 'Right' : 'Left', s = i ? -1 : 1, hip = this.place(n + 'UpLeg', 'Hips'), y = this.hips.x + wrap(f.yaw - this.hips.x) * 0.6 + s * 0.05 * still;
       this.reach(this.legRest[i]!, hip, ankles[i]!, new Vector3(Math.sin(y), 0.12, Math.cos(y)), THIGH, SHIN, W[n + 'UpLeg']!, W[n + 'Leg']!, this.taut[i]! += ((f.down ? 0 : 0.045) - this.taut[i]!) * ease(f.down ? 60 : 25, dt));
-      this.over[i] = ankles[i]!.distanceTo(hip) / LEG;
+      // Read one frame ahead, so a foot is picked up before the leg runs out.
+      const now = ankles[i]!.distanceTo(hip) / LEG; this.over[i] = now + (f.down ? clamp(now - this.overWas[i]!, 0, 0.03) : 0); this.overWas[i] = now;
       this.place(n + 'Leg', n + 'UpLeg'); this.place(n + 'Foot', n + 'Leg');
       W[n + 'Foot']!.setFromAxisAngle(UP, f.yaw).multiply(q1.setFromAxisAngle(X, f.pitch));
       this.place(n + 'ToeBase', n + 'Foot');
@@ -317,7 +319,7 @@ export class Motion {
       frameOf(U1, dir, hinge).multiply(R.upper); frameOf(U2, fore, hinge).multiply(R.lower);
       const w = Math.max(this.hold, i ? hitch : 0);
       if (w > 0.002) {
-        const goal = new Vector3(s * 0.118, 1.215 - tug * 0.05 * i + 0.006 * Math.sin(ph * 2) * this.hold, 0.150).sub(REST.Spine2!).applyQuaternion(C).add(P.Spine2!), pole = new Vector3(s * 0.95, -0.7, -0.35).applyQuaternion(C), a1 = new Quaternion(), a2 = new Quaternion();
+        const goal = new Vector3(s * 0.158, 1.195 - tug * 0.05 * i + 0.006 * Math.sin(ph * 2) * this.hold, 0.158).sub(REST.Spine2!).applyQuaternion(C).add(P.Spine2!), pole = new Vector3(s * 0.95, -0.7, -0.35).applyQuaternion(C), a1 = new Quaternion(), a2 = new Quaternion();
         this.reach(R, root, goal, pole, UPPER_ARM, FOREARM, a1, a2);
         U1.slerp(a1, w); U2.slerp(a2, w);
       }
