@@ -93,6 +93,32 @@ function houseFront(w, h, o = {}) { const g = new G(), P = (t, hh, d, y, z, x = 
   for (const s of [-1, 1]) for (let i = 0; i < 4; i++) P(.34, .235, (w * .5) * (1 - i * .24) - .06, h * .70 + .77 + i * .235, s * (w * .25 + (w * .5) * i * .12), .02, { chips: i === 3 ? 3 : 1 });
   g.add(archRing(.40, .10, .24, 9, { seed: 5 }).rot(0, Math.PI / 2, 0).move(.06, h * .56 + .36, 0)); return g; }
 
+// --- THE GATEKEEPER: the same front, stone for stone, but cut where it can move ------------------------------------------------
+// Returned in metres, gate space. shell stays in the rock; bones[i] = { g, p: pivot }. uv.x carries 1 + bone, uv.y 2..4 marks what glows inside
+const KB = { chest: 0, plate: [1, 2], head: 3, spine: [4, 5, 6], arm: [[7, 8, 9, 10, 11, 12, 13], [14, 15, 16, 17, 18, 19, 20]], door: [21, 22], n: 23 };
+function gatekeeper(fine = .52, SC = .85) {
+  const shell = new G(), bones = Array.from({ length: KB.n }, () => ({ g: new G(), p: [0, 0, 0] })), B = 1.92, S = (T, w, h, d, x, y, z, o = {}) => T.add(block(w, h, d, { b: .06, rough: .03, tint: .03, ...o, cell: (o.cell || 1) * fine, chips: (o.chips ?? 1) + 1, crack: .4 }).move(x, y + h / 2, z));
+  const glow = (T, g, id) => { g.uvs(() => [0, id]); T.add(g); }, marrow = (T, w, h, d, x, y, z) => glow(T, block(w, h, d, { b: .05, cell: .5, chips: 0, tint: 0 }).tint(.3).move(x, y + h / 2, z), 2), bone = (i, x, y, z) => { bones[i].p = [x, y, z]; return bones[i].g; };
+  for (let i = 0; i < 6; i++) S(shell, 17 - i * 1.1, .32, 1.1, 0, i * .32, 4.4 - i * .62, { chips: 0 }); S(shell, 13.5, .5, 3.9, 0, B - .54, -1.15, { chips: 0, tint: 0, cell: 1.2 }); S(shell, 4.6, .19, .9, 0, 1.49, 2.55, { chips: 2 });
+  for (const s of [-1, 1]) S(shell, 6.5, 11.0, 1.4, s * 4.95, B, -2.6, { chips: 0, tint: 0, cell: 1.6 }); S(shell, 3.42, 6.1, 1.4, 0, B + 4.9, -2.6, { chips: 0, tint: 0, cell: 1.6 });
+  for (const s of [-1, 1]) { const A = KB.arm[s < 0 ? 0 : 1];
+    let g = bone(A[0], s * 5.2, B + 8.5, -.25); S(g, 3.1, 1.7, 2.7, s * 5.2, B + 7.7, -.2, { chips: 3 }); S(g, 2.5, .45, 2.3, s * 5.2, B + 9.4, -.3); marrow(g, 1.5, .8, .8, s * 4.0, B + 8.1, -.5); marrow(g, .9, 1.5, .9, s * 5.45, B + 7.0, -.1);
+    for (const [k, y] of [[1, 6.8], [2, 5.8]]) { g = bone(A[k], s * 5.5, B + y + .5, -.1); S(g, 1.85, .992, 1.95, s * 5.5, B + y, -.1, { chips: 3 }); marrow(g, .85, 1.9, .9, s * 5.5, B + y - .45, -.1); }
+    g = bone(A[3], s * 5.62, B + 5.55, 0); S(g, 2.0, .5, 2.1, s * 5.62, B + 5.3, 0); marrow(g, .95, 1.5, 1.0, s * 5.6, B + 4.8, -.02); for (let q = -1; q < 2; q++) S(g, .34, .30, .12, s * 5.62 + q * .6, B + 5.4, 1.08, { b: .04, chips: 0 });
+    for (const [k, y] of [[4, 3.85], [5, 2.4]]) { g = bone(A[k], s * 5.62, B + y + .72, 0); S(g, 1.7, 1.445, 1.8, s * 5.62, B + y, 0, { chips: 3 }); marrow(g, .8, 2.3, .85, s * 5.62, B + y - .42, 0); }
+    g = bone(A[6], s * 5.6, B + 1.2, .2); S(g, 2.5, 1.0, 2.5, s * 5.6, B, .2, { chips: 4 }); S(g, 2.0, 1.4, 2.1, s * 5.6, B + 1.0, .2, { chips: 3 }); for (let k = 0; k < 4; k++) S(g, .36, .62, .5, s * 5.6 + (k - 1.5) * .47, B + .12, 1.42, { b: .07, chips: 0 }); S(g, .5, .9, 1.1, s * 5.6 - s * 1.16, B + 1.15, .5, { b: .08, chips: 1 });
+    shell.add(column(6.1, .42, { seed: 5 + s, base: true }).move(s * 3.15, B, -.6)); shell.add(column(6.1, .42, { seed: 9 + s }).move(s * 7.7, B, -1.2)); S(shell, .55, 5.0, .7, s * 2.02, B, -1.5); S(shell, .28, 4.7, .5, s * 1.62, B, -1.7);
+    for (let i = 0; i < 5; i++) S(shell, 3.0 - i * .58, .52, 1.3, s * (6.5 - i * .29), B + 9.85 + i * .52, -1.5, { chips: 2 });
+    g = bone(KB.plate[s < 0 ? 0 : 1], s * 1.98, B + 8.75, -.45); S(g, 1.96, 1.86, .52, s * .99, B + 7.82, -.46, { chips: 2 }); S(g, 1.35, 1.25, .12, s * .99, B + 8.12, -.18, { b: .04, chips: 1 });
+    g = bone(KB.door[s < 0 ? 0 : 1], s * 1.55, B, -1.95); S(g, 1.5, 4.8, .35, s * .80, B, -1.95, { chips: 0 }); for (let i = 0; i < 4; i++) S(g, 1.05, .8, .16, s * .80, B + .35 + i * 1.1, -1.72, { b: .06, chips: 0 }); }
+  S(shell, 4.6, .55, .9, 0, B + 4.9, -1.35); S(shell, 5.3, .30, 1.15, 0, B + 5.45, -1.25);
+  { const g = bone(KB.chest, 0, B + 8.2, -.9); S(g, 8.4, .62, 1.7, 0, B + 6.85, -.75); S(g, 9.2, .34, 2.1, 0, B + 7.47, -.65); for (let i = 0; i < 9; i++) S(g, .40, .34, .3, -3.6 + i * .9, B + 6.95, .2, { b: .05, chips: 0 }); S(g, 5.4, 1.9, .8, 0, B + 7.8, -1.45); for (const s of [-1, 1]) S(g, .70, 1.9, 1.3, s * 2.35, B + 7.8, -.86, { chips: 2 }); S(g, 4.2, .4, 2.0, 0, B + 9.7, -.9);
+    glow(g, lathe([[.80, 0, .3], [.80, .10, .9], [.62, .20, .9], [.50, .14, .3], [.34, .16, .3], [.26, .26, .9], [.01, .30, .9]], 40, { rough: .01 }).rot(Math.PI / 2, 0, 0).move(0, B + 8.75, -1.06), 3); g.add(lathe([[1.06, 0, .5], [1.06, .16, 1], [.92, .20, 1], [.84, .08, .3]], 40).rot(Math.PI / 2, 0, 0).move(0, B + 8.75, -1.06)); marrow(g, 1.5, 1.6, .8, 0, B + 9.0, -1.0); }
+  for (let k = 0; k < 3; k++) { const g = bone(KB.spine[k], (k - 1) * .2, B + 7.7 + k * .4, -2.5); S(g, 2.1 - k * .25, .95, 1.0, (k - 1) * .2, B + 7.2 + k * .4, -2.55, { chips: 3 }); marrow(g, .8, .6, 2.0, (k - 1) * .2, B + 7.4 + k * .4, -2.6); }
+  { const g = bone(KB.head, 0, B + 10.1, -1.1); g.add(lathe([[2.05, 0, .5], [2.1, .12, 1], [2.1, .75, 1], [1.95, .92, 1], [1.7, .92, .4], [1.62, .74, 0], [1.2, .74, 0], [1.12, .86, .8], [.8, .86, .8], [.72, .7, 0], [.01, .7, 0]], 64, { rough: .03 }).rot(Math.PI / 2, 0, 0).move(0, B + 11.7, -1.2)); g.add(lathe([[2.05, 0, .5], [1.6, -.16, .6], [.01, -.18, 0]].reverse(), 40, { rough: .03 }).rot(Math.PI / 2, 0, 0).move(0, B + 11.7, -1.2)); for (let i = 0; i < 12; i++) { const a = i / 12 * TAU; g.add(block(.22, .5, .3, { b: .05, cell: .3, chips: 1 }).move(0, 1.42, 0).rot(0, 0, a).move(0, B + 11.7, -.42)); }
+    glow(g, lathe([[1.14, .755, .2], [1.20, .775, .9], [1.60, .775, .9], [1.64, .755, .2]].reverse(), 64).rot(Math.PI / 2, 0, 0).move(0, B + 11.7, -1.2), 4); glow(g, lathe([[.01, .745, .5], [.42, .735, .5], [.66, .712, .3]].reverse(), 40).rot(Math.PI / 2, 0, 0).move(0, B + 11.7, -1.2), 4.5); for (let i = 0; i < 4; i++) S(g, 5.6 - i * 1.25, .5, 1.5, 0, B + 13.5 + i * .5, -1.9, { chips: 2 }); S(g, 1.4, 1.0, .9, 0, B + 13.0, -1.75, { chips: 1 }); marrow(g, 1.1, 1.3, .7, 0, B + 9.2, -1.2); }
+  for (const [i, b] of bones.entries()) { b.g.scale(SC); for (let k = 0; k < b.g.u.length; k += 2) b.g.u[k] = i + 1; b.p = b.p.map(v => v * SC); } shell.scale(SC); return { shell, bones };
+}
 // --- THE GREAT GATE: at a glance a temple front, at a second glance a kneeling giant ----------
 // Faces +z, centred on x = 0, base at y = 0. About 12 heroes tall.
 function greatGate(fine = 1) {

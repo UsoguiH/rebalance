@@ -31,6 +31,9 @@ uniform vec4 uObjBake,uObjLit; uniform vec3 uObjDir;
 #ifdef BONES
 attribute vec3 aSkin; uniform mat4 uBones[BONES];
 #endif
+#ifdef TITAN
+uniform mat4 uBones[TITAN]; uniform float uLoose; uniform vec4 uObjBake,uObjLit; uniform vec3 uObjDir; varying vec3 vNr; varying float vGl;
+#endif
 #if FLEX==4
 uniform sampler2D tRipple; uniform vec4 uRipRect;
 #endif
@@ -42,6 +45,9 @@ void main(){
   #endif
   #ifdef BONES
   { mat4 b=uBones[int(aSkin.x+.5)]*(1.-aSkin.z)+uBones[int(aSkin.y+.5)]*aSkin.z; p=b*p; n=mat3(b)*n; }
+  #endif
+  #ifdef TITAN
+  { mat4 b=uBones[int(uv.x-.5)]; vNr=n; vGl=uv.y>1.5?uv.y:0.; p=b*p; n=mat3(b)*n; }
   #endif
   #ifdef USE_INSTANCING
   p=instanceMatrix*p; mat3 m=mat3(instanceMatrix); n=m*(n/vec3(dot(m[0],m[0]),dot(m[1],m[1]),dot(m[2],m[2])));
@@ -64,6 +70,9 @@ void main(){
   vCol=aCol; vLit=vec4(1.,0.,0.,0.); vDir=vec3(0.,1.,0.);
   #ifdef BAKE_ATTR
   vBake=aBake*2.; vLit=aLit*4.; vDir=aDir;
+  #ifdef TITAN
+  vUv=vec2(0.,uv.y>1.5?0.:uv.y); vBake=mix(vBake,vec4(mix(vBake.rgb,uObjBake.rgb,.75),max(vBake.a,.75)),uLoose); vLit=mix(vLit,uObjLit,uLoose); vDir=mix(vDir,uObjDir,uLoose);
+  #endif
   #elif defined(BAKE_INST)
   vBake=iBake; vCol.rgb*=iTint.rgb; vLit=iLit;
   #else
@@ -224,7 +233,7 @@ const DIST_FRAG = /* glsl */`varying vec3 vP; uniform vec4 uLPos[${MAX_LIGHTS}];
 const ALL_MATS = [];
 const putLight = (u, v) => { u.uObjBake.value.set(v[0], v[1], v[2], v[3]); u.uObjLit.value.set(1, v[5], v[6], v[7]); u.uObjDir.value.set(v[8], v[9], v[10]); };      // what a Ground.probe() found, for things that move
 function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, defines = {}, extra = {} } = {}) {
-  if (kind === 'stone') defines = { PRINTS: 1, ...defines };
+  if (kind === 'stone' && !defines.TITAN) defines = { PRINTS: 1, ...defines };
   const def = { FLEX: flex, ...ENV_DEFINES, ...defines }; if (bake === 'uni') { def.LSELF = def.LSELF || '.55'; def.BAKE_UNI = 1; extra = { uWetLine: { value: new THREE.Vector2(-9, 0) }, ...extra }; }
   if (bake === 'attr') def.BAKE_ATTR = 1; if (bake === 'inst') def.BAKE_INST = 1;
   const uniforms = { ...U, uObjBake: { value: new THREE.Vector4(0, 0, 0, 1) }, uObjLit: { value: new THREE.Vector4(1, 0, 0, 0) }, uObjDir: { value: V3(0, 1, 0) }, ...extra };
@@ -236,6 +245,9 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
     #ifdef SLAB
     uniform float uHot;
     #endif
+    #ifdef TITAN
+    varying vec3 vNr; varying float vGl; uniform vec3 uVeinCol,uHit; uniform vec4 uVein; uniform vec2 uEye;      // uVein: cracks, light between the stones, core, how far the cracks have spread. uEye: ring, white flash
+    #endif
     #ifdef BAKE_UNI
     uniform vec2 uWetLine;
     #endif
@@ -244,7 +256,15 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
       { vec3 q=vP-uHole.xyz; float t=dot(q,uHoleDir); if(t>.55){ float d=length(q-uHoleDir*t)/uHoleK; if(ign(gl_FragCoord.xy)>=mix(1.,smoothstep(.62,1.55,d)+.05,uHole.w)) discard; } }
       #endif
       vec3 N=normalize(vN); if(!gl_FrontFacing) N=-N;
+      #ifdef TITAN
+      vec3 Nr=normalize(vNr); if(!gl_FrontFacing) Nr=-Nr; Surf s=surface(vO,Nr); s.N=normalize(N+(s.N-Nr)); float lit;      // the grain of the stone travels with the stone
+      { vec3 w=triW(Nr); vec4 C=tri(tNoise,vO*.17,w), C2=tri(tNoise,vO*.27,w), Z=tri(tNoise,vO*.05+.4,w); float face=sat(dot(N,normalize(uCam-vP))), beat=.80+.20*sin(uTime*2.1+vO.y*.7);
+        float grow=smoothstep(.70-.55*uVein.w,.82-.55*uVein.w,Z.r+.18), vein=smoothstep(.10,.45,C.b)*grow+smoothstep(.15,.6,C2.b)*grow*uVein.w*.8; s.emit+=uVeinCol*vein*uVein.x*beat*3.2; s.alb*=1.-.75*sat(vein);
+        if(vGl>1.5){ float k=vGl<2.5?uVein.y:vGl<3.5?uVein.z:uEye.x, n=C2.r; vec3 hotc=mix(uVeinCol,vec3(1.,.92,.95),.35*pow(face,3.)); s.emit+=hotc*k*(vGl<2.5?(.25+1.5*face*face)*(.5+1.1*smoothstep(.3,.7,n)):vGl<3.5?(.6+3.4*face*face):vGl>4.2?3.2:2.0)*beat; s.alb*=1.-.8*sat(k); }
+        vec3 hd=vP-uHit; float hk=exp(-dot(hd,hd)*1.6),hr=pow(1.-face,1.5); s.emit+=uEye.y*(vec3(3.4,2.7,1.9)*hk*.8+vec3(1.05,.40,.11)*hr*.8*exp(-dot(hd,hd)*.12)); }
+      #else
       Surf s=surface(vP,N); float lit;
+      #endif
       #ifdef BAKE_UNI
       { float w=uWetLine.y*smoothstep(.035,-.030,vP.y-uWetLine.x+(texture(tNoise,vO.xy*3.+vO.z).r-.5)*.09); s.alb*=mix(1.,.46,w); s.rough=mix(s.rough,.24,w*.85); s.sheen*=1.-w; }   // clay that has been in the water
       #endif

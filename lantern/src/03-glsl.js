@@ -183,7 +183,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
     col+=uLCol[i]*att*l*(dif+Fp*min(D_GGX2(max(a,.05),n2)*V_S(a,l,nv)*PI,20.)+s.transCol*s.trans*.4);
   }
   // oil lamps: their light was cast into the stone at load, shadows and all. The surface normal bends it here, as if the flame were real
-  { float wd=uBeacon.w-distance(P,uBeacon.xyz), E=vLit.y*uLampK.x+vLit.z*uLampK.y*smoothstep(-.4,1.8,wd);
+  { float wd=uBeacon.w-distance(P,uBeacon.xyz), E=vLit.y*uLampK.x+vLit.z*(uLampK.y>1.5?uLampK.y-2.:uLampK.y*smoothstep(-.4,1.8,wd));
     if(E>.0004){ vec3 L=normalize(vDir+vec3(1e-4,2e-4,1e-4)); float a0=max(dot(Ng,L)*.85+.15,.22), nr=clamp((dot(N,L)*.85+.15)/a0,0.,1.9), fl=.86+.40*(texture(tNoise,vec2(uTime*.085,dot(P.xz,vec2(.021,.017)))).r-.36); vec3 h=normalize(V+L); float n2=sat(dot(N,h)); vec3 Fp=F0+(1.-F0)*pow(1.-sat(dot(V,h)),5.);
       col+=uLampCol*E*fl*(dif*nr*s.cav+Fp*min(D_GGX2(max(a,.05),n2)*V_S(a,max(sat(dot(N,L)),.05),nv)*PI,16.)*sat(nr)+s.transCol*s.trans*.4); }
     if(uBeacon.w>.0){ vec3 L=uBeacon.xyz-P; float d2=dot(L,L),d=sqrt(d2),x=sat(d2/361.); L/=d; float on=smoothstep(-1.2,1.2,wd)*vLit.w;
