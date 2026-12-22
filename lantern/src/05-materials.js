@@ -189,6 +189,9 @@ const SURF = {
   clay: /* glsl */`
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 q=vO*1.; vec3 w=triW(N); vec4 M=tri(tNoise,q*1.1+.2,w), F=tri(tNoise,q*4.3,w);
     vec3 c=mix(vec3(.27,.080,.042),vec3(.46,.165,.082),smoothstep(.25,.75,M.r)); c*=vCol.rgb*2.;
+    #ifdef PALE
+    { float run=tri(tNoise,q*vec3(3.6,.30,3.6)+.1,w).r; c=mix(vec3(.235,.225,.205),vec3(.56,.52,.45),smoothstep(.2,.8,M.r)); c=mix(c,vec3(.075,.090,.085),smoothstep(.50,.74,run)*.75); }
+    #endif
     float ck=smoothstep(.25,.8,M.b)*.8; c=mix(c,vec3(.085,.032,.022),ck);
     c=mix(c,c*vec3(.55,.48,.47),vCol.a*smoothstep(.3,.7,F.r)*.8);
     float whorl=sin(length(q.xy*vec2(1.,.7)+(M.rg-.5)*.12)*420.)*.5+.5; c*=.94+.10*whorl*smoothstep(.5,.7,M.g);

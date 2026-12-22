@@ -4,11 +4,11 @@ An original isometric action-adventure for the browser. **Current state: Phase 5
 
 **Controls**
 
-| | move | strike | roll | dash (once found) | pause |
-|---|---|---|---|---|---|
-| keyboard and mouse | WASD or arrows (Shift walks) | J, Enter or left click | Space, K or right click | E, L or Q | Esc or P |
-| gamepad | left stick | X, RB or RT | A, B or LB | Y or LT | Start |
-| touch | thumb anywhere | large button | small button | third button | top corner |
+| | move | strike | roll | dash (once found) | show the way | pause |
+|---|---|---|---|---|---|---|
+| keyboard and mouse | WASD or arrows (Shift walks) | J, Enter or left click | Space, K or right click | E, L or Q | F or G | Esc or P |
+| gamepad | left stick | X, RB or RT | A, B or LB | Y or LT | R3, L3 or Back | Start |
+| touch | thumb anywhere | large button | small button | third button | footprints button | top corner |
 
 Three strikes chain into a combo. A strike's recovery can be cancelled into a roll. The lantern is the health: gold, then orange, then deep red. Broken machines give back gold. Hitting the Sweeper from behind does double damage, and walking slowly up to a sleeping machine does not wake it before you are in reach. A machine rebuilds itself 16 s after it falls, once the courier has left it alone. Sound starts with the first input; browsers do not accept a gamepad button as that first input, so click or press a key once.
 
@@ -18,6 +18,12 @@ Three strikes chain into a combo. A strike's recovery can be cancelled into a ro
 - **F1** opens the debug panel: quality, places, tone mapping, volume, movement, combat (camera shake, rebuild machines, full light, add a Sweeper), sun, ambient, air, image, water. On a phone, triple tap.
 
 Changing the sun angle in the panel moves direct light and shadows only. Baked bounce light keeps the angle in `CONFIG` until reload.
+
+## The first minute, the menu, the footsteps
+
+- `intro/` is a separate script that runs before the engine has even been fetched. A first touch wakes it (browsers allow no sound before that). `portrait.glsl` paints one cracked clay face in six poses, `screen.glsl` is the broken projector that shows it, `beat.js` draws the drums, `intro.js` keeps picture and sound on one score. It repeats two bars until everything is loaded, then plays the climb. It flashes at most about three times a second; with "reduce motion" switched on in the system it barely flashes at all. `?nointro` skips it.
+- `src/11p-nightmenu.js` is the menu: the words are a light picture thrown by the lantern onto the stair (`uCast*` in `src/03-glsl.js`), and the people in the water move only while the light is out. After the ending the title is a quiet morning instead.
+- `src/11q-steps.js`: the courier throws a pinch of flame and twelve burning footprints walk the real way to the next goal. `Steps.goals()` decides what is next.
 
 ## The world
 
@@ -44,3 +50,5 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `NM=... node tools/check-fight.cjs [timing|foes|crowd]` plays combat and measures it: swing and roll timing, the safe window, input buffer, hit-stop, damage from front and behind, both machines fought from asleep to rebuilt, and five machines at once for four minutes (never more than two attacking, none stuck or off its ground).
 - `NM=... node tools/check-boss.cjs [stage] [seed] [skill]` lets a virtual player fight the Gatekeeper and walk out through the gate.
 - `NM=... node tools/check-ui.cjs keys|touch|pad|end` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
+- `NM=... node tools/check-intro.cjs play|skip|plain|broken` goes from the first touch through the intro and the menu into the game; also without worker canvas and sound, and with the engine unreachable.
+- `NM=... node tools/check-steps.cjs` follows only the footsteps from the first stair to the open gate.

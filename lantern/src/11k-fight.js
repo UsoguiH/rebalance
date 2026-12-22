@@ -89,11 +89,11 @@ class Arcs {
 // --- the lantern is the courier's life --------------------------------------------------------------------------------------------
 const LAMP = [[0, lin('#C0180C'), .30, 2.0, .46], [.2, lin('#E03512'), .50, 2.7, .60], [.5, lin('#FF8234'), .74, 3.8, .80], [1, null, 1, 5, 1]];      // life, colour, strength, metres, flame size
 class Lamp {
-  constructor() { this.max = FT.light; this.hp = this.max; this.l = { x: 1, v: 0 }; this.flick = 0; this.warm = 0; this.col = V3(); this.halo = V3(); this.out = 0; this.k = 1; this.r = 5; this.size = 1; }
+  constructor() { this.max = FT.light; this.hp = this.max; this.l = { x: 1, v: 0 }; this.flick = 0; this.warm = 0; this.col = V3(); this.halo = V3(); this.out = 0; this.k = 1; this.r = 5; this.size = 1; this.gut = 1; }
   step(dt) { spring(this.l, this.hp / this.max, this.warm > .05 ? 6.5 : 13, this.warm > .05 ? .42 : .8, dt); this.flick = Math.max(0, this.flick - dt / .75); this.warm *= Math.exp(-dt * 1.7); const o = this.hp > 0 ? 0 : 1; this.out += (o - this.out) * (1 - Math.exp(-dt * (o ? 3.2 : 2.4))); }
   show(t) { const x = clamp(this.l.x), i = x < .2 ? 0 : x < .5 ? 1 : 2, A = LAMP[i], B = LAMP[i + 1], k = clamp((x - A[0]) / (B[0] - A[0])), full = LAMP_FULL; this.col.lerpVectors(A[1], B[1] || full, k); const over = Math.max(0, this.l.x - 1), low = 1 - sstep(.15, .6, x), f = this.flick, n = (q, o) => noise3(t * q, o, 3.7);
     // hurt: the flame tears and nearly dies, several times, then holds. Low: it never quite settles
-    let g = 1 - low * (.20 * Math.max(0, n(5.5, 1)) + .30 * Math.max(0, n(13, 2) - .1)); if (f > 0) g *= lerp(1, .12 + 1.1 * Math.abs(n(26, 5)), Math.pow(f, .6)); g *= 1 + .55 * this.warm + over * 1.5; g *= 1 - this.out; this.k = lerp(A[2], B[2], k) * g; this.r = (lerp(A[3], B[3], k) / 5) * CONFIG.lantern.radius * (1 + .12 * this.warm); this.size = lerp(A[4], B[4], k) * (1 + .22 * this.warm + over) * lerp(1, .55 + .6 * Math.abs(n(21, 9)), f * .8) * (1 - this.out); this.life = clamp(x * 1.25); this.halo.copy(this.col).multiplyScalar(this.k); }
+    let g = 1 - low * (.20 * Math.max(0, n(5.5, 1)) + .30 * Math.max(0, n(13, 2) - .1)); if (f > 0) g *= lerp(1, .12 + 1.1 * Math.abs(n(26, 5)), Math.pow(f, .6)); g *= 1 + .55 * this.warm + over * 1.5; const lit = this.on = (1 - this.out) * this.gut; g *= lit; this.k = lerp(A[2], B[2], k) * g; this.r = (lerp(A[3], B[3], k) / 5) * CONFIG.lantern.radius * (1 + .12 * this.warm); this.size = lerp(A[4], B[4], k) * (1 + .22 * this.warm + over) * lerp(1, .55 + .6 * Math.abs(n(21, 9)), f * .8) * lit; this.life = clamp(x * 1.25); this.halo.copy(this.col).multiplyScalar(this.k); }
 }
 const LAMP_FULL = lin(CONFIG.lantern.color);
 

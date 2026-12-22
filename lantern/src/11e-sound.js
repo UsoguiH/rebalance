@@ -85,7 +85,7 @@ class Sound {
   }
   start() {                                                       // first key, touch or button only
     if (this.ctx) { if (this.ctx.state === 'suspended') this.ctx.resume(); return; } const AC = window.AudioContext || window.webkitAudioContext; if (!AC) return;
-    const c = this.ctx = new AC({ latencyHint: 'interactive' }), mk = (...ch) => { const b = c.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; };
+    const c = this.ctx = INTRO.ctx && !INTRO.ctx.fake ? INTRO.ctx : new AC({ latencyHint: 'interactive' }), mk = (...ch) => { const b = c.createBuffer(ch.length, ch[0].length, SR); ch.forEach((d, i) => b.copyToChannel(d, i)); return b; };
     this.out = c.createGain(); this.out.gain.value = 0; this.out.gain.linearRampToValueAtTime(this.vol, c.currentTime + 1.2); const lim = c.createDynamicsCompressor(); lim.threshold.value = -9; lim.ratio.value = 8; const lp = this.lp = c.createBiquadFilter(); lp.type = 'lowpass'; lp.frequency.value = 19000; lp.Q.value = .5; this.out.connect(lp).connect(lim).connect(c.destination);
     this.mk = mk; this.send = c.createGain(); this.send.gain.value = .22; this.deep = c.createGain(); this.deep.gain.value = 0; this.well = c.createGain(); this.well.gain.value = 0; this.cook(); this.wire();
   }

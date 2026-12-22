@@ -20,6 +20,7 @@ const U = {
   uTrA: { value: [0, 1].map(() => new THREE.Vector4(0, -999, 0, 0)) }, uTrB: { value: [0, 1].map(() => new THREE.Vector4(0, 0, 0, 1)) }, uRing: { value: new THREE.Vector4(0, 0, 0, 0) }, uRingY: { value: new THREE.Vector2() },      // burning lines, and the wave of a great blow
   uBeacon: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeaconCol: { value: V3() }, uWave: { value: 0 }, uLampCol: { value: V3() }, uLampK: { value: new THREE.Vector2(1, 1) }, uOut: { value: 0 },
   uWLamp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
+  tCast: { value: null }, uCastM: { value: new THREE.Matrix4() }, uCastD: { value: V3(0, 1, 0) }, uCastC: { value: V3() }, uCastJ: { value: new THREE.Vector4(0, 0, 0, 0) },      // the menu, thrown onto the stair as light
   uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) }, uHoleK: { value: 1 },
 };
 
@@ -32,6 +33,7 @@ uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec3 uLCol[${MAX_LIGHTS}];
 uniform samplerCube tLantern; uniform float uLanternShadow;
 uniform vec3 uFogWarm,uFogCool; uniform vec4 uFog; uniform float uMist;
 uniform sampler2D tRipple,tPrint; uniform vec4 uRipRect,uPrintRect; uniform float uJit;
+uniform sampler2D tCast; uniform mat4 uCastM; uniform vec3 uCastD,uCastC; uniform vec4 uCastJ;
 uniform vec4 uTrA[2],uTrB[2],uRing; uniform vec2 uRingY; uniform float uWaterY,uWave,uCaus; uniform vec3 uEnvK,uBeaconCol,uLampCol; uniform vec4 uBeacon,uDeepGlow; uniform vec2 uLampK;
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
@@ -189,6 +191,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
     if(uBeacon.w>.0){ vec3 L=uBeacon.xyz-P; float d2=dot(L,L),d=sqrt(d2),x=sat(d2/361.); L/=d; float on=smoothstep(-1.2,1.2,wd)*vLit.w;
       if(on>.002){ float att=(1.-x)*(1.-x)/(d2*.55+2.2), l=sat(dot(N,L)*.88+.12), fl=.93+.22*(texture(tNoise,vec2(uTime*.06,.37)).r-.36); vec3 h=normalize(V+L); vec3 Fp=F0+(1.-F0)*pow(1.-sat(dot(V,h)),5.); col+=uBeaconCol*att*l*on*fl*(dif*s.cav+Fp*min(D_GGX2(max(a,.05),sat(dot(N,h)))*V_S(a,l,nv)*PI,20.)+s.transCol*s.trans*.6); }
       float rim=exp(-wd*wd*.55)*uWave; col+=dif*uBeaconCol*rim*(.05+.16*sat(N.y)); } }        // the wave itself, rolling over the ground
+  if(uCastC.x>0.){ vec2 q=(uCastM*vec4(P,1.)).xy; if(abs(q.x)<1.&&abs(q.y)<1.){ q.x+=uCastJ.x*step(.5,fract(q.y*uCastJ.w+uCastJ.z)); vec2 t=q*.5+.5, w=(texture(tNoise,P.xz*.09+uTime*.05).rg-.5)*.0035; float m=textureLod(tCast,t+w,0.).r; if(uCastJ.y>0.) m=mix(m,textureLod(tCast,t+w+vec2(uCastJ.y,uCastJ.y*.35),0.).r,.5); float l=sat(dot(N,uCastD)*.8+.2); col+=uCastC*m*l*(dif*.92+.035); } }
   // light dancing off the water onto nearby stone
   float wy=P.y-uWaterY; if(wy<max(1.5,uDeepGlow.w)&&wy>-5.){
     vec2 suv=(P.xz-uShoreRect.xy)/uShoreRect.zw;

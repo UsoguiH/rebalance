@@ -87,7 +87,7 @@ class World {
   mood(now) { this.goal = lookOf(this.at, this.isLit(this.at)); if (now) { mixLook(this.goal, this.goal, 1, LOOK); this.t = 1; applyLook(); } else { this.from = copyLook(LOOK); this.t = 0; } this.slow = 0; }
   // the court under the gate has moods of its own: awake, dark, dawn
   nightfall(n) { if (this.night === n) return; this.night = n; if (this.at === 'E') { this.mood(); this.slow = n === 'dawn' ? 9 : 3.2; } }
-  isLit(id) { return id === 'A' ? (this.dawned ? 'dawn' : this.lit.B) : id === 'E' ? this.night || false : !!this.lit[id]; }
+  isLit(id) { return id === 'A' ? (this.dawned ? 'dawn' : this.eve ? 'night' : this.lit.B) : id === 'E' ? this.night || false : !!this.lit[id]; }
   // --- one step of the simulation ---
   step(dt, m, fight) {
     this.ev.length = 0; const id = ZONE_AT(m.p.x, m.y, m.p.z); { const c = m.p.x > (this.nearC ? 21.5 : 22.5); if (c !== this.nearC) { this.nearC = c; this.see(); } } if (id !== this.at && this.z[id]) this.enter(id); if (this.t < 1) { this.t = Math.min(1, this.t + dt / (this.slow || CONFIG.blend)); this.stale = true; }
