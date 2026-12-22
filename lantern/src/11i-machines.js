@@ -17,7 +17,7 @@ class Parts {                                                     // collects on
   put(bone, id, g, tint = 0) { const v = this.r() * .9; g.uvs(() => [id, v]); if (tint) { const c = g.c; for (let k = 0; k < c.length; k += 4) { c[k] *= 1 + tint; c[k + 1] *= 1 + tint; c[k + 2] *= 1 + tint; } } for (let i = 0; i < g.count; i++) this.g.skin.push(bone, bone, 0); this.g.add(g); return this; }
   mesh(nb) {
     const u = { uBones: { value: Array.from({ length: nb }, () => new THREE.Matrix4()) }, uMach: { value: new THREE.Vector4() }, uHit: { value: V3(0, -99, 0) }, uGlow: { value: DANGER.clone() } }, b = this.g.build(); b.setAttribute('aSkin', new THREE.BufferAttribute(new Float32Array(this.g.skin), 3));
-    const mat = makeMat('machine', { bake: 'uni', defines: { BONES: nb, LSELF: '.46' }, extra: u, side: THREE.DoubleSide }), o = new THREE.Mesh(b, mat); o.frustumCulled = false; o.userData.cast = true; o.userData.near = true; return { o, mat, u };
+    const mat = makeMat('machine', { bake: 'uni', defines: { BONES: nb, LSELF: '.46' }, extra: u, side: THREE.DoubleSide }), o = new THREE.Mesh(b, mat); o.boundingSphere = new THREE.Sphere(V3(), 2.4); o.userData.cast = true; o.userData.near = true; return { o, mat, u };   // the bones move it, so its bounds are kept by hand
   }
 }
 const pin = (r, w) => lathe([[.001, -w, .4], [r * .8, -w, .8], [r, -w * .7, 1], [r, w * .7, 1], [r * .8, w, .8], [.001, w, .4]], 16).rot(0, 0, Math.PI / 2);          // hinge pin along x

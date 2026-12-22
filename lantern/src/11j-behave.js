@@ -54,6 +54,7 @@ class Machine {
   show(k, dt) {
     const { prev: a, cur: b } = this, q = this.qa[5], v = this.t[13], one = this.t[11].set(1, 1, 1), B = this.u.uBones.value, j = this.D.stop > 0 && this.jolt ? this.jolt * (this.D.stop % 2 ? 1 : -1) : 0;
     for (let i = 0; i < this.n; i++) { const p = i * 3, r = i * 4, s = a.q[r] * b.q[r] + a.q[r + 1] * b.q[r + 1] + a.q[r + 2] * b.q[r + 2] + a.q[r + 3] * b.q[r + 3] < 0 ? -1 : 1; q.set(lerp(a.q[r] * s, b.q[r], k), lerp(a.q[r + 1] * s, b.q[r + 1], k), lerp(a.q[r + 2] * s, b.q[r + 2], k), lerp(a.q[r + 3] * s, b.q[r + 3], k)).normalize(); v.set(lerp(a.p[p], b.p[p], k) + j * this.jx, lerp(a.p[p + 1], b.p[p + 1], k), lerp(a.p[p + 2], b.p[p + 2], k) + j * this.jz); B[i].compose(v, q, one); }
+    { const S = this.mesh.boundingSphere, c = S.center.set(0, 0, 0), n = this.n, e = B; for (let i = 0; i < n; i++) { const m = e[i].elements; c.x += m[12] / n; c.y += m[13] / n; c.z += m[14] / n; } let r = 0; for (let i = 0; i < n; i++) { const m = e[i].elements; r = Math.max(r, Math.hypot(m[12] - c.x, m[13] - c.y, m[14] - c.z)); } S.radius = r + .95; this.mesh.userData.near = Math.hypot(c.x - this.D.m.p.x, c.z - this.D.m.p.z) < 4.4; }
     this.u.uMach.value.set(this.flash > 0 ? 1 : 0, this.glow, this.hurt, this.bury); if (this.flash > 0) { this.flash--; this.flashT -= dt; if (this.flash <= 0 && this.flashT > .004) this.flash = 1; } for (let e = 0; e < 4; e++) this.mat.uniforms.uObjBake.value.setComponent(e, this.bakeV[e]);
   }
   bake(b, k) { for (let i = 0; i < 4; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; }

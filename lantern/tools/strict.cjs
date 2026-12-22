@@ -22,9 +22,15 @@ const HOOK = () => {
   await p.route('http://game.local/**', r => r.fulfill({ body: fs.readFileSync(process.env.HTML || path.join(__dirname, '../index.html')), contentType: 'text/html' }));
   await p.goto('http://game.local/?still&q=' + q); await p.waitForFunction('window.__ready', null, { timeout: 100000 });
   // opening picture, then running through water, over sand past reeds and animals, and under the arch: every shader must have been on screen
-  const places = { opening: null, wading: [-1.6, .9, 1.57, 1, 0, 45], beach: [9.6, -2.6, .2, -.1, .9, 45], arch: [2.4, -7.0, 3.1, .3, .9, 30] }, only = (process.env.PLACES || Object.keys(places).join()).split(','), r = { shadersPatched: 0, badValues: {} }; let img;
+  const places = { opening: null, wading: [-1.6, .9, 1.57, 1, 0, 45], beach: [9.6, -2.6, .2, -.1, .9, 45], arch: [2.4, -7.0, 3.1, .3, .9, 30],
+    // combat: a blow landing, the mirror flashing, an attack and its red trail reaching the courier, a machine coming apart, the lantern going out
+    hit: 'hit', glint: 'glint', hurt: 'hurt', kill: 'kill', out: 'out' }, only = (process.env.PLACES || Object.keys(places).join()).split(','), r = { shadersPatched: 0, badValues: {} }; let img;
   for (const n of only) { const o = await p.evaluate(a => {
-    if (a) { const m = window.__m; m.place(a[0], a[1], a[2], window.__g.hero.cape); m.travel = 9; window.__sim(120); window.__sim(a[5], a[3], a[4]); window.__shot(undefined, 2); } else window.__shot(3, 2);
+    if (typeof a === 'string') { const g = window.__g, D = g.D, m = window.__m, f = a === 'glint' ? 1 : 0, e = D.foes[f], s = Math.sin(e.yaw), c = Math.cos(e.yaw), shot = n => window.__shot(undefined, n); m.travel = 9; if (e.dead) e.reset(); g.lamp.hp = 5; m.place(e.p.x + s * 1.1, e.p.z + c * 1.1, e.yaw + Math.PI, g.hero.cape); e.rise = 1; e.bury = .1; e.st = 'circle'; e.ts = 0; e.wait = 9; window.__sim(20); g.rig.snap(innerWidth / innerHeight);
+      if (a === 'hit' || a === 'kill') { if (a === 'kill') e.hp = 1; g.fight.press('attack'); let k = 0; while (D.stop <= 0 && k++ < 30) window.__sim(1); shot(1); if (a === 'kill') { window.__sim(30); shot(1); } }
+      else if (a === 'out') { g.lamp.hp = 1; D.hurt(1, .5, .8, null); shot(1); window.__sim(70); shot(1); }
+      else { e.st = 'windup'; e.ts = 0; let k = 0; const h = g.lamp.hp; while (k++ < 120 && (a === 'glint' ? e.glint < .8 : g.lamp.hp === h)) window.__sim(1); if (k > 119) throw new Error(a + ' never happened'); shot(1); } }
+    else if (a) { const m = window.__m; m.place(a[0], a[1], a[2], window.__g.hero.cape); m.travel = 9; window.__sim(120); window.__sim(a[5], a[3], a[4]); window.__shot(undefined, 2); } else window.__shot(3, 2);
     const { renderer, pipe, U } = window.__gl, o = {}, env = U.tEnv.value, img = document.querySelector('canvas').toDataURL();
     const scan = (n, rt) => { const W = rt.width, H = rt.height, a = new Uint16Array(W * H * 4); renderer.readRenderTargetPixels(rt, 0, 0, W, H, a); let bad = 0; for (let i = 0; i < a.length; i++) if ((a[i] & 0x7c00) === 0x7c00) bad++; o[n] = bad; };
     for (const n of ['scene', 'a', 'b', 'ao', 'vol', 'half', 'br', 'h0', 'h1']) scan(n, pipe.rt[n]); pipe.ups.forEach((t, i) => scan('bloom' + i, t)); if (env.renderTarget) scan('env', env.renderTarget); scan('ripple', window.__g.traces.rip.a);

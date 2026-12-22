@@ -191,13 +191,13 @@ const SURF = {
   Surf surface(vec3 P,vec3 N){ Surf s; vec3 q=vO+vUv.y*vec3(3.1,1.7,2.3), w=triW(N); vec4 L=tri(tNoise,q*.55,w), M=tri(tNoise,q*1.5+.2,w), F=tri(tNoise,q*5.3,w); float id=vUv.x, e=vCol.a, occ=1.-vBake.a;
     float ck=smoothstep(.34,.86,M.b), soot=smoothstep(.45,.75,L.g);
     // clay: thrown, fired unevenly, rubbed at the edges
-    vec3 clay=mix(vec3(.30,.105,.060),vec3(.60,.265,.140),smoothstep(.25,.75,M.r)); clay=mix(clay,vec3(.70,.43,.27),e*smoothstep(.3,.7,F.r)*.7); clay=mix(clay,clay*vec3(.50,.42,.42),soot*.6);
+    vec3 clay=mix(vec3(.170,.058,.040),vec3(.360,.135,.078),smoothstep(.25,.75,M.r)); clay=mix(clay,vec3(.62,.34,.20),e*smoothstep(.3,.7,F.r)*.6); clay=mix(clay,clay*vec3(.50,.42,.42),soot*.6);
     // stone: the same sediment the canyon is cut from
     float b=texture(tNoise,vec2(q.y*.52+(M.r-.5)*.16,.31)).r; vec3 st=mix(vec3(.108,.098,.118),vec3(.225,.195,.200),smoothstep(.32,.66,b)); st*=.72+.5*L.r; st=mix(st,vec3(.50,.415,.36),e*smoothstep(.25,.7,M.r+F.a*.3)*.80); st=mix(st,st*vec3(.56,.52,.56),soot*.5); st*=.86+.28*F.a;
     // bronze: green where rain sits, bright where it rubs
-    float pat=smoothstep(.33,.62,M.r*.6+L.g*.5-e*.85); vec3 br=mix(vec3(.56,.31,.10),vec3(.95,.64,.26),e);
+    float pat=smoothstep(.27,.54,M.r*.6+L.g*.5-e*.85); vec3 br=mix(vec3(.56,.31,.10),vec3(.95,.64,.26),e);
     float isB=step(.5,id)*step(id,1.5), isS=step(1.5,id)*step(id,2.5), isG=step(2.5,id), isC=1.-min(1.,isB+isS+isG);
-    vec3 c=clay*isC+st*isS+mix(br,vec3(.062,.190,.175),pat)*isB+vec3(.03,.01,.012)*isG; c*=vCol.rgb*2.; ck*=1.-isB*.9; c=mix(c,vec3(.075,.030,.024),ck*.8);
+    vec3 c=clay*isC+st*isS+mix(br,vec3(.040,.150,.150),pat)*isB+vec3(.03,.01,.012)*isG; c*=vCol.rgb*2.; ck*=1.-isB*.9; c=mix(c,vec3(.075,.030,.024),ck*.8);
     s.metal=isB*(1.-pat*.9); s.rough=mix(.80+.14*F.a,mix(mix(.40,.16,e)+.14*F.r,.85,pat),isB); 
     float dust=uMach.w*smoothstep(.15,.75,N.y+(M.r-.5)*.7+(F.a-.5)*.4); c=mix(c,vec3(.74,.415,.205)*(.8+.35*F.a),dust); s.metal*=1.-dust; s.rough=mix(s.rough,.95,dust);
     s.alb=c; s.N=bump(N,triG(q*1.5,w,false)*.7+triG(q*5.3,w,true)*.6,mix(1.,.30,isB)*(1.-.5*dust)); s.trans=0.; s.transCol=vec3(0.); s.sheen=.35*isC; s.cav=1.-ck*.5; s.wet=0.;
