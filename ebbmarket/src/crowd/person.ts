@@ -35,6 +35,8 @@ export class Person {
   distance = 99; seen = true; private debt = 0;
   way: Way | null = null; leg = 0; pace = 1.25; stuck = 0; stop: Stop | null = null; lane = 1; speed = 0; private yawV = 0;
   readonly voice: number;
+  /** Nobody shifts their weight at quite the same rate. */
+  private readonly own: number;
   readonly talks = { on: 0, level: 0 };
   private phase: number[];
   private glanceAt = 0; private glance: { x: number; y: number; z: number } | null = null; private glanceEnd = 0;
@@ -44,12 +46,12 @@ export class Person {
   constructor(readonly name: string, readonly outfit: Look, readonly job: string, private act: Act, readonly rng: Rng, readonly around: Around) {
     this.fig = new Figure(outfit.rest, (x, z) => around.world.height(x, z));
     this.phase = Array.from({ length: 12 }, () => rng.f(0, 99)); this.voice = rng.f(0, 1);
-    this.t = rng.f(0, 30); this.glanceAt = rng.f(2, 9);
+    this.own = rng.f(0.68, 1.45); this.t = rng.f(0, 30); this.glanceAt = rng.f(2, 9);
     this.fig.tempo = rng.f(0.86, 1.12) * (outfit.name === 'gran' ? 0.78 : 1);
     this.fig.onStep = (x, y, z, force) => { if (this.distance < 14) around.sound('step', x, y, z, force * 0.5, this.voice); };
   }
   /** Slow, never-repeating drift between -1 and 1. */
-  drift(hz: number, k = 0) { const t = this.around.time * hz * 6.283, a = this.phase[k % 12]!; return 0.55 * Math.sin(t + a) + 0.3 * Math.sin(t * 1.73 + a * 2.1) + 0.15 * Math.sin(t * 2.91 + a * 3.7); }
+  drift(hz: number, k = 0) { const t = this.around.time * hz * this.own * 6.283, a = this.phase[k % 12]!; return 0.55 * Math.sin(t + a) + 0.3 * Math.sin(t * 1.73 + a * 2.1) + 0.15 * Math.sin(t * 2.91 + a * 3.7); }
   /** True once when the current gesture has run its course; picks how long the next one lasts. */
   turn(lo: number, hi: number): boolean { if (this.beatT < this.beatEnd) return false; this.beatT = 0; this.beatEnd = this.rng.f(lo, hi); return true; }
   noise(kind: Sound, force: number, at?: [number, number, number]) { if (this.distance < 26) { const h = this.fig.head; this.around.sound(kind, at?.[0] ?? h.x, at?.[1] ?? h.y, at?.[2] ?? h.z, force, this.voice); } }
@@ -59,7 +61,7 @@ export class Person {
     const w = this.fig.want, st = this.outfit.stoop, a = clamp(this.drift(0.045, 0) * 2.2, -1, 1);
     w[C.hx] = a * 0.032; w[C.hy] = 0.912 - Math.abs(a) * 0.008; w[C.hz] = -st * 0.10; w[C.hyaw] = this.drift(0.06, 1) * 0.08; w[C.hpit] = st * 0.35; w[C.hrol] = a * 0.05;
     w[C.cyaw] = this.drift(0.05, 2) * 0.10; w[C.cpit] = 0.02 + st; w[C.crol] = -a * 0.035; w[C.nyaw] = this.drift(0.07, 3) * 0.22; w[C.npit] = 0.04 + this.drift(0.09, 4) * 0.05; w[C.nrol] = this.drift(0.05, 5) * 0.04;
-    this.hand(0, 0.085, 0.862 - st * 0.06, 0.05 + st * 0.14, 0, 0.35, 0.14, 0.30); this.hand(1, 0.085, 0.858 - st * 0.06, 0.04 + st * 0.14, 0, 0.35, 0.14, 0.34);
+    this.hand(0, 0.085, 0.862 - st * 0.06, 0.05 + st * 0.14, 0, -0.30, 0.10, 0.30); this.hand(1, 0.085, 0.858 - st * 0.06, 0.04 + st * 0.14, 0, -0.30, 0.10, 0.34);
     const h = this.fig.home; h[0]![0] = 0.105; h[0]![1] = 0.03; h[0]![2] = 0.20; h[1]![0] = -0.105; h[1]![1] = -0.03; h[1]![2] = -0.22; h[0]![3] = h[1]![3] = h[0]![4] = h[1]![4] = 0;
     this.fig.free[0] = this.fig.free[1] = 1; this.fig.quick = 1; this.look = null; this.talks.on = 0;
   }
@@ -79,7 +81,7 @@ export class Person {
   reach(i: 0 | 1, x: number, y: number, z: number, elbow = 0, roll = 0.2, bend = 0.1, curl = 0.35) { this.hand(i, 0, y, z, elbow, roll, bend, curl); this.fig.want[i ? C.r : C.l] = x; }
   holdAt(x: number, y: number, z: number, rx = 0, ry = 0, rz = 0) { const w = this.fig.want; w[C.ix] = x; w[C.iy] = y; w[C.iz] = z; w[C.irx] = rx; w[C.iry] = ry; w[C.irz] = rz; }
   take(item: ItemName | null, hold: Hold | null) { this.item = item; this.fig.hold = hold; }
-  folded() { this.reach(0, -0.085, 1.155, 0.215, 0.45, 0.9, 0.05, 0.5); this.reach(1, 0.095, 1.120, 0.245, 0.45, 1.0, 0.1, 0.4); }
+  folded() { this.reach(0, -0.075, 1.150, 0.225, 0.45, -0.3, 0.80, 0.45); this.reach(1, 0.080, 1.105, 0.250, 0.45, -0.1, 0.65, 0.5); }
 
   put(x: number, z: number, yaw: number) { this.spot.set(x, 0, z); this.facing = yaw; const f = this.fig; f.x = x; f.z = z; f.yaw = yaw; f.vx = f.vz = 0; this.act(this, 0); this.eyes(0); f.settle(); }
 
@@ -102,7 +104,7 @@ export class Person {
   /** Makes room: a step or two out of her line, then back once she has gone by. */
   private yield(dt: number) {
     const { hero, heroVel, world, time } = this.around, f = this.fig, a = this.aside, rx = f.x - hero.x, rz = f.z - hero.z, d = Math.hypot(rx, rz), v2 = heroVel.x ** 2 + heroVel.z ** 2;
-    if (!this.fixed && !this.seated && d < 3.2) {
+    if (!this.fixed && !this.seated && d < 4.6) {
       const tc = v2 > 0.2 ? clamp((rx * heroVel.x + rz * heroVel.z) / v2, 0, 1.25) : 0; let cx = rx - heroVel.x * tc, cz = rz - heroVel.z * tc, m = Math.hypot(cx, cz); const room = 0.86;
       if (m < room && (tc > 0.02 || d < 0.75)) {
         if (m < 0.06) { const l = Math.sqrt(v2) || 1; cx = -heroVel.z / l; cz = heroVel.x / l; m = 1; if (rx * cx + rz * cz < 0) { cx = -cx; cz = -cz; } }
@@ -127,15 +129,15 @@ export class Person {
     if (last && left < 0.16) { this.way = null; return true; }
     dx /= left || 1; dz /= left || 1;
     let go = this.pace * (last ? clamp(left / 0.7, 0.35, 1) : 1), push = 0, back = 1;
-    const avoid = (x: number, z: number, vx: number, vz: number, room: number, weight: number) => {
-      const rx = x - f.x, rz = z - f.z, ahead = rx * dx + rz * dz, d = Math.hypot(rx, rz); if (d > 2.6 || ahead < -0.25) return;
+    const avoid = (x: number, z: number, vx: number, vz: number, room: number, weight: number, range = 2.6) => {
+      const rx = x - f.x, rz = z - f.z, ahead = rx * dx + rz * dz, d = Math.hypot(rx, rz); if (d > range || ahead < -0.25) return;
       const rv = (dx * go - vx) * rx + (dz * go - vz) * rz; if (rv <= 0 && d > room) return; // drawing apart
       const tc = clamp(rv / ((dx * go - vx) ** 2 + (dz * go - vz) ** 2 + 0.05), 0, 2), mx = rx + (vx - dx * go) * tc, mz = rz + (vz - dz * go) * tc, side = mx * dz - mz * dx, off = Math.abs(side), miss = Math.hypot(mx, mz); if (miss > room) return;
       // Everybody keeps to their own right when it is a tie.
-      const s = off < 0.05 ? 1 : -Math.sign(side); push += s * weight * (room - miss) / room * smooth(2.6, 0.7, d) * 1.7; if (ahead > 0 && d < room + 0.35) back = Math.min(back, clamp((d - 0.42) / 0.6, 0.1, 1));
+      const s = off < 0.05 ? 1 : -Math.sign(side); push += s * weight * (room - miss) / room * smooth(range, 0.7, d) * 1.7; if (ahead > 0 && d < room + 0.35) back = Math.min(back, clamp((d - 0.42) / 0.6, 0.1, 1));
     };
     for (const o of people) if (o !== this) avoid(o.fig.x, o.fig.z, o.fig.vx, o.fig.vz, 0.74, 1);
-    const hd = Math.hypot(hero.x - f.x, hero.z - f.z); if (hd < 3.4) { const was = push; avoid(hero.x, hero.z, heroVel.x, heroVel.z, 0.98, 1.7); if (Math.abs(push - was) > 0.15) { if (this.aside.until < time) this.aside.count++; this.aside.until = time + 0.8; } }
+    const hd = Math.hypot(hero.x - f.x, hero.z - f.z); if (hd < 5.5) { const was = push; avoid(hero.x, hero.z, heroVel.x, heroVel.z, 1.05, 2.0, 5.5); if (Math.abs(push - was) > 0.15) { if (this.aside.until < time) this.aside.count++; this.aside.until = time + 0.8; } }
     let sx = dx - dz * -push, sz = dz + dx * -push; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
     // Round corners and other people's goods with room to spare.
     const c = world.clearance(f.x + sx * 0.45, f.z + sz * 0.45); if (c < 0.36) { const e = 0.12, gx = world.clearance(f.x + e, f.z) - world.clearance(f.x - e, f.z), gz = world.clearance(f.x, f.z + e) - world.clearance(f.x, f.z - e), l = Math.hypot(gx, gz); if (l > 1e-4) { const k = (0.36 - c) * 3.2; sx += (gx / l) * k; sz += (gz / l) * k; } }

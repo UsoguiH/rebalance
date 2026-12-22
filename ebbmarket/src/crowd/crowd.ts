@@ -73,7 +73,7 @@ export class Crowd {
     const pick = (l: string[], g = 1): V3 => { const c = hue(rng.pick(l), g * rng.f(0.86, 1.12)), k = rng.f(0.95, 1.05); return [c[0] * k, c[1], c[2] / k]; }, n = r.look;
     const hat = n === 'dyer' || n === 'reedcutter' ? STRAW : n === 'salt' ? TAR : n === 'factor' ? FELT : n === 'hooded' ? [...LOWER, ...MAIN.slice(0, 5)] : HEAD;
     const d: Dyes = { main: pick(n === 'salt' ? TAR : n === 'cook' ? PALE : MAIN), second: pick(n === 'porter' || n === 'factor' ? PALE : [...MAIN, ...PALE]), lower: pick(LOWER), head: pick(hat), trim: pick(n === 'cook' || n === 'gran' || n === 'fishwife' ? [...PALE, ...TRIM] : TRIM), skin: [0, 0, 0], hair: [0, 0, 0] };
-    const sun = rng.f(0.60, 0.92), red = rng.f(0.97, 1.05); d.skin = [sun * red, sun * 0.97, sun * 0.93 / red]; const h = rng.f(0.6, 1.5); d.hair = [h, h * rng.f(0.9, 1), h * rng.f(0.8, 1)];
+    const sun = rng.f(0.48, 0.74), red = rng.f(0.97, 1.05); d.skin = [sun * red, sun * 0.97, sun * 0.93 / red]; const h = rng.f(0.6, 1.5); d.hair = [h, h * rng.f(0.9, 1), h * rng.f(0.8, 1)];
     for (const [k, v] of Object.entries(r.dye ?? {})) d[k as keyof Dyes] = hue(v!);
     const o = p.row * STRIDE; [d.main, d.second, d.lower, d.head, d.trim, d.skin, d.hair].forEach((c, i) => { this.batch.data.set(c, o + (78 + i) * 4); });
     this.batch.data[o + 78 * 4 + 3] = 1; this.batch.data[o + 79 * 4 + 3] = p.voice;
@@ -117,7 +117,7 @@ export class Crowd {
     const t0 = performance.now(); this.time += dt; this.around.time = this.time; this.plans++;
     const c = this.hero.pos, d = this.batch.data;
     for (const p of this.people) {
-      p.distance = unseen ? 40 : Math.min(Math.hypot(p.fig.x - c.x, p.fig.z - c.z), this.eye.y > 90 ? 99 : Math.hypot(p.fig.x - this.eye.x, p.fig.z - this.eye.z));
+      p.distance = this.steady ? Math.min(13, Math.hypot(p.fig.x - c.x, p.fig.z - c.z)) : unseen ? 40 : Math.min(Math.hypot(p.fig.x - c.x, p.fig.z - c.z), this.eye.y > 90 ? 99 : Math.hypot(p.fig.x - this.eye.x, p.fig.z - this.eye.z));
       if (!p.update(dt) || unseen) continue;
       p.fig.write(d, p.row * STRIDE, this.time);
       if (p.item && p.itemOn) p.fig.writeItem(d, p.itemRow * STRIDE);
@@ -125,6 +125,8 @@ export class Crowd {
     if (unseen) { for (const p of this.people) p.distance = 0; }
     this.stats.ms = performance.now() - t0;
   }
+  /** Poses everybody on every frame, near or far, for checks. */
+  steady = false;
   private eye = new Vector3(0, 99, 0);
 
   /** Chooses detail, hides what the lens cannot see, and clears the line between the lens and Oda. */

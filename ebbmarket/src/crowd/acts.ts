@@ -23,8 +23,8 @@ function chatter(p: Person, lively: number) {
   if (g === 6) { p.hand(0, 0.16, 1.16, 0.20, 0.3, -1.1, -0.2, 0.2); p.hand(1, 0.16, 1.16, 0.20, 0.3, -1.1, -0.2, 0.2); w[C.crol]! += 0.05 * wob; w[C.nrol]! += 0.10; }
   if (g === 7) { w[C.cpit]! -= 0.12; w[C.npit]! -= 0.18; w[C.hy]! += 0.006 * Math.sin(p.beatT * 24) * Math.exp(-p.beatT); p.reach(1, -0.04, 1.08, 0.17, 0.35, 0.8, 0.2, 0.4); }
   if (g === 8) p.folded();
-  if (g === 9) { p.hand(0, 0.085, 0.985, -0.015, 0.95, 1.2, 0.9, 0.7); }
-  if (g === 10) { p.reach(1, -0.035, 1.395, 0.165, 0.4, 0.4, 0.3, 0.9); p.reach(0, -0.09, 1.10, 0.20, 0.5, 0.8, 0, 0.6); w[C.npit]! += 0.08; }
+  if (g === 9) { p.hand(0, 0.085, 0.985, -0.015, 0.95, -1.0, 0.25, 0.5); }
+  if (g === 10) { p.reach(1, -0.035, 1.385, 0.175, 0.4, -1.1, 0.2, 0.9); p.reach(0, -0.09, 1.10, 0.22, 0.5, -0.2, 0.6, 0.5); w[C.npit]! += 0.08; }
 }
 
 /** Two or three people passing the time. */
@@ -48,7 +48,7 @@ export function haggle(goods: [number, number, number], keeper: () => Person | u
     if (p.beat === 3) { p.hand(0, 0.20, 1.15 + 0.04 * tap, 0.24, 0.35, -1.1, -0.2, 0.15); p.hand(1, 0.20, 1.15 + 0.04 * tap, 0.24, 0.35, -1.1, -0.2, 0.15); w[C.cpit]! -= 0.05; }
     if (p.beat === 4) { p.reach(1, -0.12, 0.98, 0.42, 0.1, 0.9, 0.2, 0.7); p.reach(0, 0.14, 0.98, 0.40, 0.1, 0.9, 0.2, 0.6); w[C.hpit]! += 0.12; w[C.cpit]! += 0.30; }
     if (p.beat === 5) { w[C.nyaw]! += 0.30 * Math.sin(p.beatT * 6.5) * Math.exp(-p.beatT * 0.8); p.hand(1, 0.02, 1.18, 0.33, 0.2, 0.9, -0.6, 0.1); }
-    if (p.beat === 6) { p.hand(0, 0.085, 0.985, -0.015, 0.95, 1.2, 0.9, 0.7); p.hand(1, 0.085, 0.985, -0.015, 0.95, 1.2, 0.9, 0.7); w[C.cpit]! -= 0.10; }
+    if (p.beat === 6) { p.hand(0, 0.085, 0.985, -0.015, 0.95, -1.0, 0.25, 0.5); p.hand(1, 0.085, 0.985, -0.015, 0.95, -1.0, 0.25, 0.5); w[C.cpit]! -= 0.10; }
   };
 }
 
@@ -63,11 +63,11 @@ export function keep(buyer: () => Person | undefined): Act {
       const dip = 0.5 + 0.5 * Math.sin(u * 3.1); w[C.hpit]! += 0.14; w[C.cpit]! += 0.28; w[C.npit] = 0.45; p.look = null; w[C.nyaw] = gx; w[C.cyaw]! += gx * 0.5;
       p.reach(0, gx + 0.13, 0.99 + 0.07 * dip, 0.40, 0.2, 0.9, 0.2, 0.6); p.reach(1, gx - 0.13, 0.99 + 0.07 * (1 - dip), 0.42, 0.2, 0.9, 0.2, 0.6);
     }
-    if (p.beat === 1) { p.reach(1, -0.075, 1.495, 0.145, 0.5, 0.1, 0.35, 0.35); w[C.npit] = -0.08; w[C.nyaw] = gx * 2.6; w[C.cpit]! -= 0.06; p.hand(0, 0.10, 1.00, 0.30, 0.3, 0.9, 0.3, 0.3); p.look = null; }
+    if (p.beat === 1) { p.reach(1, -0.075, 1.475, 0.165, 0.5, -0.7, 0.25, 0.3); w[C.npit] = -0.08; w[C.nyaw] = gx * 2.6; w[C.cpit]! -= 0.06; p.hand(0, 0.10, 1.00, 0.30, 0.3, 0.9, -0.3, 0.3); p.look = null; }
     if (p.beat === 2) { p.hand(0, 0.10, 1.08 + 0.04 * tap, 0.32, 0.2, -1.0, 0, 0.15); p.hand(1, 0.10, 1.08 + 0.04 * tap, 0.32, 0.2, -1.0, 0, 0.15); }
     if (p.beat === 3) { w[C.nyaw]! += 0.30 * Math.sin(u * 7) * Math.exp(-u * 0.7); p.folded(); }
-    if (p.beat === 4) { p.hand(1, 0.0, 1.16, 0.42, 0.2, -0.9, 0, 0.3); p.hand(0, 0.08, 1.0, 0.36, 0.2, 1.0, 0.6, 0.2); w[C.cpit]! += 0.14; }
-    if (p.beat === 5) { p.reach(0, 0.27, 0.985, 0.36, 0.1, 1.2, 1.1, 0.1); p.reach(1, -0.27, 0.985, 0.36, 0.1, 1.2, 1.1, 0.1); w[C.hpit]! += 0.10; w[C.cpit]! += 0.20; }
+    if (p.beat === 4) { p.hand(1, 0.0, 1.16, 0.42, 0.2, -0.9, 0, 0.3); p.hand(0, 0.08, 1.0, 0.36, 0.2, 1.0, -0.4, 0.2); w[C.cpit]! += 0.14; }
+    if (p.beat === 5) { p.reach(0, 0.27, 0.985, 0.36, 0.1, 1.0, -0.6, 0.1); p.reach(1, -0.27, 0.985, 0.36, 0.1, 1.0, -0.6, 0.1); w[C.hpit]! += 0.10; w[C.cpit]! += 0.20; }
     if (p.beat === 6) p.folded();
     if (p.beat === 7) { const wave = Math.sin(u * 8); p.hand(1, 0.16 + 0.05 * wave, 1.50, 0.26, 0.6, -0.2, -0.1, 0.1); w[C.nyaw] = gx * 2; }
   };
@@ -108,7 +108,7 @@ export function bench(seat: number, cup: boolean): Act {
     const g = p.beat, w = p.fig.want; p.sit(seat, g === 1 ? 0.52 : g === 0 ? 0.02 : 0.10); const h = w[C.hy]!; if (cup) p.take('cup', { at: 'right', grips: [null, null] });
     if (g === 0) { w[C.hpit] = -0.16; w[C.hz] = -0.02; p.fig.home[0]![1] = 0.56; p.fig.home[1]![1] = 0.50; }
     if (g === 1) { p.reach(0, 0.09, h + 0.13, 0.46, 0.5, 0.6, 0.2, 0.7); p.reach(1, -0.07, h + 0.14, 0.45, 0.5, 0.6, 0.1, 1.0); w[C.npit] = 0.10; }
-    if (g === 2) { const sip = pulse((p.beatT * 0.2) % 1, 0.15, 0.55, 0.14); p.reach(1, -0.17 + 0.13 * sip, h + 0.24 + 0.58 * sip, 0.34 - 0.13 * sip, 0.3 + 0.2 * sip, 0.0, 0.1, 1.1); w[C.npit]! -= 0.20 * sip; }
+    if (g === 2) { const sip = pulse((p.beatT * 0.2) % 1, 0.15, 0.55, 0.14); p.reach(1, -0.17 + 0.13 * sip, h + 0.24 + 0.30 * sip, 0.34 - 0.13 * sip, 0.3 + 0.2 * sip, 0.0, 0.1, 1.1); w[C.npit]! -= 0.20 * sip; }
     else if (cup) p.fig.want[C.r + 6] = 1.1;
     if (g === 3) { p.folded(); p.fig.want[C.l + 1]! -= 0.93 - h; p.fig.want[C.r + 1]! -= 0.93 - h; w[C.hpit] = -0.12; }
     if (g === 4) { w[C.nrol] = 0.16; w[C.npit] = 0.42; w[C.cpit] = 0.16; } // nodding off
@@ -119,12 +119,12 @@ export function bench(seat: number, cup: boolean): Act {
 export function dice(seat: number, bs: number, bt: number, top: number, sitting: boolean): Act {
   const board = W(bs, bt, top);
   return (p) => {
-    if (sitting) p.sit(seat, 0.22); else { p.stand(); p.fig.want[C.cpit]! += 0.22; p.fig.want[C.hpit]! += 0.08; }
+    if (sitting) p.sit(seat, 0.22); else { p.fixed = true; p.stand(); p.fig.want[C.cpit]! += 0.22; p.fig.want[C.hpit]! += 0.08; }
     const w = p.fig.want, h = w[C.hy]!, lift = sitting ? 0 : 0.10; if (p.turn(1.6, 4.2)) p.beat = p.rng.pick([0, 0, 1, 2, 3, 4]); const u = p.beatT; p.look = board;
     p.reach(0, 0.16, h + 0.32 + lift * 0.2, 0.33, 0.35, 0.9, 0.2, 0.4);
     if (p.beat === 1) { const shake = u < 1.0, thr = smooth(1.0, 1.18, u); p.fig.quick = 1.9; p.reach(1, -0.12 + (shake ? 0.035 * Math.sin(u * 26) : 0), h + mix(0.52 + (shake ? 0.03 * Math.cos(u * 23) : 0), 0.44, thr), mix(0.24, 0.50, thr), 0.4, mix(-0.2, 1.1, thr), 0.1, mix(1.2, 0.1, thr)); if (u > 1.1 && u - 0.04 < 1.13) p.noise('dice', 0.8, [board.x, board.y, board.z]); }
     if (p.beat === 2) { p.hand(0, 0.16, h + 0.62, 0.24, 0.3, -1.1, -0.2, 0.2); p.hand(1, 0.16, h + 0.62, 0.24, 0.3, -1.1, -0.2, 0.2); w[C.cpit]! -= 0.24; w[C.npit]! -= 0.10; if (u < 0.05) p.noise('laugh', 0.8); }
-    if (p.beat === 3) { p.reach(1, -0.04, h + 0.50, 0.21, 0.4, 0.4, 0.4, 0.9); w[C.cpit]! += 0.10; }
+    if (p.beat === 3) { p.reach(1, -0.04, h + 0.485, 0.18, 0.4, -1.1, 0.2, 0.9); w[C.cpit]! += 0.10; }
     p.talks.on = p.beat === 0 || p.beat === 2 ? 0.7 : 0;
   };
 }
@@ -139,7 +139,7 @@ export function wash(rim: number, ahead: number, low: boolean): Act {
     w[C.npit] = 0.62; w[C.nyaw] = 0; p.fig.quick = 1.4;
     if (p.beat === 0) { p.reach(0, 0.085 + 0.02 * s, y + 0.10 + 0.05 * c, ahead + 0.05 * s, 0.35, 0.8, 0.4, 0.9); p.reach(1, -0.085 + 0.02 * s, y + 0.10 - 0.05 * c, ahead - 0.05 * s, 0.35, 0.8, 0.4, 0.9); w[C.cpit]! += 0.02 * c; if (Math.floor(u * 1.146) !== Math.floor((u - dt) * 1.146)) p.noise('splash', 0.35, [p.fig.x + Math.sin(p.fig.yaw) * ahead, p.fig.y + rim, p.fig.z + Math.cos(p.fig.yaw) * ahead]); }
     if (p.beat === 1) { const k = Math.sin(p.beatT * 3); p.reach(0, 0.11, y + 0.34, ahead - 0.04, 0.4, 0.6 + 0.7 * k, 0.2, 1.3); p.reach(1, -0.11, y + 0.34, ahead - 0.04, 0.4, 0.6 - 0.7 * k, 0.2, 1.3); w[C.cpit]! -= 0.16; }
-    if (p.beat === 2) { w[C.hpit] = 0.05; w[C.cpit] = 0.08; w[C.npit] = 0; w[C.hy] = low ? 0.80 : 0.905; p.reach(1, -0.04, low ? 1.42 : 1.55, 0.15, 0.7, 0.6, 0.2, 0.5); p.reach(0, 0.18, y + 0.14, ahead - 0.12, 0.3, 1, 0.5, 0.3); }
+    if (p.beat === 2) { w[C.hpit] = 0.05; w[C.cpit] = 0.08; w[C.npit] = 0; w[C.hy] = low ? 0.80 : 0.905; p.reach(1, -0.04, low ? 1.36 : 1.47, 0.165, 0.7, -0.8, 0.2, 0.5); p.reach(0, 0.18, y + 0.14, ahead - 0.12, 0.3, 1, 0.5, 0.3); }
   };
 }
 
@@ -164,7 +164,7 @@ export function lean(raised: boolean): Act {
     w[C.hx] = 0.02 * p.drift(0.05, 1); w[C.hy] = 0.885; w[C.hz] = -0.06; w[C.hpit] = -0.16; w[C.cpit] = -0.10; w[C.hrol] = raised ? 0.05 : 0; w[C.npit] = 0.10; w[C.nyaw] = 0.55 * p.drift(0.045, 3);
     h[0]![1] = 0.26; h[0]![0] = 0.09; if (raised) { h[1]![1] = -0.13; h[1]![3] = 0.27; h[1]![4] = 0.55; h[1]![0] = -0.12; h[1]![2] = -0.1; } else h[1]![1] = 0.20;
     if (p.beat === 0) p.folded(); if (p.beat === 1) { p.hand(0, 0.06, 0.90, 0.09, 0.4, 0.2, 0.1, 0.8); p.hand(1, 0.06, 0.90, 0.09, 0.4, 0.2, 0.1, 0.8); }
-    if (p.beat === 2) { p.reach(1, -0.05, 1.42, 0.17, 0.4, 0.4, 0.3, 0.9); p.reach(0, -0.09, 1.12, 0.20, 0.5, 0.8, 0, 0.6); } if (p.beat === 3) { p.folded(); w[C.npit] = 0.36; w[C.nyaw] = 0.1; }
+    if (p.beat === 2) { p.reach(1, -0.05, 1.385, 0.175, 0.4, -1.1, 0.2, 0.9); p.reach(0, -0.09, 1.10, 0.22, 0.5, -0.2, 0.6, 0.5); } if (p.beat === 3) { p.folded(); w[C.npit] = 0.36; w[C.nyaw] = 0.1; }
   };
 }
 
@@ -185,7 +185,7 @@ export function gaze(top: number): Act {
   return (p) => {
     p.fixed = true; p.stand(); const w = p.fig.want, y = top / p.fig.scale; if (p.turn(5, 14)) p.beat = p.rng.pick([0, 0, 1, 2]);
     w[C.hz] = -0.20; w[C.hy] = 0.87; w[C.hpit] = 0.36; w[C.cpit] = 0.60; w[C.npit] = 0.06 + 0.1 * p.drift(0.05, 2); w[C.nyaw] = 0.5 * p.drift(0.04, 1); p.reach(0, 0.02, y + 0.05, 0.42, 0.7, 1.0, 0.1, 0.3); p.reach(1, -0.06, y + 0.07, 0.40, 0.7, 1.0, 0.1, 0.3); p.fig.home[0]![1] = -0.20; p.fig.home[1]![1] = -0.34;
-    if (p.beat === 1) { w[C.cpit] = 0.40; p.reach(1, -0.06, 1.26, 0.38, 0.6, 0.3, 0.4, 0.8); w[C.npit] = 0.16; } if (p.beat === 2) { w[C.hpit] = 0.10; w[C.cpit] = 0.16; w[C.hz] = -0.08; p.reach(0, 0.26, y + 0.07, 0.28, 0.2, 1.2, 1.1, 0.1); p.reach(1, -0.26, y + 0.07, 0.28, 0.2, 1.2, 1.1, 0.1); }
+    if (p.beat === 1) { w[C.cpit] = 0.40; p.reach(1, -0.06, 1.26, 0.38, 0.6, 0.3, 0.4, 0.8); w[C.npit] = 0.16; } if (p.beat === 2) { w[C.hpit] = 0.10; w[C.cpit] = 0.16; w[C.hz] = -0.08; p.reach(0, 0.26, y + 0.07, 0.28, 0.2, 1.0, -0.6, 0.1); p.reach(1, -0.26, y + 0.07, 0.28, 0.2, 1.0, -0.6, 0.1); }
   };
 }
 
@@ -207,7 +207,7 @@ const LOADS: Partial<Record<ItemName, (p: Person) => void>> = {
   basket: (p) => { p.take('basket', { at: 'body', grips: [[0.20, 0.11, 0.05], [-0.20, 0.11, 0.05]] }); p.holdAt(0.02, 0.94, 0.29, 0.04, 0, 0); p.fig.want[C.cpit]! -= 0.06; },
   sack: (p) => { p.take('sack', { at: 'body', grips: [null, [0.16, -0.02, 0.10]] }); p.holdAt(-0.20, 1.52, -0.02, 0, -Math.PI / 2 + 0.12, 0.04); const w = p.fig.want; w[C.crol]! += 0.09; w[C.cpit]! += 0.16; w[C.nyaw]! += 0.10; w[C.nrol]! += 0.12; w[C.hrol]! -= 0.02; p.fig.want[C.r + 3] = 0.6; p.fig.want[C.r + 6] = 0.8; p.fig.free[1] = 0; },
   yoke: (p) => { p.take('yoke', { at: 'body', grips: [[0.40, 0.0, 0.02], [-0.40, 0.0, 0.02]] }); p.holdAt(0, 1.435, -0.075, 0, 0.05 * p.drift(0.3, 2), 0.02 * p.drift(0.5, 1)); const w = p.fig.want; w[C.cpit]! += 0.12; w[C.npit]! += 0.04; for (const c of [C.l, C.r]) { w[c + 3] = 0.8; w[c + 4] = 0.2; w[c + 6] = 1.2; } p.fig.free[0] = p.fig.free[1] = 0; },
-  fishBasket: (p) => { p.take('fishBasket', { at: 'body', grips: [[0.27, 0.05, 0.04], null] }); p.holdAt(0, 1.755, -0.01, 0, 0.3, 0.012 * p.drift(0.4, 1)); const w = p.fig.want; w[C.cpit] = 0; w[C.npit] = 0; w[C.nrol] = 0; w[C.l + 3] = 0.7; w[C.l + 6] = 0.7; p.fig.free[0] = 0; p.quiet = true; },
+  fishBasket: (p) => { p.take('fishBasket', { at: 'body', grips: [[0.27, 0.05, 0.04], null] }); p.holdAt(0, 1.705, -0.01, 0, 0.3, 0.012 * p.drift(0.4, 1)); const w = p.fig.want; w[C.cpit] = 0; w[C.npit] = 0; w[C.nrol] = 0; w[C.l + 3] = 0.7; w[C.l + 6] = 0.7; p.fig.free[0] = 0; p.quiet = true; },
   lantern: (p) => { p.take('lantern', { at: 'hang-right', grips: [null, null] }); p.hand(1, 0.08, 0.96, 0.14, 0.1, 0.2, 0, 1.3); p.fig.free[1] = 0.35; },
   pole: (p) => { p.take('pole', { at: 'body', grips: [null, [0, -0.30, 0]] }); p.holdAt(-0.17, 1.44, -0.05, -1.05, 0.1, 0); p.fig.want[C.r + 3] = 0.2; p.fig.want[C.r + 6] = 1.2; p.fig.free[1] = 0; },
 };
@@ -225,7 +225,7 @@ export function errand(load: ItemName | null, stops: Stop[], turnToPlan: (p: Per
       wait -= dt; const s = p.stop;
       if (s) {
         p.facing = s.yaw; const at = { x: s.at[0], y: s.at[1], z: s.at[2] }; p.look = at;
-        if (s.kind === 'browse' && !load) { if (p.turn(1.5, 4)) p.beat = r.pick([0, 1, 2, 3, 3]); if (p.beat === 1) { p.hand(1, 0, 1.12, 0.42, 0.2, 0.7, 0, 0.5); w[C.hpit]! += 0.10; w[C.cpit]! += 0.24; } if (p.beat === 2) { p.reach(0, 0.07, 1.20, 0.26, 0.3, -0.5, 0.1, 0.7); p.reach(1, -0.07, 1.20, 0.26, 0.3, -0.5, 0.1, 0.7); w[C.npit] = 0.35; p.look = null; } if (p.beat === 3) { p.reach(1, -0.035, 1.395, 0.165, 0.4, 0.4, 0.3, 0.9); p.reach(0, -0.09, 1.10, 0.20, 0.5, 0.8, 0, 0.6); } }
+        if (s.kind === 'browse' && !load) { if (p.turn(1.5, 4)) p.beat = r.pick([0, 1, 2, 3, 3]); if (p.beat === 1) { p.hand(1, 0, 1.12, 0.42, 0.2, 0.7, 0, 0.5); w[C.hpit]! += 0.10; w[C.cpit]! += 0.24; } if (p.beat === 2) { p.reach(0, 0.07, 1.20, 0.26, 0.3, -0.5, 0.1, 0.7); p.reach(1, -0.07, 1.20, 0.26, 0.3, -0.5, 0.1, 0.7); w[C.npit] = 0.35; p.look = null; } if (p.beat === 3) { p.reach(1, -0.035, 1.385, 0.175, 0.4, -1.1, 0.2, 0.9); p.reach(0, -0.09, 1.10, 0.22, 0.5, -0.2, 0.6, 0.5); } }
         if (s.kind === 'chat' && !load) chatter(p, 0.8);
       }
       if (wait <= 0 && turnToPlan(p)) {

@@ -26,13 +26,16 @@ const mix = (a: number, b: number, t: number) => a + (b - a) * t;
 const TAU = Math.PI * 2;
 const TORSO = [
   [0.84, 0.158, 0.128, -0.006], [0.90, 0.160, 0.125, -0.006], [0.96, 0.155, 0.120, -0.004], [1.02, 0.148, 0.114, -0.004], [1.10, 0.155, 0.118, -0.004], [1.18, 0.167, 0.124, -0.004], [1.26, 0.178, 0.126, -0.006],
-  [1.32, 0.178, 0.116, -0.012], [1.36, 0.158, 0.100, -0.016], [1.39, 0.118, 0.086, -0.018], [1.415, 0.084, 0.074, -0.016], [1.45, 0.066, 0.064, -0.010],
+  [1.32, 0.181, 0.116, -0.012], [1.36, 0.170, 0.100, -0.016], [1.39, 0.138, 0.086, -0.018], [1.415, 0.094, 0.074, -0.016], [1.45, 0.066, 0.064, -0.010],
 ];
 
 /** Cuts clothes to one body. Every piece is fitted over what is under it by a distance in metres. */
 class Tailor {
   readonly ranges: Range[] = [];
   skirt = false;
+  /** Surface of the skirt already sewn, for whatever is worn over it. */
+  private over: ((a: number, y: number, out: number) => V3) | null = null;
+  private overV: (y: number) => number = () => 0;
   private bare: V3;
   constructor(readonly b: Builder, readonly c: Cut, readonly lod: number, private shapes: Shapes, readonly rest: Record<string, V3>) { this.bare = shapes.tone(c.head).map((v) => v / 0.36) as V3; }
   part(w: Range['w'], fn: () => void) { const from = this.b.mark(); fn(); this.ranges.push({ from, to: this.b.mark(), w }); }
@@ -83,6 +86,7 @@ class Tailor {
         const x = t[0] + Math.cos(a) * r * 1.02, z = t[2] + Math.sin(a) * r * 0.95;
         return [x, y + 0.010 * k * Math.sin(a * 3 + ph), z];
       };
+      if (!o.arc && !open) { const span = yTop - yHem; this.over = (a, y, more) => { const v = Math.max(0, (yTop - y) / span), p = at(a, v); return [p[0] + Math.cos(a) * more, p[1], p[2] + Math.sin(a) * more]; }; this.overV = (y) => Math.max(0, (yTop - y) / span) ** 2 * (o.sway ?? 1); }
       const [a0, a1] = o.arc ?? [Math.PI / 2 + open, Math.PI / 2 + TAU - open], full = a1 - a0 > TAU - 0.01, sway = o.sway ?? 1;
       this.b.surf((u, v) => at(a0 + (a1 - a0) * u, v), Math.round((full ? 46 : 40) * Math.min(1, (a1 - a0) / 4)), yHem < 0.5 ? 15 : 9, { closeU: full, flip: false, wind: (_u, v) => sway * v * v, ao: (_u, v) => 0.72 + 0.28 * smooth(0, 0.3, v) });
     });
@@ -100,7 +104,7 @@ class Tailor {
       this.part(w, () => {
         this.mat(layer, slot, o.tone ?? 1);
         loft(b, 16, 20, (a, v) => {
-          const t = mix(-0.10, to, v), [r] = curve([[-0.10, 0.034], [-0.07, 0.062], [-0.03, 0.078], [0.03, 0.076], [0.12, 0.066], [0.27, 0.058], [0.36, 0.056], [0.50, 0.054]], t) as [number], k = smooth(0.05, Math.max(0.2, to), t);
+          const t = mix(-0.10, to, v), [r0, r1] = curve([[-0.10, 0.030, 0.026], [-0.07, 0.056, 0.040], [-0.03, 0.074, 0.052], [0.03, 0.076, 0.059], [0.08, 0.071, 0.062], [0.14, 0.065, 0.063], [0.27, 0.058, 0.058], [0.36, 0.056, 0.056], [0.50, 0.054, 0.054]], t) as [number, number], r = mix(r0, r1, Math.max(0, Math.cos(a)) ** 0.7), k = smooth(0.05, Math.max(0.2, to), t);
           const el = Math.exp(-(((t - UPPER_ARM) / 0.07) ** 2)), f = 0.0045 * el * Math.sin(t * 105 + Math.sin(a) * 1.6) + 0.004 * Math.sin(t * 36 + a * 2) * smooth(0, 0.1, t) + (o.cap ?? 0) * Math.exp(-(((t + 0.01) / 0.05) ** 2)) * Math.max(0, Math.cos(a));
           return at(a, t, r + g + wide * k * (1 + 0.5 * Math.max(0, -Math.cos(a))) + f);
         }, { ao: (_u, v) => 0.65 + 0.35 * smooth(0, 0.22, v) });
@@ -191,7 +195,9 @@ class Tailor {
   apron(slot: Slot, layer: number, bib: number, yHem: number, out: number) {
     const sp = 1.15;
     if (bib > 1.1) this.part(this.torsoW, () => { this.mat(layer, slot, 1, 0.5); this.b.surf((u, v) => this.torso(Math.PI / 2 + (0.5 - u) * mix(1.5, 1.05, smooth(0.2, 1, v)), mix(1.02, bib, v), out + 0.003 * Math.sin(u * 9 + v * 5)), 10, 9, { flip: true }); for (const s of [-1, 1]) this.b.tube(Array.from({ length: 10 }, (_, i) => { const t = i / 9; return this.torso(Math.PI / 2 + s * mix(0.48, 1.0, t), mix(bib - 0.01, 1.392, t), out + 0.004); }), 0.008, 5); });
-    this.hem(layer, slot, 1.045, yHem, 0.055, out + 0.006, { arc: [Math.PI / 2 - sp, Math.PI / 2 + sp], pleats: 11, sway: 0.8 });
+    const over = this.over, sway = this.overV;
+    if (over) this.part(this.hemW, () => { this.mat(layer, slot, 1, 0.55); this.b.surf((u, v) => { const y = mix(1.045, yHem, v), a = Math.PI / 2 - sp + 2 * sp * u + 0.02 * Math.sin(v * 5); return over(a, y - 0.012 * v * Math.sin(u * 6 + 1), 0.013 + 0.010 * smooth(0.3, 0, v) + 0.006 * Math.sin(u * 13 + v * 2) * v); }, 26, 14, { wind: (_u, v) => sway(mix(1.045, yHem, v)), ao: (_u, v) => 0.76 + 0.24 * smooth(0, 0.3, v) }); });
+    else this.hem(layer, slot, 1.045, yHem, 0.055, out + 0.006, { arc: [Math.PI / 2 - sp, Math.PI / 2 + sp], pleats: 11, sway: 0.8 });
     this.belt(slot, layer, 1.045, 0.034, out + 0.010, 0.92);
   }
   scarf(slot: Slot, layer: number, turns: number, up = false) {
@@ -218,7 +224,7 @@ class Tailor {
   }
   pouch(a: number, y: number, s = 1) { this.part(this.on('Hips'), () => { const p = this.torso(a, y, 0.045); this.b.at({ x: p[0], y: p[1] - 0.05, z: p[2], ry: Math.PI / 2 - a, s }, () => { this.b.mat(L.organic, hue('#5b3a22', 0.8), { wear: 0.6 }).blob(0.055, 0.062, 0.032, { pow: 0.6, seg: 10 }); this.b.box(0.112, 0.05, 0.012, { y: 0.028, z: 0.028, bevel: 0.005 }); }); }); }
   strapAcross(slot: Slot, layer: number, w: number) {
-    this.part(this.torsoW, () => { this.mat(layer, slot, 0.8, 0.6); const at = (t: number, e: number): V3 => { const a = Math.PI / 2 + mix(-1.35, 1.1, t), y = mix(1.02, 1.385, t); return this.torso(a - e * 0.5, y + e * 0.8, 0.020); }; for (const back of [false, true]) this.b.surf((u, v) => { const p = at(v, (u - 0.5) * w); return back ? [p[0], p[1], -p[2] * 1.12 - 0.012] : p; }, 2, 12, { flip: !back }); });
+    this.part(this.torsoW, () => { this.mat(layer, slot, 0.8, 0.6); const at = (t: number, e: number): V3 => { const a = Math.PI / 2 + mix(-1.35, 1.1, t), y = mix(1.02, 1.385, t); return this.torso(a - e * 0.5, y + e * 0.8, 0.032); }; for (const back of [false, true]) this.b.surf((u, v) => { const p = at(v, (u - 0.5) * w); return back ? [p[0], p[1], -p[2] * 1.12 - 0.012] : p; }, 2, 12, { flip: !back }); });
   }
 
   head() {
@@ -283,7 +289,7 @@ const BOOT = hue('#4a2e1c', 0.6), DARKBOOT = hue('#2f231b', 0.7), SOLE = hue('#7
 const CUTS: Cut[] = [
   { name: 'porter', head: 'cooper', hat: 'wrap', shoulder: 0.196, girth: 1.20, belly: 0.030, bust: 0.008, stoop: 0.03, hand: 0.92, build: (t) => {
     t.trousers(L.canvas, DYE.lower, 0.33, 0.014, { bare: true }); t.boots(0.12, BOOT, SOLE);
-    t.trunk(L.canvas, DYE.second, 0.90, 1.44, 0.004); t.sleeves(L.canvas, DYE.second, 0.17, 0.018, { roll: true, bare: true, cap: 0.01 });
+    t.trunk(L.canvas, DYE.second, 0.90, 1.44, 0.004); t.sleeves(L.canvas, DYE.second, 0.17, 0.018, { roll: true, bare: true });
     t.trunk(L.organic, DYE.main, 0.97, 1.395, 0.014, { folds: 0.6 }); t.belt(DYE.trim, L.canvas, 1.035, 0.085, 0.024); t.tails(DYE.trim, L.canvas, 0.45, 1.02, 0.32, 0.10, 0.03); t.hands(); } },
   { name: 'salt', head: 'salt', hat: 'souwester', shoulder: 0.182, girth: 1.04, belly: 0.012, bust: 0, stoop: 0.10, hand: 0.90, build: (t) => {
     t.trousers(L.waxed, DYE.lower, 0.30, 0.006); t.boots(0.385, DARKBOOT, SOLE); t.trunk(L.waxed, DYE.main, 0.90, 1.44, 0.014, { belt: 1.02 }); t.hem(L.waxed, DYE.main, 0.99, 0.40, 0.085, 0.014, { open: 0.10, pleats: 7 });
@@ -306,7 +312,7 @@ const CUTS: Cut[] = [
     t.trousers(L.waxed, DYE.lower, 0.30, 0.004); t.boots(0.34, DARKBOOT, SOLE); t.trunk(L.canvas, DYE.second, 0.90, 1.44, 0.004, { belt: 1.04 }); t.sleeves(L.canvas, DYE.second, 0.47, 0.012); t.belt(DYE.none, L.organic, 1.035, 0.045, 0.014, 0.6);
     t.hem(L.waxed, DYE.head, 1.32, 0.16, 0.130, 0.052, { open: 0.62, pleats: 8, sway: 1.3 }); t.scarf(DYE.trim, L.knit, 2, true); t.hands(); } },
   { name: 'cook', head: 'cooper', hat: 'flat', shoulder: 0.188, girth: 1.34, belly: 0.075, bust: 0.016, stoop: -0.03, hand: 0.92, build: (t) => {
-    t.trousers(L.waxed, DYE.lower, 0.09, 0.012); t.boots(0.12, DARKBOOT, SOLE); t.trunk(L.canvas, DYE.main, 0.90, 1.44, 0.006); t.sleeves(L.canvas, DYE.main, 0.27, 0.022, { roll: true, bare: true, cap: 0.006 }); t.apron(DYE.trim, L.canvas, 1.33, 0.36, 0.014); t.scarf(DYE.second, L.canvas, 1); t.hands(); } },
+    t.trousers(L.waxed, DYE.lower, 0.09, 0.012); t.boots(0.12, DARKBOOT, SOLE); t.trunk(L.canvas, DYE.main, 0.90, 1.44, 0.006); t.sleeves(L.canvas, DYE.main, 0.27, 0.022, { roll: true, bare: true }); t.apron(DYE.trim, L.canvas, 1.33, 0.36, 0.014); t.scarf(DYE.second, L.canvas, 1); t.hands(); } },
   { name: 'reedcutter', head: 'gran', hat: 'straw', shoulder: 0.166, girth: 1.02, belly: 0.010, bust: 0.018, stoop: 0.12, hand: 0.82, build: (t) => {
     t.trousers(L.canvas, DYE.lower, 0.26, 0.030, { bare: true }); t.boots(0.11, CLOG, SOLE); t.trunk(L.canvas, DYE.main, 0.90, 1.44, 0.008); t.hem(L.canvas, DYE.main, 0.98, 0.66, 0.050, 0.012, { pleats: 7, open: 0.05 }); t.sleeves(L.canvas, DYE.main, 0.42, 0.034); t.cape(DYE.second, L.canvas, 1.45, 1.05, 0.03, 0.014, { point: 0.05 }); t.scarf(DYE.trim, L.canvas, 2, true); t.hands(); } },
 ];
