@@ -146,3 +146,11 @@ function makeBirds(centre) {
   const m = new THREE.ShaderMaterial({ side: THREE.DoubleSide, uniforms: { ...U, uC: { value: centre } }, vertexShader: `attribute float aI,aW; uniform float uTime; uniform vec3 uC; void main(){ float a=uTime*(.055+.006*sin(aI*7.))+aI*.19+sin(aI*3.1)*.4,R=17.+4.*sin(aI*2.3); vec3 c=uC+vec3(cos(a)*R,3.*sin(aI*1.7+uTime*.13),sin(a)*R*.8); vec3 f=normalize(vec3(-sin(a),0.,cos(a)*.8)),r=vec3(f.z,0.,-f.x); float fl=sin(uTime*5.5+aI*2.)*smoothstep(-.2,.5,sin(uTime*.4+aI)); vec3 p=c+r*position.x*.42+f*position.z*.6+vec3(0.,1.,0.)*aW*(fl*.26+.06); gl_Position=projectionMatrix*viewMatrix*vec4(p,1.); }`, fragmentShader: `void main(){ gl_FragColor=vec4(.10,.085,.10,1.); }` });
   const o = new THREE.Mesh(g, m); o.frustumCulled = false; return o;
 }
+
+// the secret behind the wall: a thin warm line that creeps out over the floor where no lamp stands
+function makeLeak(l) {
+  const g = new THREE.PlaneGeometry(1, 1, 1, 1), m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: new THREE.Vector4(l.x, l.y, l.z, l.w) } },
+    vertexShader: `uniform vec4 uPos; varying vec2 q; varying vec3 vP; void main(){ q=vec2(position.x+.5,position.y*2.); vP=uPos.xyz+vec3(q.x*1.5-.05,.012,q.y*uPos.w*.62); gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+    fragmentShader: `varying vec2 q; varying vec3 vP;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ if(worldAt(gl_FragCoord.xy/uRes).y>vP.y+.07) discard; float e=1.-smoothstep(.70,.86,abs(q.y)+.10*(texture(tNoise,vec2(q.y*.4,.2)).r-.5)), n=texture(tNoise,vec2(q.y*.55,uTime*.012)).r, n2=texture(tNoise,vP.xz*.9).a, br=.80+.20*sin(uTime*.8+sin(uTime*.37)*2.); float line=exp(-q.x*q.x*900.)*7.+exp(-q.x*5.5)*.55*(.4+1.2*n); gl_FragColor=vec4(vec3(1.,.56,.19)*line*e*br*(.6+.8*n2),1.); }` });
+  const o = new THREE.Mesh(g, m); o.frustumCulled = false; o.renderOrder = 3; return o;
+}

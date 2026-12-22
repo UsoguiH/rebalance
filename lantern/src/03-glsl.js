@@ -16,7 +16,7 @@ const U = {
   tLantern: { value: null }, uLanternShadow: { value: 0 },
   uFogWarm: { value: V3() }, uFogCool: { value: V3() }, uFog: { value: new THREE.Vector4() }, uMist: { value: 0 },
   tRipple: { value: null }, uRipRect: { value: new THREE.Vector4(-10.6, -1.9, 20.48, 10.24) }, tPrint: { value: null }, uPrintRect: { value: new THREE.Vector4(0, 0, 18.4, 18.4) }, uJit: { value: 0 }, uHole: { value: new THREE.Vector4(0, -99, 0, 0) }, uHoleDir: { value: V3(0, 1, 0) },
-  uWaterY: { value: 0 }, uEnvK: { value: V3(1, 1, 1) }, uDeepGlow: { value: new THREE.Vector4(0, 0, 0, 1.4) },
+  uWaterY: { value: 0 }, uCaus: { value: 1 }, uGate: { value: new THREE.Vector4() }, uEnvK: { value: V3(1, 1, 1) }, uDeepGlow: { value: new THREE.Vector4(0, 0, 0, 1.4) },
   uBeacon: { value: new THREE.Vector4(0, -999, 0, 0) }, uBeaconCol: { value: V3() }, uWave: { value: 0 }, uLampCol: { value: V3() }, uLampK: { value: new THREE.Vector2(1, 1) }, uOut: { value: 0 },
   uWLamp: { value: Array.from({ length: 6 }, () => new THREE.Vector4(0, -999, 0, 0)) },
   uWind: { value: new THREE.Vector3(1, 0, 1) }, uHero: { value: V3(0, -99, 0) }, uHoleK: { value: 1 },
@@ -31,7 +31,7 @@ uniform vec4 uLPos[${MAX_LIGHTS}]; uniform vec3 uLCol[${MAX_LIGHTS}];
 uniform samplerCube tLantern; uniform float uLanternShadow;
 uniform vec3 uFogWarm,uFogCool; uniform vec4 uFog; uniform float uMist;
 uniform sampler2D tRipple,tPrint; uniform vec4 uRipRect,uPrintRect; uniform float uJit;
-uniform float uWaterY,uWave; uniform vec3 uEnvK,uBeaconCol,uLampCol; uniform vec4 uBeacon,uDeepGlow; uniform vec2 uLampK;
+uniform float uWaterY,uWave,uCaus; uniform vec3 uEnvK,uBeaconCol,uLampCol; uniform vec4 uBeacon,uDeepGlow; uniform vec2 uLampK;
 #define PI 3.14159265
 #define sat(x) clamp(x,0.,1.)
 // Last line of defence: replace NaN and infinity by black (bit test, so no compiler can optimise it away)
@@ -134,7 +134,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
   float vis=0.;
   bool thin=s.trans>0.;
   #ifdef SUNBAKE
-  if(uHere<.5) vis=farVis*cloudShade(P); else      // a zone seen from outside keeps the sun that was baked for it
+  if(uHere<.5) vis=farVis*cloudShade(P)*-uHere; else      // a zone seen from outside keeps the sun that was baked for it
   #endif
   if(ngl>-.05||thin) vis=sunShadow(P,thin?(ngl<0.?-Ng:Ng):Ng,farVis,jit)*cloudShade(P);
   float facing=smoothstep(-.02,.09,ngl);
@@ -192,7 +192,7 @@ vec3 shade(Surf s,vec3 P,vec3 Ng,vec4 bake,float farVis,out float sunLit){
       float c=caustic(P);
       if(wy<0.02){ float lens=clamp(-rippleAt(P.xz+uSunDir.xz/uSunDir.y*wy*.6).a*230.,-.75,2.6); c=c*(1.+lens*.6)+max(lens,0.)*.34; }   // every ripple is a lens: crests draw moving lines of light on the steps below
       if(wy<0.02) col+=dif*uSunCol*c*vis*.95*smoothstep(-.02,-.35,wy)*exp(wy*.35)*sat(N.y+.35);
-      else{ float near=1.-smoothstep(0.,1.6,texture(tShore,suv).g*8.); col+=dif*uSunCol*c*.42*near*smoothstep(1.4,.0,wy)*sat(1.1-N.y)*(.25+.75*bake.a); }
+      else{ float near=1.-smoothstep(0.,1.6,texture(tShore,suv).g*8.); col+=dif*uSunCol*c*.42*uCaus*near*smoothstep(1.4,.0,wy)*sat(1.1-N.y)*(.25+.75*bake.a); }
       if(uDeepGlow.w>1.5){ float c2=caustic(P*vec3(.62,.62,.62)+vec3(3.,0.,5.)), up=1.-smoothstep(0.,uDeepGlow.w,wy), near=1.-smoothstep(0.,7.5,texture(tShore,suv).g*8.); col+=(dif+s.transCol*s.trans*.5)*uDeepGlow.rgb*(.30+1.9*c2+.8*c)*up*up*(.25+.75*near)*sat(.75-.55*N.y)*(.2+.8*bake.a); }   // the deep water of the well shines upwards
     }
   }

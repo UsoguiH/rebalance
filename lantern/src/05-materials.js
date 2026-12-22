@@ -18,6 +18,9 @@ uniform float uTime;
 #endif
 ${GLSL_WIND}
 attribute vec4 aCol;
+#ifdef LIFT
+uniform float uLift;
+#endif
 #ifdef BAKE_ATTR
 attribute vec4 aBake,aLit; attribute vec3 aDir;
 #elif defined(BAKE_INST)
@@ -34,6 +37,9 @@ uniform sampler2D tRipple; uniform vec4 uRipRect;
 varying vec3 vP,vN; varying vec4 vCol,vBake; varying vec4 vLit; varying vec3 vDir; varying vec2 vUv; varying vec3 vO;
 void main(){
   vec4 p=vec4(position,1.); vec3 n=normal;
+  #ifdef LIFT
+  p.y-=uLift;
+  #endif
   #ifdef BONES
   { mat4 b=uBones[int(aSkin.x+.5)]*(1.-aSkin.z)+uBones[int(aSkin.y+.5)]*aSkin.z; p=b*p; n=mat3(b)*n; }
   #endif
@@ -240,6 +246,9 @@ function makeMat(kind, { bake = 'attr', flex = 0, side = THREE.FrontSide, define
       { float w=uWetLine.y*smoothstep(.035,-.030,vP.y-uWetLine.x+(texture(tNoise,vO.xy*3.+vO.z).r-.5)*.09); s.alb*=mix(1.,.46,w); s.rough=mix(s.rough,.24,w*.85); s.sheen*=1.-w; }   // clay that has been in the water
       #endif
       vec3 c=shade(s,vP,N,vBake,vLit.x,lit);
+      #ifdef VOID
+      c*=vCol.r*vCol.r*6.;                         // rock where the model is cut open: it sinks into darkness
+      #endif
       gl_FragColor=vec4(c,sat(lit));              // alpha carries sunlit amount, so AO never dirties direct light
     }` });
   const vary = frag => new THREE.ShaderMaterial({ defines: { ...def }, uniforms, side: THREE.DoubleSide, vertexShader: VERT, fragmentShader: frag, toneMapped: false });

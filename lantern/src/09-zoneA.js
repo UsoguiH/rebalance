@@ -132,7 +132,7 @@ function buildZoneA() {
     for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(6.4, 9.2, t) + R.range(-.1, .1), z = lerp(-4.5, .4, t) + .7 * Math.sin(t * 5); sandSlab(x, z); } }
   // ---- offerings, jars, boat gear: the story -------------------------------
   for (const [x, z, s, sd, tilt] of [[3.95, -6.0, .78, 1, 0], [3.38, -5.95, .52, 2, 0], [4.18, -6.35, .44, 3, 0], [2.95, -6.35, .50, 4, 1.45], [-4.1, -2.75, .46, 6, 0]]) { const g = jar(s, sd); if (tilt) g.rot(0, .5, tilt).move(0, .17 * s / .5, 0); let y = LAND.y; if (z > LAND.z0) y = ST.y(Math.floor(-z / ST.run + .35)); clayP.add(g.rot(0, sd, 0).move(x, y + .005, z)); }
-  { const l = lathe([[.01, 0], [.16, 0, .6], [.17, .03, 1], [.10, .07, .3], [.055, .14, .3], [.05, .9, .1], [.08, .95, .8], [.17, 1.0, 1], [.21, 1.06, 1], [.20, 1.09, 1], [.12, 1.06, .1], [.01, 1.04, 0]], 26); for (const [x, z] of [[-1.05, -6.55], [-3.9, -9.2]]) brass.add(l.clone().move(x, LAND.y, z)); }   // cold lamps, waiting
+  { const l = lathe([[.01, 0], [.16, 0, .6], [.17, .03, 1], [.10, .07, .3], [.055, .14, .3], [.05, .9, .1], [.08, .95, .8], [.17, 1.0, 1], [.21, 1.06, 1], [.20, 1.09, 1], [.12, 1.06, .1], [.01, 1.04, 0]], 26); for (const [x, z] of [[-1.05, -6.55], [-3.9, -9.2]]) { brass.add(l.clone().move(x, LAND.y, z)); } }   // cold lamps, waiting for the first beacon
 
   // ---- coral cloth: the accent ----------------------------------------------
   const coral = [.64, .115, .07];
@@ -177,5 +177,6 @@ function buildZoneA() {
     more('reed', 8.6, 2.6, 16, .55, .8, 1.35); more('reed', 9.4, 4.3, 18, .8, .8, 1.3); more('grass', 11.5, -3.6, 24, .5, .5, 1.0); more('grass', 11.3, 2.2, 22, .6, .5, 1.0); more('grass', 12.5, -6.2, 16, .4, .5, 1.0); more('grass', 15.0, -11.2, 40, 1.0, .5, 1.1); more('grass', 18.9, -10.4, 34, .8, .5, 1.0); more('grass', 13.2, -13.6, 14, .4, .4, .9); more('grass', 20.0, -12.0, 26, .6, .5, 1.1); more('grass', 19.2, -5.6, 26, .7, .5, 1.0); peb(16.5, -8.4, 60, 2.2); peb(21.5, -7.1, 40, 1.4); peb(25.2, -7.0, 30, 1.2); peb(11.2, 2.7, 46, 1.0); peb(11.4, -5.2, 40, .8); peb(11.6, -.5, 34, .6); peb(5.5, 1.2, 26, .6); peb(9.2, 3.1, 30, .7); }
   for (const l of inst.pebble) for (const e of l) if (e.sink === undefined) e.sink = e.s * .3;
   const S = new Stage('A', { inst, cloths, leaves, nav: { no: [[26.0, -15, 28.4, -9.0], [25.5, -5.3, 28.4, 9]], x0: -10.4, z0: -17.6, x1: 28.4, z1: 6.4, top: 9, low: -1 }, rect: [-46, -18.2, 29, 30], water: { y: 0, rect: [-42, -11.6, 64, 48], sheet: [-41, -10.8, 62, 40.7], rip: [-10.6, -1.9, 20.48, 10.24] } });
+  for (const [x, z] of [[-1.05, -6.55], [-3.9, -9.2]]) S.flame(x, LAND.y + 1.13, z, { group: 1 });   // the cold lamps wake with the terrace
   S.parts = { cut, cliff, sand, wood, bark, brass, clayP, farCut, farRock }; S.data = { gm: gm.elements, SC, floorY: gy + .9, glow: { p: Float32Array.from(glow.p), i: Uint32Array.from(glow.i) }, gate: { p: gp, y: gy, rotY } }; return S;
 }

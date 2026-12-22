@@ -95,8 +95,8 @@ function houseFront(w, h, o = {}) { const g = new G(), P = (t, hh, d, y, z, x = 
 
 // --- THE GREAT GATE: at a glance a temple front, at a second glance a kneeling giant ----------
 // Faces +z, centred on x = 0, base at y = 0. About 12 heroes tall.
-function greatGate() {
-  const g = new G(), glow = new G(), crack = new G(), S = (w, h, d, x, y, z, o = {}) => g.add(block(w, h, d, { b: .09, cell: 1.0, rough: .03, chips: o.chips ?? 1, tint: .03, ...o }).move(x, y + h / 2, z));
+function greatGate(fine = 1) {
+  const g = new G(), glow = new G(), crack = new G(), S = (w, h, d, x, y, z, o = {}) => g.add(block(w, h, d, { b: fine < 1 ? .06 : .09, rough: .03, tint: .03, ...o, cell: (o.cell || 1) * fine, chips: (o.chips ?? 1) + (fine < 1 ? 1 : 0), crack: fine < 1 ? .4 : 0 }).move(x, y + h / 2, z));
   for (let i = 0; i < 6; i++) S(17 - i * 1.1, .32, 1.1, 0, i * .32, 4.4 - i * .62, { chips: 0 });                        // approach steps
   const B = 1.92; S(16.4, 11.0, 1.4, 0, B, -2.6, { chips: 0, tint: 0, cell: 1.6 });                                          // back wall
   for (const s of [-1, 1]) { S(2.5, 1.0, 2.5, s * 5.6, B, .2); S(2.0, 1.4, 2.1, s * 5.6, B + 1.0, .2);                     // fists planted as plinths
