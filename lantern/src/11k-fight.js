@@ -99,10 +99,13 @@ class Director {
   take(e) { const n = this.foes.filter(f => f !== e && f.attacking).length; if (n >= 2 || this.time - this.lastTake < .55 || this.m.ft.dying) return false; this.lastTake = this.time; this.stat.most = Math.max(this.stat.most, n + 1); return true; }
   // a path that never gets stuck: straight if the way is clear, otherwise down a distance field flooded out from the goal
   steer(e, gx, gz) {
-    const p = e.p, dx = gx - p.x, dz = gz - p.z, L = Math.hypot(dx, dz) || 1, n = this.nav, r = e.k.r * .92; let clear = true; for (let s = .2; s < L - .3; s += .16) { const x = p.x + dx / L * s, z = p.z + dz / L * s; if (n.bil(n.sdf, x, z) < r || n.bil(n.hgt, x, z) < .05) { clear = false; break; } } if (clear) return { x: dx / L, z: dz / L };
+    const p = e.p, dx = gx - p.x, dz = gz - p.z, L = Math.hypot(dx, dz) || 1, n = this.nav, r = e.k.r + .02; let clear = true; for (let s = .2; s < L - .3; s += .16) { const x = p.x + dx / L * s, z = p.z + dz / L * s; if (n.bil(n.sdf, x, z) < r || n.bil(n.hgt, x, z) < .05) { clear = false; break; } } if (clear) return { x: dx / L, z: dz / L };
     const c = this.fc, W = this.fw, H = this.fh, ix = (x, z) => clamp(Math.floor((z - NAV.z0) / c), 0, H - 1) * W + clamp(Math.floor((x - NAV.x0) / c), 0, W - 1), key = e; let F = this.field.get(key); if (!F) this.field.set(key, F = { d: new Int16Array(W * H), q: new Int32Array(W * H), t: -9 });
-    if (this.time - F.t > .3) { F.t = this.time; const { d, q } = F; d.fill(-1); let a = 0, b = 0; const s = ix(gx, gz); d[s] = 0; q[b++] = s; while (a < b) { const k = q[a++], i = k % W; for (const o of [1, -1, W, -W]) { const t = k + o; if (t < 0 || t >= W * H || (o === 1 && i === W - 1) || (o === -1 && !i) || d[t] >= 0 || Math.abs(this.fy[t] - this.fy[k]) > .30) continue; if (this.open[t] < r * .82 && d[k] > 2) continue; d[t] = d[k] + 1; q[b++] = t; } } }
-    let best = 1e9, x = 0, z = 0; const k0 = ix(p.x, p.z), i0 = k0 % W, j0 = (k0 / W) | 0; for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = i0 + u, j = j0 + v; if ((!u && !v) || i < 0 || j < 0 || i >= W || j >= H) continue; const d = F.d[j * W + i]; if (d < 0) continue; const s = d - Math.min(1, this.open[j * W + i]) * .8 + Math.hypot(u, v) * .02; if (s < best) { best = s; x = NAV.x0 + (i + .5) * c - p.x; z = NAV.z0 + (j + .5) * c - p.z; } } const l = Math.hypot(x, z) || 1; return { x: x / l, z: z / l }; }
+    if (this.time - F.t > .3) { F.t = this.time; const { d, q } = F; d.fill(-1); let a = 0, b = 0; const s = ix(gx, gz); d[s] = 0; q[b++] = s; while (a < b) { const k = q[a++], i = k % W; for (const o of [1, -1, W, -W]) { const t = k + o; if (t < 0 || t >= W * H || (o === 1 && i === W - 1) || (o === -1 && !i) || d[t] >= 0 || Math.abs(this.fy[t] - this.fy[k]) > .30) continue; if (this.open[t] < e.k.r && d[k] > 2 && this.open[k] >= e.k.r) continue;   // tight places only where the goal itself stands in one
+      d[t] = d[k] + 1; q[b++] = t; } } }
+    const k0 = ix(p.x, p.z), i0 = k0 % W, j0 = (k0 / W) | 0, own = F.d[k0], nook = this.open[k0] < e.k.r; let best = 1e9, bd = 1e9, x = 0, z = 0;
+    for (let v = -2; v <= 2; v++) for (let u = -2; u <= 2; u++) { const i = i0 + u, j = j0 + v; if ((!u && !v) || i < 0 || j < 0 || i >= W || j >= H) continue; const q = j * W + i, o = this.open[q], d = F.d[q]; if (nook ? o <= this.open[k0] : d < 0 || o < e.k.r) continue; const s = nook ? -o * 9 + (d < 0 ? 4 : 0) : d - Math.min(1, o) * .8 + Math.hypot(u, v) * .02; if (s < best) { best = s; bd = d; x = NAV.x0 + (i + .5) * c - p.x; z = NAV.z0 + (j + .5) * c - p.z; } }
+    const l = Math.hypot(x, z) || 1, none = best > 1e8 || (!nook && own >= 0 && bd >= own); return none ? { x: 0, z: 0, none } : { x: x / l, z: z / l, none }; }
   flash(x, y, z, col, k, T, r) { const f = this.fl[this.fi++ % 2]; f.p.set(x, y, z); f.c.copy(col); f.k = k; f.t = 0; f.T = T; f.r = r; }
   kick(dx, dz, k, shake) { if (this.rig) this.rig.kick(dx, dz, k, shake); }
   // the courier's blade: compare where it points now with where every machine stands
@@ -123,7 +126,7 @@ class Director {
     this.ev.push({ type: 'hurt', x: m.p.x - dx * .16, y: m.y + .5, z: m.p.z - dz * .16, hx: dx, hz: dz, big, dead: this.lamp.hp <= 0 }); if (this.lamp.hp <= 0) { F.die(dx, dz); this.down = true; } return true;
   }
   step(dt, frozen) {
-    this.time += dt; const m = this.m; this.noise = m.sp > 1.6 ? 3.7 : m.sp > .3 ? 1.55 : 1.0; if (this.burst) { this.noise = Math.max(this.noise, this.burst); this.burst = Math.max(0, this.burst - dt * 8); } for (const f of this.fl) f.t += dt; this.arcs.step(dt); if (frozen) { for (const e of this.foes) e.freeze(); return; }
+    this.time += dt; const m = this.m; this.noise = m.sp > 1.6 ? 3.7 : m.sp > .3 ? 1.12 : .8; if (this.burst) { this.noise = Math.max(this.noise, this.burst); this.burst = Math.max(0, this.burst - dt * 8); } for (const f of this.fl) f.t += dt; this.arcs.step(dt); if (frozen) { for (const e of this.foes) e.freeze(); return; }
     if (m.ft.act !== 'roll') m.ft.slip = false;
     for (const e of this.foes) e.step(dt); this.strike();
     // nobody stands inside anybody
