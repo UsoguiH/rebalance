@@ -32,6 +32,7 @@ width in metres that one repeat covers.
 | `paint` | 1.7 | `rope` | 0.16 | `mud` | 5.0 |
 | `corrugated` | 1.52 | `wicker` | 0.5 | `straw` | 0.7 |
 | `canvas` | 0.9 | `ceramic` | 0.8 | `paintwood` | 1.1 |
+| `knit` | 0.17 | `waxed` | 0.7 | | |
 
 ### Street props: `public/assets/props/`
 
@@ -132,6 +133,9 @@ Humanoid skeleton, bone names as in Mixamo without the prefix (`Hips`, `Spine`, 
 | `oda_pack.glb` | 2 | 0.45 × 0.6 × 0.3 m, origin at the shoulder straps | shape key `fill` from 0 empty to 1 full |
 | `townsfolk_01.glb` to `townsfolk_08.glb` | 3 | 1.5 to 1.85 m tall | `idle` r loop, `walk` r loop (1.3 m/s), `carry` loop, `talk` loop, `sweep` loop, `haggle` loop, `lean` loop, `sit` loop, `hang_washing` loop, `look_at_goods` loop, `step_aside` |
 | `customer_01.glb` to `customer_06.glb` | 7 | 1.5 to 1.85 m tall | `idle` r loop, `walk` r loop, `browse` loop, `inspect`, `offer` r, `hesitate`, `accept` r, `refuse` r |
+
+`oda.glb` and `oda_pack.glb` are connected now. She faces +Z and stands on y=0. The game reads `idle`, `walk`, `jog`, `sprint` and `dodge`;
+the other clips are used from the milestones that need them. The pack hangs from `Spine2`. The two weapon files below are read from Milestone 4.
 
 ### Creatures: `public/assets/creatures/`
 

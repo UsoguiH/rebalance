@@ -33,11 +33,11 @@ export class Overlay {
   }
   /** The whole HUD steps aside for the opening shot. */
   aside(on: boolean) { document.body.classList.toggle('aside', on); if (!on) { this.wake(); this.carry(Number(this.shown) / 38, true); } }
-  hints(text: [string, string][]) { this.hint.replaceChildren(...text.flatMap(([k, v]) => { const b = document.createElement('b'); b.textContent = k; return [b, document.createTextNode(` ${v} `)]; })); }
+  hints(text: [string, string][]) { this.hint.replaceChildren(...text.flatMap(([k, v]) => { const pair = document.createElement('span'), b = document.createElement('b'); b.textContent = k; pair.append(b, ` ${v}`); return [pair, ' ']; })); }
 
   get settingsOpen() { return this.sheet.classList.contains('on'); }
   toggleSettings(on = !this.settingsOpen) {
-    this.sheet.classList.toggle('on', on); this.sheet.inert = !on;
+    this.sheet.classList.toggle('on', on); document.body.classList.toggle('sheet', on); this.sheet.inert = !on;
     if (on) this.sheet.querySelector('input')?.focus(); else (document.activeElement as HTMLElement | null)?.blur();
   }
   slider(id: string, value: number, change: (v: number) => void) {
