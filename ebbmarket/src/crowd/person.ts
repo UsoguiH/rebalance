@@ -139,7 +139,7 @@ export class Person {
       const s = off < 0.05 ? 1 : -Math.sign(side); push += s * weight * (room - miss) / room * smooth(range, 0.7, d) * 1.7; if (ahead > 0 && d < room + 0.35) back = Math.min(back, clamp((d - 0.42) / 0.6, 0.1, 1));
     };
     for (const o of people) if (o !== this) avoid(o.fig.x, o.fig.z, o.fig.vx, o.fig.vz, 0.74, 1);
-    const hd = Math.hypot(hero.x - f.x, hero.z - f.z); if (hd < 5.5) { const was = push; avoid(hero.x, hero.z, heroVel.x, heroVel.z, 1.05, 2.0, 5.5); if (Math.abs(push - was) > 0.15) { if (this.aside.until < time) this.aside.count++; this.aside.until = time + 0.8; } }
+    const hd = Math.hypot(hero.x - f.x, hero.z - f.z); if (hd < 5.5) { const was = push; const held = back; avoid(hero.x, hero.z, heroVel.x, heroVel.z, 1.05, 2.0, 5.5); back = Math.max(back, Math.min(held, 0.7)); /* clearing her line beats stopping in it */ if (Math.abs(push - was) > 0.15) { if (this.aside.until < time) this.aside.count++; this.aside.until = time + 0.8; } }
     let sx = dx - dz * -push, sz = dz + dx * -push; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
     // Round corners and other people's goods with room to spare.
     const c = world.clearance(f.x + sx * 0.45, f.z + sz * 0.45); if (c < 0.36) { const e = 0.12, gx = world.clearance(f.x + e, f.z) - world.clearance(f.x - e, f.z), gz = world.clearance(f.x, f.z + e) - world.clearance(f.x, f.z - e), l = Math.hypot(gx, gz); if (l > 1e-4) { const k = (0.36 - c) * 3.2; sx += (gx / l) * k; sz += (gz / l) * k; } }

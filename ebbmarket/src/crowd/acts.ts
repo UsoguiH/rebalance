@@ -30,7 +30,7 @@ function chatter(p: Person, lively: number) {
 /** Two or three people passing the time. */
 export function talk(cs: number, ct: number, lively = 0.8): Act {
   return (p) => {
-    p.stand(); const others = p.around.people.filter((o) => o !== p && Math.hypot(o.spot.x - p.spot.x, o.spot.z - p.spot.z) < 1.9 && !o.way), who = others[Math.floor(p.t / 4.7 + p.voice * 9) % Math.max(1, others.length)];
+    p.stand(); const others = p.around.people.filter((o) => o !== p && Math.hypot(o.spot.x - p.spot.x, o.spot.z - p.spot.z) < 1.9 && !o.way), who = others[Math.floor(p.t / (3.4 + 3.1 * p.voice) + p.voice * 9) % Math.max(1, others.length)];
     p.look = who ? who.fig.head : W(cs, ct, 1.5); chatter(p, lively);
   };
 }

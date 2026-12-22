@@ -116,6 +116,42 @@ tables still line up. Keep each model under about 3,000 triangles, since some ar
 | `shell.glb` | 0.10 × 0.03 × 0.08 | stands on the origin |
 | `cobbleLoose.glb` | 0.18 × 0.12 × 0.13 | stands on the origin |
 
+### Townspeople: `public/assets/characters/`
+
+`townsfolk_01.glb` to `townsfolk_08.glb`, connected since Milestone 3. Each file present takes the place of every eighth
+person (file 01 the 1st, 9th, 17th and so on); the rest stay as built. 1.5 to 1.85 m tall, humanoid skeleton as below, one
+material and at most 6,000 triangles each, since up to six copies are drawn.
+
+| Clip | | Played when |
+|---|---|---|
+| `idle` | required, loop | standing, and in place of any clip a model lacks |
+| `walk` | required, loop, 1.3 m/s | walking; its speed follows the ground |
+| `carry` | loop, 1.3 m/s | walking with a load |
+| `talk`, `haggle`, `sweep`, `lean`, `sit`, `hang_washing`, `look_at_goods` | loop | at that trade. `sit` also serves dice, nets and the washtub |
+| `step_aside` | once | giving way to Oda |
+
+Where each person goes, whom they avoid and what they carry is still decided by the game. Loads are drawn at the built-in
+hands, so a `carry` clip should hold them near the chest.
+
+### Sounds: `public/assets/audio/`
+
+`<name>.ogg` (or `.mp3`, `.wav`) replaces the built-in noise of that name. Mono, peaks near -2 dB, no silence at the start.
+Numbered names are variations picked at random; replace any or all.
+
+| Loops | |
+|---|---|
+| `wind`, `windB` | 4 to 20 s, seamless; the game adds the gusts |
+| `murmur`, `murmurB` | a crowd at a distance, no clear words |
+| `talk0` to `talk3` | one person talking, with pauses |
+| `water`, `fire`, `lamp` | against the quay, coals, a lamp's hiss |
+
+| Single noises | |
+|---|---|
+| `cobble_1` to `_5`, `dirt_1` to `_5`, `wet_1` to `_5`, `flags_1` to `_5` | one footstep on each ground |
+| `cloth_1` to `_4`, `broom_1` to `_3`, `tap_1` to `_3`, `clink_1` to `_3`, `dice_1` to `_2`, `splash_1` to `_3` | work and clothes |
+| `call_1` to `_6`, `laugh_1` to `_4` | voices; odd numbers are deep, even ones higher |
+| `gull_1` to `_5`, `flap_1` to `_3`, `creak_1` to `_3`, `bell_1`, `buoy_1` | harbour |
+
 ## Reserved for later milestones
 
 These names are fixed now so that models can be prepared, but **nothing reads them yet**. Each is connected in the
@@ -131,7 +167,6 @@ Humanoid skeleton, bone names as in Mixamo without the prefix (`Hips`, `Spine`, 
 |---|---|---|---|
 | `oda.glb` | 2 | 1.68 m tall | `idle` r loop, `walk` r loop (1.6 m/s), `jog` r loop (3.8), `sprint` r loop (6.2), `start`, `stop`, `turn_left`, `turn_right`, `adjust_strap`, `glance`, `attack_light_1` r, `attack_light_2`, `attack_heavy` r, `dodge` r, `hit` r, `fall` r, `pick_up`, `sled_ride` loop, `shop_place`, `shop_weigh` |
 | `oda_pack.glb` | 2 | 0.45 × 0.6 × 0.3 m, origin at the shoulder straps | shape key `fill` from 0 empty to 1 full |
-| `townsfolk_01.glb` to `townsfolk_08.glb` | 3 | 1.5 to 1.85 m tall | `idle` r loop, `walk` r loop (1.3 m/s), `carry` loop, `talk` loop, `sweep` loop, `haggle` loop, `lean` loop, `sit` loop, `hang_washing` loop, `look_at_goods` loop, `step_aside` |
 | `customer_01.glb` to `customer_06.glb` | 7 | 1.5 to 1.85 m tall | `idle` r loop, `walk` r loop, `browse` loop, `inspect`, `offer` r, `hesitate`, `accept` r, `refuse` r |
 
 `oda.glb` and `oda_pack.glb` are connected now. She faces +Z and stands on y=0. The game reads `idle`, `walk`, `jog`, `sprint` and `dodge`;
@@ -156,4 +191,3 @@ the other clips are used from the milestones that need them. The pack hangs from
 | `shop/scales.glb` | 7 | 0.5 m tall; nodes `beam`, `pan_left`, `pan_right` | none, tilted by the game |
 | `items/item_01.glb` to `items/item_16.glb` | 7 | Real size, 0.1 to 0.7 m | none |
 | `dungeon/<room>_<nn>.glb` | 4, 5 | Doorways 2.4 m wide at the edges of a 4 m grid | none |
-| `audio/<name>.ogg` | 3 on | Mono for sources, stereo for ambience | |

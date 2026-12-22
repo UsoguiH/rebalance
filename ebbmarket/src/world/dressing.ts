@@ -94,7 +94,7 @@ export function buildDressing(kitAt: (s: number, detail?: number) => Kit) {
 /** What the townspeople need to hand. Kept apart, with its own dice, so that the street above stays exactly as it was. */
 function buildTrades(kitAt: (s: number, detail?: number) => Kit) {
   const r = new Rng(77);
-  { const [s, t] = FIRE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) - 0.004, 0.4), () => { k.put('brazier'); k.lamp(0, 0.40, 0, 0.62, 5.5); }); }
+  { const [s, t] = FIRE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) - 0.004, 0.4), () => { k.put('brazier'); k.lamp(0, 0.48, 0, 0.46, 5.5); }); }
   // A kettle keeps warm on the fishermen's fire.
   { const [s, t] = KETTLE, k = kitAt(s); k.at(frame(s, t, standHeight(s, t) + 0.655, 0.9), () => { b0(k).lathe([[0, 0], [0.10, 0.005], [0.125, 0.05], [0.115, 0.11], [0.06, 0.145], [0.03, 0.15], [0.03, 0.165], [0, 0.17]], 14); k.b.tube([[0.10, 0.05, 0], [0.17, 0.08, 0], [0.20, 0.14, 0]], (q) => 0.022 - 0.010 * q, 7); k.b.tube([[-0.09, 0.12, 0], [-0.07, 0.23, 0], [0.05, 0.23, 0], [0.08, 0.12, 0]], 0.007, 5); }); }
   // A washing line between two poles on the quay.

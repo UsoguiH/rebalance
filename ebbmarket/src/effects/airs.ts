@@ -14,10 +14,10 @@ export interface Sources { chimneys: Vector3[]; fires: Vector3[]; steam: Vector3
 export function buildAirs(src: Sources, amount: number): Mesh {
   const r = new Rng(31), list: number[][] = [];
   // from (xyz), kind; seed, size, life, strength
-  const put = (k: Kind, p: Vector3 | [number, number, number], size: number, life: number, power: number) => { const [x, y, z] = Array.isArray(p) ? p : [p.x, p.y, p.z]; list.push([x, y, z, k, r.next(), size, life, power]); };
-  for (const p of src.chimneys) { const n = r.i(9, 13), life = r.f(9, 14), k = r.f(0.35, 0.7); for (let i = 0; i < n; i++) put(Kind.Smoke, p, r.f(0.30, 0.45), life, k); }
-  for (const p of src.fires) { for (let i = 0; i < 18; i++) put(Kind.Smoke, [p.x + r.j(0.08), p.y + 0.12, p.z + r.j(0.08)], r.f(0.10, 0.17), r.f(3.5, 5.5), 0.55); for (let i = 0; i < 9; i++) put(Kind.Flame, [p.x + r.j(0.10), p.y, p.z + r.j(0.10)], r.f(0.10, 0.17), r.f(0.45, 0.85), 0.9); for (let i = 0; i < 34; i++) put(Kind.Spark, [p.x + r.j(0.14), p.y, p.z + r.j(0.14)], r.f(0.009, 0.017), r.f(1.8, 5), 1); }
-  for (const p of src.steam) for (let i = 0; i < 16; i++) put(Kind.Steam, [p.x + r.j(0.10), p.y, p.z + r.j(0.10)], r.f(0.05, 0.10), r.f(2.0, 3.6), 0.62);
+  const put = (k: Kind, p: Vector3 | [number, number, number], size: number, life: number, power: number, seed = r.next()) => { const [x, y, z] = Array.isArray(p) ? p : [p.x, p.y, p.z]; list.push([x, y, z, k, seed, size, life, power]); };
+  for (const p of src.chimneys) { const n = r.i(20, 26), life = r.f(10, 15), k = r.f(0.55, 0.95); for (let i = 0; i < n; i++) put(Kind.Smoke, p, r.f(0.30, 0.45), life, k, (i + r.f(0, 0.7)) / n); }
+  for (const p of src.fires) { for (let i = 0; i < 18; i++) put(Kind.Smoke, [p.x + r.j(0.08), p.y + 0.12, p.z + r.j(0.08)], r.f(0.10, 0.17), r.f(3.5, 5.5), 0.85); for (let i = 0; i < 9; i++) put(Kind.Flame, [p.x + r.j(0.10), p.y, p.z + r.j(0.10)], r.f(0.10, 0.17), r.f(0.45, 0.85), 0.9); for (let i = 0; i < 34; i++) put(Kind.Spark, [p.x + r.j(0.14), p.y, p.z + r.j(0.14)], r.f(0.009, 0.017), r.f(1.8, 5), 1); }
+  for (const p of src.steam) for (let i = 0; i < 22; i++) put(Kind.Steam, [p.x + r.j(0.10), p.y, p.z + r.j(0.10)], r.f(0.05, 0.10), r.f(2.2, 4.2), 1.05);
   for (const p of src.eaves) for (let i = 0; i < 7; i++) put(Kind.Grit, [p.x + r.j(0.30), p.y, p.z + r.j(0.30)], r.f(0.006, 0.016), 5 + 9 * (((p.x * 7.3 + p.z * 3.1) % 1) + 1) / 2, r.f(0.6, 1));
   const fixed = list.length;
   for (let i = 0; i < 70; i++) put(Kind.Straw, [r.next(), r.next(), r.next()], r.f(0.030, 0.065), r.f(0.5, 1.4), 1);
@@ -46,8 +46,8 @@ export function buildAirs(src: Sources, amount: number): Mesh {
         if(kind<1.5){ // smoke, steam
           float st=step(.5,kind), up=mix(size>.2?3.4:1.5,.62,st), blow=mix(size>.2?3.6:.8,.22,st);
           w=aFrom.xyz+vec3(0.,up*pow(t,.75),0.)+vec3(.42,0.,.88)*blow*pow(t,1.35)*(.7+.3*sin(T*.21+aFrom.z))+size*1.6*t*vec3(sin(T*.9+seed*40.),.4*sin(T*1.3+seed*9.),cos(T*.7+seed*23.));
-          float sz=size*(1.+t*mix(5.2,3.4,st)), an=seed*6.28+t*(s1-.5)*2.; vec2 r=mat2(cos(an),sin(an),-sin(an),cos(an))*q.xy; w+=(R*r.x+Up*r.y)*sz;
-          a=aLook.w*smoothstep(0.,.10,t)*pow(1.-t,1.4); tone=mix(vec3(.42,.37,.32),vec3(.85,.82,.78),st);
+          float sz=size*(size>.2?1.4+t*6.4:1.+t*mix(4.4,3.4,st)), an=seed*6.28+t*(s1-.5)*2.; vec2 r=mat2(cos(an),sin(an),-sin(an),cos(an))*q.xy; w+=(R*r.x+Up*r.y)*sz;
+          a=aLook.w*smoothstep(0.,.10,t)*pow(1.-t,size>.2?1.15:1.4); tone=mix(size>.2?vec3(.155,.145,.14):vec3(.42,.37,.32),vec3(.85,.82,.78),st);
         } else if(kind<2.5){ // sparks: a short bright climb, then nothing until the next
           float k=clamp(t*life/mix(.7,1.7,s1),0.,1.); vec3 c=aFrom.xyz+vec3(0.,1.7*k-.35*k*k,0.)+vec3(.30,0.,.62)*k*k*(.6+s2)+.09*k*vec3(sin(k*11.+seed*50.),0.,cos(k*9.+seed*70.));
           vec3 v=normalize(vec3(.2,1.2,.4)); vec3 f=normalize(cameraPosition-c), sd=normalize(cross(v,f)); w=c+sd*q.x*size+v*q.y*size*2.6;
@@ -81,10 +81,10 @@ export function buildAirs(src: Sources, amount: number): Mesh {
         float a;
         if(vL.z>3.5&&vL.z<4.5){ float n=fbm(vec2(vQ.x*1.4-uTime*.9,vQ.y*3.+vL.x*31.),vec2(64.),4), e=(1.-vQ.x*vQ.x)*(1.-vQ.y*vQ.y); a=smoothstep(.42,.78,n+.12*e)*e; }
         else if(vL.z>5.5){ vec2 p=vQ; p.x*=1.+.7*max(0.,p.y); float n=fbm(vec2(p.x*1.5+vL.x*31.,p.y*1.1-uTime*2.2+vL.x*9.),vec2(64.),3); a=smoothstep(.92,.12,length(p)+(n-.5)*1.1); }
-        else if(vL.w>.5){ float n=fbm(vQ*1.3+vL.x*37.+vL.y*.6,vec2(64.),4); a=smoothstep(.98,.05,length(vQ)+(n-.5)*1.5+vL.y*.12); a*=a*(.6+.8*n); }
+        else if(vL.w>.5){ float n=fbm(vQ*1.3+vL.x*37.+vL.y*.6,vec2(64.),4); a=vL.z<.5?smoothstep(1.,.10,length(vQ)+(n-.45)*.95)*smoothstep(1.,.8,length(vQ)):smoothstep(.98,.05,length(vQ)+(n-.5)*1.5+vL.y*.12); a*=(vL.z<.5?.62:a)*(.6+.8*n); }
         else if(vL.z<2.5) a=smoothstep(1.,.1,length(vQ));
         else a=smoothstep(1.,.7,max(abs(vQ.x),abs(vQ.y)));
-        a*=vA; if(a<.003) discard; o=vec4(applyHaze(vCol,cameraPosition,vWp),a);
+        a*=vA; if(a<.003) discard; vec3 c=applyHaze(vCol,cameraPosition,vWp); if(vL.z<.5) c=mix(c,vCol,.42); /* smoke is thicker than the haze it rises into */ o=vec4(c,a);
       }`,
   });
   const mesh = new Mesh(g, m); mesh.frustumCulled = false; mesh.matrixAutoUpdate = false; mesh.renderOrder = 11; return mesh;

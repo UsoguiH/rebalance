@@ -12,6 +12,7 @@ import { buildItems, buildLooks, ITEM_NAMES, type ItemName, type Look } from './
 import { Nav } from './nav';
 import { Person, type Act, type Around, type Sound, type Stop } from './person';
 import { Shapes } from './shapes';
+import { SuppliedFolk } from './supplied';
 
 type LookName = 'porter' | 'salt' | 'fishwife' | 'gran' | 'factor' | 'deckhand' | 'dyer' | 'hooded' | 'cook' | 'reedcutter';
 interface Role { look: LookName; job: string; act: Act; s: number; t: number; face: [number, number]; size?: number; dye?: Partial<Record<keyof Dyes, string>> }
@@ -33,6 +34,9 @@ export class Crowd {
   readonly around: Around;
   private time = 0;
   private plans = 0;
+  private step = 1 / 60;
+  /** People drawn with the player's own models, if there are any. */
+  supplied: SuppliedFolk | null = null;
   private lookIds: { main: number[]; cast: number[]; tris: number[] }[] = [];
   private itemIds = {} as Record<ItemName, { main: number[]; cast: number[]; tris: number[] }>;
   private blots: { mesh: Mesh; a: InstancedBufferAttribute; b: InstancedBufferAttribute };
@@ -43,7 +47,7 @@ export class Crowd {
   static async build(scene: Scene, shadows: SunShadows, world: Collider, hero: Hero, count: number, lod: number, breathe: () => Promise<void>): Promise<Crowd> {
     const shapes = new Shapes(), looks = await buildLooks(shapes, breathe), items = buildItems();
     await breathe();
-    return new Crowd(scene, shadows, world, hero, count, lod, looks, items);
+    const crowd = new Crowd(scene, shadows, world, hero, count, lod, looks, items); crowd.supplied = await SuppliedFolk.load(scene, shadows, crowd.people); return crowd;
   }
 
   private constructor(scene: Scene, shadows: SunShadows, private world: Collider, private hero: Hero, count: number, private lod: number, private looks: Look[], items: ReturnType<typeof buildItems>) {
@@ -72,7 +76,7 @@ export class Crowd {
   private dye(p: Person, r: Role, rng: Rng) {
     const pick = (l: string[], g = 1): V3 => { const c = hue(rng.pick(l), g * rng.f(0.86, 1.12)), k = rng.f(0.95, 1.05); return [c[0] * k, c[1], c[2] / k]; }, n = r.look;
     const hat = n === 'dyer' || n === 'reedcutter' ? STRAW : n === 'salt' ? TAR : n === 'factor' ? FELT : n === 'hooded' ? [...LOWER, ...MAIN.slice(0, 5)] : HEAD;
-    const d: Dyes = { main: pick(n === 'salt' ? TAR : n === 'cook' ? PALE : MAIN), second: pick(n === 'porter' || n === 'factor' ? PALE : [...MAIN, ...PALE]), lower: pick(LOWER), head: pick(hat), trim: pick(n === 'cook' || n === 'gran' || n === 'fishwife' ? [...PALE, ...TRIM] : TRIM), skin: [0, 0, 0], hair: [0, 0, 0] };
+    const d: Dyes = { main: pick(n === 'salt' ? TAR : n === 'cook' ? PALE : MAIN, n === 'hooded' ? 0.72 : 1), second: pick(n === 'porter' || n === 'factor' ? PALE : [...MAIN, ...PALE]), lower: pick(LOWER), head: pick(hat), trim: pick(n === 'hooded' ? LOWER : n === 'cook' || n === 'gran' || n === 'fishwife' ? [...PALE, ...TRIM] : TRIM), skin: [0, 0, 0], hair: [0, 0, 0] };
     const sun = rng.f(0.48, 0.74), red = rng.f(0.97, 1.05); d.skin = [sun * red, sun * 0.97, sun * 0.93 / red]; const h = rng.f(0.6, 1.5); d.hair = [h, h * rng.f(0.9, 1), h * rng.f(0.8, 1)];
     for (const [k, v] of Object.entries(r.dye ?? {})) d[k as keyof Dyes] = hue(v!);
     const o = p.row * STRIDE; [d.main, d.second, d.lower, d.head, d.trim, d.skin, d.hair].forEach((c, i) => { this.batch.data.set(c, o + (78 + i) * 4); });
@@ -114,7 +118,7 @@ export class Crowd {
   private warm() { for (let i = 0; i < 240; i++) this.update(1 / 20, true); for (const p of this.people) { p.fig.write(this.batch.data, p.row * STRIDE, this.time); if (p.item) p.fig.writeItem(this.batch.data, p.itemRow * STRIDE); } }
 
   update(dt: number, unseen = false) {
-    const t0 = performance.now(); this.time += dt; this.around.time = this.time; this.plans++;
+    const t0 = performance.now(); this.time += dt; this.step = dt; this.around.time = this.time; this.plans++;
     const c = this.hero.pos, d = this.batch.data;
     for (const p of this.people) {
       p.distance = this.steady ? Math.min(13, Math.hypot(p.fig.x - c.x, p.fig.z - c.z)) : unseen ? 40 : Math.min(Math.hypot(p.fig.x - c.x, p.fig.z - c.z), this.eye.y > 90 ? 99 : Math.hypot(p.fig.x - this.eye.x, p.fig.z - this.eye.z));
@@ -139,7 +143,7 @@ export class Crowd {
       let fade = smooth(0.42, 0.95, d); const cast = d < 45 && (p.seen || d < 16);
       if (follow && al < 5) { const k = (dx * ax + dz * az) / (al * al), off = Math.abs(dx * az - dz * ax) / al; if (k > 0.05 && k < 0.86) fade = Math.min(fade, 1 - 0.78 * smooth(0.62, 0.34, off)); }
       const o = p.row * STRIDE + 78 * 4 + 3; data[o]! += (fade - data[o]!) * 0.25;  if (Math.abs(fade - data[o]!) < 0.03) data[o] = fade; p.lod = l;
-      const vis = p.seen && data[o]! > 0.03; this.batch.show(p.row, vis ? look.main[l]! : -1, cast ? look.cast[l === 2 ? 1 : 0]! : -1);
+      const vis = p.seen && data[o]! > 0.03, own = this.supplied?.doubles.get(p); own?.update(this.step, vis && data[o]! > 0.5, cast); this.batch.show(p.row, vis && !own ? look.main[l]! : -1, cast && !own ? look.cast[l === 2 ? 1 : 0]! : -1);
       const it = p.item && p.itemOn ? this.itemIds[p.item] : null; data[p.itemRow * STRIDE + 78 * 4 + 3] = data[o]!; this.batch.show(p.itemRow, it && vis ? it.main[l]! : -1, it && cast ? it.cast[0]! : -1);
       if (vis) { s.drawn++; s.triangles += look.tris[l]! + (it ? it.tris[l]! : 0); if (l === 0) s.near++; }
       if (vis && d < 30 && blots < 138) {

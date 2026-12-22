@@ -89,8 +89,7 @@ async function start() {
   hero.others = crowd.block;
 
   const spot = (s: number, t: number, y: number) => { const [x, z] = toWorld(s, t); return new Vector3(x, world.collider.height(x, z) + y, z); }, gulls = new Gulls();
-  const flues = world.flues.filter((_, i) => i % 3 !== 1);
-  scene.add(gulls.mesh, buildAirs({ chimneys: flues, fires: [spot(...FIRE, 0.62), spot(...KETTLE, 0.60)], steam: [spot(KETTLE[0] + 0.1, KETTLE[1] + 0.16, 0.80), spot(0.6, 3.38, 0.84), spot(-3.1, -2.3, 0.55)], eaves: [spot(5.4, 3.1, 4.6), spot(16.6, 2.9, 5.1), spot(-4.2, 2.9, 4.8), spot(25.0, 2.8, 5.4), spot(17.8, -2.6, 4.3)] }, { low: 0.55, medium: 0.8, high: 1 }[quality.name]));
+  scene.add(gulls.mesh, buildAirs({ chimneys: world.flues, fires: [spot(...FIRE, 0.62), spot(...KETTLE, 0.60)], steam: [spot(KETTLE[0] + 0.1, KETTLE[1] + 0.16, 0.80), spot(0.6, 3.38, 0.84), spot(-3.1, -2.3, 0.55)], eaves: [spot(5.4, 3.1, 4.6), spot(16.6, 2.9, 5.1), spot(-4.2, 2.9, 4.8), spot(25.0, 2.8, 5.4), spot(17.8, -2.6, 4.3)] }, { low: 0.55, medium: 0.8, high: 1 }[quality.name]));
 
   await ui.progress('Tuning the harbour bell', 0.97);
   const bank = await buildBank(() => ui.progress('Tuning the harbour bell', 0.98));

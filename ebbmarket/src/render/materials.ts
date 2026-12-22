@@ -231,6 +231,8 @@ alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
 diffuseColor.rgb=min(alb.rgb,vec3(.92));
 `;
 
+// A flame is not a point: nothing within a hand's breadth of a lamp burns out to white.
+ShaderChunk.lights_pars_begin = ShaderChunk.lights_pars_begin.replace('max( pow( lightDistance, decayExponent ), 0.01 )', 'max( pow( lightDistance, decayExponent ), 0.24 )');
 export const FRAG_LIGHTS = ShaderChunk.lights_fragment_begin.replace(
   'getDirectionalLightInfo( directionalLight, directLight );',
   'getDirectionalLightInfo( directionalLight, directLight );\n directLight.color*=sunVis;',

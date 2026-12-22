@@ -35,9 +35,9 @@ const r = await page.evaluate((secs) => {
   for (const p of P.filter((p) => !p.fixed && !p.seated)) for (const [turn, pace] of [[0, 3.8], [1.6, 1.6]]) {
     const f = p.fig, a = f.yaw + turn; let sx = f.x + Math.sin(a) * 4, sz = f.z + Math.cos(a) * 4; if (W.clearance(sx, sz) < 0.35) { sx = f.x - Math.sin(a) * 4; sz = f.z - Math.cos(a) * 4; if (W.clearance(sx, sz) < 0.35) continue; }
     let open = true; for (let k = 0; k < 20; k++) if (W.clearance(sx + (f.x - sx) * k / 20, sz + (f.z - sz) * k / 20) < 0.32) open = false; if (!open) continue;
-    const dx = f.x - sx, dz = f.z - sz, l = Math.hypot(dx, dz), before = p.aside.count; e.hero.place(sx, sz, Math.atan2(dx, dz)); let near = 9, slow = 0;
-    for (let i = 0; i < Math.round(((l + 1.5) / pace) * 60); i++) { e.hero.update(1 / 60, { x: dx / l, z: dz / l, pace, dodge: false }); tick(1 / 60); near = Math.min(near, Math.hypot(e.hero.pos.x - f.x, e.hero.pos.z - f.z)); if (i > 40 && (f.x - e.hero.pos.x) * dx + (f.z - e.hero.pos.z) * dz > 0 && Math.hypot(e.hero.vel.x, e.hero.vel.z) < pace * 0.5) slow++; }
-    pass.push({ who: p.name, pace, near, slow, moved: p.aside.count > before });
+    const dx = f.x - sx, dz = f.z - sz, l = Math.hypot(dx, dz), before = p.aside.count; e.hero.place(sx, sz, Math.atan2(dx, dz)); let near = 9, slow = 0; const by = {};
+    for (let i = 0; i < Math.round(((l + 1.5) / pace) * 60); i++) { e.hero.update(1 / 60, { x: dx / l, z: dz / l, pace, dodge: false }); tick(1 / 60); near = Math.min(near, Math.hypot(e.hero.pos.x - f.x, e.hero.pos.z - f.z)); if (i > 40 && (f.x - e.hero.pos.x) * dx + (f.z - e.hero.pos.z) * dz > 0 && Math.hypot(e.hero.vel.x, e.hero.vel.z) < pace * 0.5) { const o = P.reduce((a, b) => (Math.hypot(b.fig.x - e.hero.pos.x, b.fig.z - e.hero.pos.z) < Math.hypot(a.fig.x - e.hero.pos.x, a.fig.z - e.hero.pos.z) ? b : a)), near2 = Math.hypot(o.fig.x - e.hero.pos.x, o.fig.z - e.hero.pos.z); if (near2 > 0.8) continue; /* a wall stopped her, not a person */ slow++; const k = `${o.name} ${Math.hypot(o.fig.x - e.hero.pos.x, o.fig.z - e.hero.pos.z).toFixed(1)} m${o.seated || o.fixed ? ' fixed' : ''}, wall ${W.clearance(e.hero.pos.x, e.hero.pos.z).toFixed(1)}`; by[k] = (by[k] || 0) + 1; } }
+    pass.push({ who: p.name, pace, near, slow, by: Object.keys(by).slice(0, 4).join('; '), moved: p.aside.count > before });
   }
   out.pass = pass; e.hero.place(q.x, q.z, 0); void still; return out;
 }, +(arg.secs ?? 120));
@@ -46,8 +46,8 @@ say('people in the street', r.people, r.people >= 30 && r.people <= 50); say('ou
 say('planted feet move', `${f(r.slip, 1)} mm ${r.slipWho}`, r.slip < 1); say('legs reach their feet', `${f(r.reach * 1000, 0)} mm out ${r.reachWho}`, r.reach < 0.06);
 say('nearest anyone comes to a wall', `${f(r.wall)} m ${r.wallWho}`, r.wall > 0.17); say('nearest two people come', `${f(r.overlap)} m ${r.overlapWho}`, r.overlap > 0.34);
 say('fastest turn', `${f(r.spin)} rad/s`, r.spin < 3); say('longest step in a frame', `${f(r.jump * 30)} m/s`, r.jump * 30 < 2.4); say('broken numbers', r.nan, !r.nan);
-say('distance walked', r.walkers.join(' '), r.walkers.every((w) => +w.split(':')[1].slice(0, -1) > 25)); say('most alike pair in one trade', `${f(r.sync)} ${r.syncWho}`, r.sync < 0.3);
+say('distance walked', r.walkers.join(' '), r.walkers.every((w) => +w.split(':')[1].slice(0, -1) > 0.42 * (arg.secs ?? 120))); say('most alike pair in one trade', `${f(r.sync)} ${r.syncWho}`, r.sync < 0.3);
 const p = r.pass, stood = p.filter((x) => x.moved || x.near >= 0.6).length, tight = p.filter((x) => x.near < 0.40), slow = p.filter((x) => x.slow > 20);
-say('gave way, or already clear of Oda', `${stood} of ${p.length}`, stood >= p.length * 0.9); if (arg.v) p.forEach((x) => console.log('   ', x.who, x.pace, f(x.near), x.slow, x.moved)); say('brushed against', `${tight.length}: ${tight.map((x) => `${x.who} ${f(x.near)}`).join(' ')}`, tight.length <= p.length * 0.08); say('held her up', `${slow.length}: ${slow.map((x) => `${x.who}@${x.pace} ${x.slow}`).join(' ')}`, slow.length <= p.length * 0.1);
+say('gave way, or already clear of Oda', `${stood} of ${p.length}`, stood >= p.length * 0.9); if (arg.v) p.forEach((x) => console.log('   ', x.who, x.pace, f(x.near), x.slow, x.moved)); say('brushed against', `${tight.length}: ${tight.map((x) => `${x.who} ${f(x.near)}`).join(' ')}`, tight.length <= p.length * 0.08); say('held her up', `${slow.length}: ${slow.map((x) => `${x.who}@${x.pace} ${x.slow} frames${arg.v ? ` (${x.by})` : ''}`).join(' ')}`, slow.length <= p.length * 0.1);
 say('cost of moving everyone', `${f(r.ms)} ms a frame here`, r.ms < 4);
 await browser.close(); process.exit(bad ? 1 : 0);
