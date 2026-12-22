@@ -133,6 +133,13 @@ function makeWaterfall(a, w, h, nrm, seed) {                    // ribbon of fal
     fragmentShader: `varying vec2 q; varying vec3 vP; uniform vec4 uB;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ float n=texture(tNoise,vec2(q.x*.16+uB.w,q.y*.55-uTime*.10)).r,n2=texture(tNoise,vec2(q.x*.5+uB.w,q.y*1.4-uTime*.21)).r; float st=texture(tNoise,vec2(q.x*.85+uB.w,q.y*.16-uTime*.055)).r*.6+texture(tNoise,vec2(q.x*2.1+uB.w*3.,q.y*.34-uTime*.12)).g*.4; float wd=.42+.58*smoothstep(0.,.8,q.y); float a=smoothstep(1.,.25,abs(q.x)/wd+(n-.5)*1.1)*smoothstep(.36,.66,st+.10*n2)*smoothstep(.0,.16,q.y+(st-.5)*.12)*mix(.80,.30,q.y); a=sat(a+smoothstep(.55,.9,q.y)*.16*(1.-abs(q.x))*(.5+n))*smoothstep(1.,.70,q.y+(n2-.5)*.10)*smoothstep(1.,.80,abs(q.x))*softDepth(vP,.6); vec3 c=vec3(.80,.86,.86)*(uSkyCol*1.1+uSunCol*.20); gl_FragColor=vec4(applyFog(c,vP)*a,a); }` });
   const o = new THREE.Mesh(g, m); o.renderOrder = 1; o.frustumCulled = false; return o;
 }
+// the gate shines up through the dust of the canyon, so its light can be found from every open place
+function makeBeam(pos) {
+  const g = new THREE.PlaneGeometry(1, 1, 1, 1), m = new THREE.ShaderMaterial({ ...FXBASE, blending: THREE.AdditiveBlending, uniforms: { ...U, ...S, uPos: { value: pos }, uK: { value: 0 } },
+    vertexShader: `uniform vec3 uPos,uCam; varying vec2 q; varying vec3 vP; void main(){ q=vec2(position.x*2.,position.y+.5); vec3 f=uCam-uPos; f.y=0.; f=normalize(f); vec3 r=vec3(f.z,0.,-f.x); vP=uPos+r*q.x*17.*(.55+.75*q.y)+vec3(0.,1.,0.)*q.y*58.; gl_Position=projectionMatrix*viewMatrix*vec4(vP,1.); }`,
+    fragmentShader: `varying vec2 q; varying vec3 vP; uniform float uK;` + GLSL_COMMON + GLSL_SCREEN + GLSL_SOFT + `void main(){ float n=texture(tNoise,vec2(q.x*.13,q.y*.22-uTime*.006)).r, n2=texture(tNoise,vec2(q.x*.30+.4,q.y*.10+uTime*.003)).g; float x=abs(q.x), a=exp(-x*x*4.2)*(1.-smoothstep(.8,1.,x)); float ray=.65+.7*smoothstep(.35,.7,n2); a*=smoothstep(0.,.05,q.y)*pow(1.-q.y,1.25)*(.55+.9*n)*ray; gl_FragColor=vec4(vec3(1.,.56,.20)*a*uK*1.5*softDepth(vP,6.),1.); }` });
+  const o = new THREE.Mesh(g, m); o.renderOrder = 2; o.frustumCulled = false; return o;
+}
 function makeBirds(centre) {
   const n = 11, v = [], id = [], w = []; for (let i = 0; i < n; i++) for (const s of [-1, 1]) for (const [x, z, k] of [[0, .16, 0], [0, -.16, 0], [.55, .02, .55], [.55, .02, .55], [0, -.16, 0], [.55, -.10, .55], [.55, .02, .55], [.55, -.10, .55], [1.15, -.24, 1.2]]) { v.push(x * s, 0, z); id.push(i); w.push(k); }
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(v, 3)); g.setAttribute('aI', new THREE.Float32BufferAttribute(id, 1)); g.setAttribute('aW', new THREE.Float32BufferAttribute(w, 1));

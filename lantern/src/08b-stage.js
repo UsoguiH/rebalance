@@ -5,7 +5,7 @@
 //    the camera can skip, plus the floor map. Runs in a worker thread.
 // =====================================================================
 const ALB = { cut: [.62, .36, .21], cliff: [.55, .27, .145], sand: [.66, .41, .235], wood: [.3, .2, .13], bark: [.28, .17, .10] };
-const KINDS = { cut: [ALB.cut, .42], cliff: [ALB.cliff, .5], sand: [ALB.sand, .56], wood: [ALB.wood, .25], bark: [ALB.bark, .3], clayP: [ALB.cut, .22], brass: [ALB.wood, .25], farCut: [ALB.cut, 1.0], farRock: [ALB.cliff, 1.7] };
+const KINDS = { cut: [ALB.cut, .42], cliff: [ALB.cliff, .5], sand: [ALB.sand, .56], wood: [ALB.wood, .25], bark: [ALB.bark, .3], clayP: [ALB.cut, .22], leather: [ALB.wood, .2], brass: [ALB.wood, .25], farCut: [ALB.cut, 1.0], farRock: [ALB.cliff, 1.7] };
 class Stage {
   constructor(id, o = {}) {
     this.id = id; this.parts = {}; this.cloths = []; this.lamps = []; this.ghosts = []; this.inst = { frond: [[], []], grass: [[], []], reed: [[]], pebble: [[], []], lily: [[], []] }; this.R = RNG(o.seed || 11); this.leaves = new G(); this.ground = o.ground || (() => 0); this.water = o.water ?? 0; this.data = {}; Object.assign(this, o); }
@@ -43,9 +43,9 @@ class Stage {
 async function carve(S, { rays = 32, alone = false, progress = () => {}, sunDir } = {}) {
   const T0_ = Date.now(), B = new Baker(); B.alone = alone; B.sunDir = S.sunDir || sunDir; B.ghosts = S.ghosts; B.lamps = S.lamps.map(l => [l.x, l.y, l.z, l.reach, l.group, l.k * (l.group === 2 ? 1 : l.size)]);
   const names = Object.keys(S.parts).filter(k => S.parts[k].count); for (const k of names) { const [m, f = ''] = k.split('@'), [alb, cell] = KINDS[m]; B.add(S.parts[k].raw(), alb, S.cell && S.cell[k] || (f === 'roof' ? 1.4 : cell), k); }
-  const tGeo = Date.now(); progress(.02); await B.build(rays); await B.run(progress); const tBake = Date.now(), K = B.K, P = B.data.P, size = S.chunk || 13;
+  const tGeo = Date.now(); progress(.02); await B.build(rays); await B.run(progress); const tBake = Date.now(), K = B.K, P = B.data.P, size = S.chunk || 14;
   const pack16 = (a, k) => { const o = new Uint16Array(a.length); for (let i = 0; i < a.length; i++) o[i] = Math.max(0, Math.min(65535, Math.round(a[i] / k * 65535))); return o; }, probe = (x, y, z, n) => { const o = [0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0]; K.gather(x, y, z, 0, 1, 0, o, n); K.lamps(x, y, z, 0, 0, 0, o, 5); return o; };
-  const batches = B.items.map(it => { const [mat, flag = ''] = it.name.split('@'), a = it.geo.attributes, n = a.position.count, I = it.geo.index.array, far = mat.startsWith('far'), q = S.id === 'A' ? (far ? 45 : 11) : far ? 45 : size, M = new Map(), nr = new Int16Array(n * 4), col = new Uint8Array(n * 4);
+  const batches = B.items.map(it => { const [mat, flag = ''] = it.name.split('@'), a = it.geo.attributes, n = a.position.count, whole = n < 26000 && !['cut', 'cliff', 'sand'].includes(mat), I = it.geo.index.array, far = mat.startsWith('far'), q = far ? 60 : whole ? 400 : size, M = new Map(), nr = new Int16Array(n * 4), col = new Uint8Array(n * 4);
     for (let i = 0; i < n; i++) for (let e = 0; e < 3; e++) nr[i * 4 + e] = Math.round(a.normal.array[i * 3 + e] * 32767); for (let i = 0; i < n * 4; i++) col[i] = Math.max(0, Math.min(255, Math.round(a.aCol.array[i] * 255)));
     const p = a.position.array; for (let t = 0; t < I.length; t += 3) { const v = I[t] * 3, k = Math.floor((p[v] + 400) / q) * 4096 + Math.floor((p[v + 2] + 400) / q); let l = M.get(k); if (!l) M.set(k, l = []); l.push(I[t], I[t + 1], I[t + 2]); }
     const chunks = [...M.values()].map(l => { const b = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const i of l) for (let e = 0; e < 3; e++) { const v = p[i * 3 + e]; if (v < b[e]) b[e] = v; if (v > b[3 + e]) b[3 + e] = v; } return { index: new Uint32Array(l), box: b }; });

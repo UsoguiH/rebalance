@@ -8,7 +8,7 @@ const scene = new THREE.Scene(), fx = new THREE.Scene(), cam = new THREE.Perspec
 scene.matrixWorldAutoUpdate = true;
 const setBar = (t, msg) => { document.getElementById('prog').style.strokeDashoffset = 100 * (1 - t); if (msg) document.getElementById('loadmsg').textContent = msg; };
 const touch = matchMedia('(pointer: coarse)').matches;
-let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo, dust; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3();
+let nav, motion, rig, traces, input, hint, hint2, life, fight, D, lamp, glint, halo, dust; const sound = new Sound(), chunks = [], T1 = V3(), T2 = V3(), T3 = V3();
 let quality = params.get('q') || (touch ? 'medium' : 'high'), Q = CONFIG.quality[quality], pipe, shadowRT, shadowCam, lanternCube, hero, world, ground, heroLight = V3(), paused = false, time = 0;
 
 // everything that depends on the mood of the zone goes to the shaders from here
@@ -31,7 +31,7 @@ function placeCamera(s) {
   const T = T1.set(s.x, s.y, s.z); if (window.__cam) { window.__cam(cam, motion); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position); return; }
   cam.fov = c.fov; cam.position.set(T.x + Math.sin(y) * Math.cos(p) * d, T.y + Math.sin(p) * d, T.z + Math.cos(y) * Math.cos(p) * d); cam.lookAt(T); cam.updateProjectionMatrix(); cam.updateMatrixWorld(); U.uCam.value.copy(cam.position);
 }
-const SH = { size: 40, range: 90, centre: V3(), off: (() => { const f = F(3.0, -.6); return [f[0] - T0.x, f[1] - T0.z]; })() };
+const SH = { size: 40, range: 90, reach: 15, centre: V3(), off: (() => { const f = F(3.0, -.6); return [f[0] - T0.x, f[1] - T0.z]; })() };
 function setupShadow() {
   if (shadowRT) { shadowRT.depthTexture.dispose(); shadowRT.dispose(); }
   const n = Q.shadow, dt = new THREE.DepthTexture(n, n, THREE.UnsignedIntType); dt.compareFunction = THREE.LessEqualCompare; dt.minFilter = dt.magFilter = THREE.LinearFilter;
@@ -47,7 +47,9 @@ function renderShadows() {
   shadowCam.quaternion.copy(q); shadowCam.position.copy(c).addScaledVector(s, SH.range * .55); shadowCam.updateMatrixWorld(); shadowCam.updateProjectionMatrix();
   U.uShadowView.value.copy(shadowCam.matrixWorldInverse); U.uShadowMat.value.set(.5, 0, 0, .5, 0, .5, 0, .5, 0, 0, .5, .5, 0, 0, 0, 1).multiply(shadowCam.projectionMatrix).multiply(shadowCam.matrixWorldInverse); U.uShadowInfo.value.w = LOOK.sun.softness;
   U.tShadow.value = null; U.tShadowRaw.value = null;
-  withDepthMats('depth', () => { renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); });
+  // a caster whose shadow cannot fall into the picture is left out
+  const far = []; for (const o of casters) { const b = o.boundingSphere || (o.geometry && o.geometry.boundingSphere); if (!o.visible || !b || !o.userData.zone && !o.isInstancedMesh) continue; const v = T3.copy(b.center).sub(SH.centre), k = v.dot(s); v.addScaledVector(s, -k); if (v.length() > SH.reach + b.radius) { o.visible = false; far.push(o); } }
+  withDepthMats('depth', () => { renderer.setRenderTarget(shadowRT); renderer.setClearColor(0xffffff, 1); renderer.clear(); renderer.render(scene, shadowCam); }); for (const o of far) o.visible = true;
   U.tShadow.value = shadowRT.depthTexture; U.tShadowRaw.value = shadowRT.texture;
   if (Q.lanternShadow) { if (!lanternCube) { const rt = new THREE.WebGLCubeRenderTarget(384, { type: THREE.HalfFloatType, format: THREE.RedFormat, minFilter: THREE.LinearFilter, magFilter: THREE.LinearFilter, generateMipmaps: false }); lanternCube = new THREE.CubeCamera(.06, 9, rt); scene.add(lanternCube); }
     lanternCube.position.copy(heroLight); U.tLantern.value = null; withDepthMats('dist', () => { renderer.setClearColor(0xffffff, 1); const ac = renderer.autoClear; renderer.autoClear = true; const g = 99; renderer.setClearColor(new THREE.Color(g, g, g), 1); lanternCube.update(renderer, scene); renderer.autoClear = ac; }); U.tLantern.value = lanternCube.renderTarget.texture; U.uLanternShadow.value = 1; } else U.uLanternShadow.value = 0;
@@ -75,10 +77,10 @@ async function boot() {
   // --- hero ---
   hero = buildHero(); scene.add(hero.root); fx.add(hero.glass); U.uHero.value.copy(HERO_POS); hero.setBake(ground.probe(HERO_POS.x, HERO_POS.y + .55, HERO_POS.z, 32));
   motion = new Motion(hero, nav, HERO_POS, 1.30); { const d = V3(0, 3.9, 1.6).applyMatrix4(A.gm); motion.poi = [{ x: d.x, y: d.y, z: d.z, r: 500, k: .10 }, { x: -5.02, y: 2.5, z: 3.05, r: 4.5, k: 1 }, { x: -1.05, y: 2.7, z: -6.55, r: 2.6, k: 1 }, { x: 7.5, y: 1.0, z: -3.0, r: 3.6, k: 1 }, { x: 3.9, y: 2.0, z: -6.1, r: 2.4, k: .8 }, { x: -3.9, y: 2.7, z: -9.2, r: 2.2, k: .9 }, { x: 2.0, y: 5.4, z: -8.7, r: 3.0, k: .7 }]; }
-  fight = new Fight(motion); lamp = new Lamp(); D = new Director(motion, nav, lamp); fight.D = D; D.add(new Sweeper(D, { x: -3.05, z: -5.75, yaw: .75 }, 11)); D.add(new Sentinel(D, { x: 2.55, z: -8.25, yaw: .45 }, 23)); for (const e of D.foes) scene.add(e.mesh); fx.add(D.arcs.o); glint = makeGlint(); fx.add(glint);
+  fight = new Fight(motion); lamp = new Lamp(); D = new Director(motion, nav, lamp); fight.D = D; fx.add(D.arcs.o); glint = makeGlint(); fx.add(glint);
   traces = new Traces(renderer); traces.bits.nav = nav; fx.add(traces.bits.o); life = new Life(nav, ground); for (const f of life.all) scene.add(f.mesh); rig = new Rig(motion); rig.D = D; D.rig = rig; if (matchMedia('(prefers-reduced-motion:reduce)').matches) CONFIG.feel.shake = 0; input = new Input(canvas, () => sound.start()); hint = new Hint(); hint2 = new FightHint(); sound.vol = CONFIG.sound.volume;
-  fx.add(makeFlame(), halo = makeHalo(heroLight, 2.0, lamp.halo, .20), dust = makeDust(900), world.lampO); nav.onuse = () => D.map(nav);
-  { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); const h = makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60), w = makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2); fx.add(h, w); world.farThings.push(h, w); }
+  fx.add(makeFlame(), halo = makeHalo(heroLight, 2.0, lamp.halo, .20), dust = makeDust(900), world.lampO); nav.onuse = () => { D.map(nav); for (const id in MACHINES) if (world.z[id] && !wake[id] && (world.gridN || 0) >= 2) { wake[id] = true; wake(id); } };
+  { const g = A.gate, m = A.gm, at = (x, y, z) => V3(x, y, z).applyMatrix4(m); const h = makeHalo(at(0, 3.9, 1.6), 12, V3(1, .50, .17), .60), w = makeWaterfall(at(-40, 33, 11), 3.0, 28, g.rotY, .2); fx.add(h, w); world.farThings.push(h, w); const beam = world.beam = makeBeam(at(0, 1, 3)); fx.add(beam); world.farThings.push(beam); }
   // interior light of the drowned temple front stays dark on purpose: nothing glows without a reason
   scene.traverse(o => { if (casters.includes(o) || hidden.includes(o)) return; if (o.userData.cast) casters.push(o); else if (o.isMesh) hidden.push(o); });
 
@@ -90,7 +92,7 @@ async function boot() {
   setBar(1, ' '); await paint();
   document.getElementById('load').classList.add('done'); buildDebug();
   window.__info = { bakeMs: Math.round(bakeMs), loadMs: Math.round(performance.now() - T), ...pack.stat };
-  { const ids = Object.keys(ZONES).filter(k => k !== 'A'); if (ids.length && !params.has('only')) world.begin(ids, {}, touch ? 16 : 28); } window.__w = world;
+  { const ids = Object.keys(ZONES).filter(k => k !== 'A'); const only = params.get('zones'), pick = only === null ? ids : ids.filter(i => only.includes(i)); if (pick.length) world.begin(pick, {}, +(params.get('rays') || (touch ? 16 : 28))); } window.__w = world; window.__zoneAt = ZONE_AT; window.__count = () => { const n = {}; renderer.info.reset(); const R0 = renderer.render.bind(renderer); let last = 0; renderer.render = (a, b) => { R0(a, b); const c = renderer.info.render.calls, k = b.isOrthographicCamera && a === scene ? 'shadow' : a === scene ? 'main' : a === fx ? 'fx' : 'screen'; n[k] = (n[k] || 0) + c - last; last = c; }; frame(1); delete renderer.render; return n; };
   window.__sim = (n, x = 0, z = 0) => { paused = true; for (let i = 0; i < n; i++) { window.__input = { x, y: z }; time += 1 / 60; tick(1 / 60); } }; window.__m = motion; window.__g = { rig, traces, sound, hero, input, life, fight, D, lamp };
   window.__shot = (t, n = 10) => { paused = true; if (t !== undefined) { while (time < t) { time += 1 / 60; tick(1 / 60); } } for (let i = 0; i < n - 1; i++) frame(1); renderer.info.reset(); frame(1); return { calls: renderer.info.render.calls, tris: renderer.info.render.triangles }; };
   window.__gl = { renderer, pipe, U }; window.__cfg = (fn) => { fn(CONFIG); applyConfig(); }; window.__LOOK = () => LOOK; window.__C = CONFIG;
@@ -105,7 +107,7 @@ function tick(dt, warm = false) {
   if (frozen) { D.stop--; m.begin(); m.ev.length = 0; hero.cape.hold(); D.step(dt, true); if (fight.buf) fight.buf.t = Math.max(0, fight.buf.t - dt * .5); life.step(dt, m); }      // both stand still for a few hundredths of a second while the sparks fly on
   else { m.begin(); m.step(dt, input.read()); hero.cape.floor = m.y; hero.cape.step(dt, m.chestM, time, m.caps); if (fight.strike || (fight.act === 'swing' && fight.t < FT.swing[fight.n][0] + FT.swing[fight.n][1] + .03 && fight.t > FT.swing[fight.n][0])) D.arcs.push(fight, m.edge[0], m.edge[1], ARC); D.step(dt, false); life.step(dt, m); }
   world.step(dt, m, fight); if (!warm) { traces.step(dt, m); traces.fight(dt, D); sound.life(life, m); if (!frozen) sound.events(m, m.p.x - m.p.z > 0 ? .12 : -.08); sound.fight(D, m); revive(dt); } warm ? rig.snap(cam.aspect) : rig.step(dt, cam.aspect);
-  if (++probeN % 6 === 0) { hero.setBake(ground.probe(m.p.x, m.y + .55, m.p.z, 24), .3); { const e = D.foes[(probeN / 6) % D.foes.length]; if (e) e.bake(ground.probe(e.p.x, e.y + .6, e.p.z, 24), e.baked ? .4 : 1), e.baked = true; } const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && c.visible && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
+  if (++probeN % 6 === 0) { hero.setBake(ground.probe(m.p.x, m.y + .55, m.p.z, 24), .3); if (D.foes.length) { const e = D.foes[(probeN / 6) % D.foes.length]; if (e) e.bake(ground.probe(e.p.x, e.y + .6, e.p.z, 24), e.baked ? .4 : 1), e.baked = true; } const h = m.p; for (const c of chunks) { const g = c.geometry.boundingSphere; c.userData.near = c.name === 'cut' && c.visible && Math.hypot(g.center.x - h.x, g.center.y - m.y, g.center.z - h.z) < g.radius + 4; } }
 }
 // --- the flame goes out, the world goes dark, and it is lit again on the stair ---
 function revive(dt) {
@@ -144,6 +146,9 @@ function resize() { const w = innerWidth, h = innerHeight, d = Math.min(devicePi
 
 const actsE = document.getElementById('acts'); let actsS = ''; function acts() { const s = input.device === 'touch' && motion.travel > 1.2 && !D.down ? (D.heat > .15 || D.near(3) ? 'on hot' : 'on') : ''; if (s !== actsS) actsE.className = actsS = s; }
 const PLACES = { Stair: [-.85, -1.58, 1.3], Arch: [1.6, -7.4, 3.6], Beach: [9.6, -1.4, -.6], Water: [.8, 1.1, .8], Sweeper: [-1.0, -3.2, -2.6], Sentinel: [2.6, -4.6, 3.1] };
+// the machines of each zone stand where they were left. A has none: the first ones wait on the terrace
+const MACHINES = { B: [['sweeper', 16.4, -20.6, .9, 11], ['sentinel', 20.9, -29.9, .5, 23], ['sweeper', 24.0, -23.2, -1.2, 41]], C: [], D: [] };
+function wake(id) { for (const [k, x, z, yaw, sd] of MACHINES[id] || []) { const e = new (k === 'sweeper' ? Sweeper : Sentinel)(D, { x, z, yaw }, sd); e.zone = id; addFoe(e); } }
 function addFoe(e) { D.add(e); scene.add(e.mesh); casters.push(e.mesh); e.bake(ground.probe(e.p.x, e.y + .6, e.p.z, 24), 1); }
 function buildDebug() {
   const d = document.getElementById('dbg'), C = CONFIG; let h = `<div id="fps">measuring</div><h2>Quality</h2><div class="row">${['high', 'medium', 'low'].map(q => `<button data-q="${q}" aria-pressed="${q === quality}">${q[0].toUpperCase() + q.slice(1)}</button>`).join('')}</div><h2>Places</h2><div class="row">${Object.keys(PLACES).map(q => `<button data-go="${q}">${q}</button>`).join('')}</div><h2>Combat</h2><div class="row"><button data-shake aria-pressed="${CONFIG.feel.shake > 0}">Camera shake</button><button data-foe="again">Rebuild machines</button><button data-foe="heal">Full light</button><button data-foe="three">Add a sweeper</button></div><h2>Tone mapping</h2><div class="row">${[['aces', 'ACES'], ['agx', 'AgX'], ['neutral', 'Neutral']].map(([q, n]) => `<button data-tm="${q}" aria-pressed="${q === C.grade.tonemap}">${n}</button>`).join('')}</div>`;
