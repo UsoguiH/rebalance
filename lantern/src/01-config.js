@@ -35,6 +35,7 @@ const CONFIG = {
     { x: 25.6, z: -24.6, r: 4.4, dist: .94, pitch: 1.0, fwd: .4, right: -.4 },   // between the stalls
     { x: 30.0, z: -13.6, r: 4.6, dist: 1.44, pitch: 3.0, fwd: 0, right: 0, hold: .74, tall: 1, to: [37.4, -3.4] }, // the first look down into the well
     { x: 37.0, z: -2.5, r: 8.4, dist: 1.06, pitch: 2.4, fwd: .6, right: 0 },      // at the water
+    { x: 44.2, z: -18.2, r: 4.6, dist: 1, pitch: 0, fwd: 1.0, right: 0, tallView: { dist: 0, right: 0, up: 1.7, hold: 0 } },      // coming in: less of the rock in front, more of the hall
     { x: 44.4, z: -27.5, r: 13, dist: .84, pitch: .6, fwd: .5, right: 0 },       // the hall: closer
     { x: 44.5, z: -39.2, r: 6.2, dist: 1.20, pitch: -2.6, fwd: 1.7, right: 0 },  // the third beacon and the door
     { x: -37.1, z: -72.4, r: 60, dist: 1.78, pitch: -20.5, fwd: 3.2, right: -.6, up: 5.8, hold: .55, tallView: { dist: .34, right: -3.0, up: 1.5, hold: .30 } },   // the giant

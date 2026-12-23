@@ -1,6 +1,6 @@
 # Lantern of the Drowned Canyon
 
-An original isometric action-adventure for the browser. **Current state: Phase 5, playable from title to ending.** Five connected zones: the Drowned Stair, the Terrace of Palms, the Stepped Well, the Hall of Tombs and the Great Gate. Three beacons can be lit by striking beside them. The Ember Dash, found in the well, crosses gaps, opens the shortcut to the first stair and the hidden room in the hall. When all three beacons burn, the bronze door at the end of the hall sinks and leads down to the Gatekeeper, a duel in three stages. Phase 6 (polish, performance on real devices) is still to come.
+An original isometric action-adventure for the browser. **Current state: Phase 6 done, playable from title to ending.** Five connected zones: the Drowned Stair, the Terrace of Palms, the Stepped Well, the Hall of Tombs and the Great Gate. Three beacons can be lit by striking beside them. The Ember Dash, found in the well, crosses gaps, opens the shortcut to the first stair and the hidden room in the hall. When all three beacons burn, the bronze door at the end of the hall sinks and leads down to the Gatekeeper, a duel in three stages. Phase 6 (polish, performance on real devices) is still to come.
 
 **Controls**
 
@@ -10,19 +10,19 @@ An original isometric action-adventure for the browser. **Current state: Phase 5
 | gamepad | left stick | X, RB or RT | A, B or LB | Y or LT | R3, L3 or Back | Start |
 | touch | thumb anywhere | large button | small button | third button | footprints button | top corner |
 
-Three strikes chain into a combo. A strike's recovery can be cancelled into a roll. The lantern is the health: gold, then orange, then deep red. Broken machines give back gold. Hitting the Sweeper from behind does double damage, and walking slowly up to a sleeping machine does not wake it before you are in reach. A machine rebuilds itself 16 s after it falls, once the courier has left it alone. Sound starts with the first input; browsers do not accept a gamepad button as that first input, so click or press a key once.
+Three strikes chain into a combo. A strike's recovery can be cancelled into a roll. The lantern is the health: gold, then orange, then deep red. Broken machines give back gold. Hitting the Sweeper from behind does double damage, and walking slowly up to a sleeping machine does not wake it before you are in reach. A machine rebuilds itself 16 s after it falls, once the courier has left it alone. Sound starts by itself where the browser allows it, otherwise at the first touch, click or key; browsers do not accept a gamepad button for that.
 
 - `index.html` is the deliverable: one file, no external assets. three.js 0.180.0 and three-mesh-bvh 0.9.1 load from cdn.jsdelivr.net.
 - `src/` holds the same code in ordered sections. Edit these, then run `node tools/build.mjs` (plain concatenation).
 - `src/01-config.js` holds every lighting, water, fog, camera and grade value.
-- **F1** opens the debug panel: quality, places, tone mapping, volume, movement, combat (camera shake, rebuild machines, full light, add a Sweeper), sun, ambient, air, image, water. On a phone, triple tap.
+- **F1** opens the debug panel: quality, places, tone mapping, volume, movement, combat (camera shake, rebuild machines, full light, add a Sweeper), sun, ambient, air, image, water. On a phone, hold three fingers on the screen for a second.
 
 Changing the sun angle in the panel moves direct light and shadows only. Baked bounce light keeps the angle in `CONFIG` until reload.
 
 ## The first minute, the menu, the footsteps
 
-- `intro/` is a separate script that runs before the engine has even been fetched. A first touch wakes it (browsers allow no sound before that). `portrait.glsl` paints one cracked clay face in six poses, `screen.glsl` is the broken projector that shows it, `beat.js` draws the drums, `intro.js` keeps picture and sound on one score. It is the loading screen, so there is no bar: it plays once from start to end; if the game is not ready by then the beat goes on, and as soon as it is ready one last blow falls and the game is there. Skip appears once there is something to skip to. It flashes at most about three times a second; with "reduce motion" switched on in the system it barely flashes at all. `?nointro` skips it.
-- `src/11p-nightmenu.js` is the menu: the words are a light picture thrown by the lantern onto the stair (`uCast*` in `src/03-glsl.js`), and the people in the water move only while the light is out. After the ending the title is a quiet morning instead.
+- `intro/` is a separate script that runs before the engine has even been fetched. It begins by itself, with nothing to press. Where the browser gives sound only after a touch it runs without, on the clock of the page, and the sound falls in at the right place of the beat at the first touch anywhere. `portrait.glsl` paints one cracked clay face in six poses, `screen.glsl` is the broken projector that shows it, `beat.js` draws the drums, `intro.js` keeps picture and sound on one score. It is the loading screen, so there is no bar: it plays once from start to end; if the game is not ready by then the beat goes on, and as soon as it is ready one last blow falls and the game is there. Nothing skips it. It flashes at most about three times a second; with "reduce motion" switched on in the system it barely flashes at all. `?nointro` skips it.
+- `src/11p-nightmenu.js` is the menu: the words are a light picture thrown by the lantern onto the stair (`uCast*` in `src/03-glsl.js`), and the people in the water move only while the light is out. After the ending the same menu of the first night returns.
 - `src/11q-steps.js`: the courier throws a pinch of flame and twelve burning footprints walk the real way to the next goal. `Steps.goals()` decides what is next.
 
 ## The world
@@ -53,5 +53,6 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `NM=... node tools/check-boss.cjs [stage] [seed] [skill]` lets a virtual player fight the Gatekeeper and walk out through the gate.
 - `NM=... node tools/check-ui.cjs keys|touch|pad|end [keys|touch|pad|wait]` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
 - `NM=... node tools/check-omen.cjs [en-US|ar-SA]` plays someone who does not know what to do in the third stage, and checks that the crest, the echo and the words appear, repeat and go.
-- `NM=... node tools/check-intro.cjs play|full|skip|plain|broken` goes from the first touch through the intro and the menu into the game; also without worker canvas and sound, and with the engine unreachable. `play` and `full` run the sound at 48000 Hz, as most phones do.
+- `NM=... node tools/check-intro.cjs silent|touch|sound|plain|broken` goes from the opening through the intro and the menu into the game: without a touch, with one in the middle (the sound must fall in without moving the picture), with sound allowed from the start, without worker canvas and sound, and with the engine unreachable. The sound runs at 48000 Hz, as on most phones.
+- `NM=... node tools/check-play.cjs keys|touch|pad [seed] [start|gate]` plays the whole game in one sitting with real key, touch or gamepad events and real damage: every zone, the giant, the ending, back to the menu, and the start of a second game. `tools/bot.cjs` is that player.
 - `NM=... node tools/check-steps.cjs` follows only the footsteps from the first stair to the open gate.

@@ -8,7 +8,7 @@ const BN = { pel: 0, chest: 1, head: 2, ua: [3, 5], fa: [4, 6], th: [7, 10], sh:
 const RIG = { hipY: .318, hipX: .064, waist: .42, shX: .112, shY: .622, leg: [.142, .140], arm: [.135, .122], ankle: .046, bag: V3(.146, .402, -.022), blade: V3(-.160, .345, .070) };
 const BIND = (() => { const b = Array.from({ length: NB }, () => V3()); b[BN.pel].set(0, RIG.hipY, 0); b[BN.chest].set(0, RIG.waist, 0); for (const s of [0, 1]) { b[BN.fa[s]].set(0, -RIG.arm[0], 0); b[BN.sh[s]].set(0, -RIG.leg[0], 0); } b[BN.bag].copy(RIG.bag); b[BN.blade].copy(RIG.blade); return b; })();
 function buildHero() {
-  const root = new THREE.Group(), mkG = () => { const g = new G(); g.skin = []; return g; }, clay = mkG(), brass = mkG(), leather = mkG(), bronze = mkG(), headB = mkG();
+  const root = new THREE.Group(), mkG = () => { const g = new G(); g.skin = []; return g; }, clay = mkG(), brass = mkG(), leather = mkG(), headB = mkG();
   const put = (dst, g, fn) => { const f = typeof fn === 'number' ? () => [fn, fn, 0] : fn; for (let i = 0; i < g.p.length; i += 3) dst.skin.push(...f(g.p[i], g.p[i + 1], g.p[i + 2])); dst.add(g); };
   const spine = (x, y) => [BN.pel, BN.chest, sstep(.35, .55, y)];
   // --- body: hand-thrown clay, pear shaped, slightly uneven ---
@@ -38,14 +38,14 @@ function buildHero() {
   const glass = []; for (let i = 0; i <= 14; i++) { const a = lerp(.001, op, i / 14); glass.push([Math.sin(a) * (R - .004), Math.cos(a) * (R - .004) * .93 + .004]); }
   const glassG = toFwd(lathe(glass.reverse(), 40)).build();
   // --- satchel, strap, blade ---
-  { const s = block(.130, .105, .052, { b: .014, cell: .04, rough: .006 }); put(leather, s.clone().rot(.05, 1.28, .10).move(.148, .325, -.020), BN.bag); put(leather, block(.136, .060, .060, { b: .012, cell: .04, rough: .005 }).rot(.05, 1.28, .10).move(.151, .355, -.020), BN.bag); put(bronze, block(.018, .024, .010, { b: .003, cell: .1 }).rot(0, 1.28, .10).move(.184, .334, -.010), BN.bag);
+  { const s = block(.130, .105, .052, { b: .014, cell: .04, rough: .006 }); put(leather, s.clone().rot(.05, 1.28, .10).move(.148, .325, -.020), BN.bag); put(leather, block(.136, .060, .060, { b: .012, cell: .04, rough: .005 }).rot(.05, 1.28, .10).move(.151, .355, -.020), BN.bag); put(brass, block(.018, .024, .010, { b: .003, cell: .1 }).rot(0, 1.28, .10).move(.184, .334, -.010), BN.bag);
     const st = curve([V3(.150, .375, -.030), V3(.130, .47, .062), V3(.060, .575, .098), V3(-.040, .668, .080), V3(-.082, .702, .010), V3(-.050, .66, -.082), V3(.050, .55, -.108), V3(.130, .42, -.075), V3(.150, .375, -.030)], 44); put(leather, tube(st, (t, a) => .0068 + .0075 * Math.abs(Math.cos(a)), 8, { cap: false }), (x, y) => y < .43 ? [BN.bag, BN.pel, sstep(.39, .43, y)] : [BN.pel, BN.chest, sstep(.43, .55, y)]); }
   { const b = new G(), L = .36, n = 9; for (let i = 0; i <= n; i++) { const t = i / n, w = .026 * (1 - .15 * t) * (t > .8 ? 1 - Math.pow((t - .8) / .2, 1.6) * .96 : 1), c = .010 * t * t * 2; for (const [x, z, e] of [[-w + c, 0, 1], [c * .8 - .002, .0062, .1], [w * .8 + c, .001, .1], [c * .8 - .002, -.0062, .1]]) b.vert(x, -t * L - .02, z, e); } for (let i = 0; i < n; i++) for (let k = 0; k < 4; k++) { const a = i * 4 + k, d = i * 4 + (k + 1) % 4; b.quad(a, a + 4, d + 4, d); } b.normals();
-    b.add(block(.074, .016, .020, { b: .005, cell: .05 }).move(0, -.018, 0)); b.add(lathe([[.001, -.012], [.010, -.012, .3], [.011, .05, .3], [.009, .07], [.014, .078, 1], [.012, .092, 1], [.001, .096]], 12)); put(bronze, b.rot(.95, .25, .10).move(-.166, .350, .060), BN.blade); }
+    b.add(block(.074, .016, .020, { b: .005, cell: .05 }).move(0, -.018, 0)); b.add(lathe([[.001, -.012], [.010, -.012, .3], [.011, .05, .3], [.009, .07], [.014, .078, 1], [.012, .092, 1], [.001, .096]], 12)); put(brass, b.rot(.95, .25, .10).move(-.166, .350, .060), BN.blade); }
   const uBones = { value: Array.from({ length: NB }, () => new THREE.Matrix4()) }, hx = { uBones, uWetLine: { value: new THREE.Vector2(-9, 0) } }, B = { bake: 'uni', extra: hx }, D = { BONES: NB };
   const M = { clay: makeMat('clay', { ...B, defines: D }), brass: makeMat('brass', { ...B, defines: D, side: THREE.DoubleSide }), leather: makeMat('leather', { ...B, defines: D }), cape: makeMat('cloth', { ...B, side: THREE.DoubleSide, defines: { CLOTH_STRIPE: '0.' } }) };
   const mk = (g, m) => { const b = g.build(); b.setAttribute('aSkin', new THREE.BufferAttribute(new Float32Array(g.skin), 3)); const o = new THREE.Mesh(b, m); o.frustumCulled = false; o.userData.cast = true; o.userData.near = true; root.add(o); return o; };
-  mk(clay, M.clay); mk(brass, M.brass); mk(leather, M.leather); mk(bronze, M.brass); mk(headB, M.brass).userData.noLantern = true;
+  mk(clay, M.clay); mk(brass, M.brass); mk(leather, M.leather); mk(headB, M.brass).userData.noLantern = true;
   const glassM = makeGlass(glassG); glassM.matrixAutoUpdate = false; glassM.matrixWorldAutoUpdate = false; glassM.frustumCulled = false;
   const cape = new Cape(M.cape); cape.mesh.userData.near = true; root.add(cape.mesh);
   return { root, glass: glassM, M, cape, bones: uBones.value, wetLine: hx.uWetLine.value, bakeV: [0, 0, 0, 1, 1, 0, 0, 0, 0, 1, 0], setBake(b, k = 1) { for (let i = 0; i < 11; i++) this.bakeV[i] += (b[i] - this.bakeV[i]) * k; for (const m in M) putLight(M[m].uniforms, this.bakeV); } };
