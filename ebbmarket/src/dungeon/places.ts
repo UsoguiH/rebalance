@@ -25,9 +25,9 @@ export class Places {
   /** Everything that is in the street and nowhere else. */
   owns(shown: Object3D[], casts: Object3D[]) { this.street.shown = shown; this.street.casts = casts; }
 
-  /** Lights a room of the bathhouse. Called with the picture dark; whatever was lit before is thrown away. */
+  /** Lights a room of the dungeon. Called with the picture dark; whatever was lit before is thrown away. */
   open(h: Room, shown: Object3D[], casts: Object3D[], people: Object3D[]) {
-    const { renderer, scene, shadows } = this.s, old = this.hall, pad = h.id === 'hall' ? 3 : 1; U.uRoom.value.set(CX, CZ, h.water.level, TIDE); U.uFloor.value.set(h.mosaic[0], h.mosaic[1], h.mosaic[2], 0); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
+    const { renderer, scene, shadows } = this.s, old = this.hall, pad = 1; U.uRoom.value.set(CX, CZ, h.water.level, TIDE); U.uFloor.value.set(h.bed[0], h.bed[1], h.bed[2], 0); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
     const p: Place = { mood: h.mood, min: h.min, max: h.max, shown: [h.group, ...shown], casts: [...h.casters], lamps: h.lamps, exposure: h.exposure, vol: null, volMin: new Vector3(), volInv: new Vector3(), meter: () => 0.3, env: null };
     if (old && this.inside) this.go(false, false); this.was.clear(); for (const o of [...p.shown, ...p.casts, ...casts]) o.visible = true; for (const c of casts) c.visible = false; const seen = people.map((o) => o.visible); for (const o of people) o.visible = false;
     this.hall = p; this.go(true, false); for (const o of people) o.visible = false;

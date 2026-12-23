@@ -60,7 +60,7 @@ export const worth = (h: Held) => (h.broken ? Math.round(h.kind.marks * 0.2) : h
 export class Find {
   readonly mesh: Mesh; readonly at = new Vector3(); private cast: Mesh; readonly held: Held;
   constructor(held: Held, at: Vector3, readonly yaw: number, private shadows: SunShadows) {
-    this.held = held; this.at.copy(at); const b = new Builder(new Rng(held.kind.id.length * 31 + 7)); held.kind.build(b, b.rng); b.contact(0, 0.08, 0.5); const g = b.build(), m = new Matrix4().makeRotationY(yaw).setPosition(at); this.mesh = new Mesh(g, roomMaterial('bath')); this.cast = shadows.add(g);
+    this.held = held; this.at.copy(at); const b = new Builder(new Rng(held.kind.id.length * 31 + 7)); held.kind.build(b, b.rng); b.contact(0, 0.08, 0.5); const g = b.build(), m = new Matrix4().makeRotationY(yaw).setPosition(at); this.mesh = new Mesh(g, roomMaterial('deep')); this.cast = shadows.add(g);
     for (const o of [this.mesh, this.cast]) { o.matrixAutoUpdate = false; o.matrix.copy(m); o.matrixWorld.copy(m); } this.mesh.matrixWorldNeedsUpdate = true;
   }
   get casts(): Object3D { return this.cast; }

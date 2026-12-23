@@ -27,8 +27,6 @@ import { RunHud } from '../ui/run';
 import type { Terrain } from '../world/collide';
 import { muster } from './crew';
 import { Find, KIND, MOST, strew, TOOLS, worth, type Held } from './finds';
-import { buildFountain } from './fountain';
-import { buildHall } from './hall';
 import { Lift, RIM } from './lift';
 import type { Plan } from '../front/mosaic';
 import { drawWeb } from '../ui/web';
@@ -40,8 +38,8 @@ import { SWIRL } from './water';
 import { hops, weave, type Port, type Spot, type Web } from './web';
 
 interface Parts { hero: Hero; follow: FollowCamera; puffs: Puffs; sound: Sound; post: Post; places: Places; shadows: SunShadows; street: Terrain; block: (p: Vector3) => boolean; fine: number; small: boolean; add: (o: Object3D) => void; pack: () => void }
-export const TITLE: Record<RoomId, string> = { hall: 'The Old Baths', long: 'The Long Bath', cloak: 'The Cloakroom', boiler: 'The Boiler Hall', cistern: 'The Cistern', plunge: 'The Plunge', linen: 'The Linen Store', works: 'The Mosaic Workshop', drain: 'The Great Drain' };
-const HAUL: Record<RoomId, number> = { hall: 1, long: 2, cloak: 3, boiler: 2, cistern: 3, plunge: 3, linen: 6, works: 2, drain: 0 };
+export const TITLE: Record<RoomId, string> = { jaws: 'The Jaws', ribs: 'The Rib Gallery', ship: 'The Swallowed Ship', vents: 'The Hot Vents', kelp: 'The Kelp Hollow', pearl: 'The Pearl Well', camp: 'The Hunters’ Camp', nest: 'The Nest', heart: 'The Old Heart' };
+const HAUL: Record<RoomId, number> = { jaws: 1, ribs: 2, ship: 3, vents: 2, kelp: 3, pearl: 3, camp: 6, nest: 2, heart: 0 };
 /** Seconds from the first step down to high water, and from there to the end of it. */
 export const LOW_TIDE = 16 * 60, SPILL = 34;
 export type Offer = { text: string; code: 'leave' | 'on' | 'aside' | 'back' | 'climb' | 'take' | 'use' | 'gate'; find?: Find; fix?: Fixture };
@@ -49,14 +47,14 @@ export interface Say { lost: (after: number) => Promise<void>; ui: { announce: (
 
 /** What a room is like when she is not in it. */
 export interface Kept { open: boolean; dead: Set<number>; crew: Haunt[] | null; finds: { held: Held; at: Vector3; yaw: number }[] | null; /** Which room its entry leads back to, and which opening of that room. */ from: { id: RoomId; port: Port } | null; /** Its hatch was opened from the other side. */ calm: boolean }
-const ORDER: RoomId[] = ['hall', 'long', 'cloak', 'boiler', 'cistern', 'plunge', 'linen', 'works', 'drain'];
+const ORDER: RoomId[] = ['jaws', 'ribs', 'ship', 'vents', 'kelp', 'pearl', 'camp', 'nest', 'heart'];
 /** Seconds of tide a walk back through one room costs. */
 export const WALK_BACK = 12;
 
 /** One run through the bathhouse: which room, what lives in it, what she carries, and how long before the sea comes back. */
 export class Visit {
   room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud();
-  web: Web = new Map(); id: RoomId = 'hall'; /** Rooms she has stood in, in that order. */ readonly seen: RoomId[] = []; readonly kept = new Map<RoomId, Kept>(); seed = 1; /** Seconds since she came down. */ tide = 0; line = true; finds: Find[] = []; readonly pack: Held[] = []; beaten = false;
+  web: Web = new Map(); id: RoomId = 'jaws'; /** Rooms she has stood in, in that order. */ readonly seen: RoomId[] = []; readonly kept = new Map<RoomId, Kept>(); seed = 1; /** Seconds since she came down. */ tide = 0; line = true; finds: Find[] = []; readonly pack: Held[] = []; beaten = false;
   private beasts: Beast[] = []; private makeBeast!: (s: SunShadows) => Beast; lift!: Lift; private index = new Map<Foe, number>(); private count = ''; private scalded = new WeakMap<Foe, number>(); private safe = false; private eels: Eel[] = []; private makeEel!: (s: SunShadows) => Eel; private giant: Giant | null = null; private actors = new Group(); private other: SuppliedBeast | null = null; private airs: Mesh | null = null; private jets: Jets | null = null; private burn = 0;
   private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
   private base = 0; private levelTo = 0; private levelSpeed = 0.1; private rise = 0; private told = 0; private lamps: { power: number; at: number; i: number }[] = []; private full: number[] = []; private from = new Vector3();
@@ -86,11 +84,11 @@ export class Visit {
       p.sound.sources.push({ loop: 'pour', at: () => d.pool ?? near.set(0, -99, 0), gain: () => (d.inside && d.pool ? 0.40 : 0), near: 1.7, far: 24 }, { loop: 'pour', at: () => d.room?.door ?? near, gain: () => (d.inside ? 0.5 * smooth(0.5, 0.9, d.tide / LOW_TIDE) + 0.9 * SWIRL.value.w : 0), near: 2.6, far: 30 }, { loop: 'steam', at: () => { const j = d.jets?.list.filter((q) => q.k > 0.3).sort((a, b) => a.at.distanceToSquared(p.hero.pos) - b.at.distanceToSquared(p.hero.pos))[0]; return j ? j.at : near.set(0, -99, 0); }, gain: () => (d.inside && d.jets ? 0.5 : 0), near: 1.3, far: 14 });
       const bout = new Bout({ hero: p.hero, puffs: p.puffs, sound: p.sound, follow: p.follow, post: p.post, hud: this.hud }); this.bout = bout; this.actors.add(bout.tiles.group); this.lift = new Lift(p.shadows, { sound: (k, q, f, rate) => p.sound.shot(k, q.x, q.y, q.z, f, rate ? { rate } : {}), dust: (q, k) => p.puffs.burst(q, k), shake: (k) => p.follow.shake(k) }); this.actors.add(this.lift.group); p.add(this.actors); p.add(bout.trail.mesh);
       bout.noise = (at, k) => this.noise(at, k); bout.onLost = () => { void this.say?.lost(2600); }; bout.onFell = (f) => this.fell(f); bout.onHurt = (heavy) => this.knock(heavy);
-      bout.onWon = () => { p.sound.shot('toll', p.hero.pos.x, 2, p.hero.pos.z, 1); if (this.room!.opens === 'won') this.open(); if (this.room!.id === 'drain') this.beaten = true; };
+      bout.onWon = () => { p.sound.shot('toll', p.hero.pos.x, 2, p.hero.pos.z, 1); if (this.room!.opens === 'won') this.open(); if (this.room!.id === 'heart') this.beaten = true; };
       // Supplied weapons take the place of the built ones: same length, same grip.
       for (const [n, f] of [['pole', 'salvage_pole'], ['blade', 'pry_blade']] as const) { const m = await loadModelSlot('weapons/' + f); if (m) p.hero.weapons.replace(n, m.parts); }
     }
-    this.seed = this.wish ?? (Date.now() % 1e9 | 0); this.web = weave(this.seed); this.id = 'hall'; this.seen.length = 0; this.kept.clear(); this.arriveBy = 'door'; await this.build('hall', say); p.places.go(false);
+    this.seed = this.wish ?? (Date.now() % 1e9 | 0); this.web = weave(this.seed); this.id = 'jaws'; this.seen.length = 0; this.kept.clear(); this.arriveBy = 'door'; await this.build('jaws', say); p.places.go(false);
   }
   /** For tests: the seed of the next run. */
   wish: number | null = null;
@@ -99,10 +97,10 @@ export class Visit {
 
   /** Takes the old room down and puts the next one up. */
   private async build(id: RoomId, say: (t: number) => Promise<void>) {
-    const { p } = this, { shadows, places } = p, seed = this.seed + ORDER.indexOf(id) * 7919, r = new Rng(seed); if (id === 'drain' && !this.giant) { this.giant = await loadKeeper(shadows, p.fine, p.small); this.actors.add(this.giant.puppet.mesh, ...this.giant.gear); }
-    this.ready = false; this.clear(); await say(0.55); const h = id === 'hall' ? await buildHall(shadows, async () => { await say(0.6); }) : await ROOMS[id](seed, shadows, async () => { await say(0.65); }); await say(0.75);
-    this.pool = null; if (id === 'hall') this.pool = (await buildFountain(h, shadows, p.fine)).pool.clone(); else if (h.spring) this.pool = h.spring.pool; await say(0.85);
-    p.add(h.group); this.airs = buildAirs({ chimneys: [], fires: [], steam: h.steam, eaves: [] }, 1, true); p.add(this.airs); this.jets = h.jets ? new Jets(h.jets) : null; if (this.jets) p.add(this.jets.mesh); this.room = h; this.full = h.lamps.map((l) => l.power);
+    const { p } = this, { shadows, places } = p, seed = this.seed + ORDER.indexOf(id) * 7919, r = new Rng(seed); if (id === 'heart' && !this.giant) { this.giant = await loadKeeper(shadows, p.fine, p.small); this.actors.add(this.giant.puppet.mesh, ...this.giant.gear); }
+    this.ready = false; this.clear(); await say(0.55); const h = await ROOMS[id](seed, shadows, async () => { await say(0.65); }); await say(0.75);
+    this.pool = h.spring?.pool ?? null; await say(0.85);
+    p.add(h.group); this.airs = buildAirs({ chimneys: [], fires: h.fires, steam: h.steam, eaves: [] }, 1, true); p.add(this.airs); this.jets = h.jets ? new Jets(h.jets) : null; if (this.jets) p.add(this.jets.mesh); this.room = h; this.full = h.lamps.map((l) => l.power);
     this.crew(h, seed); const casts = [this.lift.casts, ...this.beasts.map((e) => e.puppet.cast), ...(this.other?.casts ?? []), ...this.eels.map((e) => e.puppet.cast), ...(this.giant?.casts ?? [])];
     places.open(h, [this.actors, this.airs, ...(this.jets ? [this.jets.mesh] : []), this.bout!.trail.mesh], casts, [this.actors, p.hero.group, this.airs, ...(this.jets ? [this.jets.mesh] : [])]);
     const K = this.keepOf(id); if (K.finds) for (const f of K.finds) this.lay(f.held, f.at, f.yaw); else for (const { kind, nook } of strew(h.nooks, HAUL[id], r)) this.lay({ kind, broken: false }, nook.at, nook.yaw + r.j(0.4));
@@ -148,7 +146,7 @@ export class Visit {
   private goal() {
     const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; drawWeb(document.getElementById('web') as unknown as SVGElement, this.plan()); const w = this.lift.way;
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
-    else if (this.id === 'drain') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
+    else if (this.id === 'heart') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
     else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'They sleep', `${n} left`);
     else this.run.goal('The Great Drain', this.opening && s.aside ? 'Two ways on' : `${this.left} room${this.left > 1 ? 's' : ''} below`);
   }
@@ -239,8 +237,8 @@ export class Visit {
     if (hatch && (this.opening || (this.keep.calm && b.state !== 'fight')) && to('hatch')) return { text: `${this.seen.includes(this.spot.aside!) ? 'Back through' : 'Climb through'} to ${to('hatch')}`, code: 'aside' };
     if (this.opening && near(h.exit, 1.9)) return on ? { text: `On to ${to('gate')}`, code: 'on' } : { text: 'Climb out to the street', code: 'climb' };
     if (!this.opening && h.opens === 'free' && (near(h.exit, 2.1) || hatch)) return { text: hatch ? 'Open the hatch' : 'Raise the gate', code: 'gate' };
-    if (b.state === 'fight') return null; if (near(h.door, 1.5) && this.id !== 'hall' && this.keep.from) return { text: `Back to ${to('door')}`, code: 'back' };
-    if (h.ladder && near(h.ladder, 0.95)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'hall' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return null;
+    if (b.state === 'fight') return null; if (near(h.door, 1.5) && this.id !== 'jaws' && this.keep.from) return { text: `Back to ${to('door')}`, code: 'back' };
+    if (h.ladder && near(h.ladder, 0.95)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'jaws' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return null;
   }
   /** She rings for the haul board, and somebody up on the quay lets it down. Quicker when nothing is trying to eat her. */
   ring(): boolean {

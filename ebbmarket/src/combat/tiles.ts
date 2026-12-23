@@ -1,17 +1,17 @@
 import { Group, Mesh, Quaternion, Vector3 } from 'three';
 import { Builder, hue } from '../assets/builder';
 import { Rng } from '../assets/rng';
-import { CORAL, GLAZE, roomMaterial, TEAL } from '../dungeon/shell';
+import { scallop } from '../dungeon/growth';
+import { roomMaterial } from '../dungeon/shell';
 import type { Foe } from '../enemies/foe';
-import { L } from '../render/layers';
 
 export interface Tile { mesh: Mesh; on: boolean; held: boolean; at: Vector3; v: Vector3; owner: Foe | null; damage: number; /** Struck back the way it came. */ back: boolean; passed: boolean; t: number; spin: number }
 const FALL = 5, UP = new Vector3(0, 1, 0), X = new Vector3(1, 0, 0);
-/** Tiles in the air. A handful are made once and used again. */
+/** Shells in the air. A handful are made once and used again. */
 export class Tiles {
   readonly group = new Group(); readonly list: Tile[] = [];
   constructor() {
-    for (let i = 0; i < 6; i++) { const b = new Builder(new Rng(i + 3)); b.mat(L.plaster, i % 2 ? CORAL : TEAL, { l2: GLAZE }).box(0.21, 0.034, 0.21, { bevel: 0.007 }); b.mat(L.plaster, hue('#8f8a78')).box(0.19, 0.03, 0.19, { y: -0.024, bevel: 0.012 }); const mesh = new Mesh(b.build(), roomMaterial('bath')); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.list.push({ mesh, on: false, held: false, at: new Vector3(), v: new Vector3(), owner: null, damage: 0, back: false, passed: false, t: 0, spin: 0 }); }
+    for (let i = 0; i < 6; i++) { const b = new Builder(new Rng(i + 3)); b.at({ z: -0.12, y: 0.02, rx: Math.PI / 2 }, () => scallop(b, hue(['#c08a72', '#cdb89a', '#7d8f88'][i % 3]!, 1.15), 0.26, 9, 0.26)); const mesh = new Mesh(b.build(), roomMaterial('deep')); mesh.matrixAutoUpdate = false; mesh.frustumCulled = false; mesh.visible = false; this.group.add(mesh); this.list.push({ mesh, on: false, held: false, at: new Vector3(), v: new Vector3(), owner: null, damage: 0, back: false, passed: false, t: 0, spin: 0 }); }
   }
   private put(t: Tile, q: Quaternion) { t.mesh.matrix.makeRotationFromQuaternion(q).setPosition(t.at); t.mesh.matrixWorldNeedsUpdate = true; t.mesh.visible = true; }
   /** In its owner's claw. */

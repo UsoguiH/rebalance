@@ -6,7 +6,7 @@ import type { LampSpot } from '../world/kit';
 import type { Mood } from '../render/mood';
 import { CX, CZ, type Block } from './shape';
 
-export type RoomId = 'hall' | 'long' | 'cloak' | 'boiler' | 'cistern' | 'plunge' | 'linen' | 'works' | 'drain';
+export type RoomId = 'jaws' | 'ribs' | 'ship' | 'vents' | 'kelp' | 'pearl' | 'camp' | 'nest' | 'heart';
 /** A room worked out on paper: how far to the nearest wall, how high the roof, how deep the floor. All from the room's middle. */
 export interface Plan {
   /** Metres to the nearest wall, positive inside. */
@@ -53,7 +53,7 @@ export class RoomCollider implements Terrain {
   swim(p: Vector3, r: number, vel?: Vector3): boolean { return this.push((x, z) => this.free(x, z), p, r, vel); }
   solid(x: number, y: number, z: number): boolean {
     const a = x - CX, b = z - CZ, p = this.plan, D = p.door, u = (a - D.x) * D.out[0] + (b - D.z) * D.out[1], w = Math.abs((a - D.x) * D.out[1] - (b - D.z) * D.out[0]);
-    if (u > -0.2 && w < 1.08) return u > 2.7 || y > 3.0 || y < (D.stair ? 0.35 + Math.max(0, u - 0.9) * 0.63 : 0.2);
+    if (u > -0.2 && w < 1.08 + Math.max(0, 0.95 - Math.max(0, u) * 0.75)) return u > 2.7 || y > 3.0 || y < (D.stair ? 0.35 + Math.max(0, u - 0.9) * 0.63 : 0.2);
     if (p.walls(a, b) < 0.16) return true;
     if (y > p.roof(a, b) - 0.25) return true;
     for (const [q, v, r, h] of p.blocks) if (y < h && Math.hypot(a - q, b - v) < r + 0.06) return true;
@@ -76,20 +76,20 @@ export interface Haunt { kind: FoeKind; at: Vector3; yaw: number; /** Under a lo
 /** Something she can put a hand to. */
 export interface Fixture { at: Vector3; reach: number; /** null while there is nothing to do here */ offer: () => string | null; use: () => void }
 
-/** A leak of live steam from `at` toward `to`. */
+/** A vent of live steam from `at` toward `to`. */
 export interface Jet { at: Vector3; to: Vector3; on: boolean; /** How much of it blows right now, 0 to 1. */ k: number }
 export interface Room {
   id: RoomId; group: Group; casters: Mesh[]; props: PropField; collider: RoomCollider; lamps: LampSpot[]; mood: Mood; exposure: number;
   min: Vector3; max: Vector3;
-  steam: Vector3[]; drips: Vector3[];
+  steam: Vector3[]; drips: Vector3[]; fires: Vector3[];
   /** Where she stands when she comes in, which way she faces, and where the way on is. */
   door: Vector3; facing: number; exit: Vector3;
   /** Raises the gate: 0 shut, 1 open. */
   gate: (k: number) => void;
-  /** The round iron door in the wall, for the way across: where she stands before it, which way she faces when she climbs out, and what swings it. */
+  /** The round lid in the wall, for the way across: where she stands before it, which way she faces when she climbs out, and what swings it. */
   hatch?: { at: Vector3; facing: number; set: (k: number) => void };
-  /** Which mosaic lies on the floor, and its half width and half length. */
-  mosaic: [number, number, number];
+  /** How much rock and how much weed the sea bed shows here. */
+  bed: [number, number, number];
   water: { level: number; high: number; low: number; surface: Mesh | null };
   nooks: Nook[]; haunts: Haunt[]; fixtures: Fixture[];
   /** The gate opens by itself when nothing here is left to fight; otherwise the room says when. */
@@ -99,7 +99,7 @@ export interface Room {
   tick?: (dt: number, t: number) => void;
   triangles: number;
   /** What she can say she has read. */
-  sayings?: string[]; jets?: Jet[]; bell?: Vector3; ladder?: Vector3;
+  sayings?: string[]; jets?: Jet[]; ladder?: Vector3;
   /** Set by the run: things a room may ask for. */
   call: { open: () => void; sound: (kind: string, at: Vector3, force: number) => void; noise: (at: Vector3, k: number) => void; say: (text: string) => void; level: (to: number, speed: number) => void; /** She sits down for a while: this much health for this much tide. */ rest: (health: number, seconds: number) => void };
   spring?: { pool: Vector3 };

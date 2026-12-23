@@ -22,8 +22,8 @@ export const STREET_MOOD: Mood = {
   shadow: '#1A1310', middle: '#6B5140', high: '#D8BC98', lift: new Vector3(0.050, 0.037, 0.030), ceiling: new Vector3(0.875, 0.755, 0.610), hot: new Vector3(0.985, 0.90, 0.76), grade: 0.26, vignette: 0.3, key: 0.19,
 };
 
-/** Noon falls straight down the broken dome into green, wet shade. */
-export const BATH_MOOD: Mood = {
+/** Noon falls through the torn hide into green, wet shade. */
+export const DEEP_MOOD: Mood = {
   sun: new Vector3(-0.42, 0.80, -0.43).normalize(), sunColor: new Color('#FFE3B4'), sunPower: 7.2,
   haze: new Vector4(0.022, 3.2, 0.008, 0.55), warm: new Color(0.62, 0.52, 0.34), mid: new Color(0.115, 0.150, 0.135), cool: new Color(0.052, 0.084, 0.086), bounce: new Color(1.25, 1.22, 0.92),
   ambient: new Vector2(2.3, 5.2), rim: 2.1,

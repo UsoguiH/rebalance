@@ -173,6 +173,37 @@ const SURFACES: { n: number; glsl: string }[] = [
     float k1=abs(fbm(uv*vec2(5,3)+3.,vec2(5,3),5)-.5), k2=abs(fbm(uv*vec2(8,6)+9.,vec2(8,6),4)-.5); float cr=(1.-ss(.0,.022,k1))*ss(.44,.60,b)+.7*(1.-ss(.0,.018,k2))*ss(.50,.62,a);
     float pool=ss(.52,.70,a); float w1=fbm(uv*vec2(3,7)+4.*vec2(a,b),vec2(3,7),4), w2=fbm(uv*vec2(9,5)+2.*vec2(b,a)+3.,vec2(9,5),3); H=.5+.016*tw+.42*(1.-abs(w1*2.-1.))+.22*(1.-abs(w2*2.-1.))+.10*(b-.5)-.05*cr; A=vec3(.635,.62,.59)*(.80+.30*a+.14*(b-.5))*(.95+.08*tw)*(.92+.16*c);
     A=mix(A,A*vec3(1.30,1.26,1.18),cr*.75); A*=1.-.24*pool; R=.60+.20*b-.14*pool+.18*cr; O=.90+.1*tw;` },
+  // 23 old bone, grain along v: furrows, pores, long cracks filled with silt
+  { n: 9, glsl: `
+    float warp=fbm(uv*vec2(4,3),vec2(4,3),4)-.5, a=fbm(uv*vec2(4,3)+2.,vec2(4,3),5), gr=fbm(vec2(uv.x*22.+warp*6.,uv.y*3.),vec2(22,3),5), fine=fbm(vec2(uv.x*80.+warp*9.,uv.y*9.),vec2(80,9),3);
+    float ck=abs(fbm(vec2(uv.x*9.+warp*2.2,uv.y*1.),vec2(9,1),5)-.5), crack=(1.-ss(.0,.020,ck))*ss(.44,.58,a); vec4 p=vor(vec2(uv.x*46.,uv.y*22.),vec2(46,22),1.); float pore=ss(.30,.10,p.x)*step(.62,h21(p.zw+4.))*ss(.42,.60,fbm(uv*7.,vec2(7),4));
+    H=.6+.26*(gr-.5)+.10*(fine-.5)+.22*(a-.5)-.42*crack-.34*pore;
+    A=vec3(.74,.69,.575)*(.74+.40*gr)*(.90+.20*fine); A=mix(A,vec3(.56,.44,.29)*(.7+.6*gr),ss(.50,.74,a+.25*(gr-.5))*.72); A=mix(A,vec3(.80,.775,.70),ss(.56,.74,fbm(uv*vec2(6,5)+8.,vec2(6,5),4))*.5); A*=1.-.72*crack-.55*pore; R=.70+.18*gr+.10*crack; O=1.-.55*crack-.5*pore;` },
+  // 24 crusted rock: worn ledges, pits, rings of old polyps, patches of pink and rust growth
+  { n: 22, glsl: `
+    float a=fbm(uv*3.,vec2(3),6), b=fbm(uv*11.+3.,vec2(11),5), c=fbm(uv*52.,vec2(52),3), e=fbm(vec2(uv.x*4.+a*1.6,uv.y*13.+b*1.2),vec2(4,13),5); float led=ss(.36,.60,e), under=ss(.44,.36,e)*ss(.24,.36,e);
+    vec2 w=uv+.07*vec2(b-.5,a-.5); vec4 k=vor(w*5.,vec2(5),1.); float lump=1.-ss(.05,.80,k.x);
+    vec4 p=vor(uv*30.,vec2(30),.9); float pid=h21(p.zw+5.), old=ss(.50,.64,fbm(uv*5.+7.,vec2(5),5)); float cup=step(.35,pid)*old, rim=cup*ss(.12,.24,p.x)*ss(.40,.28,p.x), pit=cup*ss(.20,.08,p.x);
+    vec4 q=vor(uv*vec2(15)+.3*vec2(a,b),vec2(15),1.); float hole=ss(.34,.06,q.x)*step(.60,h21(q.zw+9.))*ss(.36,.58,fbm(uv*4.+9.,vec2(4),4));
+    H=.24+.30*led+.26*(a-.5)+.26*(b-.5)+.16*lump+.11*(c-.5)+.11*rim-.16*pit-.40*hole-.14*under;
+    A=mix(vec3(.38,.355,.30),vec3(.62,.565,.47),led*.6+b*.4)*(.62+.66*a)*(.80+.40*c); float g1=ss(.54,.68,fbm(uv*4.+1.7,vec2(4),6)), g2=ss(.56,.70,fbm(uv*6.+5.2,vec2(6),5)), g3=ss(.58,.70,fbm(uv*5.+11.,vec2(5),6));
+    A=mix(A,vec3(.60,.41,.39)*(.70+.60*c),g1*.55); A=mix(A,vec3(.56,.41,.22)*(.7+.6*c),g2*(1.-g1)*.55); A=mix(A,vec3(.40,.46,.40)*(.7+.6*c),g3*(1.-g1)*.5); A=mix(A,vec3(.72,.68,.58),rim*.5); A*=1.-.45*pit-.74*hole-.42*under; R=.88+.08*c; O=1.-.45*pit-.7*hole-.45*under;` },
+  // 25 shell sand, combed by the last tide
+  { n: 13, glsl: `
+    float a=fbm(uv*3.,vec2(3),5), b=fbm(uv*9.+3.,vec2(9),4), g=fbm(uv*120.,vec2(120),2); float ph=(uv.y*17.+uv.x*2.+a*2.6+b*.55)*6.28318, rp=.5+.5*sin(ph), rs=pow(rp,.7), calm=ss(.40,.62,fbm(uv*2.+6.,vec2(2),4)); rs=mix(rs,.5,calm);
+    vec4 s=vor(uv*21.,vec2(21),1.), q=vor(uv*47.,vec2(47),1.); float sh=h21(s.zw+3.), sr=.10+.20*h21(s.zw+8.), shell=step(.80,sh)*ss(sr,sr*.55,s.x); float ribs=.5+.5*sin(atan(uv.y*21.-s.w,uv.x*21.-s.z)*9.+sh*40.); float gr=step(.74,h21(q.zw+6.))*ss(.30,.12,q.x);
+    H=.36+.20*rs+.24*(a-.5)+.10*(b-.5)+.05*(g-.5)+.17*shell*(.7+.3*ribs)+.07*gr;
+    A=mix(vec3(.50,.415,.29),vec3(.68,.59,.44),rs*.55+.45*b)*(.80+.40*a)*(.80+.40*g); vec3 sc=mix(vec3(.80,.73,.62),mix(vec3(.70,.42,.34),vec3(.40,.36,.36),step(.93,sh)),step(.88,sh)); A=mix(A,sc*(.72+.36*ribs),shell*.92); A=mix(A,mix(vec3(.34,.30,.26),vec3(.78,.72,.62),h21(q.zw+2.)),gr*.7); R=.93-.30*shell; O=.82+.18*rs;` },
+  // 26 coral: small cups packed side by side, pale at the rims
+  { n: 11, glsl: `
+    vec4 c=vor(uv*9.,vec2(9),.85); float r=h21(c.zw+2.), n=fbm(uv*30.,vec2(30),3), a=fbm(uv*3.,vec2(3),4); float rim=ss(.16,.30,c.x)*ss(.0,.12,c.y), pit=ss(.22,.06,c.x), rays=.5+.5*sin(atan(uv.y*9.-c.w,uv.x*9.-c.z)*8.+r*9.);
+    H=.45+.34*rim-.36*pit+.08*rays*(1.-rim)+.08*(n-.5); A=vec3(.70,.67,.63)*(.62+.46*rim+.10*rays)*(.84+.32*n)*(.84+.32*a); A*=1.-.45*pit; R=.80; O=1.-.55*pit;` },
+  // 27 hide: stretched, wrinkled along v, thin enough in places for the blood to have stained it
+  { n: 15, glsl: `
+    float wa=fbm(uv*vec2(5,3),vec2(5,3),5)-.5, wb=fbm(uv*vec2(4,4)+7.,vec2(4),5)-.5; float f1=1.-abs(2.*fbm(vec2(uv.x*13.+wa*7.,uv.y*3.+wb*1.5),vec2(13,3),4)-1.), f2=1.-abs(2.*fbm(vec2(uv.x*38.+wa*14.,uv.y*9.+wb*3.),vec2(38,9),3)-1.); float fold=pow(f1,5.), fine=pow(f2,4.);
+    float b=fbm(uv*46.,vec2(46),3), a=fbm(uv*3.+2.,vec2(3),6), vA=abs(fbm(uv*vec2(5,3)+vec2(wb,wa)*1.4+3.,vec2(5,3),4)-.5), vB=abs(fbm(uv*vec2(11,8)+vec2(wa,wb)*2.+8.,vec2(11,8),4)-.5); float vein=max(1.-ss(.0,.022,vA),(1.-ss(.0,.020,vB))*.6*ss(.44,.6,a));
+    vec4 q=vor(uv*60.,vec2(60),1.); float pore=ss(.34,.10,q.x);
+    H=.44+.34*fold+.14*fine+.16*(a-.5)+.09*(b-.5)+.13*vein-.10*pore; A=mix(vec3(.29,.27,.25),vec3(.55,.49,.41),ss(.30,.70,a))*(.74+.34*b)*(.80+.30*fold); A=mix(A,vec3(.43,.30,.27)*(.7+.6*b),ss(.54,.72,fbm(uv*4.+13.,vec2(4),5))*.5); A=mix(A,vec3(.20,.13,.13),vein*.55); A*=1.-.25*pore; R=.50+.34*b; O=.70+.30*fold-.2*pore;` },
 ];
 
 const surfaceShader = (i: number) => /* glsl */ `

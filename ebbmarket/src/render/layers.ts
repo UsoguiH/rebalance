@@ -23,12 +23,18 @@ export const L = {
   paintwood: 20,
   knit: 21,
   waxed: 22,
+  /** What the inside of the great beast is made of: old bone, crusted rock, shell sand, coral, and hide gone to leather. */
+  bone: 23,
+  reef: 24,
+  sand: 25,
+  coral: 26,
+  hide: 27,
   /** Not a texture: painted lettering from the sign atlas, blended over the base layer. */
   sign: 31,
 } as const;
 export type Layer = (typeof L)[keyof typeof L];
 
 /** Metres covered by one repeat of each layer. */
-export const TILE_METRES = [3.2, 1.5, 1.8, 1.1, 1.7, 1.52, 0.9, 2.4, 2.7, 2.2, 1.8, 0.16, 0.5, 0.8, 0.6, 0.7, 0.9, 1.1, 5.0, 0.7, 1.1, 0.17, 0.7];
+export const TILE_METRES = [3.2, 1.5, 1.8, 1.1, 1.7, 1.52, 0.9, 2.4, 2.7, 2.2, 1.8, 0.16, 0.5, 0.8, 0.6, 0.7, 0.9, 1.1, 5.0, 0.7, 1.1, 0.17, 0.7, 1.35, 2.7, 3.1, 0.3375, 1.35];
 export const LAYER_COUNT = TILE_METRES.length;
 export const LAYER_NAMES = Object.keys(L).filter((k) => k !== 'sign');

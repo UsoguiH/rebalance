@@ -15,10 +15,10 @@ export type Port = 'door' | 'gate' | 'hatch';
 export function weave(seed: number): Web {
   const r = new Rng(seed), flip = <T>(a: T, b: T): [T, T] => (r.chance(0.5) ? [a, b] : [b, a]);
   // What listens is met by daylight before it is met in the dark, and nobody rests before there is something to rest from.
-  const [near, later] = flip<RoomId>('cloak', 'boiler'), wet: RoomId[] = ['cistern', 'plunge', 'linen'], pick = wet.splice(r.i(0, 2), 1)[0]!, rows: [RoomId, RoomId][] = [flip<RoomId>('long', near), flip<RoomId>(later, pick), flip<RoomId>(wet[0]!, wet[1]!)], web: Web = new Map();
-  web.set('hall', { id: 'hall', col: 0, row: 0.5, on: rows[0]![0], aside: rows[0]![1] });
-  rows.forEach((pair, i) => pair.forEach((id, j) => { const next = rows[i + 1]; web.set(id, { id, col: i + 1, row: j, on: next ? next[j]! : 'works', aside: next ? next[1 - j]! : pair[1 - j]! }); }));
-  web.set('works', { id: 'works', col: 4, row: 0.5, on: 'drain', aside: null }); web.set('drain', { id: 'drain', col: 5, row: 0.5, on: null, aside: null }); return web;
+  const [near, later] = flip<RoomId>('ship', 'vents'), wet: RoomId[] = ['kelp', 'pearl', 'camp'], pick = wet.splice(r.i(0, 2), 1)[0]!, rows: [RoomId, RoomId][] = [flip<RoomId>('ribs', near), flip<RoomId>(later, pick), flip<RoomId>(wet[0]!, wet[1]!)], web: Web = new Map();
+  web.set('jaws', { id: 'jaws', col: 0, row: 0.5, on: rows[0]![0], aside: rows[0]![1] });
+  rows.forEach((pair, i) => pair.forEach((id, j) => { const next = rows[i + 1]; web.set(id, { id, col: i + 1, row: j, on: next ? next[j]! : 'nest', aside: next ? next[1 - j]! : pair[1 - j]! }); }));
+  web.set('nest', { id: 'nest', col: 4, row: 0.5, on: 'heart', aside: null }); web.set('heart', { id: 'heart', col: 5, row: 0.5, on: null, aside: null }); return web;
 }
 /** The openings between two rooms, each once. */
 export function links(web: Web): [RoomId, RoomId][] { const out: [RoomId, RoomId][] = []; for (const s of web.values()) for (const to of [s.on, s.aside]) if (to && !out.some(([a, b]) => (a === s.id && b === to) || (a === to && b === s.id))) out.push([s.id, to]); return out; }

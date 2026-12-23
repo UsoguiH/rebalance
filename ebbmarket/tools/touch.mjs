@@ -33,7 +33,7 @@ say('no buttons overlap', !overlap.length, overlap.join(' ')); };
 const mid = async (id) => { const r = await page.locator(id).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2, 3]; }, tap = async (id) => page.touchscreen.tap(...(await mid(id)).slice(0, 2));
 if (part === 'bath') {
   await tap('#t-menu'); await wait(700); await tap('#t-bath'); say('settings lead to the bathhouse', await until((p) => p.hall, 120000)); await page.waitForFunction(() => !document.getElementById('dark').classList.contains('on'), null, { timeout: 90000 }); await wait(1500);
-  await shot('4-hall'); await lay(Number(arg('hall', 8)));
+  await shot('4-hall'); await lay(Number(arg('jaws', 8)));
   let n = (await probe()).swings; await tap('#t-hit'); say('strike button', await until((p) => p.swings > n, 9000)); n = (await probe()).swings; await wait(1500); await tap('#t-heavy'); say('heavy button', await until((p) => p.swings > n, 9000));
   await wait(3500); await tap('#t-swap'); say('weapon button', await until((p) => p.weapon === 'blade', 9000)); await tap('#t-dodge'); say('dodge button', await until((p) => p.dodges > 0, 9000)); await shot('5-armed');
   await tap('#t-haul'); say('pack button opens the pack', await until((p) => p.hauling, 6000)); await wait(500); await shot('6-pack'); await tap('#t-haul'); say('and closes it', await until((p) => !p.hauling, 6000));

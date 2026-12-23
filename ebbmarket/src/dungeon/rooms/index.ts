@@ -1,14 +1,14 @@
 import type { SunShadows } from '../../render/shadows';
 import type { Room, RoomId } from '../plan';
-import { buildBoiler } from './boiler';
-import { buildCistern } from './cistern';
-import { buildCloak } from './cloak';
-import { buildDrain } from './drain';
-import { buildLinen } from './linen';
-import { buildLong } from './long';
-import { buildPlunge } from './plunge';
-import { buildWorks } from './works';
+import { buildCamp } from './camp';
+import { buildHeart } from './heart';
+import { buildJaws } from './jaws';
+import { buildKelp } from './kelp';
+import { buildNest } from './nest';
+import { buildPearl } from './pearl';
+import { buildRibs } from './ribs';
+import { buildShip } from './ship';
+import { buildVents } from './vents';
 
 type Make = (seed: number, shadows: SunShadows, breathe: () => Promise<void>) => Promise<Room>;
-/** Every room but the first. */
-export const ROOMS: Record<Exclude<RoomId, 'hall'>, Make> = { long: buildLong, cloak: buildCloak, boiler: buildBoiler, cistern: buildCistern, plunge: buildPlunge, linen: buildLinen, works: buildWorks, drain: buildDrain };
+export const ROOMS: Record<RoomId, Make> = { jaws: buildJaws, ribs: buildRibs, ship: buildShip, vents: buildVents, kelp: buildKelp, pearl: buildPearl, camp: buildCamp, nest: buildNest, heart: buildHeart };

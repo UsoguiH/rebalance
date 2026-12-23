@@ -1,0 +1,79 @@
+import { Matrix4, Vector3 } from 'three';
+import { grey, hue, type Builder, type Place, type V3 } from '../assets/builder';
+import type { Rng } from '../assets/rng';
+import { L } from '../render/layers';
+
+/** What grows, and what is left, inside the great beast. Everything stands at the origin, y up. */
+export const BONE: V3 = [1.0, 0.97, 0.90], ROCK: V3 = [0.86, 0.90, 0.86], SHELL = hue('#cdb89a', 1.15);
+export const REDS = ['#94503f', '#b0704e', '#a0605f', '#b98d5a'], COOLS = ['#4f7f78', '#6a5f78', '#7f8a5f', '#b8a673'];
+const hash = (x: number, y: number, z: number) => { let h = Math.imul(x, 374761393) ^ Math.imul(y, 668265263) ^ Math.imul(z, 2147483647 ^ 0x5bd1e995); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967295; };
+/** Smooth noise in space, -1 to 1. */
+export function noise(x: number, y: number, z: number): number {
+  const X = Math.floor(x), Y = Math.floor(y), Z = Math.floor(z), f = (t: number) => t * t * (3 - 2 * t), u = f(x - X), v = f(y - Y), w = f(z - Z), l = (a: number, b: number, t: number) => a + (b - a) * t;
+  const c = (i: number, j: number, k: number) => hash(X + i, Y + j, Z + k); return l(l(l(c(0, 0, 0), c(1, 0, 0), u), l(c(0, 1, 0), c(1, 1, 0), u), v), l(l(c(0, 0, 1), c(1, 0, 1), u), l(c(0, 1, 1), c(1, 1, 1), u), v), w) * 2 - 1;
+}
+/** Stands something on a surface: y along the normal, turned by `spin`. */
+export function onto(p: V3, n: V3, spin = 0, s = 1): Matrix4 { const Y = new Vector3(...n).normalize(), X = new Vector3(0, 0, 1).cross(Y); if (X.lengthSq() < 1e-3) X.set(1, 0, 0); X.normalize(); const Z = new Vector3().crossVectors(X, Y); return new Matrix4().makeBasis(X, Y, Z).multiply(new Matrix4().makeRotationY(spin)).scale(new Vector3(s, s, s)).setPosition(...p); }
+const at = (a: V3, b: V3, t: number): V3 => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t, a[2] + (b[2] - a[2]) * t];
+
+/** A long bone with a knuckle at either end. */
+export function bone(b: Builder, path: V3[], r: number, knob = 1.55, seg = 12) { b.mat(L.bone, BONE).tube(path, (t) => r * (0.86 + (knob - 0.86) * (Math.pow(Math.max(0, 1 - t / 0.16), 1.6) + Math.pow(Math.max(0, 1 - (1 - t) / 0.16), 1.6))), seg); for (const e of [path[0]!, path[path.length - 1]!]) b.blob(r * knob * 0.92, r * knob * 0.8, r * knob * 0.92, { x: e[0], y: e[1], z: e[2], seg: 9, lump: 0.16 }); }
+/** One bone of the back: a drum, a tall blade on top of it and a wing to each side. Runs along z. */
+export function vertebra(b: Builder, s = 1, blade = 1) {
+  b.mat(L.bone, BONE).at({ rx: Math.PI / 2 }, () => b.lathe([[0, -0.30 * s], [0.30 * s, -0.31 * s], [0.40 * s, -0.27 * s], [0.31 * s, -0.10 * s], [0.30 * s, 0.10 * s], [0.40 * s, 0.27 * s], [0.30 * s, 0.31 * s], [0, 0.30 * s]], 18));
+  b.surf((u, v) => { const a = u * Math.PI * 2, w = 0.075 * s * (1 - 0.35 * v), d = 0.24 * s * (1 - 0.30 * v); return [Math.cos(a) * w, 0.24 * s + v * 0.62 * s * blade, Math.sin(a) * d - v * 0.16 * s]; }, 10, 5, { closeU: true });
+  for (const q of [-1, 1]) b.surf((u, v) => { const a = u * Math.PI * 2 * q, h = 0.085 * s * (1 - 0.45 * v), d = 0.17 * s * (1 - 0.4 * v); return [q * (0.24 * s + v * 0.52 * s), 0.08 * s + Math.cos(a) * h - v * v * 0.12 * s, Math.sin(a) * d - v * 0.10 * s]; }, 10, 5, { closeU: true });
+}
+/** A tooth as tall as `h`, its root in the ground, leaning by `lean` toward +z. */
+export function tooth(b: Builder, r: Rng, h: number, w: number, lean = 0.2) {
+  const path: V3[] = Array.from({ length: 9 }, (_, i) => { const t = i / 8; return [0, t * h, lean * h * (0.25 * t - t * t * 0.9) * -1]; });
+  b.mat(L.reef, ROCK).blob(w * 1.35, h * 0.10, w * 1.3, { y: h * 0.03, lump: 0.24, seg: 12 }); b.mat(L.bone, [1.06, 1.0, 0.88]).tube(path, (t) => w * (1.0 - 0.25 * t) * Math.pow(1 - t, 0.42) * (1 + 0.05 * Math.sin(t * 21)), 16, { uvAround: 1.35 });
+  barnacles(b, r, 9, (q) => { const a = q.f(0, 6.283), t = q.f(0.03, 0.30), p = at(path[0]!, path[4]!, t * 2); return { p: [p[0] + Math.cos(a) * w * 0.93 * (1 - 0.3 * t), p[1], p[2] + Math.sin(a) * w * 0.93 * (1 - 0.3 * t)], n: [Math.cos(a), 0.15, Math.sin(a)] }; }, w * 0.20);
+}
+export function barnacles(b: Builder, r: Rng, n: number, where: (r: Rng) => { p: V3; n: V3 }, s = 0.05) { for (let i = 0; i < n; i++) { const q = where(r), k = s * r.f(0.5, 1.2); b.at(onto(q.p, q.n, r.f(0, 6), k), () => b.mat(L.bone, [0.9, 0.86, 0.8]).lathe([[0.95, -0.2], [0.80, 0.35], [0.45, 0.85], [0.30, 0.80], [0.20, 0.35], [0, 0.30]], 7)); } }
+
+/** Staghorn: stems that fork and fork again. */
+export function stag(b: Builder, r: Rng, tint: V3, h: number) {
+  const grow = (p: V3, d: V3, l: number, w: number, n: number) => { const m: V3 = [p[0] + d[0] * l * 0.5 + r.j(l * 0.07), p[1] + d[1] * l * 0.5, p[2] + d[2] * l * 0.5 + r.j(l * 0.07)], e: V3 = [p[0] + d[0] * l, p[1] + d[1] * l, p[2] + d[2] * l]; b.tint = n ? tint : [tint[0] * 1.35 + 0.08, tint[1] * 1.35 + 0.08, tint[2] * 1.3 + 0.07]; b.tube([p, m, e], (t) => w * (1 - 0.28 * t), n > 1 ? 7 : 5); if (!n) return; const k = r.i(2, 3); for (let i = 0; i < k; i++) { const a = r.f(0, 6.283), s = r.f(0.4, 0.8), x = d[0] + Math.cos(a) * s, y = d[1] + 0.35, z = d[2] + Math.sin(a) * s, q = Math.hypot(x, y, z); grow(e, [x / q, y / q, z / q], l * r.f(0.62, 0.86), w * 0.70, n - 1); } };
+  b.mat(L.coral, tint); const n = 4 + r.i(0, 2); for (let i = 0; i < n; i++) { const a = (i / n) * 6.283 + r.j(0.5), s = r.f(0.25, 0.7); grow([Math.cos(a) * h * 0.07, 0, Math.sin(a) * h * 0.07], [Math.cos(a) * s * 0.8, 0.8, Math.sin(a) * s * 0.8], h * 0.34, h * 0.050, 2); } b.mat(L.reef, ROCK).blob(h * 0.24, h * 0.09, h * 0.24, { seg: 9, lump: 0.25 });
+}
+/** Sea fan: a flat lace of veins, across x. */
+export function fan(b: Builder, r: Rng, tint: V3, h: number) {
+  const grow = (x: number, y: number, a: number, l: number, w: number, n: number) => { const pts: V3[] = [[x, y, 0]]; let q = a; for (let i = 0; i < 3; i++) { q += r.j(0.13); x += Math.sin(q) * l / 3; y += Math.cos(q) * l / 3; pts.push([x, y, 0.05 * h * Math.sin(x * 5 / h + y * 3 / h)]); } b.tube(pts, (t) => w * (1 - 0.25 * t), 4, { caps: false }); if (n) { for (const s of [-1, 1]) grow(x, y, a + s * r.f(0.18, 0.46) + r.j(0.05), l * r.f(0.74, 0.92), w * 0.70, n - 1); if (n > 2) { const m = pts[1]!; grow(m[0], m[1], a + r.pick([-1, 1]) * r.f(0.6, 0.9), l * 0.7, w * 0.55, n - 2); } } };
+  b.mat(L.coral, tint); for (const a of [-0.55, 0, 0.55]) grow(0, 0.04 * h, a + r.j(0.1), h * 0.27, h * 0.024, 4); b.mat(L.reef, ROCK).blob(h * 0.12, h * 0.07, h * 0.10, { seg: 8, lump: 0.25 });
+}
+export function brain(b: Builder, r: Rng, tint: V3, s: number) { b.mat(L.coral, tint).blob(s, s * r.f(0.62, 0.85), s * r.f(0.85, 1.05), { y: s * 0.22, seg: 20, lump: 0.07 }); }
+/** Table coral: broad plates on short stalks, one over another. */
+export function plates(b: Builder, r: Rng, tint: V3, s: number, n = 3) { for (let i = 0; i < n; i++) { const w = s * r.f(0.7, 1.1) * (1 - i * 0.17), y = s * (0.18 + i * 0.26), k = r.f(0, 6), x = r.j(s * 0.22), z = r.j(s * 0.22), rag = (a: number) => w * (1 + 0.09 * Math.sin(a * 5 + k) + 0.06 * Math.sin(a * 11 + k * 2)); b.mat(L.coral, tint).surf((u, v) => { const a = -u * 6.2832, q = Math.sin(Math.min(1, v * 1.0) * Math.PI), top = v < 0.5, d = q * rag(a); return [x + Math.cos(a) * d, y + (top ? -0.10 * s * (1 - q) * 1.6 : 0.03 * s) + 0.10 * s * q * q + 0.02 * s * Math.sin(a * 4 + k) * q, z + Math.sin(a) * d]; }, 30, 10, { closeU: true, tint: (_, v) => { const e = Math.max(0, 1 - Math.abs(v - 0.5) / 0.09) * 0.55; return [tint[0] * (1 + e) + e * 0.1, tint[1] * (1 + e) + e * 0.1, tint[2] * (1 + e) + e * 0.08]; } }); b.mat(L.reef, ROCK).tube([[x * 0.4, 0, z * 0.4], [x, y - 0.03 * s, z]], s * 0.13, 8); } }
+/** Tube sponges. */
+export function tubes(b: Builder, r: Rng, tint: V3, s: number, n = 6) { for (let i = 0; i < n; i++) { const a = r.f(0, 6.28), d = Math.sqrt(r.next()) * s * 0.34, h = s * r.f(0.45, 1), w = s * r.f(0.075, 0.12); b.mat(L.coral, tint).at({ x: Math.cos(a) * d, z: Math.sin(a) * d, rx: Math.sin(a) * 0.22, rz: -Math.cos(a) * 0.22 }, () => b.lathe([[w * 0.7, -0.03], [w * 0.85, h * 0.3], [w * 1.12, h * 0.9], [w * 1.16, h], [w * 0.95, h * 1.02], [w * 0.78, h * 0.92], [w * 0.6, h * 0.55], [0, h * 0.5]], 11)); } }
+export function star(b: Builder, r: Rng, tint: V3, s: number) { b.mat(L.organic, tint); for (let i = 0; i < 5; i++) { const a = (i / 5) * 6.283 + r.j(0.12), c = r.j(0.35); b.tube([[0, 0.12 * s, 0], [Math.cos(a) * s * 0.5, 0.10 * s, Math.sin(a) * s * 0.5], [Math.cos(a + c) * s, 0.02 * s, Math.sin(a + c) * s]], (t) => s * 0.17 * (1 - 0.78 * t), 7); } }
+export function urchin(b: Builder, r: Rng, s: number) { b.mat(L.organic, hue('#3a2a3c', 0.9)).blob(s * 0.42, s * 0.34, s * 0.42, { y: s * 0.26, seg: 10, lump: 0.02 }); for (let i = 0; i < 46; i++) { const a = r.f(0, 6.283), e = r.f(-0.1, 1.5), c = Math.cos(e), d: V3 = [Math.cos(a) * c, Math.sin(e), Math.sin(a) * c], l = s * r.f(0.65, 1); b.tube([[d[0] * s * 0.3, s * 0.26 + d[1] * s * 0.25, d[2] * s * 0.3], [d[0] * l, s * 0.26 + d[1] * l, d[2] * l]], (t) => s * 0.022 * (1 - 0.9 * t), 3, { caps: false }); } }
+/** One valve of a scallop, hinge at the origin, opening along +y, hollow toward +z. */
+export function scallop(b: Builder, tint: V3, s: number, ribs = 11, deep = 0.30) {
+  const f = (u: number, v: number, out: number): V3 => { const a = (u - 0.5) * 2.45, e = 1 - 0.10 * Math.cos(a * 1.2) * (1 - v) + 0.035 * Math.cos(a * ribs * 2) * v, q = v * s * (0.94 + 0.12 * Math.cos(a)) * e, bow = Math.sin(Math.PI * Math.min(1, v * 0.62 + 0.02)); return [Math.sin(a) * q, Math.cos(a) * q, -bow * deep * s * Math.cos(a * 0.75) + 0.016 * s * Math.cos(a * ribs * 2) * v - out]; };
+  const c = (u: number, v: number): V3 => { const k = 0.80 + 0.34 * Math.pow(Math.abs(Math.sin(v * 13 + Math.sin(u * 9) * 0.4)), 0.6) * (0.4 + 0.6 * v); return [tint[0] * k, tint[1] * k, tint[2] * k]; };
+  b.mat(L.ceramic, tint).surf((u, v) => f(u, v, 0), 44, 12, { tint: c, flip: true }).surf((u, v) => f(u, v, 0.035 * s), 44, 12, { tint: c }); b.surf((u, v) => { const p = f(u, 1, 0.035 * s * v); return p; }, 44, 1, { flip: true }); for (const q of [-1, 1]) b.box(0.22 * s, 0.12 * s, 0.04 * s, { x: q * 0.13 * s, y: 0.05 * s, z: -0.03 * s, bevel: 0.01 * s });
+}
+/** A great clam lying open: two deep valves with a waved lip. `k` 0 shut, 1 wide. Hinge along x at the back. */
+export function clam(b: Builder, tint: V3, flesh: V3, s: number, k: number) {
+  for (const up of [0, 1]) b.at(up ? { z: -0.42 * s, y: 0.36 * s, rx: -k } : { z: -0.42 * s, y: 0.36 * s }, () => { const sg = up ? 1 : -1, W = (a: number) => 0.085 * s * Math.sin(a * 5.0); const f = (u: number, v: number, i: number): V3 => { const a = u * Math.PI, q = Math.sin(v * Math.PI / 2), c = Math.cos(v * Math.PI / 2), w = 1 - i * 0.06; return [Math.cos(a) * s * 0.72 * q * w, sg * (c * 0.40 * s * w) + W(a) * q ** 6 + sg * 0.012 * s * Math.sin(a * 5) * q, Math.sin(a) * s * 0.92 * q * w]; }; const t = (u: number, v: number): V3 => { const g = 0.72 + 0.5 * Math.abs(Math.sin(v * 17 + Math.cos(u * 31.4) * 0.6)); return [tint[0] * g, tint[1] * g, tint[2] * g]; }; b.mat(L.bone, tint).surf((u, v) => f(u, v, 0), 48, 14, { tint: t, flip: up === 0 }).surf((u, v) => f(u, v, 1), 48, 10, { flip: up === 1 }); b.mat(L.organic, flesh).surf((u, v) => { const p = f(u, 1 - v * 0.22, 1.4); return [p[0], p[1] - sg * 0.02 * s * Math.sin(v * 9 + u * 60), p[2]]; }, 60, 5, { flip: up === 1 }); });
+}
+export function conch(b: Builder, tint: V3, s: number) { const N = 3.4; b.mat(L.ceramic, tint).surf((u, v) => { const t = v * N * 6.283, g = Math.pow(1.42, -v * N), c = s * 0.34 * g, w = s * 0.40 * g, a = u * 6.283; const q = c + Math.cos(a) * w; return [Math.cos(t) * q, s * 0.42 * g + s * 1.15 * (1 - g) + Math.sin(a) * w * 1.15 - s * 0.05, Math.sin(t) * q]; }, 14, 60, { closeU: true, tint: (u, v) => { const k = 0.8 + 0.35 * Math.sin(v * 50) ** 2 * Math.abs(Math.sin(u * 3.14)); return [tint[0] * k, tint[1] * k, tint[2] * k]; } }); }
+export function rock(b: Builder, r: Rng, s: number, o: Place = {}) {
+  const k = r.f(0, 40), fy = r.f(0.55, 0.85), fz = r.f(0.8, 1.15), n = s > 0.45 ? 24 : s > 0.22 ? 17 : s > 0.12 ? 11 : 7, cut: V3[] = Array.from({ length: 5 }, () => { const a = r.f(0, 6.283), y = r.f(-0.3, 0.9), c = Math.sqrt(1 - y * y); return [Math.cos(a) * c, y, Math.sin(a) * c]; }), at = cut.map(() => r.f(0.68, 0.92));
+  b.mat(L.reef, ROCK).at({ ...o, ry: r.f(0, 6) }, () => b.surf((u, v) => { const a = -u * 6.2832, e = (v - 0.5) * Math.PI, c = Math.cos(e), x = Math.cos(a) * c, y = Math.sin(e), z = Math.sin(a) * c; let q = 1 + 0.26 * noise(x * 1.6 + k, y * 1.6, z * 1.6) + 0.13 * noise(x * 4 + k, y * 5, z * 4); cut.forEach((d, i) => { const t = x * d[0] + y * d[1] + z * d[2]; if (t > 0.05) q = Math.min(q, (at[i]! / t) * (1 + 0.06 * noise(x * 6, y * 6, z * 6 + k))); }); q *= s; return [x * q, y * q * fy, z * q * fz]; }, n, Math.ceil(n * 0.65), { closeU: true }));
+}
+
+/** Weed that sways: goes into the cloth. Rises from the origin, or hangs if `h` is negative. */
+export function kelp(c: Builder, r: Rng, x: number, y: number, z: number, h: number, n = 3, tone = hue('#5c6428', 0.95)) {
+  const up = Math.sign(h), H = Math.abs(h); for (let i = 0; i < n; i++) { const a = r.f(0, 6.283), l = H * r.f(0.6, 1), w = r.f(0.05, 0.10) * Math.min(1.5, 0.6 + H * 0.35), px = x + r.j(0.10), pz = z + r.j(0.10), k = r.f(0, 9), cx = Math.cos(a), cz = Math.sin(a), t = r.f(0.7, 1.25); c.mat(L.organic, [tone[0] * t, tone[1] * t, tone[2] * t]).surf((u, v) => { const q = (u - 0.5) * 2, e = w * Math.min(1, v * 9 + 0.2) * (1 - 0.75 * v ** 3) * (1 + 0.25 * Math.sin(v * l * 14 + k)), bend = 0.16 * l * Math.sin(v * 2.6 + k) * v; return [px + cx * q * e - cz * (bend + 0.03 * Math.cos(q * 2 + v * l * 11)), y + up * v * l, pz + cz * q * e + cx * bend]; }, 3, Math.max(5, Math.ceil(l * 5)), { wind: (_, v) => v * 0.22 }); }
+}
+/** An anemone: a soft foot and a crown of arms that never quite stands still. */
+export function anemone(b: Builder, c: Builder, r: Rng, m: Matrix4, tint: V3, s: number) { b.at(m, () => b.mat(L.organic, [tint[0] * 0.7, tint[1] * 0.7, tint[2] * 0.7]).lathe([[s * 0.34, -0.02], [s * 0.30, s * 0.18], [s * 0.40, s * 0.34], [s * 0.30, s * 0.38], [0, s * 0.33]], 14)); c.at(m, () => { for (let i = 0; i < 34; i++) { const a = i * 2.4, q = Math.sqrt(i / 34), d = s * 0.34 * q, l = s * (0.42 + 0.22 * q) * r.f(0.8, 1.1), o = 0.25 + 0.75 * q, ca = Math.cos(a), sa = Math.sin(a), w = s * 0.034; c.mat(L.organic, tint).surf((u, v) => { const e = d + Math.sin(v * 1.5) * l * o * 0.75, k = (u - 0.5) * 2 * w * (1 - 0.45 * v); return [ca * e - sa * k, s * 0.33 + l * (v - 0.32 * o * v * v), sa * e + ca * k]; }, 2, 5, { wind: (_, v) => v * 0.05, tint: (_, v) => [tint[0] * (0.7 + 0.8 * v), tint[1] * (0.7 + 0.8 * v), tint[2] * (0.7 + 0.8 * v)] }); } }); }
+/** A little garden: whatever has room, tallest in the middle. */
+export function garden(b: Builder, c: Builder, r: Rng, place: (x: number, z: number) => number, x: number, z: number, rad: number, n: number, cool = 0.35) {
+  for (let i = 0; i < n; i++) { const a = r.f(0, 6.283), q = Math.sqrt(r.next()), px = x + Math.cos(a) * q * rad, pz = z + Math.sin(a) * q * rad, y = place(px, pz) - 0.02, s = (1.15 - 0.6 * q) * r.f(0.7, 1.15), t = hue(r.chance(cool) ? r.pick(COOLS) : r.pick(REDS), r.f(0.95, 1.25)), k = r.next(), m = new Matrix4().makeRotationY(r.f(0, 6.283)).setPosition(px, y, pz);
+    if (k > 0.86) { anemone(b, c, r, m, t, 0.30 * s); continue; } if (k > 0.76) { kelp(c, r, px, y, pz, 0.9 * s, 4); continue; } b.at(m, () => { if (k < 0.22) stag(b, r, t, 0.62 * s); else if (k < 0.36) fan(b, r, t, 0.75 * s); else if (k < 0.52) brain(b, r, t, 0.26 * s); else if (k < 0.62) plates(b, r, t, 0.36 * s, r.i(1, 3)); else if (k < 0.72) tubes(b, r, t, 0.55 * s); else rock(b, r, 0.24 * s); }); }
+}
+export const pebbleTint = (r: Rng) => (r.chance(0.5) ? grey(r.f(0.7, 1)) : hue(r.pick(REDS), 0.8));

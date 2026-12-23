@@ -29,7 +29,7 @@ export class Lift {
     // The lantern, and a scrap of red cloth so that the crane man can see where it is.
     b.mat(L.iron, grey(0.6)).cyl(0.075, 0.085, 0.028, 14, { y: 2.14 }).cyl(0.030, 0.085, 0.055, 14, { y: 2.36 }).beam([0, 2.38, 0], [0, 2.56, 0], 0.012); for (let i = 0; i < 4; i++) { const a = (i / 4) * 6.283; b.beam([Math.cos(a) * 0.068, 2.15, Math.sin(a) * 0.068], [Math.cos(a) * 0.068, 2.34, Math.sin(a) * 0.068], 0.009); } b.mat(L.glass, hue('#ffcf87', 1.6), { em: 0.9 }).lathe([[0.050, 2.155], [0.058, 2.24], [0.048, 2.335]], 16);
     b.mat(L.brass, VERDIGRIS).lathe([[0.062, 1.86], [0.060, 1.88], [0.040, 1.935], [0.018, 1.965], [0, 1.97]], 18, { x: 0.20, z: 0.20 }); b.mat(L.rope).rope([[0.20, 1.96, 0.20], [0.17, 2.05, 0.17]], 0.006, 5); b.mat(L.canvas, hue('#a5402a')).surf((u, v) => [0.03 + u * 0.16, top + 0.42 - v * 0.17 - 0.03 * Math.sin(u * 6), 0.03 * Math.sin(u * 8)], 8, 5).surf((u, v) => [0.03 + u * 0.16, top + 0.42 - v * 0.17 - 0.03 * Math.sin(u * 6), 0.03 * Math.sin(u * 8)], 8, 5, { flip: true });
-    const geo = b.build(); this.mesh = new Mesh(geo, roomMaterial('bath')); this.cast = shadows.add(geo); for (const m of [this.mesh, this.cast]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; } this.group.add(this.mesh);
+    const geo = b.build(); this.mesh = new Mesh(geo, roomMaterial('deep')); this.cast = shadows.add(geo); for (const m of [this.mesh, this.cast]) { m.matrixAutoUpdate = false; m.frustumCulled = false; m.visible = false; } this.group.add(this.mesh);
   }
   get casts() { return this.cast; }
   get busy() { return this.way !== 'none'; }
