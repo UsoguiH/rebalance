@@ -19,6 +19,7 @@ import { U } from './render/materials';
 import { SUN_COLOR, SUN_DIR, SUN_INTENSITY } from './render/palette';
 import type { Front } from './front/front';
 import { onChart, PLACES, type Place } from './front/places';
+import { half, pose, READER } from './front/signpost';
 import { Post } from './render/post';
 import { QUALITY, type QualityName } from './render/quality';
 import { SunShadows } from './render/shadows';
@@ -29,6 +30,7 @@ import { CX, CZ, waterAt } from './dungeon/shape';
 import { Visit } from './dungeon/visit';
 import { Overlay } from './ui/overlay';
 import { FIRE, KETTLE } from './world/dressing';
+import { Fingerpost } from './world/fingerpost';
 import { dustMotes } from './world/motes';
 import { toStreet } from './world/collide';
 import { toWorld } from './world/street';
@@ -113,6 +115,9 @@ async function start(front: Front | null) {
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
   const places = new Places({ renderer, scene, shadows, post, sun, lamps }, min, max, BASE_EXPOSURE, meter);
+  // The main menu is a signpost by her door. It stands there only while it is wanted.
+  const sign = front || query.has('manual') ? new Fingerpost(shadows, renderer.capabilities.getMaxAnisotropy()) : null;
+  if (sign) { scene.add(sign.group); world.lamps.push(sign.spot); hero.others = (p) => { const a = crowd.block(p), b = sign.block(p); return a || b; }; }
   const everywhere = new Set<unknown>([hero.group, puffs.mesh, sun, lamps.group, sky]);
   /** What a boot meets, wherever she is. */
   const underfoot = (x: number, z: number) => (places.inside ? (waterAt(x - CX, z - CZ) > 0.015 ? 'wet' : 'flags') : groundAt(x, z));
@@ -145,6 +150,15 @@ async function start(front: Front | null) {
     if (reveal) follow.reveal(at(-3.5, 2.05, 0.34), at(-5.2, 1.7, 1.6), at(-5.0, 0.2, 5.4), at(5, 0.2, 1.1), at(22, -3.5, 3.4));
     follow.update(0, subject(), 0, 0, 9, false);
   };
+  /** Oda in front of the signpost and the lens behind her, a little way back. */
+  const stage = { eye: new Vector3(), at: new Vector3(), up: 0.6 }, lean = { x: 0, y: 0 };
+  const frameMenu = (dt: number) => {
+    const c = cam.camera, p = pose(c.aspect), f = sign!.foot, T = U.uTime.value, g = front?.glance ?? { x: 0, y: 0 }, k = 1 - Math.exp(-dt * 5), calm = front?.calm ? 0 : 1; lean.x += (g.x - lean.x) * k; lean.y += (g.y - lean.y) * k;
+    stage.eye.set(f.x + p.eye[0] + lean.x * 0.30 + calm * 0.012 * Math.sin(T * 0.43), f.y + p.eye[1] - lean.y * 0.14 + calm * 0.010 * Math.sin(T * 0.61 + 1), f.z + p.eye[2]); stage.at.set(f.x + p.at[0] + lean.x * 0.10, f.y + p.at[1] - lean.y * 0.05, f.z + p.at[2]); stage.up = half(p, c.aspect);
+  };
+  const toPost = (pick = 0) => {
+    const s = sign!, r = at(READER.s, READER.t, 0); s.show(true); s.pick = pick; s.settle(); crowd.post = s.foot; hero.place(r.x, r.z, Math.PI + READER.turn); follow.snap(subject(), 0); lean.x = lean.y = 0; frameMenu(0); follow.sit(stage); follow.update(0, subject(), 0, 0, 9, false); fresh = true;
+  };
   /** A close look at her, until she walks off or it is asked for again. */
   const meet = (on: boolean) => {
     if (on === follow.close) return;
@@ -164,8 +178,8 @@ async function start(front: Front | null) {
     const on = cam.enabled;
     if (touch.on) ui.hints(visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when its eyes light up']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['WASD', 'move'], ['E', 'use'], ['M', 'chart'], ['P', 'settings']]
-      : [['WASD', 'jog'], ['M', 'chart'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['WASD', 'move'], ['E', 'use'], ['M', 'map'], ['P', 'settings']]
+      : [['WASD', 'jog'], ['M', 'map'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
   begin(false);
@@ -176,7 +190,7 @@ async function start(front: Front | null) {
   // Down to the bathhouse and back, behind a dark screen.
   const dark = document.getElementById('dark')!, line = document.getElementById('dark-line')!, use = document.getElementById('use') as HTMLButtonElement, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const door = at(5.45, 3.25, 0); let passing = false, dim = 0, offered = '';
-  const pass = async (down: boolean, covered = !!front && held) => {
+  const pass = async (down: boolean, covered = false) => {
     if (passing || down === visit.inside) return;
     passing = true; meet(false); if (cam.enabled) free(false); ui.toggleSettings(false); input.release(); follow.skip(); line.textContent = ''; if (!covered) { dark.classList.add('on'); await wait(query.has('manual') ? 0 : 330); }
     try {
@@ -191,7 +205,7 @@ async function start(front: Front | null) {
   // Two doors that are on the chart and on the street, but not yet open: the smith and the Saltwitch.
   const doors = PLACES.filter((p) => p.door).map((p) => ({ p, at: at(...p.door!, 0) }));
   const offer = () => {
-    if (passing || cam.enabled || follow.shot >= 0) return null;
+    if (passing || menu || cam.enabled || follow.shot >= 0 || follow.still > 0.3) return null;
     if (visit.inside) return visit.offer();
     const near = (d: Vector3, r: number) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < r;
     if (near(door, 1.7)) return { text: 'Enter the bathhouse', code: 'enter' as const };
@@ -199,14 +213,14 @@ async function start(front: Front | null) {
   };
   let knocked = -9;
   const knock = (d: (typeof doors)[number]) => { if (U.uTime.value - knocked < 1.6) return; knocked = U.uTime.value; hero.motion.lookToward(new Vector3(d.at.x, 1.6, d.at.z), hero.pos); for (const ms of [0, 190, 400]) setTimeout(() => sound.shot('tap', d.at.x, 1.3, d.at.z, 0.9), ms); setTimeout(() => ui.announce(d.p.shut!), 900); };
-  /** Sets her down at a place on the chart, facing what she came for. Nobody sees it happen: the lens is under water. */
+  /** Sets her down at a place on the chart, facing what she came for. Nobody sees it happen: the lens is in thick haze. */
   const travel = async (p: Place) => {
     if (visit.inside) await pass(false, true); if (cam.enabled) free(false); meet(false); follow.skip(); const a = at(...p.at, 0), l = at(...p.look, 0);
     const v = a.clone(); for (let i = 0; i < 8 && (world.collider.resolve(v, 0.34) || crowd.block(v)); i++); hero.place(v.x, v.z, Math.atan2(l.x - v.x, l.z - v.z)); follow.snap(subject()); fresh = true; crowd.update(0.02); frame(1 / 60); ui.wake(); setTimeout(() => ui.announce(p.name), 700);
   };
-  let held = false, shown = false;
+  let held = false, menu = false;
   const hold = (on: boolean) => { held = on; input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
-  const chart = () => { if (front && !passing && !held) { ui.toggleSettings(false); front.showChart('game'); } };
+  const chart = () => { if (front && !passing && !held && !menu) { ui.toggleSettings(false); front.showChart('game'); } };
   const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
   const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave') void pass(false); else if (o.code === 'again') void again(0); else if (o.code === 'knock') knock(o.shut); else ui.announce('Flooded until low ebb'); return true; };
   hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
@@ -214,8 +228,8 @@ async function start(front: Front | null) {
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
     if (code === 'KeyO') { nextQuality(); return; }
-    if (code === 'Menu') { ui.toggleSettings(false); if (!held) front?.showMenu(); return; }
-    if (held) return;
+    if (code === 'Menu') { ui.toggleSettings(false); if (!held && !menu) front?.showMenu(); return; }
+    if (held || menu) return;
     if (code === 'KeyM') { chart(); return; }
     if (code === 'KeyN') { const i = document.getElementById('set-sound') as HTMLInputElement; if (+i.value) { loud = i.value; i.value = '0'; } else i.value = loud; i.dispatchEvent(new Event('input')); ui.announce(+i.value ? 'Sound on' : 'Sound off'); return; }
     if (code === 'Full') { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); return; }
@@ -241,7 +255,7 @@ async function start(front: Front | null) {
   let told = false;
   const play = (dt: number) => {
     if (touch.taught && !told) { told = true; tell(); }
-    if (cam.enabled) { hero.view = null; order.x = order.z = order.pace = 0; order.dodge = false; }
+    if (cam.enabled || menu) { hero.view = null; order.x = order.z = order.pace = 0; order.dodge = false; }
     else {
       input.poll(dt);
       follow.forward(ahead);
@@ -255,7 +269,10 @@ async function start(front: Front | null) {
     const k = visit.inside ? visit.bout!.time(dt) : dt;
     hero.lens.copy(cam.camera.position); if (k > 0) hero.update(k, order); else if (order.dodge) wantDodge = true;
     if (visit.inside) visit.update(k, dt);
+    if (menu) frameMenu(dt);
+    if (sign?.up) { sign.update(dt); if (!menu) { sign.forget(cam.camera); if (!sign.up) crowd.post = null; } }
     if (cam.enabled) cam.update(dt);
+    else if (menu) follow.update(dt, subject(), 0, 0, 9, false, hero.motion.joint('Head'));
     else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint, hero.motion.joint('Head'));
     settle(dt);
   };
@@ -357,7 +374,7 @@ async function start(front: Front | null) {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { visit, pass, again, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { visit, pass, again, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, sign, toPost, stage, menu: (on: boolean) => { menu = on; if (!on) follow.stage = null; }, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!front && !cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
@@ -365,18 +382,24 @@ async function start(front: Front | null) {
   ui.ready();
   if (!front) { document.getElementById('t-map')!.remove(); document.getElementById('t-main')!.remove(); }
   else {
-    hold(true); ui.onSheet = (on) => { if (!on) { ui.rename('t-main', 'Main menu'); front.sheetClosed(); } };
+    const s = sign!; s.onSound = (kind, p, force) => sound.shot(kind, p.x, p.y, p.z, force);
+    ui.onSheet = (on) => { if (!on) { ui.rename('t-main', 'Main menu'); front.sheetClosed(); } };
+    /** Out of the menu: the signpost stays where it is until she has passed it. */
+    const leave = () => { menu = false; follow.stage = null; input.release(); input.clear(); touch.clear(); wantDodge = false; };
+    menu = true; toPost(front.picked);
     front.attach({
-      hold, travel, sheet: (on) => { ui.rename('t-main', on ? 'Back to the lever' : 'Main menu'); ui.toggleSettings(on); }, baths: async () => { shown = true; if (!visit.inside) await pass(true, true); frame(1 / 60); },
-      ashore: async () => { if (visit.inside) await pass(false, true); else if (!shown) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches); shown = true; frame(1 / 60); },
-      meet: async () => { if (visit.inside) await pass(false, true); if (!shown) begin(false); shown = true; if (cam.enabled) free(false); meet(true); for (let i = 0; i < 50; i++) follow.update(0.04, subject(), 0, 0, 9, false, hero.motion.joint('Head')); fresh = true; frame(1 / 60); },
+      hold, choose: (i) => s.choose(i), press: (i) => s.press(i), sheet: (on) => { ui.rename('t-main', on ? 'Back to the signpost' : 'Main menu'); ui.toggleSettings(on); },
+      travel: async (p) => { menu = false; s.show(false); crowd.post = null; await travel(p); },
+      play: () => { leave(); ui.wake(); }, meet: () => { leave(); meet(true); }, baths: async () => { await pass(true); menu = false; s.show(false); crowd.post = null; },
+      menu: async (pick) => { if (passing) return false; passing = true; dark.classList.add('on'); line.textContent = ''; await wait(330); passing = false; if (visit.inside) await pass(false, true); meet(false); if (cam.enabled) free(false); menu = true; toPost(pick); dim = 1; dark.classList.remove('on'); return true; },
       where: () => { const [s, t] = toStreet(hero.pos.x, hero.pos.z), [a, b] = onChart(s, t), [q, w] = toStreet(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw)), [c, d] = onChart(q, w); return { s, t, yaw: Math.atan2((c - a) * 1536, (b - d) * 2280), below: visit.inside }; },
       stuck: () => (visit.inside && visit.bout!.state === 'fight' ? 'Not while it is hunting you' : ''),
     });
+    fresh = true; frame(1 / 60);
   }
   if (query.has('probe') || query.has('state')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health) }) });
+    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, still: follow.still, post: !!sign?.up, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health) }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;
@@ -386,6 +409,7 @@ async function start(front: Front | null) {
     last = now;
     if (held) return;
     const dt = Math.min(0.05, ms / 1000);
+    if (menu) front?.beat();
     play(dt);
     frame(dt);
     adapt(ms);

@@ -8,7 +8,7 @@ import type { Nav, Way } from './nav';
 
 export type Sound = 'step' | 'broom' | 'tap' | 'splash' | 'dice' | 'call' | 'laugh' | 'clink' | 'flap' | 'mutter';
 export type Act = (p: Person, dt: number) => void;
-export interface Around { hero: Vector3; heroVel: Vector3; people: Person[]; world: Collider; nav: Nav; sound: (kind: Sound, x: number, y: number, z: number, force: number, voice: number) => void; time: number }
+export interface Around { hero: Vector3; heroVel: Vector3; people: Person[]; world: Collider; nav: Nav; sound: (kind: Sound, x: number, y: number, z: number, force: number, voice: number) => void; time: number; /** Something standing in the way for now. */ post?: Vector3 | null }
 /** Somewhere worth stopping: where to stand, what to face, what to do there. */
 export interface Stop { s: number; t: number; x: number; z: number; yaw: number; kind: 'browse' | 'gaze' | 'rest' | 'chat'; by: Person | null; at: [number, number, number] }
 
@@ -139,6 +139,7 @@ export class Person {
       const s = off < 0.05 ? 1 : -Math.sign(side); push += s * weight * (room - miss) / room * smooth(range, 0.7, d) * 1.7; if (ahead > 0 && d < room + 0.35) back = Math.min(back, clamp((d - 0.42) / 0.6, 0.1, 1));
     };
     for (const o of people) if (o !== this) avoid(o.fig.x, o.fig.z, o.fig.vx, o.fig.vz, 0.74, 1);
+    const post = this.around.post; if (post) avoid(post.x, post.z, 0, 0, 0.95, 1.6, 4);
     const hd = Math.hypot(hero.x - f.x, hero.z - f.z); if (hd < 5.5) { const was = push; const held = back; avoid(hero.x, hero.z, heroVel.x, heroVel.z, 1.05, 2.0, 5.5); back = Math.max(back, Math.min(held, 0.7)); /* clearing her line beats stopping in it */ if (Math.abs(push - was) > 0.15) { if (this.aside.until < time) this.aside.count++; this.aside.until = time + 0.8; } }
     let sx = dx - dz * -push, sz = dz + dx * -push; const sl = Math.hypot(sx, sz) || 1; sx /= sl; sz /= sl;
     // Round corners and other people's goods with room to spare.

@@ -2,31 +2,21 @@
 @font-face { font-family: 'Chart Print'; font-display: swap; src: url('@fontsource/im-fell-english/files/im-fell-english-latin-400-italic.woff2') format('woff2'); }
 /* Pages in front of the game. Each shows only while its name is on the body. */
 #stage { z-index: 4; display: none; } #stage.on { display: block; }
-#gate, #film-page, #menu, #chart { position: fixed; inset: 0; z-index: 5; visibility: hidden; opacity: 0; pointer-events: none; }
-[data-page='gate'] #gate, [data-page='film'] #film-page, [data-page='menu'] #menu, [data-page='chart'] #chart { visibility: visible; opacity: 1; }
-[data-page='gate'] #gate, [data-page='film'] #film-page { pointer-events: auto; background: #000; }
-#gate { display: grid; place-content: center; justify-items: center; gap: 26px; text-align: center; padding: 24px; }
-#gate p { margin: 0; max-width: 30ch; opacity: 0.62; text-transform: none; letter-spacing: 0.02em; font-size: calc(17px * var(--text)); }
-#begin { font: 800 clamp(44px, 13vw, 84px)/0.95 'Big Shoulders Display', sans-serif; letter-spacing: 0.02em; padding: 14px 18px 10px; animation: unsteady 2.1s steps(1) infinite; }
-#quiet { min-height: 44px; padding: 0 12px; color: var(--brass); font-weight: 700; }
-#gate.calm #begin { animation: none; }
-@keyframes unsteady { 0%, 100% { transform: none; opacity: 0.94; } 61% { transform: translate(3px, -1px) skewX(-3deg); opacity: 0.6; } 64% { transform: translate(-5px, 2px) scaleY(1.09); opacity: 1; } 67% { transform: translate(1px, 0); opacity: 0.8; } 70% { transform: none; opacity: 0.94; } 88% { transform: translate(0, 2px); } 90% { transform: none; } }
-#film-page { display: grid; place-items: center; }
-#film { width: 100%; height: 100%; object-fit: contain; }
-#skip { position: absolute; right: max(20px, env(safe-area-inset-right)); bottom: max(18px, env(safe-area-inset-bottom)); opacity: 0; animation: late 0.4s 2.4s forwards; } [data-page='film'] #skip { opacity: 0; }
-@keyframes late { to { opacity: 0.45; } }
+#menu, #chart { position: fixed; inset: 0; z-index: 5; visibility: hidden; opacity: 0; pointer-events: none; }
+[data-page='menu'] #menu, [data-page='chart'] #chart { visibility: visible; opacity: 1; }
 
-/* Main menu: the dial is the menu, so only the order itself is set in type. */
-#menu { display: flex; flex-direction: column; justify-content: space-between; padding: max(18px, env(safe-area-inset-top)) max(22px, env(safe-area-inset-right)) max(18px, env(safe-area-inset-bottom)) max(22px, env(safe-area-inset-left)); text-shadow: 0 2px 14px rgb(5 6 6 / 0.75); }
-#menu h1 { margin: 0; font: 800 clamp(20px, 5.6vw, 30px)/1 'Big Shoulders Display', sans-serif; letter-spacing: 0.10em; }
-#menu h1::after { content: ''; display: block; width: 2.4em; height: 1px; margin-top: 9px; background: var(--brass); }
-#order-name { display: block; margin: 0 0 4px -0.03em; font: 800 clamp(52px, 19vw, 120px)/0.84 'Big Shoulders Display', sans-serif; letter-spacing: -0.005em; max-width: 5.2em; transform-origin: left; }
-#order-name.hit { animation: thrown 0.42s steps(1); }
-@keyframes thrown { 0% { transform: translate(-7%, 5px) skewX(-16deg) scale(1.10, 0.86); opacity: 0.35; } 14% { transform: translate(5%, -7px) skewX(9deg) scaleY(1.30); opacity: 1; color: var(--coral); } 28% { transform: translate(-2%, 3px) scaleX(1.07); opacity: 0.55; } 42% { transform: translate(1.4%, 0) skewX(-4deg); opacity: 1; } 57% { transform: translate(-0.6%, -2px); opacity: 0.8; } 71% { transform: none; color: var(--bone); opacity: 1; } }
-#order-tell { font-size: calc(18px * var(--text)); font-weight: 700; color: var(--brass); font-variant-numeric: tabular-nums; }
-#orders { position: absolute; width: 1px; height: 1px; overflow: hidden; clip-path: inset(50%); } #orders button { pointer-events: auto; }
-@media (min-aspect-ratio: 82/100) { #menu { padding-left: max(5.2vw, 30px); padding-top: max(7vh, 20px); } #order { align-self: flex-end; text-align: right; } #order-name { font-size: clamp(48px, min(9vw, 20vh), 150px); transform-origin: right; } #menu h1 { font-size: clamp(18px, 2.3vw, 32px); } }
-[data-page='menu'] #hint, [data-page='menu'] #touch, [data-page='menu'] .hud { opacity: 0; }
+/* The main menu is a signpost in the street. These buttons lie over its painted boards; before the street is built a still of it stands in. */
+#still { position: fixed; inset: 0; z-index: 3; overflow: hidden; pointer-events: none; transition: opacity 1.2s; background: #8d7253; } #still.gone { opacity: 0; }
+#picture { position: absolute; left: 50%; top: 50%; height: 100%; max-width: none; transform: translate(-50%, -50%); }
+#haze { position: absolute; inset: 0; background: radial-gradient(130% 90% at 55% 38%, #d9b184 0%, #b08a62 45%, #6f553e 100%); transition: opacity 0.9s; }
+#menu { pointer-events: auto; touch-action: none; } #menu h1 { position: absolute; width: 1px; height: 1px; margin: 0; overflow: hidden; clip-path: inset(50%); }
+#boards button { position: absolute; color: transparent; text-shadow: none; -webkit-tap-highlight-color: transparent; outline: none; user-select: none; -webkit-user-select: none; overflow: hidden; }
+/* Until the real lantern is lit, the chosen board just catches a little light. */
+.loading #boards button.lit { background: radial-gradient(closest-side, rgb(255 190 110 / 0.34), transparent); }
+#foot { position: absolute; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 10px; pointer-events: none; text-align: center; padding: 0 24px; }
+#tell { margin: 0; font-weight: 700; font-size: calc(18px * var(--text)); text-shadow: 0 1px 7px rgb(20 12 8 / 0.95), 0 0 18px rgb(20 12 8 / 0.7); }
+#course { width: min(240px, 56vw); height: 1.5px; background: rgb(241 232 216 / 0.28); opacity: 0; transition: opacity 0.5s; } .loading #course { opacity: 1; } #way { display: block; height: 100%; background: var(--brass); transform: scaleX(0); transform-origin: left; transition: transform 0.3s; }
+@media (hover: none) { body:not(.loading) #foot { opacity: 0; transition: opacity 0.6s; } }
 
 /* The chart. The world behind it goes soft; names are printed on the paper, the tag is the only sheet. */
 #view { transition: filter 0.4s, transform 0.5s; }
@@ -48,7 +38,7 @@ body[data-page]:not([data-page='none']) :is(#hint, #touch, #t-menu, #t-face, #t-
 #go { display: block; margin: 8px 0 0 auto; min-height: 46px; padding: 0 2px; font: 800 calc(25px * var(--text))/1 'Big Shoulders Display', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: #a5200f; text-shadow: none; border-bottom: 2px solid #a5200f; } #go[hidden] { display: none; } #go:focus-visible { outline-color: #a5200f; }
 @media (min-aspect-ratio: 75/100) { #tag { left: auto; right: max(4vw, 24px); bottom: 18%; transform: translate(120%, 0) rotate(5deg); } #tag.on { transform: rotate(-1.2deg); } }
 @media (max-height: 520px) and (min-aspect-ratio: 75/100) { #tag { bottom: 58px; } #ports button { min-height: 40px; } }
-.menu-sheet #settings { z-index: 7; } .menu-sheet #menu { opacity: 0; } .menu-sheet :is(#t-bath, #more [data-code='KeyR'], #more [data-code='KeyV'], #more [data-code='KeyI']) { display: none; } #t-main { min-height: 44px; color: var(--brass); font-weight: 700; }
-#shade { position: fixed; inset: 0; z-index: 6; background: rgb(8 8 8 / 0.62); display: none; } .menu-sheet #shade { display: block; }
+.menu-sheet #settings { z-index: 7; } .menu-sheet #menu { opacity: 0; visibility: hidden; } .menu-sheet :is(#t-bath, #more [data-code='KeyR'], #more [data-code='KeyV'], #more [data-code='KeyI']) { display: none; } #t-main { min-height: 44px; color: var(--brass); font-weight: 700; }
+#shade { position: fixed; inset: 0; z-index: 6; background: rgb(20 13 9 / 0.45); display: none; } .menu-sheet #shade { display: block; }
 #dark-line { z-index: 8; }
-@media (prefers-reduced-motion: reduce) { #begin, #order-name.hit { animation: none; } #tag, #view { transition: none; } }
+@media (prefers-reduced-motion: reduce) { #tag, #view { transition: none; } }

@@ -1,4 +1,4 @@
-"""Draws the harbour chart she carries, on the real plan of the street: python3 tools/intro/chart.py fonts_dir out.jpg
+"""Draws the harbour chart she carries, on the real plan of the street: python3 tools/chart/chart.py fonts_dir out.jpg
 1536 x 2280. A place at (s, t) in the street lies at X(s,t), Y(s,t); src/ui/places.ts uses the same two lines."""
 import sys, pathlib, numpy as np, cv2
 from PIL import Image, ImageDraw, ImageFont

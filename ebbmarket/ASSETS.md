@@ -193,7 +193,7 @@ The two weapon files and `tileback.glb` are connected too. A supplied Tileback i
 | `items/item_01.glb` to `items/item_16.glb` | 7 | Real size, 0.1 to 0.7 m | none |
 | `dungeon/<room>_<nn>.glb` | 4, 5 | Doorways 2.4 m wide at the edges of a 4 m grid | none |
 
-## Pictures, film and music in front of the game
+## Pictures in front of the game
 
-Everything in `src/front/art` was made for this project by the programs in `tools/intro`: traced pictures, a drawn chart, a synthesised score. No stock pictures, samples or recordings.
+`board`, `board-mask` and `chart` in `src/front/art` were made for this project by the programs in `tools/chart`: a traced board and a drawn sheet. `still-tall` and `still-wide` are the game's own street, taken with `sh tools/still.sh`; they stand in while it loads. Take them again whenever the street or the signpost changes. No stock pictures, samples or recordings.
 Type on the chart and its labels: IM Fell English and Reenie Beanie, both under the SIL Open Font License, from the `@fontsource` packages, as are Big Shoulders Display and Barlow Condensed.

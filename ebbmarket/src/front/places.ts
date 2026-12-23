@@ -1,6 +1,6 @@
 /** Where she can go by chart. `at` and `look` are street coordinates (metres along, metres across); `seal` is the mark printed on the chart. */
 export interface Place { id: string; name: string; short: string; tell: string; at: [number, number]; look: [number, number]; seal: [number, number]; side: -1 | 1; shut?: string; door?: [number, number] }
-/** The two lines the chart was drawn with (tools/intro/chart.py): street metres to a point on the paper, 0 to 1. */
+/** The two lines the chart was drawn with (tools/chart/chart.py): street metres to a point on the paper, 0 to 1. */
 export function onChart(s: number, t: number): [number, number] { const b = Math.max(0, s - 12), k = -0.0052 * b, l = Math.hypot(1, k); return [(846 + (-0.0026 * b * b + t / l) * 30) / 1536, (1790 + (-s + (t * k) / l) * 30) / 2280]; }
 const on = (s: number, t: number) => onChart(s, t);
 export const PLACES: Place[] = [

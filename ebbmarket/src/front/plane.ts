@@ -7,6 +7,4 @@ export function plane(from: readonly Pt[], to: readonly Pt[]): number[] {
 }
 export function through(m: readonly number[], x: number, y: number): [number, number] { const w = m[2]! * x + m[5]! * y + m[8]!; return [(m[0]! * x + m[3]! * y + m[6]!) / w, (m[1]! * x + m[4]! * y + m[7]!) / w]; }
 export const quad = (n: readonly number[]): Pt[] => [0, 1, 2, 3].map((i) => [n[i * 2]!, n[i * 2 + 1]!] as const);
-/** A steady picture stutters when time itself is held: the same value for a few frames, then a jump. */
-export const held = (t: number, fps: number) => Math.floor(t * fps) / fps;
 export const dice = (n: number) => { const s = Math.sin(n * 127.1 + 311.7) * 43758.5453; return s - Math.floor(s); };

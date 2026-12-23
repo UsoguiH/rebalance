@@ -155,6 +155,8 @@ export class Crowd {
     this.batch.commit();
   }
 
+  /** Something for people to walk round for as long as it stands. */
+  set post(p: Vector3 | null) { this.around.post = p; }
   /** Keeps Oda from walking through anyone. Those who can will already be stepping aside. */
   block = (p: Vector3): boolean => {
     let hit = false;

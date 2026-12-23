@@ -4,10 +4,10 @@
 <meta charset="utf-8" />
 <meta name="viewport" content="width=device-width,initial-scale=1,viewport-fit=cover" />
 <title>Ebbmarket</title>
-<meta name="claude:search" content="A hazy harbour street at dusk and a flooded bathhouse with a monster under its floor, drawn in real time in 3D. Fight the Tileback with a salvage pole or a pry-blade. Walk, run and dodge as Oda Venn, a salvager in a long canvas coat with a pack that fills, through a crowd of townspeople who work, haggle and step aside, past market stalls, smoking chimneys, puddles, washing lines and a drained tidal basin with giant tide gates, with harbour sound made in code. Opens with a short film, a main menu that is a ship's telegraph answered by a diver, and a hand-held harbour chart with fast travel. Fourth milestone build of a third-person dungeon and shopkeeping game; plays with keyboard and mouse, gamepad or touch in a browser with WebGL 2." />
+<meta name="claude:search" content="A hazy harbour street at dusk and a flooded bathhouse with a monster under its floor, drawn in real time in 3D. Fight the Tileback with a salvage pole or a pry-blade. Walk, run and dodge as Oda Venn, a salvager in a long canvas coat with a pack that fills, through a crowd of townspeople who work, haggle and step aside, past market stalls, smoking chimneys, puddles, washing lines and a drained tidal basin with giant tide gates, with harbour sound made in code. The main menu is a painted signpost in the street itself, with a lantern that climbs to the board you choose, and a hand-held harbour map carries her from place to place. Fourth milestone build of a third-person dungeon and shopkeeping game; plays with keyboard and mouse, gamepad or touch in a browser with WebGL 2." />
 <link rel="stylesheet" href="/src/ui/style.css" />
 </head>
-<body data-page="gate">
+<body data-page="menu" class="loading">
 <canvas id="view" aria-label="Ebbmarket street at dusk, with Oda Venn"></canvas>
 <div id="shot" aria-live="polite"></div>
 <div id="hint"></div>
@@ -42,16 +42,15 @@
 <button type="button" id="t-back" data-code="KeyV">Back to Oda</button>
 </div>
 <button type="button" id="t-face" data-code="KeyF" aria-pressed="false">Look at Oda</button>
-<button type="button" id="t-map" data-code="KeyM">Chart</button>
+<button type="button" id="t-map" data-code="KeyM">Map</button>
 <button type="button" id="t-menu" data-code="KeyP">Settings</button>
 <button type="button" id="use" data-code="KeyE" hidden></button>
 <div id="stats"></div>
 <div id="dark"></div><p id="dark-line"></p>
 <canvas id="stage" aria-hidden="true"></canvas>
-<div id="gate"><button type="button" id="begin">Tap to begin</button><p>Loud music and a flickering picture. Best with headphones.</p><button type="button" id="quiet">Start calmly instead</button></div>
-<div id="film-page"><video id="film" playsinline preload="auto" aria-label="Opening film"></video></div>
-<div id="menu"><h1>Ebbmarket</h1><div id="order"><strong id="order-name">Stand by</strong><span id="order-tell" aria-live="polite">Raising steam</span></div><nav id="orders" aria-label="Main menu"></nav></div>
-<div id="chart"><h2>Chart</h2><div id="marks" aria-hidden="true"></div><nav id="ports" aria-label="Places"></nav><button type="button" id="leave">Fold away</button>
+<div id="still" aria-hidden="true"><picture><source media="(min-aspect-ratio: 82/100)" srcset="/src/front/art/still-wide.webp" /><img id="picture" src="/src/front/art/still-tall.webp" alt="" /></picture><i id="haze"></i></div>
+<div id="menu"><h1>Ebbmarket</h1><nav id="boards" aria-label="Main menu"></nav><div id="foot"><p id="tell" aria-live="polite">Lighting the lamps</p><i id="course"><i id="way"></i></i></div></div>
+<div id="chart"><h2>Map</h2><div id="marks" aria-hidden="true"></div><nav id="ports" aria-label="Places"></nav><button type="button" id="leave">Fold away</button>
 <div id="tag" inert><h3 id="tag-name"></h3><p id="tag-tell"></p><p id="tag-shut"></p><button type="button" id="go">Go there</button></div></div>
 <div id="shade"></div>
 <div id="load" class="gone"><h1>Ebbmarket</h1><div id="line"><i id="bar"></i></div><p id="label">Lighting the lamps</p></div>

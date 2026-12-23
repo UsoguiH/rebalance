@@ -3,16 +3,16 @@ import chartUrl from './art/chart.webp?url';
 import plateUrl from './art/board.webp?url';
 import maskUrl from './art/board-mask.webp?url';
 import { NOISE, type Stage } from './stage';
-import { UNDER } from './tide';
-import { dice, held, plane, quad, through } from './plane';
+import { dice, plane, quad, through } from './plane';
 import { onChart, PLACES, type Place } from './places';
 
-const FRAG = NOISE + UNDER + `
-uniform sampler2D uPlate,uMask,uChart; uniform mat3 uView,uH; uniform vec4 uC,uYou; uniform vec2 uCx,uTo; uniform float uNorth,uTrail,uLamp,uSeal,uGone;
+const FRAG = NOISE + `
+uniform float uT;
+uniform sampler2D uPlate,uMask,uChart; uniform mat3 uView,uH; uniform vec4 uC,uYou; uniform vec2 uCx,uTo; uniform float uNorth,uTrail,uLamp,uSeal;
 const vec2 S=vec2(1536.,2280.);
 float stroke(vec2 p,vec2 a,vec2 b){ vec2 q=p-a,e=b-a; return length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.)); }
 void main(){
-  vec2 q=under(vUv); vec2 uv=(uView*vec3(q,1.)).xy; vec2 b=step(vec2(0.),uv)*step(uv,vec2(1.)); float in1=b.x*b.y; vec2 m=texture(uMask,uv).rg*in1; if(m.r<.004){ O=vec4(0.); return; }
+  vec2 uv=(uView*vec3(vUv,1.)).xy; vec2 b=step(vec2(0.),uv)*step(uv,vec2(1.)); float in1=b.x*b.y; vec2 m=texture(uMask,uv).rg*in1; if(m.r<.004){ O=vec4(0.); return; }
   vec3 c=texture(uPlate,uv).rgb; vec3 h=uH*vec3(uv,1.); vec2 k=h.xy/h.z;
   if(m.g>.01){ vec2 w=k; vec3 s=textureLod(uChart,k,3.5).rgb; float sea=smoothstep(.03,.14,min(s.g,s.b*1.12)-s.r*.92); w+=(vec2(vnoise(k*vec2(46.,30.)+uT*vec2(.3,.55)),vnoise(k*vec2(30.,52.)-uT*vec2(.42,.3)))-.5)*.0085*sea;
     vec3 p=texture(uChart,w).rgb; p*=1.+sea*.16*(vnoise(k*vec2(60.,90.)+vec2(uT*.5,uT*1.1))-.5); vec2 P=k*S; vec3 red=vec3(.66,.105,.06);
@@ -27,7 +27,7 @@ void main(){
   vec2 d=uv-uC.xy; float det=uC.z*uCx.y-uC.w*uCx.x; vec2 n=vec2(d.x*uCx.y-d.y*uCx.x,uC.z*d.y-uC.w*d.x)/det; float r=length(n); if(r<.95){ float a=uNorth; vec2 g=mat2(cos(a),sin(a),-sin(a),cos(a))*n, g2=mat2(cos(a),sin(a),-sin(a),cos(a))*(n-vec2(.05,-.06)); 
     #define DART(p) max(abs(p.x)-.115*(1.-abs(p.y)/.70),abs(p.y)-.70)
     c*=1.-.45*smoothstep(.05,-.04,DART(g2)); float w=fwidth(r); c=mix(c,(g.y>0.?vec3(.70,.13,.08):vec3(.23,.22,.20))*(g.x>0.?1.25:.8),smoothstep(w,-w,DART(g))); c=mix(c,vec3(.80,.62,.30),smoothstep(w,-w,r-.075)); }
-  c*=uLamp*vec3(1.,.985,.96); c+=(h21(vUv*811.+fract(uT)*37.)-.5)*.030; float a=m.r*(1.-uGone); O=vec4(max(c,0.)*a,a);
+  c*=uLamp*vec3(1.,.985,.96); c+=(h21(vUv*811.+fract(uT)*37.)-.5)*.030; float a=m.r; O=vec4(max(c,0.)*a,a);
 }`;
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), ease = (t: number) => 1 - (1 - t) ** 3;
 
@@ -48,14 +48,13 @@ export class Chart {
   /** Chart point (0 to 1) to screen point (0 to 1). */
   screen(p: readonly [number, number]): [number, number] { const [u, v] = through(this.toPlate, p[0], p[1]), m = this.view, a = m[0]!, b = m[3]!, c = m[1]!, d = m[4]!, x = u - m[6]!, y = v - m[7]!, det = a * d - b * c; return [(x * d - b * y) / det, (a * y - c * x) / det]; }
   get here(): [number, number] { return this.you.below ? [0.8346, 0.7107] : onChart(this.you.s, this.you.t); }
-  draw(dt: number, tide = 0, over = false, gone = 0) {
-    if (!this.ready) return; this.t += dt; this.up = clamp(this.up + (this.want ? dt / 0.62 : -dt / 0.36), 0, 1); const t = this.t, f = 1 - Math.exp(-dt * 7), u = this.calm ? t : held(t, 15); this.z += (this.zoom - this.z) * f; this.x += (this.cx - this.x) * f; this.y += (this.cy - this.y) * f; if (this.pick) this.trail = Math.min(1, this.trail + dt / 0.75);
-    // It lags as it is lifted, the way the film does.
-    const lag = this.up < 1 && !this.calm ? held(this.up, 11) : this.up, e = this.want ? ease(lag) : lag * lag, rot = (1 - e) * -0.34 + 0.0055 * Math.sin(u * 0.83) + (this.up < 1 && !this.calm ? (dice(Math.floor(this.up * 11)) - 0.5) * 0.05 : 0), k = 1 / (this.size * this.z), ca = Math.cos(rot), sa = Math.sin(rot), A = this.st.aspect, X = this.x + 0.0022 * Math.sin(u * 0.61), Y = this.y + 0.0030 * Math.sin(u * 0.97) - (1 - e) * 1.05 * k * this.size;
+  draw(dt: number) {
+    if (!this.ready) return; this.t += dt; this.up = clamp(this.up + (this.want ? dt / 0.62 : -dt / 0.36), 0, 1); const t = this.t, f = 1 - Math.exp(-dt * 7), u = t; this.z += (this.zoom - this.z) * f; this.x += (this.cx - this.x) * f; this.y += (this.cy - this.y) * f; if (this.pick) this.trail = Math.min(1, this.trail + dt / 0.75);
+    const e = this.calm ? (this.want || this.up > 0 ? 1 : 0) : this.want ? ease(this.up) : this.up * this.up, rot = (1 - e) * -0.34 + 0.0055 * Math.sin(u * 0.83), k = 1 / (this.size * this.z), ca = Math.cos(rot), sa = Math.sin(rot), A = this.st.aspect, X = this.x + 0.0022 * Math.sin(u * 0.61), Y = this.y + 0.0030 * Math.sin(u * 0.97) - (1 - e) * 1.05 * k * this.size;
     this.view = [A * ca * k, A * sa * k, 0, -sa * k, ca * k, 0, X - (0.5 * A * ca - 0.5 * sa) * k, Y - (0.5 * A * sa + 0.5 * ca) * k, 1];
     this.spin += (-this.north * 16 - this.spin * 1.5) * Math.min(dt, 0.03) + (dice(Math.floor(t * 3)) - 0.5) * 0.10; this.north += this.spin * Math.min(dt, 0.03);
-    const { gl } = this.st, c = art.compass, h = this.here; if (over) { gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); }
-    this.st.draw('chart', FRAG, { uPlate: this.tex[0]!, uMask: this.tex[1]!, uChart: this.tex[2]!, uView: this.view, uH: this.toChart, uC: [c[0]!, c[1]!, c[4]! - c[0]!, c[5]! - c[1]!], uCx: [c[2]! - c[0]!, c[3]! - c[1]!], uNorth: this.north, uYou: [h[0], h[1], this.you.yaw, 0], uTo: this.pick ? [...this.pick.seal] : [0, 0], uTrail: this.pick ? ease(this.trail) : 0, uSeal: this.pick ? clamp(this.trail * 2 - 0.7, 0, 1) : 0, uLamp: 1.03 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 2.9), uT: t, uTide: tide, uGone: gone }); gl.disable(gl.BLEND);
+    const { gl } = this.st, c = art.compass, h = this.here; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    this.st.draw('chart', FRAG, { uPlate: this.tex[0]!, uMask: this.tex[1]!, uChart: this.tex[2]!, uView: this.view, uH: this.toChart, uC: [c[0]!, c[1]!, c[4]! - c[0]!, c[5]! - c[1]!], uCx: [c[2]! - c[0]!, c[3]! - c[1]!], uNorth: this.north, uYou: [h[0], h[1], this.you.yaw, 0], uTo: this.pick ? [...this.pick.seal] : [0, 0], uTrail: this.pick ? ease(this.trail) : 0, uSeal: this.pick ? clamp(this.trail * 2 - 0.7, 0, 1) : 0, uLamp: 1.03 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 2.9), uT: t }); gl.disable(gl.BLEND);
   }
   /** The place nearest a point of the screen, if a fingertip could mean it. */
   under(x: number, y: number, reach: number): Place | null { let best: Place | null = null, d = reach; for (const p of PLACES) { const [a, b] = this.screen(p.seal), e = Math.hypot((a - x) * innerWidth, (b - y) * innerHeight); if (e < d) { d = e; best = p; } } return best; }

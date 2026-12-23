@@ -1,7 +1,0 @@
-0 lever=0 yaw=0 body=0 x=0.000 y=-0.420 z=0.95
-1 lever=1 yaw=66 body=48 x=0.000 y=-0.420 z=0.95
-2 lever=2 yaw=158 body=140 glow=1.7 x=0.000 y=-0.720 z=0.95
-3 lever=3 yaw=172 body=158 nod=20 glow=.8 x=0.000 y=-0.420 z=0.95
-4 lever=4 yaw=176 body=164 ebb=1 eyes=2 glow=1.15 x=0.000 y=-0.420 z=0.72
-5 lever=5 yaw=-74 body=-52 x=0.000 y=-0.420 z=0.95
-6 lever=0 yaw=177 body=165 glow=1.5 x=0.000 y=-0.420 z=0.95
