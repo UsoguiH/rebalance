@@ -36,7 +36,7 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `src/11s-echo.js` shows what to do with the dead bowls: rings and shafts on the floor, and a ghost of the courier that runs there and strikes (`EC` holds its timings).
 - `src/11n-interface.js` holds the title, pause menu, controls page and ending in English and Arabic (`STR`), and the icons (`ICON`). `ending()` plays the last act: the first screen returns, wakes, and leads to the night menu and a new game. The faces for it are `END_POSES` and `endState()` in `intro/intro.js`. Options are kept in the browser.
 - `src/11o-music.js` is the score, played live: strings, drones and pads grow with each lit beacon, drums follow the fight. `src/11e-sound.js` draws all sounds in a worker thread while the title is on screen.
-- `fonts/` holds Marcellus and Reem Kufi (SIL Open Font License, texts beside them); the build puts them inside the page.
+- `fonts/` holds Marcellus (Latin), Reem Kufi (the Arabic title and the menu on the stair), IBM Plex Sans Arabic (settings, controls, hints) and Amiri (the Arabic lines of the ending) (SIL Open Font License, texts beside them); the build puts them inside the page.
 
 ## Tools
 

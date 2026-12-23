@@ -80,7 +80,7 @@ const INTRO = (() => {
     let el = null, post = null, cv, say = [], src = null; const sizes = () => post && post('size', size());
     const M = { faces: 0, get on() { return !!el; },
       make() { if (el) return; el = document.createElement('div'); el.id = 'load'; el.className = 'last'; el.style.visibility = 'hidden'; el.innerHTML = '<canvas id="face"></canvas>' + '<p class="say" role="status"></p>'.repeat(3); document.body.appendChild(el); cv = el.firstChild; say = [...el.querySelectorAll('.say')]; M.faces = 0; post = brush(cv, { ...size(), calm, fine: !touch, small: q.has('small') }, (k, v) => { if (k === 'nogl') cv.remove(); else if (k === 'face') M.faces = v; }, true); addEventListener('resize', sizes); },
-      dark(lines, poke) { M.make(); el.style.visibility = ''; M.lines = lines; el.addEventListener('pointerup', poke); },
+      dark(lines, poke) { M.make(); if (document.documentElement.lang === 'ar') document.fonts.load('30px Amiri', lines[0]).catch(() => {}); el.style.visibility = ''; M.lines = lines; el.addEventListener('pointerup', poke); },
       rest() { el.classList.add('seen'); }, open(t) { el.classList.add('woken'); post('plan', [{ k: 'z', n: 0, o: 0, at: performance.timeOrigin + performance.now() - t * 1000 }]); },
       say(n) { say.forEach((p, i) => { if (i === n) p.textContent = M.lines[i]; p.classList.toggle('on', i === n); }); },
       // the last blow of the beat, s seconds from now
