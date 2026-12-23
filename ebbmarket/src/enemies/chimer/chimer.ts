@@ -17,6 +17,8 @@ const R = (i: number) => SCALE * (i < 8 ? 0.13 : mix(0.13, 0.03, (i - 8) / 5));
  * along behind its head, joint after joint, and lies on whatever is under it.
  */
 export class Chimer implements Foe {
+  /** Two of them never strike at once: the one that is about to has the floor. */
+  private static floor: Chimer | null = null;
   readonly name = 'Chimer'; readonly full = 120; health = 120; readonly radius = 0.30; readonly pos = new Vector3(); way: Way = 'lurk'; t = 0;
   /** Last sound: where, how sure it is of it, and how long since. */
   readonly heard = new Vector3(); sure = 0; private age = 99; private woken = false;
@@ -67,7 +69,7 @@ export class Chimer implements Foe {
       if (this.way === 'back') { if (t > 1.1) this.go('lurk'); } else if (this.woken && this.age < 5 && this.sure > 0.12 && this.rest <= 0 && herAlive) this.go('seek');
     } else if (this.way === 'seek') {
       want = Math.atan2(hx, hz); const near = hd < 2.5; speed = near ? 0.7 : 2.9 * (0.6 + 0.4 * this.sure); flare = 0.3; high += near ? 0.35 : 0.06; if (!wet) pitch = 0.05;
-      if (hd < 2.35 && Math.abs(wrap(want - this.yaw)) < 0.7) { if (this.age < 1.6) { this.tolls++; this.go(this.tolls % 3 === 0 || hd < 1.1 ? 'toll' : 'rear'); this.on.sound('hiss', H, 1); } else { /* It stands where the sound was and listens. */ speed = 0; want = this.yaw + Math.sin(this.T * 1.3) * 0.9; high += 0.3; flare = 0.45; } }
+      if (hd < 2.35 && Math.abs(wrap(want - this.yaw)) < 0.7) { const F = Chimer.floor, busy = F && F !== this && F.alive && F.room === this.room && (F.way === 'rear' || F.way === 'lunge' && F.t < 0.9 || F.way === 'toll'); if (busy) { speed = hd < 2 ? -0.7 : 0; flare = 0.4; high += 0.2; } else if (this.age < 1.6) { Chimer.floor = this; this.tolls++; this.go(this.tolls % 3 === 0 || hd < 1.1 ? 'toll' : 'rear'); this.on.sound('hiss', H, 1); } else { /* It stands where the sound was and listens. */ speed = 0; want = this.yaw + Math.sin(this.T * 1.3) * 0.9; high += 0.3; flare = 0.45; } }
       if (this.age > 5.5) { this.go('lurk'); this.rest = 0.8; }
     } else if (this.way === 'rear') {
       // Up out of the water, bell wide, the skins over its ears alight.
@@ -75,15 +77,15 @@ export class Chimer implements Foe {
       if (t > 0.66) { this.go('lunge'); this.dir.set(Math.sin(this.yaw), 0, Math.cos(this.yaw)); this.from.copy(H); this.on.sound('sweepLow', H, 0.9); }
     } else if (this.way === 'lunge') {
       const far = 2.25, k = Math.min(1, t / 0.17), e = k * k * (3 - 2 * k); H.x = this.from.x + this.dir.x * far * e; H.z = this.from.z + this.dir.z * far * e; this.room.swim(H, 0.2); high += mix(1.02, 0.35, e) * (t < 0.5 ? 1 : smooth(1.0, 0.5, t)); pitch = mix(-0.5, -0.12, e); flare = 1.15 - 0.95 * smooth(0.13, 0.22, t); glow = 1 - e; speed = 0; turn = 0; this.lift.hz = 6;
-      if (!this.struck && t < 0.26 && herAlive) { const m = this.head(0.28), d = Math.hypot(m.x - her.x, m.z - her.z); if (d < 0.60) { this.struck = true; this.on.reach(17, false, this.from); this.on.sound('chime', m, 1); } }
+      if (!this.struck && t < 0.26 && herAlive) { const m = this.head(0.28), d = Math.hypot(m.x - her.x, m.z - her.z); if (d < 0.60) { this.struck = true; this.on.reach(14, false, this.from); this.on.sound('chime', m, 1); } }
       if (t >= 0.17 && t - dt < 0.17) { this.on.sound('slam', H, 0.35); this.on.shake(0.22); this.on.burst(new Vector3(H.x, 0, H.z), 0.7); this.tong.v += 22; }
-      if (t > 1.0) { this.lift.hz = 2.6; this.rest = this.rng.f(0.5, 1.4); this.go(this.deep(this.home.x, this.home.z) || this.rng.chance(0.35) ? 'back' : 'seek'); }
+      if (t > 1.0) { this.lift.hz = 2.6; this.rest = this.rng.f(0.8, 1.9); this.go(this.deep(this.home.x, this.home.z) || this.rng.chance(0.55) ? 'back' : 'seek'); }
     } else if (this.way === 'toll') {
       // The clapper: it lifts itself up, holds, and rings. What stands close is thrown.
       const k = smooth(0, 0.55, t); high += 1.25 * k * smooth(1.75, 1.35, t); pitch = mix(0, 0.45, k) - 0.8 * smooth(0.80, 0.92, t) * smooth(1.5, 1.1, t); flare = 0.5 + 0.6 * k + (t > 0.82 && t < 1.3 ? 0.35 * Math.sin(t * 60) : 0); glow = k * smooth(1.5, 1.0, t); if (t < 0.6) want = Math.atan2(hx, hz);
       if (t > 0.86 && t - dt <= 0.86) { this.on.sound('toll', H, 1.0); this.on.sound('chime', H, 1.6); this.on.shake(0.55); this.on.burst(new Vector3(H.x, 0, H.z), 1.6); this.ring = 0.01; this.tong.v += 40; }
-      if (this.ring > 0) { this.ring += dt * 6.2; const d = Math.hypot(her.x - H.x, her.z - H.z); if (!this.struck && herAlive && d < this.ring && d > this.ring - 0.9 && this.ring < 2.9) { this.struck = true; this.on.reach(12, true, H); } if (this.ring > 3) this.ring = 0; }
-      if (t > 1.8) { this.ring = 0; this.rest = this.rng.f(0.8, 1.6); this.go('back'); }
+      if (this.ring > 0) { this.ring += dt * 6.2; const d = Math.hypot(her.x - H.x, her.z - H.z); if (!this.struck && herAlive && d < this.ring && d > this.ring - 0.9 && this.ring < 2.9) { this.struck = true; this.on.reach(10, true, H); } if (this.ring > 3) this.ring = 0; }
+      if (t > 1.8) { this.ring = 0; this.rest = this.rng.f(1.2, 2.2); this.go('back'); }
     } else if (this.way === 'stun') {
       const k = smooth(0, 0.35, Math.max(0, t + (t < 0 ? 1.6 : 0))); high += 0.35 * (1 - k); pitch = -0.35 * k; flare = 0.75 + 0.2 * Math.sin(this.T * 19); this.roll.v += Math.sin(this.T * 5) * dt * 16; if (t > 1.7) { this.go('seek'); this.rest = 0; this.age = 0; }
     } else {

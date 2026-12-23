@@ -159,7 +159,7 @@ export class Shell {
     return {
       id: this.id, group, casters, props: this.props, collider: new RoomCollider({ ...plan, blocks: this.blocks, lit: (x, y, z) => holes.some((h) => torn(h, x, y, z) < 0.05), door: this.from }), lamps: this.kit.lamps, mood: { ...BATH_MOOD, ...o.mood }, exposure: o.exposure ?? 1.25,
       min: new Vector3(CX - o.hx - 3, -2, CZ - o.hz - 3), max: new Vector3(CX + o.hx + 3, o.top + 0.6, CZ + o.hz + 3), steam: this.steam, drips: this.drips, door: new Vector3(CX + sx, 0, CZ + sy), facing: sz, exit: this.exit, gate,
-      water: { level: o.water, high: o.high ?? o.water, low: o.low ?? o.water, surface: sheet }, nooks: this.nooks, haunts: this.haunts, fixtures: this.fixtures, opens: o.opens, dispose: this.dispose, call: { open() {}, sound() {}, noise() {}, say() {}, level() {} }, tick: o.tick, triangles: b.triangleCount + g.triangleCount, sayings: o.sayings, mosaic: o.mosaic ?? [2, 0, 0], jets: o.jets, bell: o.bell, ladder: o.ladder,
+      water: { level: o.water, high: o.high ?? o.water, low: o.low ?? o.water, surface: sheet }, nooks: this.nooks, haunts: this.haunts, fixtures: this.fixtures, opens: o.opens, dispose: this.dispose, call: { open() {}, sound() {}, noise() {}, say() {}, level() {}, rest() {} }, tick: o.tick, triangles: b.triangleCount + g.triangleCount, sayings: o.sayings, mosaic: o.mosaic ?? [2, 0, 0], jets: o.jets, bell: o.bell, ladder: o.ladder,
     };
   }
   /** Planks in an iron frame, lifted by the valve. */

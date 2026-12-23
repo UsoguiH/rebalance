@@ -229,6 +229,6 @@ export async function buildHall(shadows: SunShadows, breathe: () => Promise<void
     collider: new RoomCollider({ walls, floor: floorAt, roof: (x, z) => WALL_H + DOME_H * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / DOME_R ** 2)), blocks, lit: (x, y, z) => torn(x, y, z) < 0.05, door: { x: 0, z: APOTHEM, out: [0, 1], stair: true }, pits: [{ x: 0, z: 0, covered: true }] }),
     mosaic: [0, 0, 0], water: { level: WATER, high: WATER, low: WATER, surface: sheet }, opens: 'won', haunts: [{ kind: 'tileback', at: at(0, 0), yaw: Math.PI * 0.12 }], fixtures: [],
     nooks: [{ at: spot(1, 0.05, 0.565, -0.55), yaw: 0 }, { at: local(4.0, 3.2, 0.04), yaw: 1 }, { at: spot(5, 1.0, 0.04, 0.35), yaw: east }, { at: spot(3, 0.2, 0.05, 0.1), yaw: 2, big: true }, { at: spot(6, 1.9, 0.04, 0.6), yaw: 0.4, big: true }],
-    call: { open() {}, sound() {}, noise() {}, say() {}, level() {} }, dispose: [() => { for (const m of casters) { shadows.scene.remove(m); m.geometry.dispose(); } group.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); }],
+    call: { open() {}, sound() {}, noise() {}, say() {}, level() {}, rest() {} }, dispose: [() => { for (const m of casters) { shadows.scene.remove(m); m.geometry.dispose(); } group.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); }],
   };
 }

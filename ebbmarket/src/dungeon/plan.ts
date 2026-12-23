@@ -97,7 +97,7 @@ export interface Room {
   /** What she can say she has read. */
   sayings?: string[]; jets?: Jet[]; bell?: Vector3; ladder?: Vector3;
   /** Set by the run: things a room may ask for. */
-  call: { open: () => void; sound: (kind: string, at: Vector3, force: number) => void; noise: (at: Vector3, k: number) => void; say: (text: string) => void; level: (to: number, speed: number) => void };
+  call: { open: () => void; sound: (kind: string, at: Vector3, force: number) => void; noise: (at: Vector3, k: number) => void; say: (text: string) => void; level: (to: number, speed: number) => void; /** She sits down for a while: this much health for this much tide. */ rest: (health: number, seconds: number) => void };
   spring?: { pool: Vector3 };
 }
 export const local = (x: number, z: number, y = 0) => new V(CX + x, y, CZ + z);

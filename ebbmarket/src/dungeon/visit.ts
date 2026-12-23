@@ -108,11 +108,11 @@ export class Visit {
     sound.hall = true; hero.fight.armed = true; hero.fight.health = 100; this.arrive(); this.hud.on(true); this.run.on(true);
   }
   /** Through the gate and down: the next room, with the picture dark. */
-  async onward(say: (t: number) => Promise<void>) { this.step++; const health = this.p.hero.fight.health; await this.build(this.route[this.step]!, say); this.p.hero.fight.health = Math.min(100, health + 18); this.arrive(); }
+  async onward(say: (t: number) => Promise<void>) { this.step++; const health = this.p.hero.fight.health; await this.build(this.route[this.step]!, say); this.p.hero.fight.health = Math.min(100, health + 25); this.arrive(); }
   /** She stands inside the door of this room, and everything in it is as it was. */
   private arrive() {
     const { hero, follow } = this.p, h = this.room!, health = hero.fight.health; HERE.floor = (x, z) => h.collider.bed(x, z); hero.world = follow.world = h.collider; this.gate = 0; this.opening = false; h.gate(0); SWIRL.value.set(0, 0, 0, 0); this.base = this.levelTo = h.water.level; this.lamps = [];
-    h.call.open = () => this.open(); h.call.say = (t) => this.say?.ui.announce(t); h.call.sound = (k, at, f) => this.p.sound.shot(k, at.x, at.y, at.z, f); h.call.noise = (at, k) => this.noise(at, k); h.call.level = (to, v) => { this.levelTo = to; this.levelSpeed = v; };
+    h.call.open = () => this.open(); h.call.say = (t) => this.say?.ui.announce(t); h.call.sound = (k, at, f) => this.p.sound.shot(k, at.x, at.y, at.z, f); h.call.noise = (at, k) => this.noise(at, k); h.call.rest = (health, s) => { const F = hero.fight; F.health = Math.min(100, F.health + health); this.tide = Math.min(Math.max(this.tide, LOW_TIDE - 5), this.tide + s); this.p.sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); }; h.call.level = (to, v) => { this.levelTo = to; this.levelSpeed = v; };
     // Lamps furthest from the way on go out first; the last one never does.
     const order = h.lamps.map((l, i) => ({ i, d: l.pos.distanceTo(h.exit) })).sort((a, b) => b.d - a.d); order.forEach(({ i }, k) => { h.lamps[i]!.power = this.full[i]!; if (k < order.length - 1) this.lamps.push({ power: this.full[i]!, i, at: 0.72 + 0.26 * ((k + 0.5) / Math.max(1, order.length - 1)) }); }); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
     this.people(); hero.place(h.door.x, h.door.z, h.facing); this.bout!.reset(); hero.fight.health = health; this.hud.end(); this.water(0); this.lights(9);
@@ -175,7 +175,7 @@ export class Visit {
     // Beads leaping where the thread of water lands in the basin.
     if (this.pool && (this.spill -= dt) < 0) { this.spill = 0.07; puffs.bead(this.pool); }
     this.water(dt); this.lights(dt); h.tick?.(dt, t);
-    if (this.jets) { this.jets.update(dt); if ((this.burn -= dt) < 0) { const at = this.jets.touches(hero.pos, 1.0); if (at) { this.burn = 0.9; this.from.copy(at); this.bout!.scald(12, this.from); } } }
+    if (this.jets) { this.jets.update(dt); if ((this.burn -= dt) < 0) { const at = this.jets.touches(hero.pos, 1.0); if (at) { this.burn = 0.9; this.from.copy(at); this.bout!.scald(9, this.from); } } }
     // What the water does to her: it drags at her legs, more the deeper it is.
     hero.wade = smooth(0.10, 0.62, HERE.depth(hero.pos.x, hero.pos.z) - Math.max(0, hero.pos.y - HERE.floor(hero.pos.x, hero.pos.z)));
     for (const [at, id, text] of [[0.55, 1, 'Water is coming in'], [0.72, 2, 'The lamps are going'], [0.9, 3, 'High water soon'], [1, 4, 'High water. Get out']] as const) if (late >= at && this.told < id) { this.told = id; this.say?.ui.announce(text); sound.shot('toll', CX, 2, CZ, 0.8); }
@@ -193,12 +193,14 @@ export class Visit {
   /** What she can do from where she stands. */
   offer(): Offer | null {
     const p = this.p.hero.pos, h = this.room, b = this.bout!; if (!h || b.state === 'lost' || this.p.hero.fight.state === 'down') return null; const near = (q: Vector3, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
-    for (const f of h.fixtures) if (near(f.at, f.reach)) { const text = f.offer(); if (text) return { text, code: 'use', fix: f }; }
-    let best: Find | null = null, d = 1.35; for (const f of this.finds) { const q = Math.hypot(p.x - f.at.x, p.z - f.at.z); if (q < d) { d = q; best = f; } } if (best) return { text: `Take ${best.held.broken ? 'broken ' : ''}${best.held.kind.name.toLowerCase()}, ${best.held.kind.kg} kg`, code: 'take', find: best };
+    let best: Find | null = null, d = 1.35; for (const f of this.finds) { const q = Math.hypot(p.x - f.at.x, p.z - f.at.z); if (q < d) { d = q; best = f; } }
+    // What lies there goes before what can be turned or read, unless she cannot lift it or is standing right at the other.
+    for (const f of h.fixtures) if (near(f.at, f.reach)) { const text = f.offer(); if (text && (!best || this.kilos + best.held.kind.kg > MOST || Math.hypot(p.x - f.at.x, p.z - f.at.z) < d - 0.5)) return { text, code: 'use', fix: f }; }
+    if (best) return { text: `Take ${best.held.broken ? 'broken ' : ''}${best.held.kind.name.toLowerCase()}, ${best.held.kind.kg} kg`, code: 'take', find: best };
     if (this.opening && near(h.exit, 1.9)) return this.next ? { text: `On to ${TITLE[this.next].replace('The', 'the')}`, code: 'on' } : { text: 'Climb out to the street', code: 'climb' };
     if (!this.opening && h.opens === 'free' && near(h.exit, 2.1)) return { text: 'Raise the gate', code: 'gate' };
     if (b.state === 'fight') return null;
-    if (h.ladder && near(h.ladder, 1.3)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'hall' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return null;
+    if (h.ladder && near(h.ladder, 0.95)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'hall' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return null;
   }
   /** Takes it, turns it, raises it. The rest is for whoever moves her between places. */
   use(o: Offer) { const at = this.room!.exit; if (o.code === 'take') this.take(o.find!); else if (o.code === 'use') o.fix!.use(); else if (o.code === 'gate') { this.open(); this.noise(at, 15); } }
