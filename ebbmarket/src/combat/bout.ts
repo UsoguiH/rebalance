@@ -44,7 +44,7 @@ export class Bout {
   /** One of them strikes at a time, and one throws. Nobody starts while she is still reeling, and one she cannot see gives her time to turn. */
   private turn(f: Foe, far: boolean) {
     const F = this.p.hero.fight, T = this.clock; if (F.state === 'down' || F.mercy > 0) return false; for (const q of this.foes) if (q !== f && q.alive && q.striking && !!q.far === far) return false;
-    if (T - (far ? this.lastFar : this.last) < (far ? 1.6 : 0.6)) return false;
+    if (T - (far ? this.lastFar : this.last) < (far ? 1.6 : 0.7)) return false; // counted from the end of the last blow, so that there is always a moment to answer in
     if (!this.seen(f)) { const since = this.asked.get(f); if (since === undefined || T - since > 6) { this.asked.set(f, T); return false; } if (T - since < 2.2) return false; }
     this.asked.delete(f); if (far) this.lastFar = T; else this.last = T; return true;
   }
@@ -75,6 +75,8 @@ export class Bout {
   onFell: (f: Foe) => void = () => {};
   /** Hurt by the room rather than by a creature. */
   scald(damage: number, from: Vector3) { this.caught(damage, false, from); }
+  /** Steam is nobody's friend: whoever stands in it is thrown out of it. */
+  steam(f: Foe, from: Vector3) { const at = f.targets()[0]?.[0]; if (!at) return; const p = at.clone(), x = p.x - from.x, z = p.z - from.z, l = Math.hypot(x, z) || 1; f.strike({ damage: 14, poise: 6, heavy: true, side: 1, down: false, from: from.clone(), point: p }); this.p.puffs.hit(p, x / l, z / l, 1, true, false); this.p.sound.shot('hurl', p.x, p.y, p.z, 0.8, { gap: 0.2 }); }
   reset() { this.state = 'quiet'; this.stop = this.slow = this.since = 0; this.live = false; this.tiles.clear(); this.asked.clear(); this.last = this.lastFar = this.clock = 0; this.p.hero.fight.reset(); }
 
   /** How much time passes for the two of them while `dt` passes for the player. */
@@ -129,7 +131,7 @@ export class Bout {
       this.a0.copy(this.a); this.b0.copy(this.b); this.edge(this.a, this.b); const m = F.move, swing = F.state === 'attack' && !!m && F.t > m.from - 0.05 && F.t < m.to + 0.07;
       if (swing && this.live) { const w = hero.motion.weapon; for (let i = 1; i <= 6; i++) { const u = i / 6, h = this.a0.clone().lerp(this.a, u), t = this.b0.clone().lerp(this.b, u), r0 = this.b0.distanceTo(w.at), r1 = this.b.distanceTo(w.at), r = r0 + (r1 - r0) * u; t.sub(w.at).setLength(Math.max(0.1, r)).add(w.at); this.trail.add(h.lerp(t, 0.35), t, m!.heavy ? 1.15 : 0.85); } }
       if (F.landing && this.live) this.land(); this.live = true;
-      this.clock += k; for (const f of this.foes) f.update(k, hero.pos, F.state !== 'down'); this.spread(); this.tiles.loose((t) => this.smash(t)); this.tiles.update(k, (t) => this.flies(t)); hud.on(true);
+      this.clock += k; for (const f of this.foes) { f.update(k, hero.pos, F.state !== 'down'); if (f.alive && f.striking) { if (f.far) this.lastFar = this.clock; else this.last = this.clock; } } this.spread(); this.tiles.loose((t) => this.smash(t)); this.tiles.update(k, (t) => this.flies(t)); hud.on(true);
     } else if (this.jolt.lengthSq() > 0) { const s = Math.sin(this.T * 190); this.foe?.jolt(this.jolt.x * s, this.jolt.z * s); }
     this.trail.update(k > 0 ? k : dt * 0.15); if (this.state === 'won' || this.state === 'lost') { const was = this.since; this.since += dt; if (this.state === 'won' && was < 1.7 && this.since >= 1.7) this.onWon(); }
     const near = U.uNear.value, cast = this.foe ?? this.foes[0]; for (let i = 3; i < 9; i++) near[i]!.set(0, -99, 0, 0.01); cast?.shades((i, x, y, z, r) => near[3 + i]!.set(x, y, z, r)); let n = 6; for (const f of this.foes) if (f !== cast && n < 9) { const at = near[n++]!; f.shades((i, x, y, z, r) => { if (i === 2) at.set(x, y, z, r); }); }

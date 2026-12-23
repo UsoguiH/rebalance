@@ -29,7 +29,8 @@ import { Places } from './dungeon/places';
 import { HERE } from './dungeon/shape';
 import type { RoomId } from './dungeon/plan';
 import { LOW_TIDE, TITLE, Visit } from './dungeon/visit';
-import type { Port } from './dungeon/web';
+import { muster } from './dungeon/crew';
+import { hops, links, weave, type Port } from './dungeon/web';
 import { Overlay } from './ui/overlay';
 import { FIRE, KETTLE } from './world/dressing';
 import { Fingerpost } from './world/fingerpost';
@@ -396,7 +397,7 @@ async function start(front: Front | null) {
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { visit, pass, onward, lost, HERE, LOW_TIDE, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, sign, toPost, stage, menu: (on: boolean) => { menu = on; if (!on) follow.stage = null; }, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { dungeon: { weave, links, hops, muster }, visit, pass, onward, lost, HERE, LOW_TIDE, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, sign, toPost, stage, menu: (on: boolean) => { menu = on; if (!on) follow.stage = null; }, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!front && !cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);

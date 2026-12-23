@@ -55,7 +55,7 @@ export const WALK_BACK = 12;
 export class Visit {
   room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud();
   web: Web = new Map(); id: RoomId = 'hall'; /** Rooms she has stood in, in that order. */ readonly seen: RoomId[] = []; readonly kept = new Map<RoomId, Kept>(); seed = 1; /** Seconds since she came down. */ tide = 0; line = true; finds: Find[] = []; readonly pack: Held[] = []; beaten = false;
-  private beasts: Beast[] = []; private makeBeast!: (s: SunShadows) => Beast; lift!: Lift; private index = new Map<Foe, number>(); private count = ''; private safe = false; private eels: Eel[] = []; private makeEel!: (s: SunShadows) => Eel; private giant: Giant | null = null; private actors = new Group(); private other: SuppliedBeast | null = null; private airs: Mesh | null = null; private jets: Jets | null = null; private burn = 0;
+  private beasts: Beast[] = []; private makeBeast!: (s: SunShadows) => Beast; lift!: Lift; private index = new Map<Foe, number>(); private count = ''; private scalded = new WeakMap<Foe, number>(); private safe = false; private eels: Eel[] = []; private makeEel!: (s: SunShadows) => Eel; private giant: Giant | null = null; private actors = new Group(); private other: SuppliedBeast | null = null; private airs: Mesh | null = null; private jets: Jets | null = null; private burn = 0;
   private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
   private base = 0; private levelTo = 0; private levelSpeed = 0.1; private rise = 0; private told = 0; private lamps: { power: number; at: number; i: number }[] = []; private full: number[] = []; private from = new Vector3();
   constructor(private p: Parts) { this.streetWet = p.puffs.wet; this.streetFloor = p.puffs.floor; this.run.onDrop = (i) => this.put(i); }
@@ -105,7 +105,7 @@ export class Visit {
     this.drop = h.drips.map(() => this.rng.f(0.3, 4)); this.falls = []; await say(1);
   }
   private clear() {
-    const { p } = this, h = this.room; this.lift.clear(); this.bout?.tiles.clear(); if (h) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
+    const { p } = this, h = this.room; this.lift.clear(); this.bout?.tiles.clear(); if (h && this.kept.has(h.id)) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
     h.group.removeFromParent(); for (const d of h.dispose) d(); if (this.airs) { this.airs.removeFromParent(); this.airs.geometry.dispose(); (this.airs.material as ShaderMaterial).dispose(); } if (this.jets) { this.jets.mesh.removeFromParent(); this.jets.dispose(); this.jets = null; } this.room = null;
   }
   /** Sets a find down. */
@@ -139,7 +139,7 @@ export class Visit {
     const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; const w = this.lift.way;
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
     else if (this.id === 'drain') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
-    else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'Something sleeps here', `${n} left`);
+    else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'They sleep', `${n} left`);
     else this.run.goal('The Great Drain', this.opening && s.aside ? 'Gate and hatch are open' : `${this.left} room${this.left > 1 ? 's' : ''} below`);
   }
   /** Who lives here on this run. Fixed the first time she comes in. */
@@ -202,7 +202,7 @@ export class Visit {
     // Beads leaping where the thread of water lands in the basin.
     if (this.pool && (this.spill -= dt) < 0) { this.spill = 0.07; puffs.bead(this.pool); }
     this.water(dt); this.lights(dt); h.tick?.(dt, t);
-    if (this.jets) { this.jets.update(dt); if ((this.burn -= dt) < 0) { const at = this.jets.touches(hero.pos, 1.0); if (at) { this.burn = 0.9; this.from.copy(at); this.bout!.scald(9, this.from); } } }
+    if (this.jets) { this.jets.update(dt); if ((this.burn -= dt) < 0) { const at = this.jets.touches(hero.pos, 1.0); if (at) { this.burn = 1.1; this.from.copy(at); this.bout!.scald(5, this.from); } } for (const f of this.bout!.foes) if (f.alive && f.up && !f.soft && this.scalded.get(f) !== Math.floor(this.tide / 1.1)) { const at = this.jets.touches(f.pos, 0.7); if (at) { this.scalded.set(f, Math.floor(this.tide / 1.1)); this.bout!.steam(f, at); } } }
     // What the water does to her: it drags at her legs, more the deeper it is.
     hero.wade = smooth(0.10, 0.62, HERE.depth(hero.pos.x, hero.pos.z) - Math.max(0, hero.pos.y - HERE.floor(hero.pos.x, hero.pos.z)));
     for (const [at, id, text] of [[0.55, 1, 'Water is coming in'], [0.72, 2, 'The lamps are going'], [0.9, 3, 'High water soon'], [1, 4, 'High water. Get out']] as const) if (late >= at && this.told < id) { this.told = id; this.say?.ui.announce(text); sound.shot('toll', CX, 2, CZ, 0.8); }
