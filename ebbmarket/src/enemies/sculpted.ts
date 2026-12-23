@@ -27,8 +27,11 @@ export async function sheets(colour: string, relief: string, gloss: string, anis
 /** What a creature's own state does to its surface. */
 export interface Skinning { uHurt: { value: number }; uDead: { value: number }; uWarm: { value: number } }
 
+/** What differs from one creature to the next: where light shines through it, where it is wet, which kind of surface is hide, how it glows. */
+export interface Living { name: string; thin: string; wet: string; hide: string; glow: string; shine?: number }
+export const TILEBACK: Living = { name: 'tileback', thin: 'smoothstep(.125,.21,abs(vRest.x))*smoothstep(1.02,1.10,vRest.y)*smoothstep(.10,.22,vRest.z)*.9', wet: 'smoothstep(.95,.05,vRest.y+(m2.r-.5)*.7)*.7', hide: 'step(vKind,.5)', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.35+.9*uWarm)' };
 /** Living hide, bronze and tile in one: the sheets say which is which, the air and the light are the hall's. */
-export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Texture }, living: boolean, state: Skinning): MeshStandardMaterial {
+export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Texture }, living: Living | null, state: Skinning): MeshStandardMaterial {
   const m = new MeshStandardMaterial(), own = { uC: { value: t.colour }, uR: { value: t.relief }, uG: { value: t.gloss }, ...state };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own);
@@ -56,9 +59,9 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
       .replace('#include <map_fragment>', `
         vec3 col=texture(uC,vFuv).rgb, rel=texture(uR,vFuv).rgb, gl=texture(uG,vFuv).rgb; vec3 gN=inverseTransformDirection(normalize(vNormal),viewMatrix);
         float rough=gl.r, metal=gl.g, cav=rel.b*2.-1., ao=clamp(vAo,.02,1.); vec4 m2=texture(uMacro,vRest.xy*.9+vRest.z*.4);
-        ${living ? `hide=step(vKind,.5); thin=hide*smoothstep(.125,.21,abs(vRest.x))*smoothstep(1.02,1.10,vRest.y)*smoothstep(.10,.22,vRest.z)*.9;
+        ${living ? `hide=${living.hide}; thin=${living.thin};
         // Fresh out of the water, and never quite dry.
-        float wetB=smoothstep(.95,.05,vRest.y+(m2.r-.5)*.7)*.7+.35*smoothstep(.5,.75,m2.g); rough=mix(rough,rough*.55,wetB*(1.-metal)); col*=1.-.22*wetB;
+        float wetB=${living.wet}+.35*smoothstep(.5,.75,m2.g); rough=mix(rough,rough*.55,wetB*(1.-metal)); col*=1.-.22*wetB;
         rough=mix(rough,rough*.72,hide*.6); col*=mix(vec3(1.),vec3(1.30,1.22,1.08),hide);
         col=mix(col,col*vec3(.55,.56,.62),uDead*hide);` : `
         float ty=vWp.y+(m2.r-.5)*.3; float salt=smoothstep(uRoom.w-.1,uRoom.w+.15,ty)*smoothstep(uRoom.w+1.6,uRoom.w+.2,ty)*smoothstep(.5,.72,m2.b*.7+m2.g*.3+cav*-.15); col=mix(col,vec3(.40,.42,.37),salt*.6); rough=mix(rough,.95,salt*.8); metal*=1.-salt;`}
@@ -81,13 +84,13 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
         reflectedLight.directDiffuse*=mix(1.,ao,.45); reflectedLight.directSpecular*=mix(.4,1.,ao); reflectedLight.indirectSpecular*=ao*mix(.35,1.5,skyV);
         // The instant of a blow: skin flushes, edges catch light.
         reflectedLight.indirectDiffuse+=uHurt*(vec3(.80,.26,.12)*(.015+.85*edge*edge)+material.diffuseContribution*.40);
-        ${living ? 'if(vKind>2.5&&vKind<3.5) totalEmissiveRadiance+=col*(.35+.9*uWarm)*(1.-uDead);' : ''}`)
+        ${living ? `totalEmissiveRadiance+=col*(${living.glow})*(1.-uDead);` : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n if(!(dot(gl_FragColor.rgb,vec3(1.))<1e4)) gl_FragColor.rgb=vec3(0.);\n gl_FragColor.rgb=mix(gl_FragColor.rgb,applyHaze(gl_FragColor.rgb,cameraPosition,vWp),${living ? 'smoothstep(1.5,9.,distance(cameraPosition,vWp))*.6+.4' : '1.'});\n${living ? ' gl_FragColor.a=2.;' : ''}`);
     // Move the lighting override below the functions it relies on.
     const f = s.fragmentShader, a = f.indexOf('float thin=0., hide=0.;'), z = f.indexOf('#define RE_Direct RE_Direct_Hide', a) + '#define RE_Direct RE_Direct_Hide'.length, block = f.slice(a, z);
     s.fragmentShader = (f.slice(0, a) + f.slice(z)).replace('//HIDE', block);
   };
-  m.customProgramCacheKey = () => 'ebb-sculpt-' + living;
+  m.customProgramCacheKey = () => 'ebb-sculpt-' + (living?.name ?? 'still');
   return m;
 }
 

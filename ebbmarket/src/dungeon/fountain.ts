@@ -3,7 +3,7 @@ import { readSculpt, sculptMaterial, sheets } from '../enemies/sculpted';
 import { HAZE, NOISE } from '../render/glsl';
 import { U } from '../render/materials';
 import type { SunShadows } from '../render/shadows';
-import type { Hall } from './hall';
+import type { Room } from './plan';
 import colour from './mask/mask-colour.jpg';
 import gloss from './mask/mask-gloss.jpg';
 import relief from './mask/mask-relief.jpg';
@@ -14,9 +14,9 @@ const S = 0.98, AT = new Vector3(CX, 2.36, CZ - APOTHEM + 0.07);
 const LIP = new Vector3(CX, AT.y - 0.40, AT.z + 0.36), POOL = new Vector3(CX, 0.575, AT.z + 0.62);
 
 /** The sleeping giant over the basin, and the thread of water that still runs out of it. */
-export async function buildFountain(h: Hall, shadows: SunShadows, anisotropy: number) {
+export async function buildFountain(h: Room, shadows: SunShadows, anisotropy: number) {
   const [data, t] = await Promise.all([import('./mask/shape').then((m) => m.shape()), sheets(colour, relief, gloss, anisotropy)]).catch(() => { throw new Error('The bathhouse did not load. Check the connection, then try the stair again.'); });
-  const s = readSculpt(data), m = new Matrix4().makeScale(S, S, S).setPosition(AT), zero = () => ({ value: 0 }), mesh = new Mesh(s.geometry, sculptMaterial(t, false, { uHurt: zero(), uDead: zero(), uWarm: zero() })), cast = shadows.add(s.cast);
+  const s = readSculpt(data), m = new Matrix4().makeScale(S, S, S).setPosition(AT), zero = () => ({ value: 0 }), mesh = new Mesh(s.geometry, sculptMaterial(t, null, { uHurt: zero(), uDead: zero(), uWarm: zero() })), cast = shadows.add(s.cast);
   for (const o of [mesh, cast]) { o.matrixAutoUpdate = false; o.matrix.copy(m); o.matrixWorld.copy(m); } h.group.add(mesh); h.casters.push(cast);
   h.group.add(stream(LIP, POOL)); return { triangles: s.triangles, pool: POOL, lip: LIP };
 }

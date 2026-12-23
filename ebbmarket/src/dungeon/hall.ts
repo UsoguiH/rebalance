@@ -3,24 +3,22 @@ import { Builder, grey, hang, hue, ring, ShadowSoup, type V2, type V3 } from '..
 import { Rng } from '../assets/rng';
 import { clamp, mix, smooth } from '../player/motion';
 import { L } from '../render/layers';
-import { clothCaster, worldMaterial } from '../render/materials';
+import { clothCaster } from '../render/materials';
 import { BATH_MOOD } from '../render/mood';
 import type { SunShadows } from '../render/shadows';
 import type { Collider } from '../world/collide';
 import { PropField } from '../world/field';
-import { Kit, type LampSpot, type Opening, type WallPaint } from '../world/kit';
-import { APOTHEM, bayDir, CX, CZ, DOME_H, DOME_R, floorAt, HallCollider, WALL_H, type Block } from './shape';
+import { Kit, type Opening, type WallPaint } from '../world/kit';
+import { local, RoomCollider, type Room } from './plan';
+import { APOTHEM, bayDir, CX, CZ, DOME_H, DOME_R, floorAt, WALL_H, WATER, type Block } from './shape';
+import { roomMaterial } from './shell';
+import { waterSheet } from './water';
 
 const SIDE = 2 * APOTHEM * Math.tan(Math.PI / 8);
 /** Wall tiles are drawn by the shader over whatever lies beneath. */
 const GLAZE = 30;
 const PLASTER: WallPaint = { layer: L.plaster, tint: hue('#8e9484', 0.95), l2: L.brick, worn: 0.5 };
 const TEAL = hue('#2c5f5c', 1.5), DEEP = hue('#1d4247', 1.5), CORAL = hue('#a34e36', 1.25), CREAM = hue('#b3a98c', 1.1), STONE: V3 = [0.98, 0.98, 0.90], VERDIGRIS = hue('#4f8f7e', 0.9);
-
-export interface Hall {
-  group: Group; casters: Mesh[]; props: PropField; collider: HallCollider; lamps: LampSpot[];
-  steam: Vector3[]; drips: Vector3[]; gate: { mesh: Mesh; cast: Mesh; open: (k: number) => void }; exit: Vector3; door: Vector3; triangles: number;
-}
 
 /** Point where the light that lands in the middle of the floor comes through the dome. */
 const HOLE = (() => { const d = BATH_MOOD.sun; let a = 0, b = 14; for (let i = 0; i < 30; i++) { const t = (a + b) / 2, x = 0.35 + d.x * t, y = d.y * t, z = 0.25 + d.z * t; if ((x * x + z * z) / DOME_R ** 2 + (Math.max(0, y - WALL_H) / DOME_H) ** 2 < 1) a = t; else b = t; } return new Vector3(0.35 + d.x * a, d.y * a, 0.25 + d.z * a); })();
@@ -108,7 +106,7 @@ function column(b: Builder, r: Rng, broken: boolean) {
 }
 
 /** The hall, its bays and what people left in them. */
-export async function buildHall(shadows: SunShadows, breathe: () => Promise<void>): Promise<Hall> {
+export async function buildHall(shadows: SunShadows, breathe: () => Promise<void>): Promise<Room> {
   const group = new Group(), r = new Rng(77), props = new PropField(), base = new Matrix4().makeTranslation(CX, 0, CZ), was = new Set(shadows.scene.children);
   const kit = new Kit(new Builder(new Rng(41)), new Builder(new Rng(42)), new Rng(43), props.add), { b, c } = kit, cast = new ShadowSoup(), blocks: Block[] = [], steam: Vector3[] = [], drips: Vector3[] = [];
   const bayAt = (k: number, fn: () => void) => { const [x, z] = bayDir(k); kit.at(new Matrix4().makeRotationY((-k * Math.PI) / 4).setPosition(x * APOTHEM, 0, z * APOTHEM), fn); };
@@ -203,9 +201,9 @@ export async function buildHall(shadows: SunShadows, breathe: () => Promise<void
     for (const [x, z, l] of [[2.6, 1.8, 2.4], [-1.8, 3.0, 3.1], [3.0, -2.2, 1.6]] as const) { const y = WALL_H + DOME_H * Math.sqrt(1 - (x * x + z * z) / DOME_R ** 2); b.mat(L.iron, grey(0.6)); for (let i = 0; i < l / 0.055; i++) b.at({ x, y: y - i * 0.055, z, ry: (i % 2) * 1.571 }, () => b.tube([[0, 0.034, 0], [0.013, 0.02, 0], [0.013, -0.02, 0], [0, -0.034, 0], [-0.013, -0.02, 0], [-0.013, 0.02, 0], [0, 0.034, 0]], 0.0038, 4, { caps: false })); if (l > 2) { b.mat(L.brass, VERDIGRIS).tube(ring(0.42, y - l - 0.35, 28).map(([a, h, e]) => [x + a, h, z + e] as V3), 0.02, 7); for (let i = 0; i < 3; i++) { const a = (i / 3) * 6.283; b.rope(hang([x, y - l, z], [x + Math.cos(a) * 0.42, y - l - 0.35, z + Math.sin(a) * 0.42], 0, 2), 0.006, 4); } for (let i = 0; i < 6; i++) { const a = (i / 6) * 6.283 + 0.4; if (i !== 2) b.mat(L.glass, [0.8, 0.85, 0.8]).lathe([[0, -0.10], [0.03, -0.09], [0.045, 0], [0.04, 0.03]], 10, { x: x + Math.cos(a) * 0.42, y: y - l - 0.35, z: z + Math.sin(a) * 0.42 }); } } }
   });
   await breathe();
-  const solid = worldMaterial('bath'), ground = new Builder(new Rng(9)), put = (q: Builder, m: ReturnType<typeof worldMaterial>) => { const mesh = new Mesh(q.build(), m); mesh.matrixAutoUpdate = false; group.add(mesh); return mesh; };
+  const solid = roomMaterial('bath'), ground = new Builder(new Rng(9)), put = (q: Builder, m: ReturnType<typeof roomMaterial>) => { const mesh = new Mesh(q.build(), m); mesh.matrixAutoUpdate = false; group.add(mesh); return mesh; };
   ground.at(base, () => floor(ground));
-  put(b, solid); put(ground, worldMaterial('bathfloor')); put(c, worldMaterial('cloth'));
+  put(b, solid); put(ground, roomMaterial('bathfloor')); put(c, roomMaterial('cloth'));
   b.appendTo(cast); ground.appendTo(cast);
   // A shell round it all, so that no light creeps in at the joints.
   { const n = 48, P: number[] = [], I: number[] = []; for (let i = 0; i <= n; i++) { const a = (i / n) * 6.28319; for (const [q, y] of [[7.05, WALL_H + 0.02], [12, WALL_H + 0.02], [12, -3]] as V2[]) P.push(CX + Math.cos(a) * q, y, CZ + Math.sin(a) * q); } for (let i = 0; i < n; i++) for (const j of [0, 1]) { const a = i * 3 + j; I.push(a, a + 1, a + 4, a, a + 4, a + 3); } cast.add(P, P.length / 3, I, I.length); }
@@ -224,5 +222,13 @@ export async function buildHall(shadows: SunShadows, breathe: () => Promise<void
   const at = (x: number, z: number, y = 0) => new Vector3(CX + x, y, CZ + z);
   for (const [x, z] of [[1.9, 3.2], [-3.3, 1.6], [3.4, -1.4], [-2.2, -3.6], [HOLE.x + 1.6, HOLE.z + 1.2]] as const) drips.push(at(x, z, WALL_H + DOME_H * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / DOME_R ** 2)) - 0.1));
   const casters = shadows.scene.children.filter((o) => !was.has(o)) as Mesh[];
-  return { group, casters, props, collider: new HallCollider(blocks, (x, y, z) => torn(x, y, z) < 0.05), lamps: kit.lamps, steam, drips, gate, exit: at(APOTHEM - 0.9, 0), door: at(0, APOTHEM - 1.5), triangles: b.triangleCount + ground.triangleCount };
+  const sheet = waterSheet(floorAt, 6.9, 6.9); sheet.visible = false; group.add(sheet);
+  const walls = (x: number, z: number) => { let d = 9; for (let k = 0; k < 8; k++) { const [a, c] = bayDir(k); d = Math.min(d, APOTHEM - (x * a + z * c)); } return d; }, east = -Math.PI / 2;
+  return {
+    id: 'hall', group, casters, props, lamps: kit.lamps, steam, drips, gate: gate.open, exit: at(APOTHEM - 0.9, 0), door: at(0, APOTHEM - 1.5), facing: Math.PI, triangles: b.triangleCount + ground.triangleCount, mood: BATH_MOOD, exposure: 1.25, min: new Vector3(CX - 12, -2, CZ - 12), max: new Vector3(CX + 12, 10, CZ + 12),
+    collider: new RoomCollider({ walls, floor: floorAt, roof: (x, z) => WALL_H + DOME_H * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / DOME_R ** 2)), blocks, lit: (x, y, z) => torn(x, y, z) < 0.05, door: { x: 0, z: APOTHEM, out: [0, 1], stair: true }, pits: [{ x: 0, z: 0, covered: true }] }),
+    mosaic: [0, 0, 0], water: { level: WATER, high: WATER, low: WATER, surface: sheet }, opens: 'won', haunts: [{ kind: 'tileback', at: at(0, 0), yaw: Math.PI * 0.12 }], fixtures: [],
+    nooks: [{ at: spot(1, 0.05, 0.565, -0.55), yaw: 0 }, { at: local(4.0, 3.2, 0.04), yaw: 1 }, { at: spot(5, 1.0, 0.04, 0.35), yaw: east }, { at: spot(3, 0.2, 0.05, 0.1), yaw: 2, big: true }, { at: spot(6, 1.9, 0.04, 0.6), yaw: 0.4, big: true }],
+    call: { open() {}, sound() {}, noise() {}, say() {}, level() {} }, dispose: [() => { for (const m of casters) { shadows.scene.remove(m); m.geometry.dispose(); } group.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); }],
+  };
 }

@@ -1,6 +1,6 @@
 import { Vector3 } from 'three';
 import type { SunShadows } from '../../render/shadows';
-import { Puppet, readSculpt, sculptMaterial, sheets, type Skinning } from '../sculpted';
+import { Puppet, readSculpt, sculptMaterial, sheets, TILEBACK, type Skinning } from '../sculpted';
 import colourS from './tileback-colour-small.jpg';
 import colour from './tileback-colour.jpg';
 import gloss from './tileback-gloss.jpg';
@@ -27,5 +27,5 @@ export interface Beast { puppet: Puppet; state: Skinning; triangles: number }
 export async function loadTileback(shadows: SunShadows, anisotropy: number, small = false): Promise<Beast> {
   const [packed, t] = await Promise.all([import('./shape').then((m) => m.shape()), small ? sheets(colourS, reliefS, gloss, anisotropy) : sheets(colour, relief, gloss, anisotropy)]).catch(() => { throw new Error('The bathhouse did not load. Check the connection, then try the stair again.'); });
   const s = readSculpt(packed), state: Skinning = { uHurt: { value: 0 }, uDead: { value: 0 }, uWarm: { value: 0 } };
-  return { puppet: new Puppet(s, sculptMaterial(t, true, state), shadows, s.bones.map((n) => { const j = JOINT[n]; if (!j) throw new Error('No joint for ' + n); return j; })), state, triangles: s.triangles };
+  return { puppet: new Puppet(s, sculptMaterial(t, TILEBACK, state), shadows, s.bones.map((n) => { const j = JOINT[n]; if (!j) throw new Error('No joint for ' + n); return j; })), state, triangles: s.triangles };
 }

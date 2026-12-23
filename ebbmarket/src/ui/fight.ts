@@ -8,7 +8,10 @@ export class FightHud {
   /** Coral, and a shake of four pixels. */
   hurt() { this.flash = 1; this.quiet = 0; }
   begin(name: string) { this.name.textContent = name; this.foe.classList.add('on'); this.quiet = 0; }
-  end() { this.foe.classList.remove('on'); }
+  /** Whose name to show, or nobody's. */
+  fighting(name: string | null) { if (name === this.whom) return; this.whom = name; if (name) { this.lag.dataset.v = '1'; this.begin(name); } else this.end(); }
+  private whom: string | null = null;
+  end() { this.whom = null; this.foe.classList.remove('on'); }
   on(yes: boolean) { document.body.classList.toggle('hall', yes); if (!yes) { this.end(); this.life.classList.remove('on'); } }
 
   update(dt: number, health: number, foe: number, fighting: boolean, over: Vector3, cam: PerspectiveCamera) {

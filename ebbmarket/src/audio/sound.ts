@@ -14,9 +14,10 @@ interface Live { src: AudioBufferSourceNode; out: GainNode; cut: BiquadFilterNod
 const MAX_VOICES = 26;
 /** Loudness of each kind of noise at arm's length. */
 const LEVEL: Record<string, number> = { cobble: 0.95, flags: 0.88, dirt: 0.80, wet: 0.90, broom: 0.20, tap: 0.34, clink: 0.13, dice: 0.22, splash: 0.26, flap: 0.26, cloth: 0.12, creak: 0.16, call: 0.55, laugh: 0.36, gull: 0.55, bell: 0.46, buoy: 0.26,
-  whoosh: 0.50, whooshLow: 0.62, swish: 0.42, flesh: 0.95, fleshDeep: 1.15, slab: 0.90, chips: 0.42, slam: 1.35, snarl: 0.62, roar: 0.95, yelp: 0.62, reel: 0.66, fall: 0.85, grind: 0.55, burst: 1.05, sweepLow: 0.60, thrown: 0.62, hurt: 0.70, effort: 0.30, drip: 0.30, gate: 0.75, toll: 0.42, draw: 0.34 };
+  whoosh: 0.50, whooshLow: 0.62, swish: 0.42, flesh: 0.95, fleshDeep: 1.15, slab: 0.90, chips: 0.42, slam: 1.35, snarl: 0.62, roar: 0.95, yelp: 0.62, reel: 0.66, fall: 0.85, grind: 0.55, burst: 1.05, sweepLow: 0.60, thrown: 0.62, hurt: 0.70, effort: 0.30, drip: 0.30, gate: 0.75, toll: 0.42, draw: 0.34,
+  chime: 0.42, hiss: 0.40, tank: 0.80, chain: 0.50, keeper: 1.15, keeperLow: 0.70, pull: 1.10, snuff: 0.34, smash: 0.70, take: 0.40, drop: 0.60, valve: 0.55, brew: 0.40 };
 /** Metres at which a noise has halved. */
-const REACH: Record<string, number> = { call: 5, laugh: 3, gull: 16, bell: 60, buoy: 40, tap: 3.5, roar: 6, slam: 6, burst: 5, snarl: 4, drip: 3.2, gate: 5, toll: 12, grind: 3.5, reel: 4, yelp: 4 };
+const REACH: Record<string, number> = { call: 5, laugh: 3, gull: 16, bell: 60, buoy: 40, tap: 3.5, roar: 6, slam: 6, burst: 5, snarl: 4, drip: 3.2, gate: 5, toll: 12, grind: 3.5, reel: 4, yelp: 4, chime: 5, hiss: 3.4, tank: 7, chain: 4.5, keeper: 9, keeperLow: 7, pull: 9, valve: 4 };
 
 /** The ears. Works the same on a live device and in an offline render, which is how the check listens to it. */
 export class Mixer {

@@ -19,7 +19,7 @@ export class Input {
   constructor(private el: HTMLElement, private touch: Touch) {
     addEventListener('keydown', (e) => {
       if (e.ctrlKey || e.metaKey || e.target instanceof HTMLInputElement) return;
-      if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
+      if (['Space', 'Tab', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) e.preventDefault();
       if (!e.repeat) { if (e.code === 'KeyC') this.walking = !this.walking; this.onPress(e.code); }
       this.keys.add(e.code); this.onAny();
     });
@@ -46,7 +46,7 @@ export class Input {
       if (mx || my) { x = mx; y = -my; this.walk = Math.hypot(mx, my) < 0.55; this.onAny(); }
       this.lookX += Math.sign(lx) * lx * lx * dt * 3.0 * this.sensitivity; this.lookY += Math.sign(ly) * ly * ly * dt * 2.1 * this.sensitivity;
       this.sprint ||= !!pad.buttons[10]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.4;
-      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'Heavy'], [12, 'KeyQ'], [9, 'KeyP'], [8, 'KeyM'], [4, 'BracketLeft'], [5, 'BracketRight']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
+      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'Heavy'], [12, 'KeyQ'], [13, 'PadDown'], [9, 'KeyP'], [8, 'KeyM'], [4, 'BracketLeft'], [5, 'BracketRight']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
     }
     const t = this.touch, [tx, ty] = t.look();
     if (t.x || t.y) { x = t.x; y = t.y; this.walk = Math.hypot(x, y) < 0.55 && !t.sprint; }

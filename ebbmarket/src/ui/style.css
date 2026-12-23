@@ -131,3 +131,44 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 
 /* Up in the street neither belongs, not even while fading. */
 body:not(.hall) #foe, body:not(.hall) #life { visibility: hidden; transition: none; }
+
+/* The run: where to, how long, and what is in the pack. Thin print, no boxes. */
+#goal-box, #tide, #haul { position: fixed; opacity: 0; transition: opacity 0.25s, transform 0.25s; pointer-events: none; text-shadow: 0 1px 5px rgb(8 14 15 / 0.85); }
+body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibility: hidden; }
+#goal-box { left: 32px; top: 24px; display: grid; gap: 3px; }
+#goal { font: 800 calc(21px * var(--text))/1 'Big Shoulders Display', sans-serif; }
+#goal-far { font-size: calc(15px * var(--text)); color: var(--brass); font-weight: 700; }
+#tide { left: 50%; top: 22px; transform: translateX(-50%); display: grid; justify-items: center; gap: 6px; width: 168px; }
+#tide-time { font: 800 calc(20px * var(--text))/1 'Big Shoulders Display', sans-serif; font-variant-numeric: tabular-nums; }
+#tide-line { position: relative; display: block; width: 100%; height: 1px; background: rgb(241 232 216 / 0.4); }
+#tide-mark { position: absolute; left: 0; top: 0; width: 100%; height: 0; transition: transform 0.6s; }
+#tide-mark::before { content: ''; position: absolute; left: -1.5px; top: -5px; width: 3px; height: 11px; background: var(--brass); }
+#tide.late #tide-time { color: var(--coral); }
+#tide.late #tide-mark::before { background: var(--coral); }
+.run #goal-box, .run #tide { opacity: 0.95; }
+.run #shot { top: 84px; }
+#haul { right: 32px; top: 50%; transform: translate(14px, -50%); width: min(330px, 80vw); }
+#haul.on { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
+#haul p { margin: 0 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--brass); display: flex; justify-content: space-between; align-items: baseline; }
+#haul b { font: 800 calc(24px * var(--text))/1 'Big Shoulders Display', sans-serif; }
+#haul ul { list-style: none; margin: 0; padding: 0; max-height: 52vh; overflow-y: auto; scrollbar-width: none; }
+#haul li { display: grid; grid-template-columns: 1fr auto auto; gap: 14px; align-items: center; min-height: 44px; }
+#haul li small { font-size: 1em; opacity: 0.8; font-variant-numeric: tabular-nums; }
+#haul li button { min-height: 44px; padding: 0 2px 0 8px; color: var(--brass); font-weight: 700; }
+#haul li.broken span { color: var(--coral); }
+#t-haul { display: none; }
+.sheet #goal-box, .sheet #tide, .aside #goal-box, .aside #tide, .bare #goal-box, .bare #tide, .bare #haul, .bare #t-haul { opacity: 0; }
+.hauling #cargo { opacity: 0; }
+.touch.run #t-haul { display: block; position: fixed; top: calc(var(--t) - 8px); right: calc(var(--r) + 124px); height: 44px; padding: 0 8px; font-weight: 700; touch-action: none; z-index: 1; white-space: nowrap; }
+.touch.run.sheet #t-haul { display: none; }
+.touch #goal-box { left: var(--l); top: calc(var(--t) + 40px); }
+.touch #goal { font-size: calc(17px * var(--text)); }
+.touch #goal-far { font-size: calc(14px * var(--text)); }
+.touch #tide { top: calc(var(--t) + 40px); width: 96px; gap: 5px; }
+.touch.run #shot { top: calc(var(--t) + 92px); }
+.touch.run #cargo { top: calc(var(--t) + 40px); }
+.touch #haul { right: var(--r); top: calc(var(--t) + 86px); transform: translateX(14px); touch-action: pan-y; }
+.touch #haul.on { transform: none; }
+.touch.hauling #t-hit, .touch.hauling #t-heavy, .touch.hauling #t-swap, .touch.hauling #t-dodge { opacity: 0.25; }
+.touch.run.hall #hint { top: calc(var(--t) + 128px); }
+@media (min-width: 700px) { .touch #goal-box { left: calc(var(--l) + 180px); top: var(--t); } .touch #tide { top: calc(var(--t) + 2px); width: 140px; } }

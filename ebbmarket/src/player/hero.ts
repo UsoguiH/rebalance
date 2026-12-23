@@ -27,6 +27,8 @@ export class Hero {
   cargo = 0.35;
   load = 0.35;
   dodging: Dodge | null = null;
+  /** How far she is wading, 0 to 1: water at her thighs takes half her pace. */
+  wade = 0;
   triangles = 0;
   supplied: SuppliedHero | null = null;
   view: Vector3 | null = null;
@@ -130,7 +132,7 @@ export class Hero {
       F.cancel();
       const dir = want > 0.1 ? new Vector3(o.x / want, 0, o.z / want) : new Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       // Weight costs time and distance.
-      this.dodging = { t: 0, dur: 0.45 * (1 + 0.35 * smooth(0.3, 1, heavy)), dir, reach: mix(2.5, 1.7, heavy) };
+      this.dodging = { t: 0, dur: 0.45 * (1 + 0.35 * smooth(0.3, 1, heavy)), dir, reach: mix(2.5, 1.7, heavy) * (1 - 0.28 * this.wade) };
       this.motion.dodge(this.drive(0));
     }
     const was = this.pos.clone(), led = F.step(dt, o, this);
@@ -154,7 +156,7 @@ export class Hero {
       const rate = want > 0.05 || watch ? clamp(off * 7.5, -most, most) : 0;
       this.yawRate += (rate - this.yawRate) * ease(11, dt);
       this.yaw += this.yawRate * dt;
-      const goal = o.pace * want * (1 - 0.20 * heavy * smooth(2, 5, o.pace)) * mix(0.10, 1, Math.pow(Math.max(0, Math.cos(off * 0.62)), 2.2));
+      const goal = o.pace * (1 - 0.48 * this.wade) * want * (1 - 0.20 * heavy * smooth(2, 5, o.pace)) * mix(0.10, 1, Math.pow(Math.max(0, Math.cos(off * 0.62)), 2.2));
       const cap = goal > this.speed ? mix(8.5, 5.5, heavy) * mix(1, 0.6, clamp(this.speed / 5)) : mix(11, 8, heavy);
       const wish = clamp((goal - this.speed) * 6.5, -cap, cap);
       // Force builds over about a tenth of a second; the lean reads the wish and so comes first.

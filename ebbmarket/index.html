@@ -13,6 +13,9 @@
 <div id="hint"></div>
 <div id="life" role="img" aria-label="Oda's health"><canvas id="rope" width="208" height="34"></canvas></div>
 <div id="foe"><span id="foe-name"></span><i id="foe-line"><i id="foe-lag"></i><i id="foe-bar"></i></i></div>
+<div id="goal-box"><span id="goal"></span><small id="goal-far"></small></div>
+<div id="tide" role="timer" aria-label="Time until high water"><span id="tide-time">14:00</span><i id="tide-line"><i id="tide-mark"></i></i></div>
+<div id="haul" inert aria-label="Pack"><p><b>Pack</b> <span id="haul-sum"></span></p><ul id="haul-list"></ul></div>
 <div id="cargo"><p><span id="kilos">0</span> <small>kg of 38</small></p><span id="burden">Light</span></div>
 <form id="settings" inert aria-label="Settings"><h2>Settings</h2>
 <label>Sound<input id="set-sound" type="range" min="0" max="1" step="0.05" /><output></output></label>
@@ -43,6 +46,7 @@
 </div>
 <button type="button" id="t-face" data-code="KeyF" aria-pressed="false">Look at Oda</button>
 <button type="button" id="t-map" data-code="KeyM">Map</button>
+<button type="button" id="t-haul" data-code="Tab" aria-expanded="false" aria-controls="haul">Pack</button>
 <button type="button" id="t-menu" data-code="KeyP">Settings</button>
 <button type="button" id="use" data-code="KeyE" hidden></button>
 <div id="stats"></div>

@@ -4,6 +4,7 @@ import { Track, type Key } from '../../combat/keys';
 import { clamp, ease, mix, smooth, wrap } from '../../player/motion';
 import type { Terrain } from '../../world/collide';
 import { Body, CLAW, FC, MAUL, SLAB, STAND, type Fc, type FoePose } from './body';
+import type { Blow, Foe, FoeEvents } from '../foe';
 import type { Beast } from './model';
 
 export type Mood = 'hidden' | 'rising' | 'stalk' | 'act' | 'reel' | 'dead';
@@ -58,33 +59,36 @@ const FALL = new Track(FC, G, [
   [1.26, { sp: 0.56, hp: 0.86, hy: -0.545, hz: 0.22, np: 0.42, nr: 0.30, jw: 0.3, lx: 0.70, ly: 1.36, lz: 0.06, lc: 0.1, rx: -0.72, ry: 1.18, rz: 0.10, pw: -1.3, pp: 0.62, fb: 0.46, fn: -1.1 }],
   [2.20, { sp: 0.56, hp: 0.88, hy: -0.555, hz: 0.22, np: 0.44, nr: 0.34, jw: 0.22, lx: 0.70, ly: 1.36, lz: 0.05, lc: 0.25, rx: -0.72, ry: 1.18, rz: 0.09, pw: -1.3, pp: 0.62, fb: 0.46, fn: -1.2 }] ]);
 
-export interface Blow { damage: number; poise: number; heavy: boolean; side: number; down: boolean; from: Vector3; point: Vector3 }
-export interface FoeEvents {
-  sound(kind: string, p: Vector3, force: number): void; step(p: Vector3, force: number): void; burst(p: Vector3, k: number): void; shake(k: number): void; chips(p: Vector3, n: number): void; woke(): void; died(): void;
-  /** Its strike has reached her. */
-  reach(damage: number, heavy: boolean, from: Vector3): void;
-}
 export const FOE_HEALTH = 260, NAME = 'Tileback';
 
 /** One Tileback: what it knows, what it wants, and when it opens itself up. */
-export class Tileback {
+export class Tileback implements Foe {
   static readonly ACTS = { CLAW: CLAW_CUT, SWEEP, SLAM };
-  readonly body: Body; mood: Mood = 'hidden'; health = FOE_HEALTH; t = 0; act: Act | null = null; readonly radius = 0.52;
+  readonly body: Body; mood: Mood = 'hidden'; health: number; t = 0; act: Act | null = null; readonly radius = 0.52;
   struckHer = false; cracks = 0; acts = 0;
   private track: Track<Fc> = RISE; private poise = 0; /** Seconds during which it will not be staggered again. */ private firm = 0; private sore = 0; private wait = 1; private orbit = 1; private rng = new Rng(8); private tempo = 1; private hide: Partial<FoePose>; private rise = 0; private hurt = 0; private slammed = false; private stir = 2; private drift = new Vector3(); private roared = false; private combo = 0; private glow = 0;
-  constructor(readonly beast: Beast, private ground: Terrain & { covered?: boolean }, private on: FoeEvents) {
+  /** The Setter is an old one: harder, quicker, and it does not stop at one blow. */
+  constructor(readonly beast: Beast, private ground: Terrain & { covered?: boolean }, private on: FoeEvents, readonly name = NAME, readonly full = FOE_HEALTH, private fierce = false) {
+    this.health = full;
     this.body = new Body(beast.puppet, (x, z) => ground.height(x, z)); this.hide = HIDE;
     this.body.onStep = (p, f) => { on.step(p, f); on.shake(0.10 + 0.06 * f); this.body.rattle(0.25 * f); };
   }
   get pos() { return this.body.pos; }
   get alive() { return this.mood !== 'dead'; }
   get up() { return this.mood !== 'hidden' && this.mood !== 'dead'; }
+  get hunting() { return this.up; }
+  aim(her: Vector3) { return this.up || (this.mood === 'hidden' && this.pos.distanceTo(her) < 2.6) ? this.pos : null; }
+  crown(out: Vector3) { this.body.world('Head', undefined, out); out.y = Math.max(out.y + 0.5, 1.9); return out; }
+  shades(set: Parameters<Foe['shades']>[0]) { const [L, R] = this.body.feet, r = this.alive ? 0.26 : 0.01, C = this.body.P.Hips!.clone().applyMatrix4(this.body.root); set(0, L.pos.x, L.pos.y, L.pos.z, r); set(1, R.pos.x, R.pos.y, R.pos.z, r); set(2, C.x, Math.min(C.y, 0.35), C.z, this.mood === 'hidden' ? 0.01 : 0.85); }
+  jolt(x: number, z: number) { const e = this.beast.puppet; for (const o of [e.mesh, e.cast]) { o.matrix.elements[12]! = this.pos.x + x; o.matrix.elements[14]! = this.pos.z + z; o.matrixWorld.copy(o.matrix); } }
+  get shown() { return [this.beast.puppet.mesh]; }
+  get casts() { return [this.beast.puppet.cast]; }
   /** What a weapon can meet: middle, radius. */
   targets(): [Vector3, number][] { const b = this.body; return [[b.world('Chest'), 0.46], [b.world('Head'), 0.26], [b.world('Hips'), 0.36], [b.world('Shell', SLAB), 0.42]]; }
 
   /** Folded up in the hollow under the hall's middle stone, slab outward. */
   lie(x: number, z: number, yaw: number) {
-    const b = this.body; this.mood = 'hidden'; this.health = FOE_HEALTH; this.t = this.poise = this.hurt = this.cracks = this.firm = this.sore = 0; this.act = null; this.roared = false; this.glow = 0;
+    const b = this.body; this.mood = 'hidden'; this.health = this.full; this.t = this.poise = this.hurt = this.cracks = this.firm = this.sore = 0; this.act = null; this.roared = false; this.glow = 0;
     if ('covered' in this.ground) this.ground.covered = true;
     b.pos.set(x, 0, z); b.yaw = yaw; b.afloat = true; b.sink = -1; b.look = 0; b.lookY = 0; b.breath = 0; b.set(this.hide); b.vel.set(0, 0, 0); b.update(0);
     // Slide the whole body until the slab sits where the stone should be.
@@ -139,7 +143,7 @@ export class Tileback {
       if (t > RISE.end - 0.2) { this.mood = 'stalk'; this.wait = 0.35; }
     } else if (this.mood === 'stalk') {
       Object.assign(b.want, G); b.snap = 4.5; this.wait -= dt; turn = clamp(off * 4, -3.0, 3.0);
-      const low = this.health < FOE_HEALTH * 0.5; this.tempo = low ? 1.16 : 1;
+      const low = this.health < this.full * (this.fierce ? 0.8 : 0.5); this.tempo = (low ? 1.16 : 1) * (this.fierce ? 1.06 : 1);
       if (this.rng.chance(dt * 0.35)) this.orbit = -this.orbit;
       // Close in when it has made up its mind, otherwise prowl round just out of reach.
       const near = this.wait < 0.25 ? 1.5 : 2.7, go = clamp((d - near) * 1.5, -0.9, this.wait < 0.25 ? 2.1 : 1.3), side = this.orbit * 0.62 * smooth(4.5, 2.8, d) * (this.wait < 0.25 ? 0.2 : 1);
@@ -160,7 +164,7 @@ export class Tileback {
         if (Math.min(h, h2) < reach && at.y < her.y + 2.0 && Math.abs(off) < 1.5) { this.struckHer = true; this.on.reach(a.damage, a.heavy, b.pos); }
       }
       if (a.heavy && t >= a.to - 0.015 && !this.slammed) { this.slammed = true; const at = this.limb(a); at.y = Math.max(0, this.ground.height(at.x, at.z)); this.on.sound('slam', at, 1); this.on.burst(at, 2); this.on.chips(at, 18); this.on.shake(0.85); b.rattle(1.5); b.push.drop.v -= 1.0; }
-      if (t >= a.end) { this.act = null; this.mood = 'stalk'; this.wait = this.combo > 0 ? 0.02 : this.rng.f(0.45, 1.25) * (this.health < FOE_HEALTH * 0.5 ? 0.7 : 1); }
+      if (t >= a.end) { this.act = null; this.mood = 'stalk'; this.wait = this.combo > 0 ? 0.02 : this.rng.f(0.45, 1.25) * (this.health < this.full * 0.5 ? 0.7 : 1) * (this.fierce ? 0.75 : 1); }
     } else if (this.mood === 'reel') {
       REEL.at(Math.min(this.t, REEL.end), b.want); b.snap = 5; turn = clamp(off, -0.6, 0.6); if (this.t > REEL.end) { this.mood = 'stalk'; this.wait = 0.15; this.firm = 7; }
     } else {

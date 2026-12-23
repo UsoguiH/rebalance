@@ -33,6 +33,10 @@ export const U = {
   uAmb: { value: new Vector2(0.09, 1.45) },
   /** The bath hall: middle (x, z), water level, high-tide mark. */
   uRoom: { value: new Vector4(0, 0, -99, 0) },
+  /** Which mosaic lies on the floor: 0 rings, 1 a field with a border (half width, half length), 2 bare flags, 3 a band between two radii. */
+  uFloor: { value: new Vector4(0, 0, 0, 0) },
+  /** Lamps that have gone out: where, and how dark. */
+  uOut: { value: Array.from({ length: 8 }, () => new Vector4(0, -99, 0, 0)) },
   uRim: { value: 1 },
   /** One row per person: bones, dyes, lag. */
   uPose: { value: null as Texture | null },
@@ -132,6 +136,11 @@ int ringCol(float r, float a){
   if(r<1.28) return 1; if(r<1.34) return 4; if(r<1.64){ float w=sin(a*18.+(r-1.49)*15.); return w>.2?1:w>-.15?3:0; }
   if(r<1.70) return 1; if(r<1.79) return 2; if(r<1.86) return 0; if(r<1.95) return 1;
   float q=r/.31, k=floor(q), n=floor(6.28318*(k+.5)*.31/.36), u=a/6.28318*n+.5*mod(k,2.); vec2 f=vec2(fract(u)-.5,fract(q)); float d=length(vec2(f.x*1.12,f.y)); return d>.94?0:d>.72?1:d>.50?3:d>.36?0:(mod(k+floor(u),3.)<.5?2:3);
+}
+// A field of scallops inside a border of running wave. p from the middle, d to the edge, s along it.
+int fieldCol(vec2 p, float d, float s){
+  if(d<.06) return 1; if(d<.12) return 2; if(d<.18) return 0; if(d<.48){ float w=sin(s*9.+(d-.33)*15.); return w>.2?1:w>-.15?3:0; } if(d<.54) return 1; if(d<.60) return 4;
+  float q=p.y/.31, k=floor(q), u=p.x/.36+.5*mod(k,2.); vec2 f=vec2(fract(u)-.5,fract(q)); float e=length(vec2(f.x*1.12,f.y)); return e>.94?0:e>.72?1:e>.50?3:e>.36?0:(mod(k+floor(u),3.)<.5?2:3);
 }`;
 
 const FRAG_PARS = /* glsl */ `
@@ -151,10 +160,10 @@ uniform float uFade;
 #else
 #define SP vWp
 #endif
-uniform vec4 uNear[6]; uniform float uRim; uniform vec2 uAmb;
+uniform vec4 uNear[6]; uniform vec4 uOut[8]; uniform float uRim; uniform vec2 uAmb;
 #ifdef BATH
 #define NEAR 6
-uniform vec4 uRoom; uniform vec3 uSunCol; float caus=0.;
+uniform vec4 uRoom, uFloor; uniform vec3 uSunCol; float caus=0.;
 float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 ${RINGS}
 #else
@@ -168,10 +177,11 @@ ${FRAG_AIR}
 
 const MOSAIC = /* glsl */ `
   vec2 fq=vWp.xz-uRoom.xy; float rad=length(fq), fa=atan(fq.y,fq.x)+3.14159265; alb=vec4(.2,.2,.2,0.); nr=vec4(.5,.5,.6,1.);
-  float WID=.0306, inner=step(rad,5.02); float rk=floor(rad/WID), cnt=max(5.,floor((rk+.5)*6.2)), off=hs(vec2(rk,5.)), uu=(fa/6.28318+off)*cnt, ci=floor(uu); vec2 mf=vec2(fract(rad/WID),fract(uu)), tid=vec2(rk,mod(ci,cnt));
-  float px=max(length(dFdx(fq)),length(dFdy(fq))), fine=1.-smoothstep(.010,.034,px), h1=hs(tid+3.), h2=hs(tid+31.7), h3=hs(tid+77.1);
+  float WID=.0306, inner, px=max(length(dFdx(fq)),length(dFdy(fq))), fine=1.-smoothstep(.010,.034,px); vec2 mf, tid; int kc;
+  if(uFloor.x<.5){ inner=step(rad,5.02); float rk=floor(rad/WID), cnt=max(5.,floor((rk+.5)*6.2)), off=hs(vec2(rk,5.)), uu=(fa/6.28318+off)*cnt, ci=floor(uu); mf=vec2(fract(rad/WID),fract(uu)); tid=vec2(rk,mod(ci,cnt)); float ta=(ci+.5)/cnt*6.28318-off*6.28318, tr=(rk+.5)*WID; kc=ringCol(mix(rad,tr,fine),mix(fa,ta,fine)); }
+  else { float rk=floor(fq.y/WID), off=hs(vec2(rk,5.)), uu=fq.x/WID+off, ci=floor(uu); mf=vec2(fract(fq.y/WID),fract(uu)); tid=vec2(rk,ci); vec2 c=mix(fq,vec2(ci+.5-off,rk+.5)*WID,fine); float cr=length(c); vec2 e=uFloor.yz-abs(c); bool rd=uFloor.x>2.5; float d=rd?min(cr-uFloor.y,uFloor.z-cr):min(e.x,e.y); inner=uFloor.x>1.5&&!rd?0.:step(0.,d); kc=fieldCol(c,d,rd?atan(c.y,c.x)*cr:e.x<e.y?c.y:c.x); rad=3.; }
+  float h1=hs(tid+3.), h2=hs(tid+31.7), h3=hs(tid+77.1);
   float e=min(min(mf.x,1.-mf.x),min(mf.y,1.-mf.y))*WID; float seamT=(1.-smoothstep(.0009,.0026,e+(h2-.5)*.0008));
-  float ta=(ci+.5)/cnt*6.28318-off*6.28318, tr=(rk+.5)*WID; int kc=ringCol(mix(rad,tr,fine),mix(fa,ta,fine));
   vec3 st=stoneOf(kc)*mix(1.,.66+.68*h1,fine); if(h3>.93) st=mix(st,vec3(.30,.27,.20),.6*fine);
   vec4 bedA=texture(uAlb,vec3(vUvM/2.4,7.)), bedN=texture(uNrm,vec3(vUvM/2.4,7.));
   float lost=smoothstep(.60,.66,m2.r*.62+m1.g*.30+.16*(h2-.5)*fine+.10*smoothstep(1.7,4.6,rad)-.06*smoothstep(1.7,.4,rad)), crackF=smoothstep(.014,.004,abs(texture(uMacro,fq*.07+.2).r-.5))*step(.5,texture(uMacro,fq*.05).g);
@@ -356,7 +366,7 @@ reflectedLight.directDiffuse*=mix(.55,1.,nr.a)*mix(.8,1.,vTint.a);
   float back=max(0.,-dot(gN,uSunDir)); 
   reflectedLight.directDiffuse+=diffuseColor.rgb*vec3(1.,.80,.56)*uSunColC*back*sunVis*CLOTH*(.55+.45*nr.a);
 #endif
-totalEmissiveRadiance+=vMix.y*vMix.y*vTint.rgb*vec3(8.,4.1,1.55)*(.65+.7*m2.g);
+{ float lit=vMix.y*vMix.y; if(lit>.001) for(int i=0;i<8;i++){ vec3 q=vWp-uOut[i].xyz; lit*=1.-uOut[i].w*step(dot(q,q),.36); } totalEmissiveRadiance+=lit*vTint.rgb*vec3(8.,4.1,1.55)*(.65+.7*m2.g); }
 `;
 
 export type WorldVariant = 'bath' | 'bathfloor' | 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth' | 'crowd';
