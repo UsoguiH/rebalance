@@ -1,4 +1,5 @@
 import { Vector3, type PerspectiveCamera } from 'three';
+import type { Foe } from '../enemies/foe';
 
 const W = 208, H = 34;
 /** Health as a rope coming undone, and a name with a thin line over whatever she is fighting. Printed on the picture. */
@@ -11,8 +12,17 @@ export class FightHud {
   /** Whose name to show, or nobody's. */
   fighting(name: string | null) { if (name === this.whom) return; this.whom = name; if (name) { this.lag.dataset.v = '1'; this.begin(name); } else this.end(); }
   private whom: string | null = null;
+  private marks = Array.from({ length: 3 }, () => { const e = document.createElement('i'), k = document.createElement('b'); e.className = 'other'; e.append(k); document.body.append(e); return { e, k, was: '' }; });
+  /** The others: a short line over each, or, for one behind her, a stroke at the edge of the glass that reddens before it strikes. */
+  rest(foes: Foe[], main: Foe | null, cam: PerspectiveCamera) {
+    let n = 0; const v = this.v; for (const f of foes) {
+      if (f === main && !f.striking) continue; if (!f.hunting || n > 2) continue; f.crown(v); const c = v.clone().applyMatrix4(cam.matrixWorldInverse); v.project(cam); const out = c.z > -0.1 || Math.abs(v.x) > 0.98; if (f === main && !out) continue; const m = this.marks[n++]!;
+      const cls = `other on${out ? ' edge' : ''}${f.striking ? ' hot' : ''}`; if (m.was !== cls) { m.was = cls; m.e.className = cls; } const right = c.x > 0;
+      m.e.style.transform = out ? `translate(${right ? innerWidth - 9 : 5}px, ${(innerHeight * 0.44).toFixed(0)}px)` : `translate(${((v.x * 0.5 + 0.5) * innerWidth - 22).toFixed(1)}px, ${Math.max(70, (0.5 - v.y * 0.5) * innerHeight).toFixed(1)}px)`; m.k.style.transform = out ? '' : `scaleX(${(f.health / f.full).toFixed(3)})`;
+    } for (; n < 3; n++) { const m = this.marks[n]!; if (m.was) { m.was = ''; m.e.className = 'other'; } }
+  }
   end() { this.whom = null; this.foe.classList.remove('on'); }
-  on(yes: boolean) { document.body.classList.toggle('hall', yes); if (!yes) { this.end(); this.life.classList.remove('on'); } }
+  on(yes: boolean) { document.body.classList.toggle('hall', yes); if (!yes) { this.end(); for (const m of this.marks) { m.was = ''; m.e.className = 'other'; } this.life.classList.remove('on'); } }
 
   update(dt: number, health: number, foe: number, fighting: boolean, over: Vector3, cam: PerspectiveCamera) {
     this.T += dt; this.shown += (health - this.shown) * (1 - Math.exp(-dt * 9)); this.flash = Math.max(0, this.flash - dt * 2.4); if (Math.abs(health - this.was) > 0.001 || fighting) this.quiet = 0; this.was = health; this.quiet += dt;

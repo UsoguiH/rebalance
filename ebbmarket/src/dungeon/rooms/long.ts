@@ -27,6 +27,7 @@ export async function buildLong(seed: number, shadows: SunShadows, breathe: () =
     for (const z of [-4.75, -2.7, 1.9, 4.2]) { kit.at({ x: s * 2.42, z, y: 0.03 }, () => column(b, r, r.chance(0.25), roofY(2.42) - 0.35, s === side ? OCHRE : CORAL)); S.block(s * 2.42, z, 0.44, 6); }
     bench(-6.6, yaw, s); S.block(s * (HX - 0.36), -6.6, 0.36, 0.6); S.block(s * (HX - 0.36), -7.2, 0.36, 0.6); S.block(s * (HX - 0.36), -6.0, 0.36, 0.6);
   }
+  S.hatch(-side * HX, 0.75, side * Math.PI / 2);
   // The pool: tiled sides, a mosaic lip, brass rungs, and a stone plank from side to side.
   for (const s of [-1, 1]) { b.mat(L.plaster, TEAL, { l2: GLAZE }).box(0.05, 1.2, Z1 - Z0, { x: s * PX, y: -0.56, z: (Z0 + Z1) / 2 }); b.mat(L.plaster, CORAL, { l2: GLAZE }).box(0.056, 0.105, Z1 - Z0, { x: s * (PX - 0.003), y: -0.03, z: (Z0 + Z1) / 2 }); b.mat(L.stone, STONE).box(0.24, 0.09, Z1 - Z0 + 0.4, { x: s * (PX + 0.10), y: 0.055, z: (Z0 + Z1) / 2, bevel: 0.025, grain: 'z' }); }
   for (const [z, q] of [[Z0, -1], [Z1, 1]] as const) { b.mat(L.plaster, TEAL, { l2: GLAZE }).box(PX * 2, 1.2, 0.05, { y: -0.56, z }); b.mat(L.stone, STONE).box(PX * 2 + 0.4, 0.09, 0.24, { y: 0.055, z: z + q * 0.10, bevel: 0.025, grain: 'x' }); }

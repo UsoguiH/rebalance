@@ -31,7 +31,9 @@ export class RoomCollider implements Terrain {
   /** For the creature that lies under the slab. */
   get covered() { return this.plan.pits?.[0]?.covered ?? false; }
   set covered(on: boolean) { const p = this.plan.pits?.[0]; if (p) p.covered = on; }
-  height = (x: number, z: number): number => { const a = x - CX, b = z - CZ, p = this.plan; for (const q of p.pits ?? []) if (q.covered && Math.hypot(a - q.x, b - q.z) < 0.49) return 0.03; return p.deck?.(a, b) ?? p.floor(a, b); };
+  /** The haul board, while it is down. */
+  board: { x: number; z: number; r: number; y: number } | null = null;
+  height = (x: number, z: number): number => { const B = this.board; if (B && Math.hypot(x - B.x, z - B.z) < B.r) return B.y; const a = x - CX, b = z - CZ, p = this.plan; for (const q of p.pits ?? []) if (q.covered && Math.hypot(a - q.x, b - q.z) < 0.49) return 0.03; return p.deck?.(a, b) ?? p.floor(a, b); };
   /** Depth to the floor itself, whatever bridges it. */
   bed(x: number, z: number) { return this.plan.floor(x - CX, z - CZ); }
   /** For things that swim: walls and columns only. */
@@ -69,8 +71,8 @@ export class RoomCollider implements Terrain {
 
 /** Somewhere a find can lie: on a shelf, in a corner, under the water. */
 export interface Nook { at: Vector3; yaw: number; /** Big things need room. */ big?: boolean }
-export type FoeKind = 'tileback' | 'setter' | 'chimer' | 'keeper';
-export interface Haunt { kind: FoeKind; at: Vector3; yaw: number }
+export type FoeKind = 'tileback' | 'setter' | 'chipling' | 'slinger' | 'chimer' | 'keeper';
+export interface Haunt { kind: FoeKind; at: Vector3; yaw: number; /** Under a loose slab in the floor. */ pit?: boolean }
 /** Something she can put a hand to. */
 export interface Fixture { at: Vector3; reach: number; /** null while there is nothing to do here */ offer: () => string | null; use: () => void }
 
@@ -84,6 +86,8 @@ export interface Room {
   door: Vector3; facing: number; exit: Vector3;
   /** Raises the gate: 0 shut, 1 open. */
   gate: (k: number) => void;
+  /** The round iron door in the wall, for the way across: where she stands before it, which way she faces when she climbs out, and what swings it. */
+  hatch?: { at: Vector3; facing: number; set: (k: number) => void };
   /** Which mosaic lies on the floor, and its half width and half length. */
   mosaic: [number, number, number];
   water: { level: number; high: number; low: number; surface: Mesh | null };

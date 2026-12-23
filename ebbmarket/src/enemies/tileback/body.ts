@@ -57,7 +57,7 @@ export class Body {
   private fistOff = new Vector3().subVectors(FIST, J.HandR!);
   private fist = restInv(PIPE_DIR, new Vector3(0, -0.598, 0.802)); private inv = new Matrix4(); private T = 0; private hipWas = new Vector3(NaN, 0, 0); private hipVel = new Vector3(); private drop = 0; private weight = 0;
 
-  constructor(private puppet: Puppet, private ground: (x: number, z: number) => number) {
+  constructor(private puppet: Puppet, private ground: (x: number, z: number) => number, readonly scale = SCALE, private grow: Record<string, number> = {}) {
     for (const n of puppet.bones) { this.P[n.name] = new Vector3(); this.Q[n.name] = new Quaternion(); }
     const leg = (): Leg => ({ pos: new Vector3(), yaw: 0, pitch: 0, down: true, u: 0, dur: 0.3, from: new Vector3(), to: new Vector3(), fy: 0, ty: 0, lift: 0.1, age: 1 }); this.feet = [leg(), leg()];
     puppet.mesh.bindMode = puppet.cast.bindMode = 'detached';
@@ -69,7 +69,7 @@ export class Body {
     p.x.v += lx * 1.5 * k; p.z.v += lz * 1.5 * k; p.p.v += (down ? 3.0 : lz * 4.2) * k; p.r.v += (-lx * 4.0 - side * 2.2) * k; p.w.v += side * 5.5 * k; p.hp.v += (down ? 6 : lz * 7) * k; p.hr.v += (-lx * 6 - side * 7) * k; p.sx.v += 7 * k; p.sz.v += side * 6 * k + 2 * k; p.drop.v -= (down ? 2.6 : 0.9) * k; for (const f of this.fin) f.v += 14 * k; this.jaw.v += 9 * k;
   }
   rattle(k: number) { this.push.sx.v += 5 * k; this.push.sz.v += 4 * k; }
-  private home(i: number, out: Vector3) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), h = FOOT0[i]!, x = h.x * SCALE, z = (h.z + (i ? -0.05 : 0.05) - this.now.fb) * SCALE; out.set(this.pos.x + c * x + s * z, 0, this.pos.z - s * x + c * z); out.y = this.ground(out.x, out.z) + (this.afloat ? this.sink : 0); return out; }
+  private home(i: number, out: Vector3) { const s = Math.sin(this.yaw), c = Math.cos(this.yaw), h = FOOT0[i]!, x = h.x * this.scale, z = (h.z + (i ? -0.05 : 0.05) - this.now.fb) * this.scale; out.set(this.pos.x + c * x + s * z, 0, this.pos.z - s * x + c * z); out.y = this.ground(out.x, out.z) + (this.afloat ? this.sink : 0); return out; }
   step(i: number, dur: number, lift: number, to?: Vector3) { const f = this.feet[i]!; f.down = false; f.u = 0; f.dur = dur; f.lift = lift; f.from.copy(f.pos); f.fy = f.yaw; f.age = 0; if (to) f.to.copy(to); }
 
   private walk(dt: number) {
@@ -85,7 +85,7 @@ export class Body {
       }
       f.u = Math.min(1, f.u + dt / f.dur); const left = (1 - f.u) * f.dur, lead = left + 0.13;
       f.to.set(h.x + this.vel.x * lead, 0, h.z + this.vel.z * lead); f.to.y = this.ground(f.to.x, f.to.z);
-      const k = smooth(0, 1, f.u); f.pos.lerpVectors(f.from, f.to, k); f.yaw = f.fy + wrap(this.yaw - f.fy) * smooth(0, 0.9, f.u); f.pos.y = mix(f.from.y, f.to.y, smooth(0.1, 0.8, f.u)) + f.lift * SCALE * Math.sin(Math.PI * Math.pow(f.u, 0.8));
+      const k = smooth(0, 1, f.u); f.pos.lerpVectors(f.from, f.to, k); f.yaw = f.fy + wrap(this.yaw - f.fy) * smooth(0, 0.9, f.u); f.pos.y = mix(f.from.y, f.to.y, smooth(0.1, 0.8, f.u)) + f.lift * this.scale * Math.sin(Math.PI * Math.pow(f.u, 0.8));
       f.pitch = f.u < 0.45 ? 0.6 * Math.sin(Math.PI * Math.min(1, f.u * 2.2)) : -0.32 * Math.sin(Math.PI * smooth(0.45, 1, f.u));
       if (f.u >= 1) { f.down = true; f.age = 0; f.pos.copy(f.to); f.pitch = 0; this.onStep(f.pos, 0.55 + v * 0.22); }
     });
@@ -99,9 +99,9 @@ export class Body {
     const br = Math.sin(T * 2.3) * 0.5 + 0.5 * Math.sin(T * 1.1 + 1), b = this.breath, feet = this.feet;
     // Weight goes over whichever foot is on the ground.
     const lean = feet[0].down === feet[1].down ? 0.25 * Math.sin(T * 0.8) : feet[0].down ? 1 : -1; this.weight += (lean - this.weight) * ease(9, dt); const w = this.weight * (this.afloat ? 0 : 1), up = feet[0].down && feet[1].down ? 0 : Math.sin(Math.PI * (feet[0].down ? feet[1].u : feet[0].u));
-    this.root.makeRotationY(this.yaw).scale(new Vector3(SCALE, SCALE, SCALE)).setPosition(this.pos.x, 0, this.pos.z); this.inv.copy(this.root).invert();
-    const floor = this.ground(this.pos.x, this.pos.z) / SCALE, H = P.Hips!;
-    const hy = this.afloat ? this.sink / SCALE : clamp((feet[0].pos.y + feet[1].pos.y) / 2 / SCALE, floor - 0.3, floor + 0.2);
+    this.root.makeRotationY(this.yaw).scale(new Vector3(this.scale, this.scale, this.scale)).setPosition(this.pos.x, 0, this.pos.z); this.inv.copy(this.root).invert();
+    const floor = this.ground(this.pos.x, this.pos.z) / this.scale, H = P.Hips!;
+    const hy = this.afloat ? this.sink / this.scale : clamp((feet[0].pos.y + feet[1].pos.y) / 2 / this.scale, floor - 0.3, floor + 0.2);
     H.set(J.Hips!.x + n.hx + push.x.x + w * 0.045, J.Hips!.y + n.hy + hy + push.drop.x * 0.35 + 0.020 * up - 0.012 * Math.abs(w) + br * 0.004 * b - this.drop, J.Hips!.z + n.hz + push.z.x);
     euler(Q.Hips!, n.hw + push.w.x * 0.3 + w * 0.05, n.hp + push.p.x * 0.3, n.hr + push.r.x * 0.3 - w * 0.06);
     // Down until both feet can be reached.
@@ -140,7 +140,7 @@ export class Body {
     if (dt > 0) { const hp = H.clone().applyMatrix4(this.root); if (Number.isNaN(this.hipWas.x)) this.hipWas.copy(hp); const v = hp.clone().sub(this.hipWas).divideScalar(dt), a = v.clone().sub(this.hipVel).divideScalar(dt).clampLength(0, 40); this.hipVel.copy(v); this.hipWas.copy(hp); const s = Math.sin(this.yaw), c = Math.cos(this.yaw), az = a.x * s + a.z * c, ax = a.x * c - a.z * s, vz = v.x * s + v.z * c; this.flap[0]!.v += az * dt * 1.3; this.flap[1]!.v += az * dt * 1.3; this.flapR.v -= ax * dt * 1.2; this.flap[0]!.step(clamp(vz * 0.16, -0.5, 0.15) - pit * 0.0, dt); this.flap[1]!.step(clamp(vz * 0.20, -0.1, 0.8), dt); this.flapR.step(0, dt); }
     for (const [k, i] of [['FlapF', 0], ['FlapB', 1]] as const) { this.at(k, 'Hips'); const a = this.flap[i]!.x, knee = Math.max(0, ...[0, 1].map((j) => (P['Shin' + 'LR'[j]!]!.z - H.z - 0.20))); euler(Q[k]!, n.hw * 0.8, i ? clamp(a, -0.1, 1.1) + n.hp * 0.2 : clamp(a, -1.0, 0.05) - knee * 0.9, clamp(this.flapR.x, -0.5, 0.5)); }
 
-    const B = this.puppet.bones, one = new Vector3(1, 1, 1); for (const bone of B) bone.matrixWorld.compose(P[bone.name]!, Q[bone.name]!, one);
+    const B = this.puppet.bones, one = new Vector3(); for (const bone of B) bone.matrixWorld.compose(P[bone.name]!, Q[bone.name]!, one.setScalar(this.grow[bone.name] ?? 1));
     for (const m of [this.puppet.mesh, this.puppet.cast]) { m.matrix.copy(this.root); m.matrixWorld.copy(this.root); }
   }
   private at(name: string, parent: string) { return this.P[name]!.subVectors(J[name]!, J[parent]!).applyQuaternion(this.Q[parent]!).add(this.P[parent]!); }

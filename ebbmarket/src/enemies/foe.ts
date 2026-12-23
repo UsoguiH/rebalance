@@ -1,10 +1,16 @@
-import type { Mesh, Object3D, Vector3 } from 'three';
+import type { Mesh, Object3D, Quaternion, Vector3 } from 'three';
 
 export interface Blow { damage: number; poise: number; heavy: boolean; side: number; down: boolean; from: Vector3; point: Vector3 }
 export interface FoeEvents {
-  sound(kind: string, p: Vector3, force: number): void; step(p: Vector3, force: number): void; burst(p: Vector3, k: number): void; shake(k: number): void; chips(p: Vector3, n: number): void; woke(): void; died(): void;
+  sound(kind: string, p: Vector3, force: number, rate?: number): void; step(p: Vector3, force: number): void; burst(p: Vector3, k: number): void; shake(k: number): void; chips(p: Vector3, n: number): void; woke(): void; died(): void;
   /** Its strike has reached her. */
   reach(damage: number, heavy: boolean, from: Vector3): void;
+  /** May it strike now? In a crowd they take turns; those who throw have a turn of their own. */
+  turn(far?: boolean): boolean;
+  /** Which way there is more room, away from its own kind. Length 0 to 1. */
+  apart(out: Vector3): Vector3;
+  /** Something in its hand, and then in the air. */
+  hold(at: Vector3, turn: Quaternion): void; hurl(from: Vector3, damage: number): void;
 }
 /** Anything she can fight. */
 export interface Foe {
@@ -27,7 +33,11 @@ export interface Foe {
   /** Shoved this far while time stands still. */
   jolt(x: number, z: number): void;
   hear?(at: Vector3, loud: number): void;
+  /** In the middle of a blow that can hurt her; `far` if it is a thrown one. */
+  readonly striking?: boolean; readonly far?: boolean;
+  /** One of the others has found her: up in this many seconds. */
+  rouse?(after: number): void;
   readonly shown: Object3D[]; readonly casts: Mesh[];
   /** Too big to be walked round as a circle, or not in the way at all. */
-  readonly soft?: boolean;
+  readonly soft?: boolean; /** Pulled along behind its own head: it cannot simply be moved aside. */ readonly long?: boolean;
 }

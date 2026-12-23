@@ -24,8 +24,11 @@ export const JOINT: Record<string, Vector3> = {
 export const SCALE = 1.2;
 
 export interface Beast { puppet: Puppet; state: Skinning; triangles: number }
-export async function loadTileback(shadows: SunShadows, anisotropy: number, small = false): Promise<Beast> {
-  const [packed, t] = await Promise.all([import('./shape').then((m) => m.shape()), small ? sheets(colourS, reliefS, gloss, anisotropy) : sheets(colour, relief, gloss, anisotropy)]).catch(() => { throw new Error('The bathhouse did not load. Check the connection, then try the stair again.'); });
-  const s = readSculpt(packed), state: Skinning = { uHurt: { value: 0 }, uDead: { value: 0 }, uWarm: { value: 0 } };
-  return { puppet: new Puppet(s, sculptMaterial(t, TILEBACK, state), shadows, s.bones.map((n) => { const j = JOINT[n]; if (!j) throw new Error('No joint for ' + n); return j; })), state, triangles: s.triangles };
+let kept: Promise<(shadows: SunShadows) => Beast> | null = null;
+/** The files are read once; every one of them gets bones, a colour and a glow of its own. */
+export function loadTilebacks(anisotropy: number, small = false) {
+  return (kept ??= Promise.all([import('./shape').then((m) => m.shape()), small ? sheets(colourS, reliefS, gloss, anisotropy) : sheets(colour, relief, gloss, anisotropy)]).then(([packed, t]) => {
+    const s = readSculpt(packed), rest = s.bones.map((n) => { const j = JOINT[n]; if (!j) throw new Error('No joint for ' + n); return j; });
+    return (shadows: SunShadows) => { const state: Skinning = { uHurt: { value: 0 }, uDead: { value: 0 }, uWarm: { value: 0 }, uHide: { value: v(1, 1, 1) }, uTile: { value: v(1, 1, 1) } }; return { puppet: new Puppet(s, sculptMaterial(t, TILEBACK, state), shadows, rest), state, triangles: s.triangles }; };
+  }).catch((e) => { kept = null; console.error(e); throw new Error('The bathhouse did not load. Check the connection, then try the stair again.'); }));
 }

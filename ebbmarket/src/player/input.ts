@@ -30,6 +30,8 @@ export class Input {
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => (drag = false));
     el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (drag || document.pointerLockElement === el)) { this.dx += e.movementX * 0.0023; this.dy += e.movementY * 0.0023; } });
   }
+  /** Is this one held down, on the keys, the pad or the glass? */
+  holds(code: string) { return this.keys.has(code) || this.touch.held.has(code) || (code === 'KeyH' && !!navigator.getGamepads?.().find((p) => p)?.buttons[11]?.pressed); }
   clear() { this.keys.clear(); this.dx = this.dy = 0; }
   release() { if (document.pointerLockElement === this.el) document.exitPointerLock(); }
 

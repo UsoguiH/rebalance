@@ -174,3 +174,18 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 @media (min-width: 700px) { .touch #goal-box { left: calc(var(--l) + 180px); top: var(--t); } .touch #tide { top: calc(var(--t) + 2px); width: 140px; } }
 .hauling #shot, .hauling #hint { opacity: 0 !important; }
 .aside #t-haul, .sheet #haul, .aside #haul { opacity: 0; pointer-events: none; }
+
+/* The rest of the pack: a short line over each, a stroke at the edge for those behind her. */
+.other { position: fixed; left: 0; top: 0; width: 44px; height: 3px; background: rgb(8 14 15 / 0.62); opacity: 0; pointer-events: none; transition: opacity 0.2s; }
+.other.on { opacity: 0.9; }
+.other b { position: absolute; inset: 0; background: var(--bone); transform-origin: left; }
+.other.edge { width: 4px; height: 74px; opacity: 0.55; }
+.other.hot b { background: var(--coral); }
+.other.edge.hot { width: 7px; height: 118px; opacity: 1; margin-top: -22px; }
+.bare .other, .sheet .other, .aside .other, body:not(.hall) .other { display: none; }
+
+/* Hold to be hauled out: a ring that fills. */
+#t-leave { display: none; --k: 0; }
+.touch.hall.run:not(.roaming) #t-leave { display: block; right: calc(var(--r) + 8px); bottom: calc(var(--b) + 204px); width: 62px; height: 62px; font-size: 14px; }
+#t-leave::after { content: ''; position: absolute; inset: -5px; border-radius: 50%; background: conic-gradient(var(--brass) calc(var(--k) * 360deg), transparent 0); mask: radial-gradient(circle, transparent 62%, #000 64%); -webkit-mask: radial-gradient(circle, transparent 62%, #000 64%); pointer-events: none; }
+.touch.hauling #t-leave { opacity: 0.25; }

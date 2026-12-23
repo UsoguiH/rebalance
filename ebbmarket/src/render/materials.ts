@@ -28,7 +28,7 @@ export const U = {
   uShadowTaps: { value: 8 },
   uFade: { value: 1 },
   /** Her two boots and her body, then the same for whatever she is fighting, each with the radius it darkens. */
-  uNear: { value: [0.2, 0.2, 0.6, 0.2, 0.2, 0.6].map((r) => new Vector4(0, -99, 0, r)) },
+  uNear: { value: [0.2, 0.2, 0.6, 0.2, 0.2, 0.6, 0.6, 0.6, 0.6].map((r) => new Vector4(0, -99, 0, r)) },
   /** Least and most sky light a surface can get. */
   uAmb: { value: new Vector2(0.09, 1.45) },
   /** The bath hall: middle (x, z), water level, high-tide mark. */
@@ -160,9 +160,9 @@ uniform float uFade;
 #else
 #define SP vWp
 #endif
-uniform vec4 uNear[6]; uniform vec4 uOut[8]; uniform float uRim; uniform vec2 uAmb;
+uniform vec4 uNear[9]; uniform vec4 uOut[8]; uniform float uRim; uniform vec2 uAmb;
 #ifdef BATH
-#define NEAR 6
+#define NEAR 9
 uniform vec4 uRoom, uFloor; uniform vec3 uSunCol; float caus=0.;
 float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
 ${RINGS}
@@ -342,7 +342,7 @@ float so=mix(ao*skyV,1.,0.);
   reflectedLight.indirectDiffuse+=(material.diffuseContribution*.75+.055)*hazeSky(normalize(vr+gN*.9+vec3(0.,.35,0.)))*edge*(.30+.70*smoothstep(-.4,.7,gN.y))*mix(.35,1.3,skyV)*uRim*ao;
 #else
   // Ground and walls close to her lose some of their sky.
-  float shade=1.; for(int i=0;i<NEAR;i++){ vec3 q=vWp-uNear[i].xyz; float r=uNear[i].w; shade*=1.-(i==2||i==5?.42:.62)*exp(-dot(q,q)/(r*r)); }
+  float shade=1.; for(int i=0;i<NEAR;i++){ vec3 q=vWp-uNear[i].xyz; float r=uNear[i].w; shade*=1.-(i==2||i>4?.42:.62)*exp(-dot(q,q)/(r*r)); }
   reflectedLight.indirectDiffuse*=shade; so*=mix(1.,shade,.6);
 #endif
 #ifdef GROUND

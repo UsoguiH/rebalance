@@ -10,6 +10,7 @@ import type { Collider } from '../world/collide';
 import { PropField } from '../world/field';
 import { Kit, type Opening, type WallPaint } from '../world/kit';
 import { RoomCollider, type Fixture, type Haunt, type Jet, type Nook, type Plan, type Room, type RoomId } from './plan';
+import { hatchFrame, hatchLeaf } from './hatch';
 import { CX, CZ, type Block } from './shape';
 import { waterSheet } from './water';
 
@@ -42,7 +43,7 @@ export const torn = (h: Hole, x: number, y: number, z: number) => { const a = Ma
 export class Shell {
   readonly group = new Group(); readonly props = new PropField(); readonly base = new Matrix4().makeTranslation(CX, 0, CZ); readonly kit: Kit; readonly b: Builder; readonly c: Builder; readonly r: Rng; readonly cast = new ShadowSoup();
   readonly blocks: Block[] = []; readonly steam: Vector3[] = []; readonly drips: Vector3[] = []; readonly nooks: Nook[] = []; readonly haunts: Haunt[] = []; readonly fixtures: Fixture[] = []; readonly holes: Hole[] = []; readonly dispose: (() => void)[] = [];
-  private was: Set<unknown>; private gateAt = new Matrix4(); private exit = new Vector3(); private from = { x: 0, z: 0, out: [0, 1] as [number, number], stair: false };
+  private was: Set<unknown>; private gateAt = new Matrix4(); private side_: { m: Matrix4; at: Vector3; facing: number } | null = null; private exit = new Vector3(); private from = { x: 0, z: 0, out: [0, 1] as [number, number], stair: false };
   constructor(readonly id: RoomId, seed: number, readonly shadows: SunShadows) {
     this.was = new Set(shadows.scene.children); this.r = new Rng(seed); this.b = new Builder(new Rng(seed + 1)); this.c = new Builder(new Rng(seed + 2)); this.kit = new Kit(this.b, this.c, new Rng(seed + 3), this.props.add); this.b.push(this.base); this.c.push(this.base);
   }
@@ -91,6 +92,9 @@ export class Shell {
       kit.put('sluiceValve', { x: 1.72, z: 0.32, ry: 0.5 }); b.mat(L.iron, grey(0.6)).tube([[1.72, 0.45, 0.32], [1.72, 0.5, 0.06], [1.72, 2.9, 0.06], [1.2, 3.4, 0.05]], 0.03, 8);
     }); return this;
   }
+
+  /** The way across: a round hatch on a bare piece of wall. `y` lifts it where the floor lies lower. */
+  hatch(x: number, z: number, yaw: number, y = 0) { this.kit.at(new Matrix4().makeRotationY(yaw).setPosition(x, y, z), () => hatchFrame(this.kit, this.r)); const [ex, ez] = this.spot(x, z, yaw, 0, 0.95); this.side_ = { m: this.base.clone().multiply(new Matrix4().makeRotationY(yaw).setPosition(x, y, z)), at: new Vector3(CX + ex, 0, CZ + ez), facing: yaw }; return this; }
 
   /** A roof over a grid of points, torn open wherever a hole reaches it, with broken courses round the tear. */
   roof(skin: Skin, nu: number, nv: number, o: { tint?: (u: number, v: number) => V3; rib?: (u: number, v: number) => number; closed?: boolean; uv: (u: number, v: number) => V2; ao?: (u: number, v: number) => number } ) {
@@ -154,11 +158,11 @@ export class Shell {
     { const P: number[] = [], I: number[] = [], loop: V2[] = o.round ? Array.from({ length: 49 }, (_, i) => [Math.cos((i / 48) * 6.28319), Math.sin((i / 48) * 6.28319)]) : [[-1, -1], [1, -1], [1, 1], [-1, 1], [-1, -1]], q = o.round ? [o.round + 0.05, o.round + 0.05] : [o.hx + 0.04, o.hz + 0.04]; for (const [x, z] of loop) for (const [e, y] of [[0, o.h + 0.02], [5, o.h + 0.02], [5, -3]] as V2[]) P.push(CX + x * (q[0]! + e), y, CZ + z * (q[1]! + e)); for (let i = 0; i < loop.length - 1; i++) for (const j of [0, 1]) { const a = i * 3 + j; I.push(a, a + 1, a + 4, a, a + 4, a + 3); } cast.add(P, P.length / 3, I, I.length); }
     await breathe(); await this.props.build(group, solid, () => cast, { add() {} } as unknown as Collider);
     shadows.add(cast.build()); if (c.triangleCount) shadows.add(c.build(), clothCaster());
-    const gate = this.makeGate(), sheet = waterSheet(F, o.hx + 0.3, o.hz + 0.3); sheet.visible = !!o.sheet; { sheet.position.y = o.water; group.add(sheet); this.dispose.push(() => { sheet.geometry.dispose(); (sheet.material as { dispose(): void }).dispose(); (sheet.userData.map as { dispose(): void }).dispose(); }); }
+    const gate = this.makeGate(), H = this.side_, hatch = H ? { at: H.at, facing: H.facing, set: hatchLeaf(shadows, group, H.m) } : undefined, sheet = waterSheet(F, o.hx + 0.3, o.hz + 0.3); sheet.visible = !!o.sheet; { sheet.position.y = o.water; group.add(sheet); this.dispose.push(() => { sheet.geometry.dispose(); (sheet.material as { dispose(): void }).dispose(); (sheet.userData.map as { dispose(): void }).dispose(); }); }
     const holes = this.holes, casters = shadows.scene.children.filter((q) => !this.was.has(q)) as Mesh[], [sx, sy, sz] = o.stand; this.dispose.push(() => { for (const m of casters) { shadows.scene.remove(m); m.geometry.dispose(); } this.group.traverse((q) => { const m = q as Mesh; if (m.isMesh) m.geometry.dispose(); }); });
     return {
       id: this.id, group, casters, props: this.props, collider: new RoomCollider({ ...plan, blocks: this.blocks, lit: (x, y, z) => holes.some((h) => torn(h, x, y, z) < 0.05), door: this.from }), lamps: this.kit.lamps, mood: { ...BATH_MOOD, ...o.mood }, exposure: o.exposure ?? 1.25,
-      min: new Vector3(CX - o.hx - 3, -2, CZ - o.hz - 3), max: new Vector3(CX + o.hx + 3, o.top + 0.6, CZ + o.hz + 3), steam: this.steam, drips: this.drips, door: new Vector3(CX + sx, 0, CZ + sy), facing: sz, exit: this.exit, gate,
+      min: new Vector3(CX - o.hx - 3, -2, CZ - o.hz - 3), max: new Vector3(CX + o.hx + 3, o.top + 0.6, CZ + o.hz + 3), steam: this.steam, drips: this.drips, door: new Vector3(CX + sx, 0, CZ + sy), facing: sz, exit: this.exit, gate, hatch,
       water: { level: o.water, high: o.high ?? o.water, low: o.low ?? o.water, surface: sheet }, nooks: this.nooks, haunts: this.haunts, fixtures: this.fixtures, opens: o.opens, dispose: this.dispose, call: { open() {}, sound() {}, noise() {}, say() {}, level() {}, rest() {} }, tick: o.tick, triangles: b.triangleCount + g.triangleCount, sayings: o.sayings, mosaic: o.mosaic ?? [2, 0, 0], jets: o.jets, bell: o.bell, ladder: o.ladder,
     };
   }

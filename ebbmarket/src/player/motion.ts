@@ -117,6 +117,8 @@ export class Motion {
   private legRest = [0, 1].map((i) => { const s = i ? 'Right' : 'Left'; return { upper: restInv(dirOf(s + 'UpLeg', s + 'Leg'), X), lower: restInv(dirOf(s + 'Leg', s + 'Foot'), X) } as Limb; });
   private armRest = [1, -1].map((s) => { const d = new Vector3(s * ARM_DIR[0], ARM_DIR[1], 0), h = new Vector3().crossVectors(d, Z).normalize(), q = restInv(d, h); return { upper: q, lower: q } as Limb; });
 
+  /** Lifted, boots and all, by what she stands on. */
+  raise(dy: number) { this.baseY.x += dy; for (const f of this.feet) { f.pos.y += dy; f.from.y += dy; f.to.y += dy; } }
   constructor(private rig: Rig, private ground: (x: number, z: number) => number) {
     for (const [n] of BONES) { this.W[n] = new Quaternion(); this.P[n] = new Vector3(); }
     const foot = (): Foot => ({ pos: new Vector3(), yaw: 0, pitch: 0, down: true, u: 0, dur: 0.3, delay: 0, from: new Vector3(), fromYaw: 0, fromPitch: 0, to: new Vector3(), toYaw: 0, lift: 0, armed: true, age: 0, hop: false });

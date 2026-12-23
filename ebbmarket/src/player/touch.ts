@@ -15,6 +15,8 @@ export class Touch {
   /** Both thumbs have been used, so the hint has done its work. */
   taught = false;
   looking = false;
+  /** Buttons that count for as long as they are held. */
+  readonly held = new Set<string>();
   onPress: (code: string) => void = () => {};
   onAny: () => void = () => {};
   onMode: () => void = () => {};
@@ -46,12 +48,13 @@ export class Touch {
       if (b.dataset.on === 'down') { b.addEventListener('pointerdown', send); b.addEventListener('click', (e) => { if (e.detail === 0) send(); }); }
       else b.addEventListener('click', send);
     }
+    for (const b of document.querySelectorAll<HTMLElement>('[data-hold]')) { const c = b.dataset.hold!, off = () => { this.held.delete(c); b.classList.remove('held'); }; b.addEventListener('pointerdown', (e) => { b.setPointerCapture(e.pointerId); this.held.add(c); b.classList.add('held'); this.onAny(); }); for (const n of ['pointerup', 'pointercancel', 'lostpointercapture']) b.addEventListener(n, off); }
     this.run.addEventListener('click', (e) => { if (e.detail === 0) this.setSprint(!this.sprint); });
   }
 
   private mode(on: boolean) { if (on === this.on) return; this.on = on; document.body.classList.toggle('touch', on); if (!on) this.clear(); this.onMode(); }
   private setSprint(on: boolean) { this.sprint = on; this.run.setAttribute('aria-pressed', String(on)); }
-  clear() { this.up(this.stick); this.up(this.eye); this.dx = this.dy = 0; }
+  clear() { this.held.clear(); this.up(this.stick); this.up(this.eye); this.dx = this.dy = 0; }
 
   private down(e: PointerEvent) {
     if (e.pointerType === 'mouse') return;

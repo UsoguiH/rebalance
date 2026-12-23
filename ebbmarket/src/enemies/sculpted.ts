@@ -25,14 +25,14 @@ export async function sheets(colour: string, relief: string, gloss: string, anis
 }
 
 /** What a creature's own state does to its surface. */
-export interface Skinning { uHurt: { value: number }; uDead: { value: number }; uWarm: { value: number } }
+export interface Skinning { uHurt: { value: number }; uDead: { value: number }; uWarm: { value: number }; /** Colour laid over its hide, and over tile and metal. */ uHide?: { value: Vector3 }; uTile?: { value: Vector3 } }
 
 /** What differs from one creature to the next: where light shines through it, where it is wet, which kind of surface is hide, how it glows. */
 export interface Living { /** How much paler, and how much less like bare metal, he is lit. */ gain?: number; name: string; thin: string; wet: string; hide: string; glow: string; shine?: number }
 export const TILEBACK: Living = { name: 'tileback', thin: 'smoothstep(.125,.21,abs(vRest.x))*smoothstep(1.02,1.10,vRest.y)*smoothstep(.10,.22,vRest.z)*.9', wet: 'smoothstep(.95,.05,vRest.y+(m2.r-.5)*.7)*.7', hide: 'step(vKind,.5)', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.35+.9*uWarm)' };
 /** Living hide, bronze and tile in one: the sheets say which is which, the air and the light are the hall's. */
 export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Texture }, living: Living | null, state: Skinning): MeshStandardMaterial {
-  const m = new MeshStandardMaterial(), own = { uC: { value: t.colour }, uR: { value: t.relief }, uG: { value: t.gloss }, ...state };
+  const m = new MeshStandardMaterial(), own = { uC: { value: t.colour }, uR: { value: t.relief }, uG: { value: t.gloss }, uHide: { value: new Vector3(1, 1, 1) }, uTile: { value: new Vector3(1, 1, 1) }, ...state };
   m.onBeforeCompile = (s) => {
     Object.assign(s.uniforms, U, own);
     s.vertexShader = s.vertexShader
@@ -40,7 +40,7 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
       .replace('#include <project_vertex>', '#include <project_vertex>\nvFuv=fuv; vWp=(modelMatrix*vec4(transformed,1.)).xyz; vRest=position; vAo=aAo.x/255.; vKind=aAo.y;');
     s.fragmentShader = s.fragmentShader
       .replace('#include <common>', `#include <common>
-        varying vec2 vFuv; varying vec3 vWp, vRest; varying float vAo; flat varying float vKind; uniform sampler2D uC, uR, uG, uMacro; uniform float uHurt, uDead, uWarm, uRim; uniform vec3 uSunCol; uniform vec2 uAmb; uniform vec4 uRoom;
+        varying vec2 vFuv; varying vec3 vWp, vRest; varying float vAo; flat varying float vKind; uniform sampler2D uC, uR, uG, uMacro; uniform float uHurt, uDead, uWarm, uRim; uniform vec3 uHide, uTile; uniform vec3 uSunCol; uniform vec2 uAmb; uniform vec4 uRoom;
         ${FRAG_AIR}
         float thin=0., hide=0.; vec3 softN=vec3(0.,1.,0.);
         void RE_Direct_Hide(const in IncidentLight l, const in vec3 p, const in vec3 n, const in vec3 v, const in vec3 cc, const in PhysicalMaterial q, inout ReflectedLight r){
@@ -59,7 +59,7 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
       .replace('#include <map_fragment>', `
         vec3 col=texture(uC,vFuv).rgb, rel=texture(uR,vFuv).rgb, gl=texture(uG,vFuv).rgb; vec3 gN=inverseTransformDirection(normalize(vNormal),viewMatrix);
         float rough=gl.r, metal=gl.g, cav=rel.b*2.-1., ao=clamp(vAo,.02,1.); vec4 m2=texture(uMacro,vRest.xy*.9+vRest.z*.4);
-        ${living ? `hide=${living.hide}; thin=${living.thin};
+        ${living ? `hide=${living.hide}; thin=${living.thin}; col*=mix(uTile,uHide,hide);
         // Fresh out of the water, and never quite dry.
         float wetB=${living.wet}+.35*smoothstep(.5,.75,m2.g); rough=mix(rough,rough*.55,wetB*(1.-metal)); col*=1.-.22*wetB;
         rough=mix(rough,rough*.72,hide*.6); col*=mix(vec3(1.),vec3(1.30,1.22,1.08),hide);

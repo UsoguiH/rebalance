@@ -9,6 +9,7 @@ import type { SunShadows } from '../render/shadows';
 import type { Collider } from '../world/collide';
 import { PropField } from '../world/field';
 import { Kit, type Opening, type WallPaint } from '../world/kit';
+import { hatchFrame, hatchLeaf } from './hatch';
 import { local, RoomCollider, type Room } from './plan';
 import { APOTHEM, bayDir, CX, CZ, DOME_H, DOME_R, floorAt, WALL_H, WATER, type Block } from './shape';
 import { roomMaterial } from './shell';
@@ -105,6 +106,7 @@ function column(b: Builder, r: Rng, broken: boolean) {
   if (broken) for (let i = 0; i < 7; i++) b.mat(L.stone, S).blob(r.f(0.05, 0.12), r.f(0.04, 0.08), r.f(0.05, 0.12), { x: r.j(0.5), z: 0.45 + r.f(0, 0.4), y: 0.05, seg: 7, lump: 0.2, pow: 0.6 });
 }
 
+const at0 = (x: number, z: number) => new Vector3(CX + x, 0, CZ + z);
 /** The hall, its bays and what people left in them. */
 export async function buildHall(shadows: SunShadows, breathe: () => Promise<void>): Promise<Room> {
   const group = new Group(), r = new Rng(77), props = new PropField(), base = new Matrix4().makeTranslation(CX, 0, CZ), was = new Set(shadows.scene.children);
@@ -165,8 +167,8 @@ export async function buildHall(shadows: SunShadows, breathe: () => Promise<void
       c.mat(L.canvas, hue('#a89a7c')).surf((u, v) => [0.0 + (u - 0.5) * 0.5 * (1 - 0.5 * Math.exp(-v * 7)), 2.0 - v * 0.95, -0.80 + 0.04 * Math.sin(u * 15) * (0.4 + v)], 14, 10, { wind: (_, v) => v * 0.12, flip: true, tint: (_, v) => (v > 0.8 && v < 0.9 ? hue('#a5503a') : hue('#a89a7c')) });
     });
 
-    // South-east: jars of oil and salts. North-west: part of the dome. South-west: a washing place. West: the boiler.
-    bayAt(3, () => { bay(kit, false); kit.at({ z: -0.9 }, () => kit.shelves(2.2, 3, ['jarSquat', 'bottles', 'jarTall', 'potStack'], 0, 0.55, 0.62, 0.8)); kit.put('amphora', { x: 1.0, z: 0.05, y: 0.04, rz: 0.12 }); kit.put('basketTall', { x: -1.75, z: 0.42, y: 0.04 }); });
+    // South-east: jars of oil and salts, and the round hatch behind them. North-west: part of the dome. South-west: a washing place. West: the boiler.
+    bayAt(3, () => { bay(kit, false); kit.at({ z: -0.93 }, () => hatchFrame(kit, r)); kit.put('jarSquat', { x: -0.92, z: -0.55, y: 0.04 }); kit.put('jarTall', { x: 0.98, z: -0.62, y: 0.04 }); kit.put('amphora', { x: 1.0, z: 0.05, y: 0.04, rz: 0.12 }); kit.put('basketTall', { x: -1.75, z: 0.42, y: 0.04 }); });
     stand(3, -1.75, 0.42, 0.3, 0.6); stand(3, 1.0, 0.05, 0.2, 0.7);
     bayAt(7, () => {
       bay(kit, false);
@@ -219,16 +221,17 @@ export async function buildHall(shadows: SunShadows, breathe: () => Promise<void
   const geo = g.build(), mesh = new Mesh(geo, solid), gc = shadows.add(geo); for (const m of [mesh, gc]) { m.matrixAutoUpdate = false; m.frustumCulled = false; } group.add(mesh);
   const gate = { mesh, cast: gc, open: (k: number) => { const m = G.clone(); m.elements[13]! += 2.75 * smooth(0, 1, k); mesh.matrix.copy(m); mesh.matrixWorldNeedsUpdate = true; gc.matrixWorld.copy(m); gc.matrix.copy(m); } }; gate.open(0);
 
+  const [hx, hz] = bayDir(3), hatch = { at: at0(hx * (APOTHEM - 0.55), hz * (APOTHEM - 0.55)), facing: (-3 * Math.PI) / 4, set: hatchLeaf(shadows, group, base.clone().multiply(new Matrix4().makeRotationY((-3 * Math.PI) / 4).setPosition(hx * APOTHEM, 0, hz * APOTHEM)).multiply(new Matrix4().makeTranslation(0, 0, -0.93))) };
   const at = (x: number, z: number, y = 0) => new Vector3(CX + x, y, CZ + z);
   for (const [x, z] of [[1.9, 3.2], [-3.3, 1.6], [3.4, -1.4], [-2.2, -3.6], [HOLE.x + 1.6, HOLE.z + 1.2]] as const) drips.push(at(x, z, WALL_H + DOME_H * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / DOME_R ** 2)) - 0.1));
   const casters = shadows.scene.children.filter((o) => !was.has(o)) as Mesh[];
   const sheet = waterSheet(floorAt, 6.9, 6.9); sheet.visible = false; group.add(sheet);
   const walls = (x: number, z: number) => { let d = 9; for (let k = 0; k < 8; k++) { const [a, c] = bayDir(k); d = Math.min(d, APOTHEM - (x * a + z * c)); } return d; }, east = -Math.PI / 2;
   return {
-    id: 'hall', group, casters, props, lamps: kit.lamps, steam, drips, gate: gate.open, exit: at(APOTHEM - 0.9, 0), door: at(0, APOTHEM - 1.5), facing: Math.PI, triangles: b.triangleCount + ground.triangleCount, mood: BATH_MOOD, exposure: 1.25, min: new Vector3(CX - 12, -2, CZ - 12), max: new Vector3(CX + 12, 10, CZ + 12),
+    id: 'hall', group, casters, props, lamps: kit.lamps, steam, drips, gate: gate.open, hatch, exit: at(APOTHEM - 0.9, 0), door: at(0, APOTHEM - 1.5), facing: Math.PI, triangles: b.triangleCount + ground.triangleCount, mood: BATH_MOOD, exposure: 1.25, min: new Vector3(CX - 12, -2, CZ - 12), max: new Vector3(CX + 12, 10, CZ + 12),
     collider: new RoomCollider({ walls, floor: floorAt, roof: (x, z) => WALL_H + DOME_H * Math.sqrt(Math.max(0, 1 - (x * x + z * z) / DOME_R ** 2)), blocks, lit: (x, y, z) => torn(x, y, z) < 0.05, door: { x: 0, z: APOTHEM, out: [0, 1], stair: true }, pits: [{ x: 0, z: 0, covered: true }] }),
     mosaic: [0, 0, 0], water: { level: WATER, high: WATER, low: WATER, surface: sheet }, opens: 'won', haunts: [{ kind: 'tileback', at: at(0, 0), yaw: Math.PI * 0.12 }], fixtures: [],
-    nooks: [{ at: spot(1, 0.05, 0.565, -0.55), yaw: 0 }, { at: local(4.0, 3.2, 0.04), yaw: 1 }, { at: spot(5, 1.0, 0.04, 0.35), yaw: east }, { at: spot(3, 0.2, 0.05, 0.1), yaw: 2, big: true }, { at: spot(6, 1.9, 0.04, 0.6), yaw: 0.4, big: true }],
+    nooks: [{ at: spot(1, 0.05, 0.565, -0.55), yaw: 0 }, { at: local(4.0, 3.2, 0.04), yaw: 1 }, { at: spot(5, 1.0, 0.04, 0.35), yaw: east }, { at: spot(3, -1.15, 0.05, 0.75), yaw: 2, big: true }, { at: spot(6, 1.9, 0.04, 0.6), yaw: 0.4, big: true }],
     call: { open() {}, sound() {}, noise() {}, say() {}, level() {}, rest() {} }, dispose: [() => { for (const m of casters) { shadows.scene.remove(m); m.geometry.dispose(); } group.traverse((o) => { const m = o as Mesh; if (m.isMesh) m.geometry.dispose(); }); }],
   };
 }

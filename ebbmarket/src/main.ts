@@ -27,7 +27,9 @@ import { skyDome, skyEnvironment } from './render/sky';
 import { bakeTextures } from './render/textures';
 import { Places } from './dungeon/places';
 import { HERE } from './dungeon/shape';
+import type { RoomId } from './dungeon/plan';
 import { LOW_TIDE, TITLE, Visit } from './dungeon/visit';
+import type { Port } from './dungeon/web';
 import { Overlay } from './ui/overlay';
 import { FIRE, KETTLE } from './world/dressing';
 import { Fingerpost } from './world/fingerpost';
@@ -176,9 +178,9 @@ async function start(front: Front | null) {
   /** What the controls are, for the hands in use. */
   const tell = () => {
     const on = cam.enabled;
-    if (touch.on) ui.hints(visit.inside && visit.step ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when it glows'], ['Walk softly', 'some only listen']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
+    if (touch.on) ui.hints(visit.inside && visit.seen.length > 1 ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Dodge', 'when one glows'], ['Strike a thrown tile', 'it flies back'], ['Hold Leave', 'to be hauled out']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['C', 'walk softly'], ['E', 'take, use'], ['Tab', 'pack'], ['M', 'map'], ['P', 'settings']]
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['C', 'walk softly'], ['E', 'take, use'], ['Tab', 'pack'], ['M', 'map'], ['Hold H', 'be hauled out'], ['P', 'settings']]
       : [['WASD', 'jog'], ['M', 'map'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
@@ -201,10 +203,10 @@ async function start(front: Front | null) {
     finally { passing = false; }
   };
   /** Through a gate and down to the next room, in the dark between two lamps. */
-  const onward = async () => {
-    if (passing || !visit.next) return; passing = true; visit.run.show(false); input.release(); const name = TITLE[visit.next]; dark.classList.add('on'); line.textContent = name; await wait(query.has('manual') ? 0 : 330);
-    try { await visit.onward(async (t) => { line.textContent = `${name}  ${Math.round(t * 100)}%`; await wait(16); }); tell(); fresh = true; dim = 1; line.textContent = ''; dark.classList.remove('on'); ui.wake(); ui.announce(name); }
-    catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); passing = false; visit.step--; await pass(false, true); line.textContent = ''; dark.classList.remove('on'); }
+  const onward = async (port: Port = 'gate', far?: RoomId) => {
+    const to = far ? { id: far } : visit.beyond(port); if (passing || !visit.inside || !to) return; passing = true; visit.run.show(false); input.release(); const name = TITLE[to.id], fare = far ? visit.fare(far) : 0; dark.classList.add('on'); line.textContent = name; await wait(query.has('manual') ? 0 : 330);
+    try { const say = async (t: number) => { line.textContent = `${name}  ${Math.round(t * 100)}%`; await wait(16); }; if (far) { visit.tide += Math.max(0, fare); await visit.go(far, 'door', say); } else await visit.through(port, say); tell(); fresh = true; dim = 1; line.textContent = ''; dark.classList.remove('on'); ui.wake(); ui.announce(name); }
+    catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); passing = false; await pass(false, true); line.textContent = ''; dark.classList.remove('on'); }
     finally { passing = false; }
   };
   /** She went down. Her line holds once; after that the water has her, and half of what she carried. */
@@ -232,8 +234,14 @@ async function start(front: Front | null) {
   const hold = (on: boolean) => { held = on; input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
   const chart = () => { if (front && !passing && !held && !menu) { ui.toggleSettings(false); front.showChart('game'); } };
   const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
-  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave' || o.code === 'climb') void pass(false, false, visit.pack.length || o.code === 'climb' ? visit.tally('climbed') : ''); else if (o.code === 'on') void onward(); else if (o.code === 'knock') knock(o.shut); else visit.use(o); return true; };
+  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave' || o.code === 'climb') void pass(false, false, visit.pack.length || o.code === 'climb' ? visit.tally('climbed') : ''); else if (o.code === 'on') void onward('gate'); else if (o.code === 'aside') void onward('hatch'); else if (o.code === 'back') void onward('door'); else if (o.code === 'knock') knock(o.shut); else visit.use(o); return true; };
   hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
+  // Held for a moment, so that nobody rings for it by accident in the middle of a fight.
+  const bell = document.getElementById('t-leave')!; let pull = 0, rung = false;
+  const haul = (dt: number) => {
+    const on = input.holds('KeyH') && visit.inside && !passing && !held && !menu; if (!on) rung = false; const was = pull; pull = on && !rung && !visit.lift.busy ? pull + dt / 0.6 : Math.max(0, pull - dt * 4); if (pull !== was) bell.style.setProperty('--k', String(Math.min(1, pull))); if (pull >= 1) { pull = 0; rung = true; bell.style.setProperty('--k', '0'); if (visit.ring()) ui.announce('The bell is heard up on the quay'); }
+  };
+  visit.onRise = () => { setTimeout(() => { if (visit.inside && !passing) void pass(false, false, visit.tally('hauled')); }, query.has('manual') ? 0 : 900); };
   let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
@@ -275,14 +283,14 @@ async function start(front: Front | null) {
       follow.forward(ahead);
       const held = follow.shot >= 0 && follow.shot < 4.2;
       order.x = held ? 0 : ahead.x * input.y - ahead.z * input.x; order.z = held ? 0 : ahead.z * input.y + ahead.x * input.x;
-      order.pace = input.sprint ? SPRINT : input.walk ? WALK : JOG; order.dodge = wantDodge && !held;
+      if (visit.inside && visit.rising) order.x = order.z = 0; order.pace = input.sprint ? SPRINT : input.walk ? WALK : JOG; order.dodge = wantDodge && !held;
       if (follow.close && (wantDodge || Math.hypot(order.x, order.z) > 0.25)) meet(false);
       hero.view = follow.close ? null : ahead;
     }
     wantDodge = false;
     const k = visit.inside ? visit.bout!.time(dt) : dt;
     hero.lens.copy(cam.camera.position); if (k > 0) hero.update(k, order); else if (order.dodge) wantDodge = true;
-    if (visit.inside) visit.update(k, dt);
+    if (visit.inside) { haul(dt); visit.update(k, dt); }
     if (menu) frameMenu(dt);
     if (sign?.up) { sign.update(dt); if (!menu) { sign.forget(cam.camera); if (!sign.up) crowd.post = null; } }
     if (cam.enabled) cam.update(dt);
