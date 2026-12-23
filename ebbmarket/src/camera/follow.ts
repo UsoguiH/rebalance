@@ -1,9 +1,9 @@
 import { MathUtils, PerspectiveCamera, Quaternion, Vector3 } from 'three';
 import { clamp, ease, mix, smooth, Spring, wrap } from '../player/motion';
-import type { Collider } from '../world/collide';
+import type { Terrain } from '../world/collide';
 
 export interface Subject { pos: Vector3; vel: Vector3; yaw: number; phase: number; dodging: boolean }
-const BACK = 3.2, SIDE = 0.5, HEIGHT = 1.46, FOV = 65, FOV_SPRINT = 74;
+const BACK0 = 3.2, SIDE = 0.5, HEIGHT = 1.46, FOV = 65, FOV_SPRINT = 74;
 const REVEAL = 4.2, BLEND = 1;
 const noise = (t: number, k: number) => Math.sin(t * 13.1 + k * 7.7) * 0.5 + Math.sin(t * 21.7 + k * 3.1) * 0.3 + Math.sin(t * 37.3 + k * 11.3) * 0.2;
 
@@ -40,8 +40,13 @@ export class FollowCamera {
   private was = new Vector3();
   private path: { a: Vector3; b: Vector3; c: Vector3; la: Vector3; lb: Vector3 } | null = null;
   private hudOn = true;
+  /** Something she is fighting: the lens stands further back and keeps both in the picture. */
+  foe: Vector3 | null = null;
+  private guard = 0; private punch = [new Spring(0, 4.6, 0.42), new Spring(0, 4.6, 0.42), new Spring(0, 4.6, 0.42)];
+  /** Shoves the lens along a blow. */
+  kick(x: number, y: number, z: number, wide = 0) { const k = this.shakeAmount * 1.6; this.punch[0]!.v += x * k; this.punch[1]!.v += y * k; this.punch[2]!.v += z * k; this.fov.v += wide * k; }
 
-  constructor(readonly camera: PerspectiveCamera, private world: Collider) {}
+  constructor(readonly camera: PerspectiveCamera, public world: Terrain) {}
   get facing() { return this.yaw; }
   /** Direction on the ground that "forward" means. */
   forward(out: Vector3) { return out.set(-Math.sin(this.yaw), 0, -Math.cos(this.yaw)); }
@@ -75,13 +80,18 @@ export class FollowCamera {
     const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
     if (this.close) { this.round = clamp(this.round - lookX, -2.2, 2.2); this.tilt = clamp(this.tilt + lookY, -0.45, 0.6); lookX = lookY = 0; }
     if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
+    const F = this.foe; this.guard += ((F ? 1 : 0) - this.guard) * ease(2.2, dt); const BACK = BACK0 + 0.55 * this.guard;
+    if (F && sinceLook > 0.3 && !this.close) {
+      const off = wrap(Math.atan2(h.pos.x - F.x, h.pos.z - F.z) + 0.16 - this.aimYaw), d = Math.hypot(h.pos.x - F.x, h.pos.z - F.z), k = smooth(0.3, 0.9, sinceLook) * smooth(0.6, 1.4, d);
+      this.aimYaw += clamp((Math.abs(off) < 0.12 ? 0 : off - Math.sign(off) * 0.12) * 2.9, -2.9, 2.9) * k * dt; this.aimPitch += (-0.20 - this.aimPitch) * k * 1.5 * dt;
+    } else
     // Left alone, it drifts round behind her; never when she is running at the lens.
     if (sinceLook > 1.1 && v > 0.8 && !h.dodging) {
       const off = wrap(h.yaw + Math.PI - this.aimYaw), k = Math.abs(off) > 2.3 ? 0 : smooth(1.1, 2.6, sinceLook) * clamp(v / 4);
       this.aimYaw += clamp(off, -1.1, 1.1) * k * 1.15 * dt; this.aimPitch += (-0.10 - this.aimPitch) * k * 0.6 * dt;
     }
     this.yaw += (this.aimYaw - this.yaw) * ease(15, dt); this.pitch += (this.aimPitch - this.pitch) * ease(15, dt);
-    this.px.step(h.pos.x + h.vel.x * 0.155, dt); this.pz.step(h.pos.z + h.vel.z * 0.155, dt); this.py.step(h.pos.y, dt);
+    const tx = F ? clamp((F.x - h.pos.x) * 0.20, -0.7, 0.7) : 0, tz = F ? clamp((F.z - h.pos.z) * 0.20, -0.7, 0.7) : 0; this.px.step(h.pos.x + h.vel.x * 0.155 + tx, dt); this.pz.step(h.pos.z + h.vel.z * 0.155 + tz, dt); this.py.step(h.pos.y, dt);
     const run = smooth(4.2, 6, v) * (sprint ? 1 : 0.4);
     // About half a second to open, a little longer to close.
     cam.fov = this.fov.step(mix(FOV, FOV_SPRINT, run), dt);
@@ -112,6 +122,7 @@ export class FollowCamera {
     if (dt > 0) this.reach = before + clamp(this.reach - before, -9 * dt, 9 * dt);
     const pos = new Vector3().lerpVectors(shoulder, far, Math.max(0.08, this.reach));
     pos.x += cy * Math.sin(swing) * sway; pos.z -= sy * Math.sin(swing) * sway; pos.y += Math.sin(swing * 2) * sway * 0.7;
+    for (const s of this.punch) s.step(0, dt); pos.x += this.punch[0]!.x; pos.y += this.punch[1]!.x; pos.z += this.punch[2]!.x;
     pos.y = Math.max(pos.y, this.world.height(pos.x, pos.z) + 0.16);
 
     this.trauma = Math.max(0, this.trauma - dt * 1.7);

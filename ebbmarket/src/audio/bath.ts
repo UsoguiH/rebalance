@@ -1,0 +1,61 @@
+import { Rng } from '../assets/rng';
+import { clamp, mix } from '../player/motion';
+import { fades, len, loop, peak, RATE, room, splash, ss, struck, Svf, type Bank, type Clip } from './voices';
+
+const TAU = Math.PI * 2, white = (r: Rng) => r.next() * 2 - 1;
+/** Lays sounds over one another, each with its own start and weight. */
+const stack = (s: number, to: number, ...parts: [Clip, number, number?][]): Clip => { const c = len(s); for (const [p, g, at = 0] of parts) { const a = Math.floor(at * RATE); for (let i = 0; i < p.length && a + i < c.length; i++) c[a + i]! += p[i]! * g; } return peak(fades(c, 0.0005, Math.min(0.1, s * 0.25)), to); };
+/** Air torn by something long: pitch climbs to the middle of the swing and falls away. */
+function whoosh(r: Rng, s: number, lo: number, hi: number, body: number): Clip {
+  const c = len(s), a = new Svf(lo, 1.5), b = new Svf(lo * 0.45, 1.1); const at = r.f(0.40, 0.50);
+  for (let i = 0; i < c.length; i++) { const u = i / c.length, e = Math.exp(-(((u - at) / 0.20) ** 2)), hz = mix(lo, hi, e); if (!(i & 15)) { a.set(hz); b.set(hz * 0.4); } const w = white(r); a.run(w * e); b.run(w * e * e); c[i] = a.band + b.band * body; }
+  return peak(fades(c, 0.004, 0.03), 0.8);
+}
+/** The weight in a blow: a drum skin that drops in pitch as it dies. */
+function thump(s: number, from: number, to: number, fall: number, die: number): Clip { const c = len(s); let ph = 0; for (let i = 0; i < c.length; i++) { const t = i / RATE; ph += (to + (from - to) * Math.exp(-t * fall)) / RATE; c[i] = Math.tanh(Math.sin(ph * TAU) * 1.7) * Math.exp(-t * die) * ss(0, 0.0012, t); } return peak(c, 1); }
+/** The crack at the front of it. */
+function snap(r: Rng, s: number, hz: number, die: number): Clip { const c = len(s), f = new Svf(hz, 0.9); for (let i = 0; i < c.length; i++) { const t = i / RATE; f.run(white(r) * Math.exp(-t * die)); c[i] = f.band + f.low * 0.4; } return peak(c, 1); }
+/** Wet hide giving way. */
+function squelch(r: Rng, s: number): Clip { const c = len(s), f = new Svf(700, 2.6); let g = 0; for (let i = 0; i < c.length; i++) { const t = i / RATE; if (!(i & 127)) { g = r.f(0.1, 1); f.set(r.f(380, 1300) * Math.exp(-t * 4)); } f.run(white(r) * g * Math.exp(-t * 15)); c[i] = f.band; } return peak(c, 1); }
+/** Crockery and mortar coming apart. */
+function shards(r: Rng, s: number, n: number, hz: [number, number]): Clip { const c = len(s); for (let k = 0; k < n; k++) { const b = r.f(...hz), h = struck(r, 0.12, [[b, 0.5, r.f(40, 90)], [b * 1.63, 0.3, 90], [b * 2.71, 0.15, 130]], 0.8, b * 1.3), a = Math.floor(r.next() ** 1.7 * (s - 0.13) * RATE), g = r.f(0.15, 1) * (1 - (a / RATE) / s); for (let i = 0; i < h.length && a + i < c.length; i++) c[a + i]! += h[i]! * g; } return peak(c, 1); }
+/** Stone dragged over stone. */
+function grind(r: Rng, s: number): Clip { const c = len(s), a = new Svf(190, 2.4), b = new Svf(900, 1.6); let g = 0, j = 0; for (let i = 0; i < c.length; i++) { const u = i / c.length; if (!(i & 255)) j = r.f(0.2, 1); g += (j - g) * 0.004; const n = white(r) * g * (r.next() < 0.2 ? 1 : 0.3); a.run(n); b.run(n); c[i] = (a.band * 1.4 + b.band * 0.5) * ss(0, 0.12, u) * ss(1, 0.6, u); } return peak(c, 0.8); }
+/** A throat full of water: slow uneven pulses through a long wet pipe. */
+function throat(r: Rng, s: number, hz: (u: number) => number, open: (u: number) => number, loud: (u: number) => number, o: { size: number; wet: number; breath: number; rasp: number }): Clip {
+  const c = len(s), F = [new Svf(400, 5), new Svf(900, 6), new Svf(2100, 5), new Svf(3200, 3)], low = new Svf(140, 1.2); let ph = 0, amp = 1, jit = 1, sub = 0, lp = 0, bub = 0;
+  for (let i = 0; i < c.length; i++) {
+    const u = i / c.length, f = hz(u) * jit; ph += f / RATE;
+    if (ph >= 1) { ph -= 1; jit = 1 + r.j(0.10 * o.rasp); amp = 1 + r.j(0.55 * o.rasp); sub = 1 - sub; bub = r.next() < o.wet * 0.5 ? r.f(0.1, 0.5) : 1; }
+    if (!(i & 31)) { const k = open(u); F[0]!.set(mix(260, 780, k) / o.size); F[1]!.set(mix(720, 1250, k) / o.size); F[2]!.set(mix(1900, 2500, k) / o.size); F[3]!.set(3400 / o.size); }
+    const g = ((ph < 0.42 ? Math.sin(Math.PI * ph / 0.42) ** 2 : 0) - 0.2) * amp * bub * (1 - 0.38 * sub * o.rasp), air = white(r) * o.breath * (0.35 + 0.65 * (ph < 0.5 ? 1 : 0)); lp += (g - lp) * 0.55; const x = lp + air;
+    for (const q of F) q.run(x); low.run(g);
+    c[i] = Math.tanh((F[0]!.band + F[1]!.band * 0.8 + F[2]!.band * 0.42 + F[3]!.band * 0.22 + low.low * 0.8) * 1.6) * loud(u);
+  }
+  return peak(fades(c, 0.006, 0.05), 0.85);
+}
+const swell = (a: number, b: number) => (u: number) => ss(0, a, u) * ss(1, b, u);
+
+/** What only the bathhouse sounds like. Made on the way down the stair. */
+export async function buildBath(breathe: () => Promise<void>): Promise<{ shots: Bank['shots']; loops: Bank['loops']; hall: [Clip, Clip] }> {
+  const r = new Rng(909), some = (n: number, f: () => Clip) => Array.from({ length: n }, f), shots: Bank['shots'] = {}, loops: Bank['loops'] = {};
+  shots.whoosh = some(4, () => whoosh(r, r.f(0.26, 0.32), 420, r.f(1300, 1700), 0.8)); shots.whooshLow = some(3, () => whoosh(r, r.f(0.36, 0.44), 220, r.f(820, 1000), 1.4)); shots.swish = some(4, () => whoosh(r, r.f(0.17, 0.21), 900, r.f(2900, 3700), 0.35)); shots.sweepLow = some(3, () => whoosh(r, r.f(0.46, 0.56), 130, r.f(480, 620), 2.0)); await breathe();
+  shots.flesh = some(5, () => stack(0.42, 0.92, [thump(0.35, r.f(170, 210), 62, 46, 15), 1], [snap(r, 0.09, r.f(1500, 2300), 85), 0.62], [squelch(r, 0.26), 0.42, 0.008], [splash(r, 0.35), 0.16, 0.02]));
+  shots.fleshDeep = some(3, () => stack(0.8, 0.96, [thump(0.75, r.f(150, 180), 38, 26, 7.5), 1.15], [snap(r, 0.14, r.f(1100, 1500), 55), 0.8], [squelch(r, 0.4), 0.5, 0.012], [shards(r, 0.4, 5, [300, 700]), 0.24, 0.01], [splash(r, 0.6), 0.22, 0.03])); await breathe();
+  shots.slab = some(4, () => { const b = r.f(310, 400); return stack(0.7, 0.92, [struck(r, 0.6, [[b, 0.5, 15], [b * 2.27, 0.4, 20], [b * 3.9, 0.28, 28], [b * 6.1, 0.16, 40]], 1.2, 2600), 1], [thump(0.2, 210, 90, 50, 24), 0.7], [shards(r, 0.5, 12, [1300, 4200]), 0.42, 0.02]); });
+  shots.chips = some(4, () => peak(shards(r, 0.7, 15, [1200, 4600]), 0.7)); await breathe();
+  shots.slam = some(2, () => stack(1.7, 0.98, [thump(1.6, 120, 27, 15, 3.2), 1.4], [snap(r, 0.2, 900, 32), 0.9], [shards(r, 1.0, 24, [240, 2400]), 0.5, 0.01], [splash(r, 1.3), 0.6, 0.03])); shots.burst = [stack(1.9, 0.98, [thump(1.0, 95, 30, 14, 4.5), 1.2], [shards(r, 1.4, 34, [220, 2600]), 0.62], [splash(r, 1.6), 0.75, 0.03], [grind(r, 0.9), 0.5])]; shots.fall = [stack(1.4, 0.9, [throat(r, 1.3, (u) => mix(96, 34, u), (u) => 0.8 - 0.6 * u, swell(0.05, 0.3), { size: 1.35, wet: 0.7, breath: 0.35, rasp: 1 }), 1])]; await breathe();
+  shots.roar = some(2, () => throat(r, r.f(1.45, 1.65), (u) => mix(74, 118, Math.sin(Math.PI * Math.min(1, u * 1.5))) * (1 - 0.35 * u), (u) => ss(0, 0.22, u) * ss(1, 0.5, u), swell(0.10, 0.45), { size: 1.5, wet: 0.35, breath: 0.42, rasp: 1.1 })); await breathe();
+  shots.snarl = some(3, () => throat(r, r.f(0.42, 0.55), (u) => mix(88, 132, u), (u) => 0.25 + 0.55 * u, swell(0.15, 0.55), { size: 1.35, wet: 0.5, breath: 0.35, rasp: 1.2 })); shots.yelp = some(4, () => throat(r, r.f(0.22, 0.30), (u) => mix(210, 118, u ** 0.6), (u) => 0.9 - 0.6 * u, swell(0.05, 0.3), { size: 1.2, wet: 0.3, breath: 0.3, rasp: 0.8 })); shots.reel = some(2, () => throat(r, 0.95, (u) => mix(150, 58, u) * (1 + 0.06 * Math.sin(u * 40)), (u) => 0.7 - 0.5 * u, swell(0.05, 0.4), { size: 1.35, wet: 0.8, breath: 0.4, rasp: 1 })); await breathe();
+  // Oda: a sharp breath through the teeth on a swing, a knocked-out one when she is caught.
+  const breath = (s: number, a: number, b: number) => { const c = len(s), f = new Svf(a, 2.2), g = new Svf(a * 2.4, 2); for (let i = 0; i < c.length; i++) { const u = i / c.length; if (!(i & 31)) { f.set(mix(a, b, u)); g.set(mix(a, b, u) * 2.4); } const w = white(r) * ss(0, 0.12, u) * ss(1, 0.2, u); f.run(w); g.run(w); c[i] = f.band + g.band * 0.6; } return peak(c, 0.7); };
+  const grunt = (s: number, from: number, to: number) => throat(r, s, (u) => mix(from, to, u), (u) => 0.65 - 0.4 * u, swell(0.04, 0.25), { size: 0.93, wet: 0, breath: 0.32, rasp: 0.25 });
+  shots.effort = some(5, () => stack(0.26, 0.7, [breath(0.24, r.f(900, 1200), 650), 0.8], [grunt(r.f(0.15, 0.20), r.f(255, 290), 200), 0.55])); shots.hurt = some(3, () => stack(0.42, 0.8, [grunt(r.f(0.30, 0.38), r.f(330, 370), 190), 1], [breath(0.3, 1300, 700), 0.35]));
+  shots.thrown = some(2, () => stack(0.7, 0.92, [thump(0.5, 160, 48, 30, 10), 1], [snap(r, 0.10, 1300, 60), 0.6], [splash(r, 0.6), 0.45, 0.05])); shots.draw = some(2, () => stack(0.4, 0.6, [struck(r, 0.35, [[r.f(1900, 2300), 0.3, 18], [3400, 0.2, 26]], 0.5, 3000), 0.6], [whoosh(r, 0.3, 700, 1700, 0.4), 0.6])); await breathe();
+  shots.grind = some(3, () => grind(r, r.f(0.7, 1.0))); shots.gate = [stack(2.6, 0.9, [grind(r, 2.3), 1], ...Array.from({ length: 11 }, (_, i): [Clip, number, number] => [struck(r, 0.16, [[r.f(620, 760), 0.4, 34], [r.f(1500, 1900), 0.25, 50]], 0.9, 1800), 0.5, 0.1 + i * 0.19]), [thump(0.4, 120, 48, 30, 10), 0.8, 2.2])];
+  shots.drip = some(5, () => { const c = len(0.22), hz = r.f(850, 1700); let ph = 0; for (let i = 0; i < c.length; i++) { const t = i / RATE; ph += hz * (1 + 0.9 * ss(0.004, 0.05, t)) / RATE; c[i] = Math.sin(ph * TAU) * Math.exp(-t * 42) * ss(0, 0.002, t); } return peak(c, 0.7); });
+  // One low struck bowl when the hall falls quiet.
+  shots.toll = [stack(3.2, 0.7, [struck(r, 3.1, [[98, 0.6, 1.1], [98 * 2.02, 0.4, 1.6], [98 * 3.01, 0.26, 2.2], [98 * 4.6, 0.12, 3.4]], 0.15, 700), 1])]; await breathe();
+  { const over = 0.5, c = len(3.4 + over), a = new Svf(620, 0.8), b = new Svf(2600, 0.7); let g = 0.6, to = 0.6; for (let i = 0; i < c.length; i++) { if (!(i & 1023)) to = r.f(0.45, 1); g += (to - g) * 0.0009; const w = white(r); a.run(w); b.run(w); c[i] = (a.low * 0.7 + a.band * 0.5 + b.band * 0.3) * g; } for (let k = 0; k < 230; k++) { const at = Math.floor(r.next() * (c.length - 1500)), hz = r.f(300, 1400), n = Math.floor(r.f(0.012, 0.05) * RATE); let ph = 0; for (let i = 0; i < n; i++) { ph += hz * (1 + 0.4 * i / n) / RATE; c[at + i]! += Math.sin(ph * TAU) * 0.13 * Math.exp(-4 * i / n) * clamp(i / 30); } } loops.pour = peak(loop(c, over), 0.6); }
+  return { shots, loops, hall: room(r, 2.7, 0.30, [0.013, 0.021, 0.031, 0.044, 0.061, 0.083]) };
+}

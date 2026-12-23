@@ -19,6 +19,9 @@ export function toStreet(x: number, z: number): [number, number] {
   return [s, t];
 }
 
+/** What a place answers about itself: how high the ground is, what is in the way, what the sun can reach. */
+export type Terrain = Pick<Collider, 'height' | 'clearance' | 'resolve' | 'solid' | 'sweep' | 'sees'>;
+
 /**
  * What the street stops you walking through. Built once from the finished geometry, so it matches the picture:
  * a height map of low steps, a distance field to the nearest obstacle for bodies, and a voxel grid for the camera.

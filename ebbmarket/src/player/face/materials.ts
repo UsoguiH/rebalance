@@ -29,7 +29,7 @@ mat3 eyeTurn(){ vec2 g=aSide<.5?uGaze[0]:uGaze[1]; float a=cos(g.x), b=sin(g.x),
 `;
 
 const FRAG = /* glsl */ `
-varying vec2 vFuv; varying vec3 vWp, vRest; uniform float uFade; uniform float uRim; uniform vec3 uSunCol; uniform sampler2D uMacro; uniform vec4 uBody;
+varying vec2 vFuv; varying vec3 vWp, vRest; uniform float uFade; uniform float uRim; uniform vec2 uAmb; uniform vec3 uSunCol; uniform sampler2D uMacro; uniform vec4 uBody;
 #ifdef SKIN
 varying float vAo; varying vec3 vSoft; uniform sampler2D uSkin, uRelief;
 #endif
@@ -160,7 +160,7 @@ vec4 vol=ambientVolume(vWp+gN*.42); float skyV=vol.r;
 #else
   vec3 aoC=vec3(ao);
 #endif
-reflectedLight.indirectDiffuse*=aoC*mix(.16,1.45,skyV)*1.30;
+reflectedLight.indirectDiffuse*=aoC*mix(uAmb.x*1.78,uAmb.y,skyV)*1.30;
 reflectedLight.indirectDiffuse+=material.diffuseContribution*uBounce*(vol.g*(.62-.38*gN.y))*aoC*RECIPROCAL_PI;
 vec3 vr=normalize(vWp-cameraPosition), wn=inverseTransformDirection(normal,viewMatrix); float edge=pow(1.-clamp(-dot(vr,gN),0.,1.),2.6);
 reflectedLight.indirectDiffuse+=(material.diffuseContribution*.75+.04)*hazeSky(normalize(vr+gN*.9+vec3(0.,.35,0.)))*edge*(.30+.70*smoothstep(-.4,.7,gN.y))*mix(.35,1.3,skyV)*uRim*ao;

@@ -128,20 +128,22 @@ function footbridge(k: Kit) {
 }
 
 /** Alley mouth: steps climbing into shade between two houses. */
-function alley(k: Kit, s: number, w: number) {
+function alley(k: Kit, s: number, w: number, baths = false) {
   k.at(facadeFrame(s, 1, RIGHT), () => {
     k.stairs(9, w, { z: -0.5, y: 0.0 });
     k.at({ z: -5.6 }, () => { const q: Opening = { kind: 'arch', x: 0, y: 1.6, w: w * 0.62, h: 2.1, rise: 0.4 }; k.wall(w + 0.4, 6.4, plaster('#8a745a', 0.6), [q], { ground: true }); k.b.mat(L.plaster, grey(0.08)).face([[-w / 2, 1.5, -0.5], [w / 2, 1.5, -0.5], [w / 2, 4, -0.5], [-w / 2, 4, -0.5]], [0, 0, 1]); });
     k.at({ x: w / 2 - 0.1, z: -1.7, y: 2.9, ry: -Math.PI / 2 }, () => { k.b.mat(L.iron, grey(0.85)).tube([[0, 0.1, 0], [0, 0.13, 0.3]], 0.012, 5); k.put('lantern', { y: -0.2, z: 0.3 }); k.lamp(0, -0.05, 0.3, 0.7, 5.5); });
     for (const [y, z] of [[4.3, -1.0], [5.1, -2.6]] as const) { k.b.rope([[-w / 2, y, z], [0, y - 0.12, z], [w / 2, y + 0.05, z]], 0.008); for (let i = 0; i < 3; i++) { const x = -w / 2 + 0.3 + i * 0.45, c = k.r.pick(['#b8a585', '#8a5140', '#5c736c', '#a88650']); k.c.mat(L.canvas, hue(c)).surf((u, v) => [x + u * 0.34, y - 0.1 - v * 0.62, z + 0.02 * Math.sin(u * 9 + v * 4)], 6, 6, { wind: (_, v) => v * 0.8, flip: true }); } }
-    k.put('barrel', { x: -w / 2 + 0.42, z: -0.15, y: 0.1 }); k.put('broom', { x: w / 2 - 0.2, z: -0.2, y: 0.1, rz: -0.14, rx: -0.1 });
+    // The way to the bathhouse: a board slung under a beam, with a lamp beside it that somebody keeps lit.
+    if (baths) { k.timber(0.62).beam([-w / 2 - 0.12, 3.18, 0.02], [w / 2 + 0.12, 3.18, 0.02], 0.13, 0.15, 0.02); for (const x of [-0.52, 0.52]) k.b.mat(L.iron, grey(0.8)).tube([[x, 3.12, 0.05], [x, 2.98, 0.05]], 0.008, 5); k.board('baths', { y: 2.70, z: 0.05 }); k.put('lantern', { x: -w / 2 + 0.16, y: 2.42, z: 0.14, s: 1.1 }); k.b.rope([[-w / 2 + 0.16, 3.12, 0.14], [-w / 2 + 0.16, 2.78, 0.14]], 0.007, 4); k.lamp(-w / 2 + 0.16, 2.52, 0.24, 0.8, 5.5); }
+    if (!baths) k.put('barrel', { x: -w / 2 + 0.42, z: -0.15, y: 0.1 }); k.put('broom', { x: w / 2 - 0.2, z: -0.2, y: 0.1, rz: -0.14, rx: -0.1 });
   });
 }
 
 export function buildHouses(kitAt: (s: number, detail?: number) => Kit) {
   for (const { s, side, o } of HOUSES) { const k = kitAt(s); k.at(facadeFrame(s, side, side > 0 ? RIGHT : 3.75), () => house(k, o)); }
   footbridge(kitAt(24.2));
-  alley(kitAt(5.45), 5.45, 1.7);
+  alley(kitAt(5.45), 5.45, 1.7, true);
   alley(kitAt(29.85), 29.85, 1.5);
   // Beyond the close-up set: plainer houses that only have to hold up in haze.
   const r = new Rng(501);

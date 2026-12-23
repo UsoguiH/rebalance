@@ -22,6 +22,9 @@ import { QUALITY, type QualityName } from './render/quality';
 import { SunShadows } from './render/shadows';
 import { skyDome, skyEnvironment } from './render/sky';
 import { bakeTextures } from './render/textures';
+import { Places } from './dungeon/places';
+import { CX, CZ, waterAt } from './dungeon/shape';
+import { Visit } from './dungeon/visit';
 import { Overlay } from './ui/overlay';
 import { FIRE, KETTLE } from './world/dressing';
 import { dustMotes } from './world/motes';
@@ -66,7 +69,7 @@ async function start() {
   shadows.renderStatic(renderer, new Vector3(-30, -1, -104), new Vector3(15, 16, 20));
   const meter = bakeAmbient(renderer, shadows, SUN_DIR, min, max);
   scene.environment = skyEnvironment(renderer);
-  scene.add(skyDome());
+  const sky = skyDome(); scene.add(sky);
 
   const sun = new DirectionalLight(SUN_COLOR, SUN_INTENSITY);
   sun.position.copy(SUN_DIR).multiplyScalar(100);
@@ -78,6 +81,7 @@ async function start() {
 
   // Oda joins after the fixed shadow tile and the ambient bake, so she leaves no ghost in either.
   await ui.progress('Lacing her boots', 0.92);
+  const streetCasts = [...shadows.scene.children];
   const hero = new Hero(shadows, world.collider), puffs = new Puffs();
   scene.add(hero.group, puffs.mesh);
   const supplied = await SuppliedHero.load(scene, shadows);
@@ -85,6 +89,7 @@ async function start() {
   else hero.wear(await Face.load(hero.rig.skeleton, shadows, quality.name === 'low' ? 4 : 8));
 
   await ui.progress('Waking the street', 0.95);
+  const before = new Set([...scene.children, ...shadows.scene.children]);
   const crowd = await Crowd.build(scene, shadows, world.collider, hero, COUNT[quality.name], quality.lod, async () => { await ui.progress('Waking the street', 0.96); });
   hero.others = crowd.block;
 
@@ -104,10 +109,15 @@ async function start() {
 
   const cam = new FreeCamera(canvas), post = new Post(renderer, quality);
   cam.onInput = () => ui.wake();
+  const places = new Places({ renderer, scene, shadows, post, sun, lamps }, min, max, BASE_EXPOSURE, meter);
+  const everywhere = new Set<unknown>([hero.group, puffs.mesh, sun, lamps.group, sky]);
+  /** What a boot meets, wherever she is. */
+  const underfoot = (x: number, z: number) => (places.inside ? (waterAt(x - CX, z - CZ) > 0.015 ? 'wet' : 'flags') : groundAt(x, z));
+  places.owns(scene.children.filter((o) => !everywhere.has(o)), [...streetCasts, ...shadows.scene.children.filter((o) => !before.has(o))]);
   hero.motion.onStep = (p, force, yaw) => {
     if (puffs.step(p, force, yaw)) post.ripple(p.x, p.z, U.uTime.value, Math.min(1, 0.35 + force * 0.4));
     if (force > 1.4) follow.shake(0.32);
-    sound.shot(groundAt(p.x, p.z), p.x, p.y, p.z, Math.min(1.5, 0.35 + force * 0.55)); sound.shot('cloth', p.x, p.y + 0.8, p.z, 0.4 + 0.8 * force);
+    sound.shot(underfoot(p.x, p.z), p.x, p.y, p.z, Math.min(1.5, 0.35 + force * 0.55)); sound.shot('cloth', p.x, p.y + 0.8, p.z, 0.4 + 0.8 * force);
   };
   // She turns her head toward what she hears. The townspeople's noises go out with their own voices.
   let heard = 0;
@@ -119,7 +129,7 @@ async function start() {
     sound.shot(kind, x, y, z, force, n ? { pick: (voice % n + 0.5) / n, gap: kind === 'call' ? 2.2 : 0.6 } : {});
     if ((kind === 'call' || kind === 'laugh') && Math.hypot(x - hero.pos.x, z - hero.pos.z) < 11) sound.onNotice({ x, y, z });
   };
-  const follow = new FollowCamera(cam.camera, world.collider), touch = new Touch(canvas), input = new Input(canvas, touch);
+  const follow = new FollowCamera(cam.camera, world.collider), visit = new Visit({ hero, follow, puffs, sound, post, places, shadows, street: world.collider, block: crowd.block, fine: quality.name === 'low' ? 4 : 8, small: quality.name === 'low', add: (o) => scene.add(o), pack: () => { fresh = true; } }), touch = new Touch(canvas), input = new Input(canvas, touch);
   cam.touch = touch;
   follow.onHud = (on) => ui.aside(!on);
   const subject = (): Subject => ({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: hero.motion.phase, dodging: !!hero.dodging });
@@ -149,8 +159,9 @@ async function start() {
   /** What the controls are, for the hands in use. */
   const tell = () => {
     const on = cam.enabled;
-    if (touch.on) ui.hints(touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
+    if (touch.on) ui.hints(visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when its eyes light up']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['WASD', 'move'], ['E', 'use'], ['P', 'settings']]
       : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
@@ -159,6 +170,28 @@ async function start() {
   const order: Order = { x: 0, z: 0, pace: 0, dodge: false }, ahead = new Vector3();
   let wantDodge = false;
   input.onAny = touch.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
+  // Down to the bathhouse and back, behind a dark screen.
+  const dark = document.getElementById('dark')!, line = document.getElementById('dark-line')!, use = document.getElementById('use') as HTMLButtonElement, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
+  const door = at(5.45, 3.25, 0); let passing = false, dim = 0, offered = '';
+  const pass = async (down: boolean) => {
+    if (passing || down === visit.inside) return;
+    passing = true; meet(false); if (cam.enabled) free(false); ui.toggleSettings(false); input.release(); follow.skip(); line.textContent = ''; dark.classList.add('on'); await wait(query.has('manual') ? 0 : 330);
+    try {
+      if (down) { if (!visit.hall) { line.textContent = 'Down the wet steps'; await visit.prepare(async (t) => { line.textContent = `Down the wet steps  ${Math.round(t * 100)}%`; await wait(16); }); } visit.enter(); }
+      else { visit.leave(); hero.place(door.x, door.z, Math.PI * 1.5); const a = at(5.45, 0, 0); hero.yaw = Math.atan2(a.x - door.x, a.z - door.z); follow.snap(subject()); }
+      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go to the bathhouse'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); dark.classList.remove('on'); ui.wake(); ui.announce(visit.inside ? 'The Old Baths' : 'Ebbmarket');
+    } catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); dark.classList.remove('on'); }
+    finally { passing = false; }
+  };
+  /** The fight starts over with the screen dark for a moment. */
+  const again = async (after: number) => { if (passing) return; passing = true; await wait(after); dark.classList.add('on'); line.textContent = ''; await wait(330); visit.again(); fresh = true; dim = 1; dark.classList.remove('on'); passing = false; ui.wake(); };
+  const offer = () => {
+    if (passing || cam.enabled || follow.shot >= 0) return null;
+    if (visit.inside) return visit.offer();
+    return Math.hypot(hero.pos.x - door.x, hero.pos.z - door.z) < 1.7 ? { text: 'Enter the bathhouse', code: 'enter' as const } : null;
+  };
+  const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
+  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave') void pass(false); else if (o.code === 'again') void again(0); else ui.announce('Flooded until low ebb'); return true; };
   let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
@@ -168,10 +201,18 @@ async function start() {
     if (code === 'NextView') { shotNo = (shotNo + 1) % SHOTS.length; cam.go(SHOTS[shotNo]!); fresh = true; ui.announce(SHOTS[shotNo]!.name); return; }
     if (touch.on && ui.settingsOpen && (code === 'KeyR' || code === 'KeyV')) ui.toggleSettings(false);
     if (code === 'KeyP') { ui.toggleSettings(); input.release(); return; }
+    if (code === 'Bath') { void pass(!visit.inside); return; }
     if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
     if (cam.enabled) return;
-    if (code === 'KeyF') { meet(!follow.close); return; }
+    if (code === 'KeyE') { useIt(); return; }
+    if (code === 'PadA') { if (!useIt()) wantDodge = true; return; }
     if (code === 'Space') wantDodge = true;
+    if (visit.inside) {
+      if (code === 'Light' || code === 'KeyJ') hero.fight.press('light'); else if (code === 'Heavy' || code === 'KeyK') hero.fight.press('heavy');
+      else if (code === 'KeyQ' && hero.fight.change()) { sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); ui.announce(hero.fight.weapon === 'pole' ? 'Salvage pole' : 'Pry-blade'); }
+      return;
+    }
+    if (code === 'KeyF') { meet(!follow.close); return; }
     if (code === 'BracketLeft' || code === 'BracketRight') { hero.cargo = Math.min(1, Math.max(0, hero.cargo + (code === 'BracketRight' ? 0.125 : -0.125))); }
     if (code === 'KeyR') { meet(false); begin(true); }
   };
@@ -190,7 +231,9 @@ async function start() {
       hero.view = follow.close ? null : ahead;
     }
     wantDodge = false;
-    hero.lens.copy(cam.camera.position); hero.update(dt, order);
+    const k = visit.inside ? visit.bout!.time(dt) : dt;
+    hero.lens.copy(cam.camera.position); if (k > 0) hero.update(k, order); else if (order.dodge) wantDodge = true;
+    if (visit.inside) visit.update(k, dt);
     if (cam.enabled) cam.update(dt);
     else follow.update(dt, subject(), input.lookX, input.lookY, input.sinceLook, input.sprint, hero.motion.joint('Head'));
     settle(dt);
@@ -199,11 +242,11 @@ async function start() {
   const listen = (dt: number) => {
     const c = cam.camera, m = c.matrixWorld.elements, k = cam.enabled ? 0 : 0.4, h = hero.pos;
     ear.x = c.position.x + (h.x - c.position.x) * k; ear.y = c.position.y + (h.y + 1.5 - c.position.y) * k; ear.z = c.position.z + (h.z - c.position.z) * k; ear.rx = m[0]!; ear.rz = m[2]!;
-    const roof = 1 - MathUtils.smoothstep(meter(probe.set(ear.x, ear.y, ear.z)), 0.10, 0.42); shelter += (roof - shelter) * (1 - Math.exp(-dt * 2.5));
-    let about = 0; for (const p of crowd.people) if (Math.hypot(p.fig.x - ear.x, p.fig.z - ear.z) < 16) about++;
+    const roof = 1 - MathUtils.smoothstep(places.now.meter(probe.set(ear.x, ear.y, ear.z)), 0.10, 0.42); shelter += (roof - shelter) * (1 - Math.exp(-dt * 2.5));
+    let about = 0; if (!visit.inside) for (const p of crowd.people) if (Math.hypot(p.fig.x - ear.x, p.fig.z - ear.z) < 16) about++;
     sound.update(dt, U.uTime.value, ear, shelter, about);
   };
-  const settle = (dt: number) => { listen(dt); crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
+  const settle = (dt: number) => { listen(dt); prompt(); if (!visit.inside) crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
   cam.go(SHOTS[Math.max(0, Math.min(SHOTS.length - 1, Number(query.get('view') ?? 1) - 1))]!);
 
   let scale = quality.maxScale;
@@ -251,24 +294,24 @@ async function start() {
     // Opens up when facing away from the sun or standing in shade; closes toward the light.
     c.getWorldDirection(look);
     let sky = 0;
-    for (const d of [0, 4, 9]) sky += meter(probe.copy(c.position).addScaledVector(look, d)) / 3;
+    for (const d of [0, 4, 9]) sky += places.now.meter(probe.copy(c.position).addScaledVector(look, d)) / 3;
     const toward = MathUtils.smoothstep(look.dot(SUN_DIR), -0.35, 0.98);
-    return BASE_EXPOSURE * MathUtils.lerp(1.75, 0.86, toward) * MathUtils.lerp(1.5, 0.86, Math.min(1, sky * 1.35));
+    return places.now.exposure * MathUtils.lerp(1.75, 0.86, toward) * MathUtils.lerp(1.5, 0.86, Math.min(1, sky * 1.35));
   };
   const frame = (dt: number) => {
     U.uTime.value += dt;
     const c = cam.camera;
     c.updateMatrixWorld();
     renderer.info.reset();
-    world.props.update(c.position, quality.lod, fresh);
-    crowd.view(c, !cam.enabled);
+    if (places.inside) visit.hall!.props.update(c.position, quality.lod, fresh);
+    else { world.props.update(c.position, quality.lod, fresh); crowd.view(c, !cam.enabled); gulls.update(U.uTime.value); }
     lamps.update(c.position, U.uTime.value);
-    gulls.update(U.uTime.value);
     shadows.update(renderer, c, fresh);
     stats.shadowCalls = shadows.calls;
     const want = metered(c);
     post.exposure = fresh ? want : post.exposure + (want - post.exposure) * (1 - Math.exp(-dt * 3));
     post.render(scene, c, dt, cam.enabled ? cam.speed : follow.speed, fresh);
+    if (dim > 0) { dim = 0; post.exposure *= 0.18; }
     fresh = false;
     stats.calls = renderer.info.render.calls;
     stats.triangles = renderer.info.render.triangles;
@@ -287,12 +330,13 @@ async function start() {
     else if (avg < 17.4 && ++good > 6 && scale < ceiling) { scale = Math.min(ceiling, scale + 0.05); good = 0; resize(); }
   };
 
+  visit.wire(again, ui, hero);
   await ui.progress('Opening the street', 1);
   // Test hook: tools/shoot.mjs drives frames by hand so that captures are repeatable.
   if (query.has('manual')) {
     ui.hide();
     document.getElementById('load')!.remove();
-    Object.assign(window, { ebb: { frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
+    Object.assign(window, { ebb: { visit, pass, again, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
   if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);

@@ -1,7 +1,7 @@
 import { BufferAttribute, Group, Matrix4, Mesh, SkinnedMesh, Vector3, type BufferGeometry } from 'three';
 import { U, worldMaterial } from '../render/materials';
 import type { SunShadows } from '../render/shadows';
-import type { Collider } from '../world/collide';
+import type { Terrain } from '../world/collide';
 import { SUN_DIR } from '../render/palette';
 import { buildBody, buildPack } from './body';
 import type { Face } from './face/face';
@@ -9,6 +9,8 @@ import { Hangings } from './cloth';
 import { clamp, dodgeCurve, ease, mix, Motion, smooth, wrap, type Dodge, type Drive } from './motion';
 import { makeRig, type Rig } from './skeleton';
 import type { SuppliedHero } from './supplied';
+import { Fighter } from '../combat/oda';
+import { Weapons } from '../combat/weapons';
 
 export const WALK = 1.6, JOG = 3.8, SPRINT = 6.2;
 export interface Order { x: number; z: number; pace: number; dodge: boolean }
@@ -42,9 +44,12 @@ export class Hero {
   private pack: { live: BufferGeometry; a: Float32Array; b: Float32Array; na: Int16Array; nb: Int16Array; fill: number };
   private own: Mesh[] = [];
 
-  constructor(shadows: SunShadows, private world: Collider) {
+  readonly fight = new Fighter();
+  readonly weapons: Weapons;
+
+  constructor(shadows: SunShadows, public world: Terrain) {
     const rig = makeRig(), solid = worldMaterial('actor'), cloth = worldMaterial('actorCloth'), id = new Matrix4();
-    this.rig = rig; this.motion = new Motion(rig, (x, z) => world.height(x, z));
+    this.rig = rig; this.motion = new Motion(rig, (x, z) => this.world.height(x, z));
     this.group.add(rig.root);
     const skin = (g: BufferGeometry) => {
       const m = new SkinnedMesh(g, solid), c = new SkinnedMesh(g, shadows.caster);
@@ -61,6 +66,7 @@ export class Hero {
     const h = new Mesh(this.hangings.geometry, cloth), hc = shadows.add(this.hangings.geometry);
     h.frustumCulled = hc.frustumCulled = false; h.matrixAutoUpdate = false;
     this.group.add(h); this.own.push(h, hc);
+    this.weapons = new Weapons(this.group, shadows, rig); this.own.push(...this.weapons.meshes);
     this.triangles = body.triangles + empty.triangles + this.hangings.triangles;
   }
 
@@ -76,7 +82,7 @@ export class Hero {
     // She turns most of the way toward a lens held close, and lets her eyes do the rest.
     this.motion.regard = near && Math.abs(side) < 1.35 ? clamp(side * 0.78, -0.8, 0.8) : null;
     const meet = far < 2.4 && Math.abs(x) < 0.62 && Math.abs(y) < 0.4 && this.speed < 0.5 ? { x, y } : null;
-    this.face!.update(dt, { wish: a.wish, at: a.at, nod: a.nod, effort: clamp(smooth(3.2, 6.0, this.speed) * (0.7 + 0.5 * this.load) + (this.dodging ? 0.5 : 0)), forward: fwd, sun: this.shade, meet });
+    this.face!.update(dt, { wish: a.wish, at: a.at, nod: a.nod, effort: clamp(smooth(3.2, 6.0, this.speed) * (0.7 + 0.5 * this.load) + (this.dodging ? 0.5 : 0) + (this.fight.busy ? 0.8 : 0)), forward: fwd, sun: this.shade, meet });
     this.face!.detail(this.lens.distanceTo(this.pos));
   }
   private fwd = new Vector3();
@@ -119,14 +125,17 @@ export class Hero {
     const heavy = this.load, want = Math.hypot(o.x, o.z);
     this.load += (this.cargo - this.load) * ease(2.6, dt); this.fillPack();
     this.cool = Math.max(0, this.cool - dt);
-    if (o.dodge && !this.dodging && this.cool === 0) {
+    const F = this.fight;
+    if (o.dodge && !this.dodging && this.cool === 0 && F.canDodge()) {
+      F.cancel();
       const dir = want > 0.1 ? new Vector3(o.x / want, 0, o.z / want) : new Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       // Weight costs time and distance.
       this.dodging = { t: 0, dur: 0.45 * (1 + 0.35 * smooth(0.3, 1, heavy)), dir, reach: mix(2.5, 1.7, heavy) };
       this.motion.dodge(this.drive(0));
     }
-    const was = this.pos.clone();
-    if (this.dodging) {
+    const was = this.pos.clone(), led = F.step(dt, o, this);
+    if (led) { this.speed *= Math.exp(-14 * dt); this.accel = 0; this.yawRate *= Math.exp(-14 * dt); this.push.multiplyScalar(Math.exp(-10 * dt)); if (F.move && F.t < 0.12) { this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt; } }
+    else if (this.dodging) {
       const r = this.dodging, a = dodgeCurve(clamp(r.t / r.dur));
       r.t += dt;
       const b = dodgeCurve(clamp(r.t / r.dur));
@@ -137,10 +146,12 @@ export class Hero {
       this.yawRate *= Math.exp(-8 * dt);
       if (r.t >= r.dur) { this.dodging = null; this.cool = 0.12; this.speed = want > 0.1 ? Math.min(3.4, Math.max(0, r.dir.x * Math.sin(this.yaw) + r.dir.z * Math.cos(this.yaw)) * 3.4) : 0.5 * Math.max(0, r.dir.x * Math.sin(this.yaw) + r.dir.z * Math.cos(this.yaw)); this.accel = 0; }
     } else {
-      const off = want > 0.05 ? wrap(Math.atan2(o.x, o.z) - this.yaw) : 0;
+      // Standing still with something in front of her, she keeps facing it.
+      const watch = F.armed && F.aim && want < 0.05 && this.speed < 0.6 && Math.hypot(F.aim.x - this.pos.x, F.aim.z - this.pos.z) < 5.5 ? wrap(Math.atan2(F.aim.x - this.pos.x, F.aim.z - this.pos.z) - this.yaw) : 0;
+      const off = want > 0.05 ? wrap(Math.atan2(o.x, o.z) - this.yaw) : watch;
       // She turns through the ground she covers: no spinning on the spot at speed.
       const most = mix(7.2, 3.6, clamp(this.speed / SPRINT)) * (1 - 0.25 * heavy);
-      const rate = want > 0.05 ? clamp(off * 7.5, -most, most) : 0;
+      const rate = want > 0.05 || watch ? clamp(off * 7.5, -most, most) : 0;
       this.yawRate += (rate - this.yawRate) * ease(11, dt);
       this.yaw += this.yawRate * dt;
       const goal = o.pace * want * (1 - 0.20 * heavy * smooth(2, 5, o.pace)) * mix(0.10, 1, Math.pow(Math.max(0, Math.cos(off * 0.62)), 2.2));
@@ -159,11 +170,12 @@ export class Hero {
     if (hit && !this.dodging) this.speed = Math.min(this.speed, Math.max(0, this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)) + 0.25);
     this.pos.y = this.world.height(this.pos.x, this.pos.z);
     this.motion.update(dt, this.drive(want * o.pace));
+    F.after(dt, this); this.weapons.update(dt, this.motion, F.armed ? F.weapon : null, smooth(0.35, 0.8, F.hold.w), this.load, F.edge);
     this.hangings.update(dt, U.uTime.value, this.motion.capsules, (x, z) => this.world.height(x, z));
     const near = U.uNear.value, L = this.motion.joint('LeftToeBase'), R = this.motion.joint('RightToeBase');
     near[0]!.set(L.x, L.y - 0.03, L.z, 0.17); near[1]!.set(R.x, R.y - 0.03, R.z, 0.17); near[2]!.set(this.pos.x, this.pos.y + 0.25, this.pos.z, 0.62);
     if (this.face && !this.supplied) this.live(dt);
     this.supplied?.update(dt, this);
   }
-  private drive(wish: number): Drive { return { pos: this.pos, vel: this.vel, push: this.push, yaw: this.yaw, yawRate: this.yawRate, load: this.load, wish, dodge: this.dodging, view: this.view }; }
+  private drive(wish: number): Drive { return { pos: this.pos, vel: this.vel, push: this.push, yaw: this.yaw, yawRate: this.yawRate, load: this.load, wish, dodge: this.dodging, view: this.view, hold: this.fight.hold.w > 0 ? this.fight.hold : null }; }
 }

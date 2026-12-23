@@ -1,5 +1,6 @@
 import { Quaternion, Vector3 } from 'three';
 import { Rng } from '../assets/rng';
+import type { HeldPose } from '../combat/moves';
 import type { Capsule } from './cloth';
 import { ARM_DIR, BONES, FOREARM, REST, SHIN, THIGH, UPPER_ARM, type Rig } from './skeleton';
 
@@ -15,7 +16,7 @@ const by = (v: number, a: number, b: number, c: number, d: number) => (v < 1.6 ?
 /** Damped spring. Below 1 the value runs past its target once, then settles. */
 export class Spring {
   v = 0;
-  constructor(public x: number, private hz: number, private zeta: number) {}
+  constructor(public x: number, public hz: number, private zeta: number) {}
   step(target: number, dt: number): number {
     const w = this.hz * TAU, n = Math.max(1, Math.ceil(dt / 0.008)), h = dt / n;
     for (let i = 0; i < n; i++) { this.v += (w * w * (target - this.x) - 2 * this.zeta * w * this.v) * h; this.x += this.v * h; }
@@ -31,14 +32,23 @@ export interface Foot {
 }
 export interface Dodge { t: number; dur: number; dir: Vector3; reach: number }
 /** What the body is asked to express this frame. */
-export interface Drive { pos: Vector3; vel: Vector3; push: Vector3; yaw: number; yawRate: number; load: number; wish: number; dodge: Dodge | null; view: Vector3 | null }
+export interface Drive { pos: Vector3; vel: Vector3; push: Vector3; yaw: number; yawRate: number; load: number; wish: number; dodge: Dodge | null; view: Vector3 | null; hold: Hold | null }
+/** A weapon in her hands, and what the rest of her does behind it. See combat/moves.ts for the numbers. */
+export interface Hold {
+  /** 0 weapon stowed, 1 in hand. */
+  w: number; pose: HeldPose; both: boolean;
+  /** How far a lunge still has to carry her, so that a foot can land where she will be. */
+  ahead: Vector3;
+  /** Goes limp: struck down. */
+  limp: number;
+}
 
 const ANKLE = new Vector3(0, 0.095, -0.008), BALL = new Vector3(0, 0.012, 0.108), HEEL = new Vector3(0, 0, -0.075);
 const LEG = THIGH + SHIN;
 
-const q1 = new Quaternion(), q2 = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
+const q1 = new Quaternion(), q2 = new Quaternion(), q3 = new Quaternion(), v1 = new Vector3(), v2 = new Vector3(), v3 = new Vector3();
 /** Rotation that carries a rest direction and hinge onto new ones. */
-function frameOf(out: Quaternion, dir: Vector3, hinge: Vector3): Quaternion {
+export function frameOf(out: Quaternion, dir: Vector3, hinge: Vector3): Quaternion {
   const y = v1.copy(dir).negate().normalize(), x = v2.copy(hinge).addScaledVector(y, -hinge.dot(y)).normalize(), z = v3.crossVectors(x, y);
   // Quaternion from three axes.
   const m00 = x.x, m10 = x.y, m20 = x.z, m01 = y.x, m11 = y.y, m21 = y.z, m02 = z.x, m12 = z.y, m22 = z.z, t = m00 + m11 + m22;
@@ -47,8 +57,8 @@ function frameOf(out: Quaternion, dir: Vector3, hinge: Vector3): Quaternion {
   if (m11 > m22) { const s = 2 * Math.sqrt(1 + m11 - m00 - m22); return out.set((m01 + m10) / s, 0.25 * s, (m12 + m21) / s, (m02 - m20) / s); }
   const s = 2 * Math.sqrt(1 + m22 - m00 - m11); return out.set((m02 + m20) / s, (m12 + m21) / s, 0.25 * s, (m10 - m01) / s);
 }
-interface Limb { upper: Quaternion; lower: Quaternion }
-const restInv = (dir: Vector3, hinge: Vector3) => frameOf(new Quaternion(), dir, hinge).invert();
+export interface Limb { upper: Quaternion; lower: Quaternion }
+export const restInv = (dir: Vector3, hinge: Vector3) => frameOf(new Quaternion(), dir, hinge).invert();
 const dirOf = (a: string, b: string) => new Vector3().subVectors(REST[b]!, REST[a]!).normalize();
 
 /**
@@ -118,10 +128,10 @@ export class Motion {
   lookToward(p: Vector3, from: Vector3) { this.glanceTo = clamp(wrap(Math.atan2(p.x - from.x, p.z - from.z) - this.hips.x), -1.1, 1.1); this.nextGlance = this.time + 1.6; }
 
   private home(i: number, d: Drive, out: Vector3): number {
-    const s = i ? -1 : 1, yaw = this.hips.x, w = 0.105, f = i ? -0.045 : 0.035, sn = Math.sin(yaw), cs = Math.cos(yaw);
+    const s = i ? -1 : 1, yaw = this.hips.x, k = this.brace, w = mix(0.105, 0.165, k), f = i ? mix(-0.045, -0.20, k) : mix(0.035, 0.19, k), sn = Math.sin(yaw), cs = Math.cos(yaw);
     out.set(d.pos.x + cs * s * w + sn * f, 0, d.pos.z - sn * s * w + cs * f);
     out.y = this.tread(out, yaw);
-    return yaw + s * 0.17;
+    return yaw + s * 0.17 - (i ? 0.45 * k : 0);
   }
   /** Height for a flat foot: the higher of heel and ball, so neither sinks into a kerb. */
   private tread(p: Vector3, yaw: number): number {
@@ -131,7 +141,7 @@ export class Motion {
   private launch(f: Foot, dur: number, lift: number, delay = 0, hop = false) { f.down = false; f.u = 0; f.dur = dur; f.lift = lift; f.delay = delay; f.hop = hop; f.from.copy(f.pos); f.fromYaw = f.yaw; f.fromPitch = f.pitch; f.age = 0; }
 
   private steps(dt: number, d: Drive) {
-    const v = this.speed, load = d.load, feet = this.feet;
+    const load = d.load, feet = this.feet, v = d.hold && d.hold.ahead.lengthSq() > 1e-4 ? 0 : this.speed;
     const freq = by(v, 0.78, 1.08, 1.46, 1.78) * (1 + 0.12 * load), duty = by(v, 0.66, 0.60, 0.34, 0.27) + 0.04 * load, strike = by(v, 6, 19, 7, 2) * RAD, off = by(v, 20, 44, 56, 66) * RAD;
     const was = this.going, run = smooth(2.0, 3.6, v);
     this.going = !d.dodge && (v > 0.42 || (d.wish > 0.3 && v > 0.1));
@@ -174,6 +184,7 @@ export class Motion {
       const left = (1 - f.u) * f.dur;
       // Where the ground will be needed, from where she will be when the foot arrives.
       if (f.hop && d.dodge) { f.toYaw = this.home(i, d, f.to); const r = d.dodge, k = r.reach * (1 - dodgeCurve(clamp(r.t / r.dur))); f.to.x += r.dir.x * k; f.to.z += r.dir.z * k; f.to.y = this.tread(f.to, f.toYaw); }
+      else if (f.hop && d.hold) { f.toYaw = this.home(i, d, f.to); f.to.add(d.hold.ahead); f.to.y = this.tread(f.to, f.toYaw); }
       else if (this.going) {
         const t = left + stance * ahead, w = by(v, 0.10, 0.085, 0.055, 0.035) * s, turn = d.yawRate * left * 0.5, sn = Math.sin(right + turn), cs = Math.cos(right + turn), ax = d.push.x * left * 0.35, az = d.push.z * left * 0.35, hv = Math.hypot(d.vel.x + ax, d.vel.z + az);
         // Along her heading: velocity follows the hips, so the foot lands on the curve she is turning through.
@@ -203,6 +214,16 @@ export class Motion {
     this.going = false;
   }
 
+  /** Steps into a blow: the front foot reaches out, the back one is dragged after it. */
+  lunge(dur: number, far: number, delay = 0) { if (far < 0.12) return; this.launch(this.feet[0], dur, 0.05 + 0.05 * clamp(far), delay, true); this.launch(this.feet[1], dur * 0.95, 0.035, delay + dur * 0.55, true); this.going = false; }
+  /** Struck: the blow travels through her from the shoulders down. */
+  jolt(x: number, z: number, k: number) { this.leanX.v += x * k; this.leanZ.v += z * k; this.crouch.v += 0.25 * k; }
+  /** How far she has settled into a fighting stance. */
+  private brace = 0;
+  readonly weapon = { at: new Vector3(), dir: new Vector3(0, 1, 0), left: new Vector3() };
+  /** How far each hand was from the place it should hold, for the checks. */
+  slip = 0;
+
   private place(n: string, parent: string) { this.P[n]!.subVectors(REST[n]!, REST[parent]!).applyQuaternion(this.W[parent]!).add(this.P[parent]!); return this.P[n]!; }
 
   /** Two-bone reach. `pole` is the side the joint bends toward. */
@@ -230,7 +251,9 @@ export class Motion {
       this.chestWas.set(NaN, 0, 0);
     }
     this.speed += (sp - this.speed) * ease(18, dt);
-    const v = this.speed, load = d.load, go = smooth(0.1, 1.2, v), still = 1 - go, run = smooth(2.0, 3.6, v);
+    const H0 = d.hold, hw = H0 ? H0.w : 0, hp = H0?.pose, still0 = 1 - smooth(0.1, 1.2, this.speed); this.brace += (hw * still0 - this.brace) * ease(9, dt);
+    const lunging = !!H0 && H0.ahead.lengthSq() > 1e-4;
+    const v = lunging ? Math.min(this.speed, 0.3) : this.speed, load = d.load, go = smooth(0.1, 1.2, v), still = 1 - go, run = smooth(2.0, 3.6, v);
     this.effort += (clamp(v / 6.2 + load * 0.15) - this.effort) * ease(v > 3 ? 0.35 : 0.14, dt);
 
     // Hips lead a turn, the chest follows, the head comes last.
@@ -262,9 +285,10 @@ export class Motion {
     const gy = this.baseY.step((this.ground(d.pos.x, d.pos.z) + this.ground(d.pos.x + d.vel.x * 0.12, d.pos.z + d.vel.z * 0.12)) * 0.5, dt);
     this.crouch.step(d.dodge ? 0.17 * dd : clamp(d.push.length() * 0.004, 0, 0.04), dt);
     const H = P.Hips!;
-    H.set(d.pos.x + fz * sway - fx * 0.012 * load, gy + 0.93 - 0.012 - by(v, 0, 0.022, 0.050, 0.065) - 0.018 * load + bob - this.crouch.x - Math.abs(rest) * 0.25 + breath * 0.0008, d.pos.z - fx * sway - fz * 0.012 * load);
-    q1.setFromAxisAngle(UP, this.hips.x + twist);
-    lean(W.Hips!, 0.32, hump * 0.12 + tuck * 0.8).multiply(q1).multiply(q2.setFromAxisAngle(Z, roll)).normalize();
+    H.set(d.pos.x + fz * sway - fx * 0.012 * load, gy + 0.93 - 0.012 - by(v, 0, 0.022, 0.050, 0.065) - 0.018 * load + bob - this.crouch.x + (hp ? (hp.hop - hp.drop) * hw : 0) - Math.abs(rest) * 0.25 + breath * 0.0008, d.pos.z - fx * sway - fz * 0.012 * load);
+    const bow = hp ? hp.lean * hw : 0, tilt = hp ? hp.side * hw : 0, turn = hp ? hp.twist * hw : 0, htw = hp ? hp.hip * hw : 0;
+    q1.setFromAxisAngle(UP, this.hips.x + twist + htw);
+    lean(W.Hips!, 0.32, hump * 0.12 + tuck * 0.8 + bow * 0.34).multiply(q1).multiply(q2.setFromAxisAngle(Z, roll)).normalize();
 
     // Lower the pelvis until both planted feet are within reach.
     const ankles = this.feet.map((f) => { const p = f.pitch > 0 ? BALL : HEEL, r = q1.setFromAxisAngle(X, f.pitch); return new Vector3().subVectors(ANKLE, p).applyQuaternion(r).add(p).applyAxisAngle(UP, f.yaw).add(f.pos); });
@@ -275,8 +299,8 @@ export class Motion {
     H.y -= this.drop;
 
     // Spine: lean, turn and counter-swing are spread up its length.
-    const yawAt = (k: number) => this.hips.x + wrap(this.chest.x - this.hips.x) * k + twist * mix(1, -1.15, k);
-    const stage = (n: string, parent: string, k: number, kl: number, stoop: number) => { this.place(n, parent); lean(W[n]!, kl, hump * stoop + tuck * stoop * 2.4 + breath * 0.004 * k * (1 - run)).multiply(q1.setFromAxisAngle(UP, yawAt(k))).multiply(q2.setFromAxisAngle(Z, roll * mix(0.6, -0.55, k))).normalize(); };
+    const yawAt = (k: number) => this.hips.x + wrap(this.chest.x - this.hips.x) * k + twist * mix(1, -1.15 * (1 - hw), k) + htw * (1 - k) + turn * k;
+    const stage = (n: string, parent: string, k: number, kl: number, stoop: number) => { this.place(n, parent); lean(W[n]!, kl, hump * stoop + tuck * stoop * 2.4 + bow * mix(0.34, 1, k) + breath * 0.004 * k * (1 - run)).multiply(q1.setFromAxisAngle(UP, yawAt(k))).multiply(q2.setFromAxisAngle(Z, roll * mix(0.6, -0.55, k) - tilt * k)).normalize(); };
     stage('Spine', 'Hips', 0.25, 0.55, 0.45);
     stage('Spine1', 'Spine', 0.6, 0.8, 0.8);
     stage('Spine2', 'Spine1', 1, 1, 1);
@@ -291,9 +315,9 @@ export class Motion {
     gx = seen.at = this.glance.step(seen.wish, dt); gn = seen.nod = this.nod.step(gn + 0.10 * load, dt);
     const hy = this.hips.x + wrap(this.head.x - this.hips.x);
     this.place('Neck', 'Spine2');
-    lean(W.Neck!, 0.7, hump * 0.62 + tuck).multiply(q1.setFromAxisAngle(UP, hy + gx * 0.4)).multiply(q2.setFromAxisAngle(X, 0.04 + gn * 0.4)).normalize();
+    lean(W.Neck!, 0.7, hump * 0.62 + tuck + bow * 0.5).multiply(q1.setFromAxisAngle(UP, hy + gx * 0.4)).multiply(q2.setFromAxisAngle(X, 0.04 + gn * 0.4)).normalize();
     this.place('Head', 'Neck');
-    lean(W.Head!, 0.34, hump * 0.18 + tuck * 0.5).multiply(q1.setFromAxisAngle(UP, hy + gx)).multiply(q2.setFromAxisAngle(X, gn + 0.012 * go * Math.cos(2 * ph + 0.7))).multiply(q2.setFromAxisAngle(Z, -gx * 0.10 + rest)).normalize();
+    lean(W.Head!, 0.34, hump * 0.18 + tuck * 0.5 + bow * 0.12 + (H0 ? H0.limp * 0.7 : 0)).multiply(q1.setFromAxisAngle(UP, hy + gx)).multiply(q2.setFromAxisAngle(X, gn + 0.012 * go * Math.cos(2 * ph + 0.7))).multiply(q2.setFromAxisAngle(Z, -gx * 0.10 + rest)).normalize();
 
     // Legs.
     this.feet.forEach((f, i) => {
@@ -312,6 +336,7 @@ export class Motion {
     if (this.strapT >= 0) { this.strapT += dt / 2.1; if (this.strapT >= 1 || go > 0.3) { this.strapT = -1; this.strapAt = T + this.rng.f(9, 16); } }
     const hitch = this.strapT < 0 ? 0 : smooth(0, 0.28, this.strapT) * smooth(1, 0.72, this.strapT), tug = this.strapT < 0 ? 0 : Math.exp(-(((this.strapT - 0.46) / 0.08) ** 2));
     this.hold += ((load > 0.62 && v < 2.6 && v > 0.5 && !d.dodge ? 1 : 0) - this.hold) * ease(3.2, dt);
+    if (H0 && hw > 0.5) this.strapT = -1;
     for (const i of [0, 1]) {
       const n = i ? 'Right' : 'Left', s = i ? -1 : 1, R = this.armRest[i]!;
       this.place(n + 'Shoulder', 'Spine2');
@@ -334,6 +359,8 @@ export class Motion {
       this.place(n + 'HandMiddle1', n + 'Hand');
       W[n + 'HandMiddle1']!.copy(W[n + 'Hand']!).multiply(q1.setFromAxisAngle(Z, -s * (mix(0.25, 0.75, run) + w * 0.9)));
     }
+
+    if (H0 && hp && hw > 0.001) this.grip(H0, hp, hw * (1 - H0.limp * 0.85));
 
     // Pack: its weight arrives a moment after her shoulders move.
     const ch = P.Spine2!, acc = v3.set(0, 0, 0);
@@ -377,6 +404,35 @@ export class Motion {
     cap(6, at(-0.08, tp - pr, -0.142 - dep, 'Pack'), at(0.08, tp - pr, -0.142 - dep, 'Pack'), pr, pr);
     cap(7, at(-0.08, 0.945 + pr, -0.142 - dep, 'Pack'), at(0.08, 0.945 + pr, -0.142 - dep, 'Pack'), pr, pr);
     cap(8, at(-0.12, 1.33, -0.015, 'Spine2'), at(0.12, 1.33, -0.015, 'Spine2'), 0.080, 0.080);
+  }
+
+  private handRest = [1, -1].map((s) => restInv(new Vector3(s * ARM_DIR[0], ARM_DIR[1], 0), Z));
+  /** Both arms solved to the shaft. If an arm cannot reach, the weapon comes to the hand, never the other way round. */
+  private grip(H: Hold, p: HeldPose, w: number) {
+    const { W, P } = this, C = W.Spine2!, dir = new Vector3(Math.sin(p.yaw) * Math.cos(p.pitch), Math.sin(p.pitch), Math.cos(p.yaw) * Math.cos(p.pitch)).applyQuaternion(C);
+    const at = new Vector3(p.rx, p.ry, p.rz).sub(REST.Spine2!).applyQuaternion(C).add(P.Spine2!), hold = [new Vector3(), new Vector3()], wrist = [new Vector3(), new Vector3()], fing = [new Vector3(), new Vector3()], full = (UPPER_ARM + FOREARM) * 0.985;
+    const thumb = [H.both ? dir : new Vector3(-0.15, 0.8, 0.5).applyQuaternion(C).normalize(), dir], free = new Vector3(p.lx, p.ly, p.lz).sub(REST.Spine2!).applyQuaternion(C).add(P.Spine2!);
+    for (let k = 0; k < 4; k++) {
+      const off = new Vector3(); let n = 0;
+      for (const i of H.both ? [0, 1] : [1, 0]) {
+        const root = P[(i ? 'Right' : 'Left') + 'Arm']!, s = i ? -1 : 1, T = thumb[i]!;
+        hold[i]!.copy(i ? at : H.both ? at : free); if (!i && H.both) hold[0]!.addScaledVector(dir, -p.spread);
+        const F = fing[i]!; F.subVectors(hold[i]!, k ? wrist[i]! : root); if (k) F.lerp(new Vector3().subVectors(hold[i]!, root), 0.35); F.addScaledVector(T, -F.dot(T)).normalize();
+        const palm = new Vector3().crossVectors(F, T).multiplyScalar(s); wrist[i]!.copy(hold[i]!).addScaledVector(F, -0.078).addScaledVector(palm, -0.030);
+        const far = wrist[i]!.distanceTo(root); if (far > full) { const pull = new Vector3().subVectors(root, wrist[i]!).multiplyScalar(1 - full / far); if (i || H.both) { off.add(pull); n++; } else free.add(pull); }
+      }
+      if (n) at.addScaledVector(off, 1.05 / n);
+    }
+    this.slip = 0;
+    for (const i of [0, 1]) {
+      const n = i ? 'Right' : 'Left', s = i ? -1 : 1, root = P[n + 'Arm']!, high = clamp((wrist[i]!.y - root.y) * 2.2 + 0.2), pole = new Vector3(s * mix(0.75, 0.95, high), mix(-0.75, -0.15, high), mix(-0.30, 0.45, high)).applyQuaternion(C), a1 = new Quaternion(), a2 = new Quaternion(), a3 = new Quaternion();
+      this.reach(this.armRest[i]!, root, wrist[i]!, pole, UPPER_ARM, FOREARM, a1, a2);
+      frameOf(a3, fing[i]!, thumb[i]!).multiply(this.handRest[i]!);
+      W[n + 'Arm']!.slerp(a1, w); W[n + 'ForeArm']!.slerp(a2, w); this.place(n + 'ForeArm', n + 'Arm'); this.place(n + 'Hand', n + 'ForeArm'); W[n + 'Hand']!.slerp(a3, w); this.place(n + 'HandMiddle1', n + 'Hand');
+      W[n + 'HandMiddle1']!.slerp(q3.copy(W[n + 'Hand']!).multiply(q1.setFromAxisAngle(Z, -s * (i || H.both ? 1.45 : 0.75))), w);
+      if (i || H.both) this.slip = Math.max(this.slip, P[n + 'Hand']!.distanceTo(wrist[i]!));
+    }
+    this.weapon.at.copy(at); this.weapon.dir.copy(dir); this.weapon.left.copy(hold[0]!);
   }
 
   /** Writes world rotations back into the bone hierarchy. */

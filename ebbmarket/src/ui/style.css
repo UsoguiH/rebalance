@@ -93,3 +93,36 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 #settings, #t-menu, #t-face { z-index: 1; }
 #load { z-index: 2; }
 @media (prefers-reduced-motion: reduce) { #cargo, #settings, #hint, #bar, #load { transition: none; } }
+
+/* The fight. */
+#life { position: fixed; left: 28px; bottom: 24px; width: 208px; height: 34px; opacity: 0; transition: opacity 0.25s; pointer-events: none; will-change: transform; }
+#life canvas { position: static; width: 208px; height: 34px; }
+.hall #life.on { opacity: 1; }
+.hall #hint { bottom: 70px; }
+#foe { position: fixed; left: 0; top: 0; width: 0; opacity: 0; transition: opacity 0.25s; pointer-events: none; display: grid; justify-items: center; }
+#foe.on { opacity: 1; }
+#foe-name { font: 700 calc(17px * var(--text))/1 'Barlow Condensed', sans-serif; white-space: nowrap; text-shadow: 0 1px 5px rgb(8 14 15 / 0.9); margin-bottom: 6px; }
+#foe-line { position: relative; width: min(180px, 44vw); height: 3px; background: rgb(8 14 15 / 0.62); box-shadow: 0 0 0 1px rgb(8 14 15 / 0.45); }
+#foe-line i { position: absolute; inset: 0; transform-origin: left; }
+#foe-lag { background: var(--bone); opacity: 0.75; }
+#foe-bar { background: var(--coral); }
+#use { position: fixed; left: 50%; bottom: 17%; transform: translateX(-50%); min-height: 48px; padding: 0 6px 3px; font: 800 calc(23px * var(--text))/1 'Big Shoulders Display', sans-serif; border-bottom: 1.5px solid var(--brass); white-space: nowrap; animation: come 0.25s both; }
+#use[hidden] { display: none; }
+#use b { color: var(--brass); margin-right: 0.45em; font-weight: 800; }
+.touch #use b { display: none; }
+.touch #use { bottom: calc(var(--b) + 232px); }
+.aside #use, .sheet #use, .bare #use, .bare #life, .bare #foe { display: none; }
+@keyframes come { from { opacity: 0; translate: 0 6px; } }
+#dark { position: fixed; inset: 0; background: #0b1213; opacity: 0; pointer-events: none; transition: opacity 0.3s; display: grid; place-content: center; }
+#dark.on { opacity: 1; pointer-events: auto; }
+#dark-line { margin: 0; opacity: 0.75; max-width: 40ch; text-align: center; }
+#t-hit, #t-heavy, #t-swap { display: none; }
+.touch.hall:not(.roaming) #t-hit, .touch.hall:not(.roaming) #t-heavy, .touch.hall:not(.roaming) #t-swap { display: block; }
+.touch #t-hit { right: var(--r); bottom: calc(var(--b) + 6px); width: 92px; height: 92px; font-size: 17px; }
+.touch #t-heavy { right: calc(var(--r) + 2px); bottom: calc(var(--b) + 110px); width: 76px; height: 76px; }
+.touch #t-swap { right: calc(var(--r) + 88px); bottom: calc(var(--b) + 98px); width: 58px; height: 58px; font-size: 14px; border-style: dashed; }
+.touch.hall #t-dodge { right: calc(var(--r) + 104px); bottom: var(--b); width: 78px; height: 78px; }
+.hall #t-sprint, .hall #t-pack, .hall #t-face { display: none; }
+.touch.hall #t-face { display: none; }
+.touch #life { left: calc(var(--l) - 4px); bottom: auto; top: calc(var(--t) + 2px); width: 160px; height: 26px; }
+.touch #life canvas { width: 160px; height: 26px; }

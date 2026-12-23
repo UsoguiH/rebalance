@@ -11,7 +11,7 @@ export interface Sources { chimneys: Vector3[]; fires: Vector3[]; steam: Vector3
  * Everything the wind carries: chimney smoke, steam, sparks from the brazier, loose straw, ribbons of sand along the
  * ground and grit from the eaves. The graphics card works each one out from the clock alone, in a single draw.
  */
-export function buildAirs(src: Sources, amount: number): Mesh {
+export function buildAirs(src: Sources, amount: number, indoors = false): Mesh {
   const r = new Rng(31), list: number[][] = [];
   // from (xyz), kind; seed, size, life, strength
   const put = (k: Kind, p: Vector3 | [number, number, number], size: number, life: number, power: number, seed = r.next()) => { const [x, y, z] = Array.isArray(p) ? p : [p.x, p.y, p.z]; list.push([x, y, z, k, seed, size, life, power]); };
@@ -20,8 +20,8 @@ export function buildAirs(src: Sources, amount: number): Mesh {
   for (const p of src.steam) for (let i = 0; i < 22; i++) put(Kind.Steam, [p.x + r.j(0.10), p.y, p.z + r.j(0.10)], r.f(0.05, 0.10), r.f(2.2, 4.2), 1.05);
   for (const p of src.eaves) for (let i = 0; i < 7; i++) put(Kind.Grit, [p.x + r.j(0.30), p.y, p.z + r.j(0.30)], r.f(0.006, 0.016), 5 + 9 * (((p.x * 7.3 + p.z * 3.1) % 1) + 1) / 2, r.f(0.6, 1));
   const fixed = list.length;
-  for (let i = 0; i < 70; i++) put(Kind.Straw, [r.next(), r.next(), r.next()], r.f(0.030, 0.065), r.f(0.5, 1.4), 1);
-  for (let i = 0; i < 34; i++) put(Kind.Sand, [r.next(), r.next(), r.next()], r.f(0.55, 1.25), r.f(0.7, 1.3), 0.55);
+  if (!indoors) for (let i = 0; i < 70; i++) put(Kind.Straw, [r.next(), r.next(), r.next()], r.f(0.030, 0.065), r.f(0.5, 1.4), 1);
+  if (!indoors) for (let i = 0; i < 34; i++) put(Kind.Sand, [r.next(), r.next(), r.next()], r.f(0.55, 1.25), r.f(0.7, 1.3), 0.55);
   // Thinned evenly for slower machines.
   const kept = list.filter((_, i) => (i < fixed ? (i * 0.618) % 1 < amount : r.next() < amount)), n = kept.length, a = new Float32Array(n * 4), b = new Float32Array(n * 4);
   kept.forEach((q, i) => { a.set(q.slice(0, 4), i * 4); b.set(q.slice(4), i * 4); });

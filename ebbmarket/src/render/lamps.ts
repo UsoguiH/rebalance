@@ -7,7 +7,7 @@ const MAX = 6;
 export class Lamps {
   readonly group = new Group();
   private lights = Array.from({ length: MAX }, () => new PointLight(LAMP_COLOR, 0, 6, 1.9));
-  constructor(private spots: LampSpot[]) { this.group.add(...this.lights); }
+  constructor(public spots: LampSpot[]) { this.group.add(...this.lights); }
   update(cam: Vector3, t: number) {
     const near = this.spots.map((s, i) => ({ s, i, d: s.pos.distanceTo(cam) })).sort((a, b) => a.d - b.d);
     const cut = Math.min(near[MAX]?.d ?? 24, 24);

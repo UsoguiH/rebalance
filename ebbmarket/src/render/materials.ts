@@ -1,5 +1,5 @@
 import {
-  Color, Data3DTexture, DoubleSide, FrontSide, Matrix4, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, Texture, Vector3, Vector4,
+  Color, Data3DTexture, DoubleSide, FrontSide, Matrix4, MeshBasicMaterial, MeshStandardMaterial, ShaderChunk, Texture, Vector2, Vector3, Vector4,
   type IUniform, type WebGLProgramParametersWithUniforms,
 } from 'three';
 import { HAZE } from './glsl';
@@ -27,8 +27,12 @@ export const U = {
   uShadowPx: { value: 1 / 4096 },
   uShadowTaps: { value: 8 },
   uFade: { value: 1 },
-  /** Her two boots and her body, each with the radius it darkens. */
-  uNear: { value: [new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.2), new Vector4(0, -99, 0, 0.6)] },
+  /** Her two boots and her body, then the same for whatever she is fighting, each with the radius it darkens. */
+  uNear: { value: [0.2, 0.2, 0.6, 0.2, 0.2, 0.6].map((r) => new Vector4(0, -99, 0, r)) },
+  /** Least and most sky light a surface can get. */
+  uAmb: { value: new Vector2(0.09, 1.45) },
+  /** The bath hall: middle (x, z), water level, high-tide mark. */
+  uRoom: { value: new Vector4(0, 0, -99, 0) },
   uRim: { value: 1 },
   /** One row per person: bones, dyes, lag. */
   uPose: { value: null as Texture | null },
@@ -116,6 +120,20 @@ mat3 surfaceFrame(vec3 p, vec3 n, vec2 uv){
 }
 `;
 
+/**
+ * The floor of the hall, worked out tile by tile: rings of hand-cut mosaic round a compass star, scallops under the
+ * water and worn flags by the walls. The same rings are baked onto the back of the thing that lies hidden among them.
+ */
+export const RINGS = /* glsl */ `
+// Colour of a mosaic piece in ring k, and what is left of it. Metres from the middle, angle.
+vec3 stoneOf(int c){ return c==0?vec3(.44,.40,.32):c==1?vec3(.045,.115,.125):c==2?vec3(.36,.105,.055):c==3?vec3(.17,.235,.225):vec3(.33,.225,.10); }
+int ringCol(float r, float a){
+  if(r<.55) return 0; if(r<1.22){ float s=abs(fract(a/6.28318*12.)-.5)*2., t=abs(fract(a/6.28318*12.+.5)-.5)*2.; return r<mix(.70,1.21,s*s)?(fract(a/6.28318*12.)<.5?1:3):r<mix(.60,.96,t*t)?2:0; }
+  if(r<1.28) return 1; if(r<1.34) return 4; if(r<1.64){ float w=sin(a*18.+(r-1.49)*15.); return w>.2?1:w>-.15?3:0; }
+  if(r<1.70) return 1; if(r<1.79) return 2; if(r<1.86) return 0; if(r<1.95) return 1;
+  float q=r/.31, k=floor(q), n=floor(6.28318*(k+.5)*.31/.36), u=a/6.28318*n+.5*mod(k,2.); vec2 f=vec2(fract(u)-.5,fract(q)); float d=length(vec2(f.x*1.12,f.y)); return d>.94?0:d>.72?1:d>.50?3:d>.36?0:(mod(k+floor(u),3.)<.5?2:3);
+}`;
+
 const FRAG_PARS = /* glsl */ `
 #define SIGN 31
 flat varying vec2 vLay;
@@ -133,12 +151,44 @@ uniform float uFade;
 #else
 #define SP vWp
 #endif
-uniform vec4 uNear[3]; uniform float uRim;
+uniform vec4 uNear[6]; uniform float uRim; uniform vec2 uAmb;
+#ifdef BATH
+#define NEAR 6
+uniform vec4 uRoom; uniform vec3 uSunCol; float caus=0.;
+float hs(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
+${RINGS}
+#else
+#define NEAR 3
+#endif
 uniform highp sampler2DArray uAlb;
 uniform highp sampler2DArray uNrm; uniform sampler2D uMacro; uniform sampler2D uSigns;
 const float TILE[${TILE_METRES.length}]=float[${TILE_METRES.length}](${TILE_METRES.map((t) => t.toFixed(2)).join(',')});
 ${FRAG_AIR}
 `;
+
+const MOSAIC = /* glsl */ `
+  vec2 fq=vWp.xz-uRoom.xy; float rad=length(fq), fa=atan(fq.y,fq.x)+3.14159265; alb=vec4(.2,.2,.2,0.); nr=vec4(.5,.5,.6,1.);
+  float WID=.0306, inner=step(rad,5.02); float rk=floor(rad/WID), cnt=max(5.,floor((rk+.5)*6.2)), off=hs(vec2(rk,5.)), uu=(fa/6.28318+off)*cnt, ci=floor(uu); vec2 mf=vec2(fract(rad/WID),fract(uu)), tid=vec2(rk,mod(ci,cnt));
+  float px=max(length(dFdx(fq)),length(dFdy(fq))), fine=1.-smoothstep(.010,.034,px), h1=hs(tid+3.), h2=hs(tid+31.7), h3=hs(tid+77.1);
+  float e=min(min(mf.x,1.-mf.x),min(mf.y,1.-mf.y))*WID; float seamT=(1.-smoothstep(.0009,.0026,e+(h2-.5)*.0008));
+  float ta=(ci+.5)/cnt*6.28318-off*6.28318, tr=(rk+.5)*WID; int kc=ringCol(mix(rad,tr,fine),mix(fa,ta,fine));
+  vec3 st=stoneOf(kc)*mix(1.,.66+.68*h1,fine); if(h3>.93) st=mix(st,vec3(.30,.27,.20),.6*fine);
+  vec4 bedA=texture(uAlb,vec3(vUvM/2.4,7.)), bedN=texture(uNrm,vec3(vUvM/2.4,7.));
+  float lost=smoothstep(.60,.66,m2.r*.62+m1.g*.30+.16*(h2-.5)*fine+.10*smoothstep(1.7,4.6,rad)-.06*smoothstep(1.7,.4,rad)), crackF=smoothstep(.014,.004,abs(texture(uMacro,fq*.07+.2).r-.5))*step(.5,texture(uMacro,fq*.05).g);
+  vec3 mort=vec3(.155,.142,.118)*(.7+.6*m2.b);
+  alb.rgb=mix(st,mort,max(seamT*.8*fine+.16*(1.-fine),lost)); alb.rgb*=1.-.6*crackF; nr.b=mix(.26+.22*h2,.90,max(seamT*fine,lost)); nr.a=1.-.35*seamT*fine-.25*lost*seamT;
+  nr.xy=vec2(.5)+(vec2(h1,h2)-.5)*.13*fine*(1.-lost)+(vec2(m2.r,m2.g)-.5)*.35*lost;
+  // Worn flags round the edge, with a gutter between.
+  vec2 fg=vUvM/vec2(.78,.52); fg.x+=.5*mod(floor(fg.y),2.); vec2 ff=fract(fg), fe=min(ff,1.-ff)*vec2(.78,.52); float fj=1.-smoothstep(.006,.020,min(fe.x,fe.y)+(m2.r-.5)*.012), fh=hs(floor(fg));
+  vec4 flag=vec4(bedA.rgb*vec3(.92,.98,.92)*(.68+.42*fh)*(1.-.7*fj),0.); float outer=1.-inner; alb=mix(alb,flag,outer); nr=mix(nr,vec4(bedN.xy,mix(bedN.b*.62,.95,fj),bedN.a*(1.-.5*fj)),outer);
+  float slimeF=smoothstep(.50,.70,m2.g*.55+m1.b*.45+.22*fj*outer+.12*lost)*smoothstep(.5,1.6,rad); alb.rgb=mix(alb.rgb,vec3(.040,.056,.022)*(.6+.8*m2.b),slimeF*.66);
+  // Standing water. Depth comes from the shape of the floor, a little less over proud tiles.
+  float deep=uRoom.z-vWp.y-(1.-lost)*.004*(1.-seamT)-(m2.r-.5)*.014; wet=smoothstep(.000,.009,deep); float moist=smoothstep(-.055,.0,deep);
+  alb.rgb*=mix(1.,.62,moist); nr.b=mix(nr.b,min(nr.b,.30),moist*.8);
+  vec2 sh=normalize(cameraPosition-vWp).xz*deep*.6; float c1=texture(uMacro,(fq+sh)*.36+vec2(uTime*.017,uTime*.011)).r, c2=texture(uMacro,(fq+sh)*.47+vec2(-uTime*.014,uTime*.018)+.4).g; caus=wet*(pow(1.-min(1.,abs(c1-c2)*6.),5.)*2.4-.25);
+  alb.rgb*=mix(vec3(1.),exp(-max(deep,0.)*vec3(13.,5.5,6.5)),wet); alb.rgb+=wet*vec3(.004,.011,.010)*smoothstep(.0,.08,deep);
+  nr.b=mix(nr.b,.045,wet); nr.xy=mix(nr.xy,vec2(.5),wet*.985); nr.a=mix(nr.a,1.,wet); vTintOff
+`.replace('vTintOff', '');
 
 /** Samples the layer pair, then ages the surface: macro tone, streaks, grime, dust, worn edges. */
 const FRAG_SURFACE = /* glsl */ `
@@ -156,7 +206,10 @@ vec3 gN=inverseTransformDirection(normalize(vNormal),viewMatrix);
 #endif
 vec4 m1=texture(uMacro,mp*.057), m2=texture(uMacro,mp*.41+.37);
 float seam=0., wet=0.;
-#ifdef GROUND
+#if defined(MOSAIC)
+  vec4 alb, nr;
+  MOSAIC_SURFACE
+#elif defined(GROUND)
   vec2 gA=vUvM, gB=mat2(.82,.57,-.57,.82)*vUvM;
   float sw=smoothstep(.40,.60,m2.r);
   vec4 alb=mix(texture(uAlb,vec3(gA/2.7,8.)),texture(uAlb,vec3(gB/3.9+.3,8.)),sw);
@@ -185,6 +238,19 @@ float seam=0., wet=0.;
     float ch=texture(uMacro,vWp.xz*.0031+.13).r*.65+texture(uMacro,vWp.xz*.0127).r*.35; wet=smoothstep(.50,.42,ch);
     alb.rgb*=mix(1.1,.36,wet); nr.b=mix(nr.b,.13,wet); nr.xy=mix(nr.xy,vec2(.5),wet*.72+.1);
   }
+#ifdef BATH
+  bool glazed=ly2==30;
+  if(glazed){
+    // Wall tiles: ten centimetres square, hand cut, some of them long gone.
+    vec2 g=vUvM/.104, id=floor(g), f=fract(g), e2=min(f,1.-f)*.104; float e=min(e2.x,e2.y), det=1.-smoothstep(.30,1.1,fwidth(g.x)+fwidth(g.y)), a=hs(id), b=hs(id+17.3);
+    float gone=step(1.02-.62*smoothstep(.56,.74,m2.r*.8+m1.g*.3),b), grout=(1.-smoothstep(.0012,.0034,e+(m2.g-.5)*.002))*det;
+    vec4 gl=vec4(vec3(.34)*mix(1.,.62+.72*a,det*.75+.1),0.); vec2 bev=(step(vec2(.5),f)*2.-1.)*(1.-smoothstep(vec2(.001),vec2(.011),e2))*.34*det+(vec2(b,a)-.5)*.10*det;
+    float craze=smoothstep(.03,.0,abs(texture(uMacro,vUvM*2.3+a*7.).g-.5))*.35*det;
+    gl.rgb*=1.-craze; gl.rgb=mix(gl.rgb,vec3(.30,.27,.22)/max(vTint.rgb,.08)*.7,grout);
+    vec4 gn=vec4(.5+bev,mix(.13+.16*a,.92,grout),1.-.45*grout);
+    vec4 bare=vec4(alb.rgb*.8/max(vTint.rgb,.08),0.); alb=mix(gl,bare,gone); nr=mix(gn,vec4(nr.xyz,nr.a*(.5+.5*smoothstep(.0,.012,e))),gone);
+  } else
+#endif
   if(ly2==SIGN){
     vec4 s=texture(uSigns,vUvM);
     float keep=smoothstep(.30,.46,nr.a*.55+m2.b*.5+.10*alb.g-.05)*smoothstep(.12,.34,m2.g+nr.a*.12);
@@ -198,6 +264,9 @@ float seam=0., wet=0.;
 #endif
 alb.rgb*=vTint.rgb;
 bool shiny=ly==${L.glass}||ly==${L.ceramic};
+#if defined(BATH)&&!defined(MOSAIC)
+ shiny=shiny||glazed;
+#endif
 #ifdef CROWD
  shiny=shiny||flesh;
 #endif
@@ -225,6 +294,15 @@ alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
   dust*=.45;
 #endif
   alb.rgb=mix(alb.rgb,vec3(.335,.232,.148)*(.75+.5*m2.b),dust*.62); alb.a*=1.-dust*.8; nr.b=mix(nr.b,.95,dust*.8);
+#if defined(BATH)&&!defined(ACTOR)
+  // The sea comes in twice a day: weed and wet below its mark, a crust of salt above.
+  float ty=vWp.y+(m2.r-.5)*.36+(m1.b-.5)*.30, below=smoothstep(uRoom.w+.05,uRoom.w-.09,ty);
+  float weed=below*smoothstep(.40,.66,m2.g*.62+m1.r*.42+.22*smoothstep(.2,.9,gN.y)+.30*(1.-nr.a)+.12*smoothstep(.9,.0,vWp.y));
+  alb.rgb*=mix(1.,.60,below); nr.b=mix(nr.b,min(nr.b,.20+.22*m2.b),below*.9);
+  alb.rgb=mix(alb.rgb,vec3(.034,.050,.020)*(.5+1.1*m2.b),weed*.86); alb.a*=1.-weed*.9; nr.b=mix(nr.b,.34+.3*m2.r,weed*.8); nr.xy=mix(nr.xy,vec2(.5)+(vec2(m2.r,m2.b)-.5)*.5,weed*.6);
+  float salt=smoothstep(uRoom.w-.06,uRoom.w+.05,ty)*smoothstep(uRoom.w+1.25,uRoom.w+.10,ty)*smoothstep(.44,.70,m2.b*.72+m1.g*.36+.10*(1.-nr.a));
+  alb.rgb=mix(alb.rgb,vec3(.50,.485,.43),salt*.72); alb.a*=1.-salt; nr.b=mix(nr.b,.96,salt*.85);
+#endif
 #else
   float dust=0.;
 #endif
@@ -243,7 +321,7 @@ const FRAG_AMBIENT = /* glsl */ `
 vec4 vol=ambientVolume(vWp+gN*.42);
 float ao=vTint.a*nr.a;
 float skyV=vol.r;
-reflectedLight.indirectDiffuse*=ao*mix(.09,1.45,skyV);
+reflectedLight.indirectDiffuse*=ao*mix(uAmb.x,uAmb.y,skyV);
 // Warm light returned by nearby sunlit ground and walls.
 reflectedLight.indirectDiffuse+=material.diffuseContribution*uBounce*(vol.g*(.62-.38*gN.y))*ao*RECIPROCAL_PI;
 float so=mix(ao*skyV,1.,0.);
@@ -254,14 +332,22 @@ float so=mix(ao*skyV,1.,0.);
   reflectedLight.indirectDiffuse+=(material.diffuseContribution*.75+.055)*hazeSky(normalize(vr+gN*.9+vec3(0.,.35,0.)))*edge*(.30+.70*smoothstep(-.4,.7,gN.y))*mix(.35,1.3,skyV)*uRim*ao;
 #else
   // Ground and walls close to her lose some of their sky.
-  float shade=1.; for(int i=0;i<3;i++){ vec3 q=vWp-uNear[i].xyz; float r=uNear[i].w; shade*=1.-(i==2?.42:.62)*exp(-dot(q,q)/(r*r)); }
+  float shade=1.; for(int i=0;i<NEAR;i++){ vec3 q=vWp-uNear[i].xyz; float r=uNear[i].w; shade*=1.-(i==2||i==5?.42:.62)*exp(-dot(q,q)/(r*r)); }
   reflectedLight.indirectDiffuse*=shade; so*=mix(1.,shade,.6);
 #endif
 #ifdef GROUND
+#ifdef MOSAIC
+  reflectedLight.directDiffuse*=1.+caus; reflectedLight.indirectDiffuse*=1.+.4*caus;
+#endif
   // Puddles: walk the reflected ray through the ambient volume, so walls block the bright sky.
   vec3 vd=normalize(vWp-cameraPosition); vec3 rd=reflect(vd,inverseTransformDirection(normal,viewMatrix)); rd.y=abs(rd.y)+.02;
   float open=1.; for(int i=1;i<=6;i++){ float t=float(i)*float(i)*.42; open=min(open,.10+1.5*ambientVolume(vWp+rd*t+vec3(0.,.25,0.)).r); }
   so=mix(so,clamp(open,0.,1.),wet);
+#endif
+#if defined(BATH)&&!defined(ACTOR)
+  // Sunlight thrown back up off the pool, wandering over walls and columns.
+  { vec2 cp=(abs(gN.y)>.6?vWp.xz:vec2(vWp.x*gN.z-vWp.z*gN.x,vWp.y))*.30; float c1=texture(uMacro,cp+vec2(uTime*.011,uTime*.007)).r, c2=texture(uMacro,cp*1.27+vec2(-uTime*.009,uTime*.012)+.4).g, ca=pow(1.-min(1.,abs(c1-c2)*7.),4.);
+    reflectedLight.indirectDiffuse+=material.diffuseContribution*uSunCol*ca*(vol.g*.34+.012)*CAUSTIC*ao; }
 #endif
 reflectedLight.indirectSpecular*=so;
 reflectedLight.directDiffuse*=mix(.55,1.,nr.a)*mix(.8,1.,vTint.a);
@@ -273,8 +359,8 @@ reflectedLight.directDiffuse*=mix(.55,1.,nr.a)*mix(.8,1.,vTint.a);
 totalEmissiveRadiance+=vMix.y*vMix.y*vTint.rgb*vec3(8.,4.1,1.55)*(.65+.7*m2.g);
 `;
 
-export type WorldVariant = 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth' | 'crowd';
-const DEFINES: Record<WorldVariant, string> = { solid: '', ground: '#define GROUND\n', cloth: '#define CLOTH .30\n', actor: '#define ACTOR\n', crowd: '#define ACTOR\n#define CROWD\n', actorCloth: '#define ACTOR\n#define REST\n#define CLOTH (ly==21?.26:.07)\n' };
+export type WorldVariant = 'bath' | 'bathfloor' | 'solid' | 'ground' | 'cloth' | 'actor' | 'actorCloth' | 'crowd';
+const DEFINES: Record<WorldVariant, string> = { bath: '#define BATH\n#define CAUSTIC smoothstep(4.6,.2,vWp.y)\n', bathfloor: '#define BATH\n#define GROUND\n#define MOSAIC\n#define CAUSTIC .35\n', solid: '', ground: '#define GROUND\n', cloth: '#define CLOTH .30\n', actor: '#define ACTOR\n', crowd: '#define ACTOR\n#define CROWD\n', actorCloth: '#define ACTOR\n#define REST\n#define CLOTH (ly==21?.26:.07)\n' };
 
 function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant) {
   Object.assign(shader.uniforms, U, { uSunColC: U.uSunCol });
@@ -287,7 +373,7 @@ function patch(shader: WebGLProgramParametersWithUniforms, variant: WorldVariant
     .replace('#include <project_vertex>', '#include <project_vertex>\n' + VERT_MAIN);
   shader.fragmentShader = defs + shader.fragmentShader
     .replace('#include <common>', '#include <common>\nuniform vec3 uSunColC;\n' + FRAG_PARS)
-    .replace('#include <map_fragment>', FRAG_SURFACE)
+    .replace('#include <map_fragment>', FRAG_SURFACE.replace('MOSAIC_SURFACE', variant === 'bathfloor' ? MOSAIC : ''))
     .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=nr.b;')
     .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=alb.a;')
     .replace('#include <normal_fragment_maps>', `

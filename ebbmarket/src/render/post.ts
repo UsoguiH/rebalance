@@ -6,7 +6,9 @@ import { FULLSCREEN_VS, HAZE } from './glsl';
 import { U } from './materials';
 import { SHADOW_GLSL } from './shadows';
 import type { Quality } from './quality';
+import type { Mood } from './mood';
 
+const RINGS_MAX = 6;
 const COMMON = /* glsl */ `
 precision highp float; in vec2 vUv; out vec4 o;
 uniform highp sampler2D uDepth; uniform mat4 uInvVP; uniform vec3 uCam; uniform vec2 uRes; uniform vec2 uNF;
@@ -38,17 +40,17 @@ void main(){
 const SHAFT_FS = /* glsl */ `${COMMON}
 ${HAZE}
 ${SHADOW_GLSL}
-uniform sampler2D uMacro; uniform float uTime; uniform int uSteps;
+uniform sampler2D uMacro; uniform float uTime; uniform int uSteps; uniform vec2 uReach;
 void main(){
   float d=texture(uDepth,vUv).r; vec3 p=worldAt(vUv,min(d,.99999)); vec3 v=p-uCam; float len=length(v); vec3 dir=v/len;
-  float L=min(len,46.); float st=L/float(uSteps); float j=ign2(gl_FragCoord.xy); float acc=0.;
+  float L=min(len,uReach.x); float st=L/float(uSteps); float j=ign2(gl_FragCoord.xy); float acc=0.;
   for(int i=0;i<uSteps;i++){
     // Shorter steps near the lens, where shafts are widest on screen.
     float a=(float(i)+j)/float(uSteps), t=L*a*a, w=2.*a*st; vec3 q=uCam+dir*t;
     vec3 s=(uShadowM[3]*vec4(q,1.)).xyz; vec2 e=abs(s.xy-.5); if(max(e.x,e.y)>.495) continue;
     float vis=shadowTap(3,s,vec2(0.));
     float n=texture(uMacro,q.xz*.045+vec2(uTime*.0045,q.y*.06)).r*.65+texture(uMacro,q.zy*.13+vec2(0.,-uTime*.006)).g*.5;
-    float den=exp(-max(q.y,0.)/5.5)*(.25+1.5*n*n);
+    float den=exp(-max(q.y,0.)/uReach.y)*(.25+1.5*n*n);
     acc+=vis*den*w*exp(-t*.034);
   }
   float c=dot(dir,uSunDir); float ph=.16+.95*pow(max(.5+.5*c,0.),5.)+1.1*pow(max(c,0.),24.);
@@ -61,7 +63,7 @@ void main(){ vec4 c=texture(uT,vUv); float s=c.r, w=1.;
   o=vec4(s/w,c.g,0.,1.); }`;
 
 const COMBINE_FS = /* glsl */ `${COMMON}
-uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt, uTime; uniform mat4 uVP; uniform vec4 uRip[4];
+uniform sampler2D uT, uAO, uShaft; uniform vec3 uShaftCol; uniform float uAOAmt, uTime; uniform mat4 uVP; uniform vec4 uRip[${RINGS_MAX}];
 // Depth-aware upsample keeps half-resolution results from haloing around silhouettes.
 float up(sampler2D t, float z){ vec2 r=vec2(textureSize(t,0)); vec2 p=vUv*r-.5, i=floor(p), f=fract(p); float s=0.,w=0.;
   for(int k=0;k<4;k++){ vec2 g=vec2(float(k&1),float(k>>1)); vec4 c=texture(t,(i+g+.5)/r); float b=mix(1.-f.x,f.x,g.x)*mix(1.-f.y,f.y,g.y)/(1e-3+abs(c.g-z)/z); s+=c.r*b; w+=b; } return s/max(w,1e-5); }
@@ -70,7 +72,7 @@ vec3 puddle(vec3 c, float wet, float d){
   vec3 p=worldAt(vUv,d), v=normalize(p-uCam);
   vec2 w=p.xz; vec3 n=normalize(vec3(sin(w.x*11.+w.y*5.+uTime*.9)*.0035+sin(w.x*19.-w.y*13.-uTime*1.3)*.0015,1.,sin(w.y*9.-w.x*4.+uTime*.7)*.0035));
   // Rings spreading from her last few steps: xy where, z when, w how hard.
-  for(int i=0;i<4;i++){ float a=uTime-uRip[i].z; if(a>2.2) continue; vec2 q=w-uRip[i].xy; float l=length(q), e=(l-a*.75)/.11; n.xz+=q/max(l,.02)*sin(e*3.14159)*exp(-e*e*.35)*.085*uRip[i].w*(1.-a/2.2)*smoothstep(1.6,.2,l); }
+  for(int i=0;i<${RINGS_MAX};i++){ float a=uTime-uRip[i].z; if(a>2.2) continue; vec2 q=w-uRip[i].xy; float l=length(q), e=(l-a*.75)/.11; n.xz+=q/max(l,.02)*sin(e*3.14159)*exp(-e*e*.35)*.085*uRip[i].w*(1.-a/2.2)*smoothstep(1.6,.2,l); }
   n=normalize(n);
   vec3 r=reflect(v,n); r.y=max(r.y,.01); float t=.08, was=0.; vec2 hit=vec2(-1.);
   for(int i=0;i<30;i++){
@@ -138,7 +140,7 @@ void main(){
 
 /** Filmic curve, then a grade that pulls each luminance toward the street palette. */
 const GRADE_FS = /* glsl */ `precision highp float; in vec2 vUv; out vec4 o;
-uniform sampler2D uT, uMeter; uniform float uExposure, uTime, uGrain, uVignette; uniform vec2 uRes; uniform vec3 uShadow, uMid, uHigh; uniform float uGradeAmt;
+uniform sampler2D uT, uMeter; uniform float uExposure, uTime, uGrain, uVignette; uniform vec2 uRes; uniform vec3 uShadow, uMid, uHigh; uniform float uGradeAmt; uniform vec3 uLift, uCeil, uHot;
 vec3 film(vec3 x){ x=max(vec3(0.),x); const float A=.22,B=.30,C=.10,D=.20,E=.012,F=.30; vec3 c=((x*(A*x+C*B)+D*E)/(x*(A*x+B)+D*F))-E/F; const float W=9.; float w=((W*(A*W+C*B)+D*E)/(W*(A*W+B)+D*F))-E/F; return c/w; }
 vec3 srgb(vec3 c){ return mix(c*12.92,1.055*pow(max(c,vec3(1e-6)),vec3(1./2.4))-.055,step(.0031308,c)); }
 float h(vec2 p){ vec3 q=fract(vec3(p.xyx)*.1031); q+=dot(q,q.yzx+33.33); return fract((q.x+q.y)*q.z); }
@@ -154,10 +156,10 @@ void main(){
   c=mix(c,ramp,uGradeAmt*(1.-.35*smoothstep(.10,.35,sat)));
   // Lifted, warm blacks and a soft ceiling.
   c=mix(c,c*c*(3.-2.*c),.72);
-  c=vec3(.050,.037,.030)+c*(1.-vec3(.050,.037,.030));
+  c=uLift+c*(1.-uLift);
   // Shoulder toward the palette's highlight colour, so bright haze stays peach; only the sun itself goes whiter.
-  const vec3 M=vec3(.875,.755,.610), K=M*.68; c=mix(c,K+(M-K)*(1.-exp(-(c-K)/(M-K))),step(K,c));
-  c=mix(c,vec3(.985,.90,.76),smoothstep(5.,22.,pk));
+  vec3 M=uCeil, K=M*.68; c=mix(c,K+(M-K)*(1.-exp(-(c-K)/(M-K))),step(K,c));
+  c=mix(c,uHot,smoothstep(5.,22.,pk));
   vec2 q=(vUv-.5)*vec2(uRes.x/uRes.y*.72,1.); c*=1.-uVignette*smoothstep(.28,.95,length(q)*1.25);
   float g=h(gl_FragCoord.xy+fract(uTime)*vec2(317.,191.))+h(gl_FragCoord.xy*1.31+fract(uTime*1.7)*vec2(97.,53.))-1.;
   c+=g*uGrain*(.45+.40*(1.-abs(l*2.-1.)))*.5;
@@ -188,9 +190,9 @@ export class Post {
   exposure = 0.62;
   motionBlur = 1;
   /** Where standing water was last disturbed. */
-  readonly ripples = Array.from({ length: 4 }, () => new Vector4(0, 0, -99, 0));
+  readonly ripples = Array.from({ length: RINGS_MAX }, () => new Vector4(0, 0, -99, 0));
   private rip = 0;
-  ripple(x: number, z: number, t: number, k: number) { this.ripples[this.rip]!.set(x, z, t, k); this.rip = (this.rip + 1) % 4; }
+  ripple(x: number, z: number, t: number, k: number) { this.ripples[this.rip]!.set(x, z, t, k); this.rip = (this.rip + 1) % RINGS_MAX; }
   /** Cost of the visible picture alone, without shadows and full-screen passes. */
   viewTriangles = 0;
   viewCalls = 0;
@@ -221,17 +223,23 @@ export class Post {
       this.mats[name] = new ShaderMaterial({ glslVersion: GLSL3, vertexShader: FULLSCREEN_VS, fragmentShader: fs, depthTest: false, depthWrite: false, uniforms });
     };
     make('ao', AO_FS, { ...view, uRes: { value: new Vector2() }, uProj: { value: 1 }, uSamples: { value: 12 } });
-    make('shaft', SHAFT_FS, { ...view, ...U, uSteps: { value: 18 } });
+    make('shaft', SHAFT_FS, { ...view, ...U, uSteps: { value: 18 }, uReach: { value: new Vector2(46, 5.5) } });
     make('blur', BLUR_FS, { uT: { value: null }, uDir: { value: new Vector2() } });
     make('combine', COMBINE_FS, { ...view, uT: { value: null }, uAO: { value: null }, uShaft: { value: null }, uShaftCol: { value: new Vector3(1.0, 0.6, 0.31).multiplyScalar(0.10) }, uAOAmt: { value: 1 }, uVP: { value: this.vp }, uTime: U.uTime, uRip: { value: this.ripples } });
     make('down', DOWN_FS, { uT: { value: null }, uPx: { value: new Vector2() }, uThr: { value: 0 } });
     make('up', UP_FS, { uT: { value: null }, uBase: { value: null }, uPx: { value: new Vector2() }, uMix: { value: 0.6 } });
     make('motion', MOTION_FS, { ...view, uT: { value: null }, uBloom: { value: null }, uPrevVP: { value: this.prevVP }, uBlur: { value: 0 }, uBloomAmt: { value: 0.35 } });
     make('meter', METER_FS, { uT: { value: null }, uPrev: { value: null }, uExposure: { value: 1 }, uRate: { value: 1 }, uKey: { value: 0.19 } });
-    make('grade', GRADE_FS, { uT: { value: null }, uMeter: { value: null }, uExposure: { value: 1 }, uTime: U.uTime, uGrain: { value: 0.06 }, uVignette: { value: 0.3 }, uRes: { value: new Vector2() }, uShadow: { value: srgbVec('#1A1310') }, uMid: { value: srgbVec('#6B5140') }, uHigh: { value: srgbVec('#D8BC98') }, uGradeAmt: { value: 0.26 } });
+    make('grade', GRADE_FS, { uT: { value: null }, uMeter: { value: null }, uExposure: { value: 1 }, uTime: U.uTime, uGrain: { value: 0.06 }, uVignette: { value: 0.3 }, uRes: { value: new Vector2() }, uShadow: { value: srgbVec('#1A1310') }, uMid: { value: srgbVec('#6B5140') }, uHigh: { value: srgbVec('#D8BC98') }, uGradeAmt: { value: 0.26 }, uLift: { value: new Vector3(0.050, 0.037, 0.030) }, uCeil: { value: new Vector3(0.875, 0.755, 0.610) }, uHot: { value: new Vector3(0.985, 0.90, 0.76) } });
     make('aa', AA_FS, { uT: { value: null }, uPx: { value: new Vector2() }, uSharp: { value: 0.25 } });
   }
 
+  /** Colours of the place she is in. */
+  mood(m: Mood) {
+    const g = this.mats.grade!.uniforms, s = this.mats.shaft!.uniforms;
+    g.uShadow!.value = srgbVec(m.shadow); g.uMid!.value = srgbVec(m.middle); g.uHigh!.value = srgbVec(m.high); g.uLift!.value = m.lift; g.uCeil!.value = m.ceiling; g.uHot!.value = m.hot; g.uGradeAmt!.value = m.grade; g.uVignette!.value = m.vignette;
+    s.uReach!.value = m.reach; this.mats.combine!.uniforms.uShaftCol!.value = m.shaft; this.mats.meter!.uniforms.uKey!.value = m.key;
+  }
   setQuality(q: Quality) {
     this.quality = q;
   }

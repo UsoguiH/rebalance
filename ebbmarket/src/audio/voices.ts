@@ -4,21 +4,21 @@ import { Rng } from '../assets/rng';
 export const RATE = 32000;
 const TAU = Math.PI * 2;
 export type Clip = Float32Array<ArrayBuffer>;
-const len = (s: number) => new Float32Array(Math.round(s * RATE)) as Clip;
-const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
-const ss = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
+export const len = (s: number) => new Float32Array(Math.round(s * RATE)) as Clip;
+export const clamp01 = (x: number) => Math.min(1, Math.max(0, x));
+export const ss = (a: number, b: number, x: number) => { const t = clamp01((x - a) / (b - a)); return t * t * (3 - 2 * t); };
 
 /** State-variable filter, one sample at a time. */
-class Svf {
+export class Svf {
   low = 0; band = 0; private f = 0; private q = 1;
   constructor(hz: number, q: number) { this.set(hz, q); }
   set(hz: number, q = 1 / this.q) { this.f = 2 * Math.sin(Math.PI * Math.min(0.24, hz / RATE / 2)); this.q = 1 / q; }
   run(x: number) { let h = 0; for (let k = 0; k < 2; k++) { this.low += this.f * this.band; h = x - this.low - this.q * this.band; this.band += this.f * h; } return h; }
 }
-const peak = (c: Clip, to: number) => { let m = 1e-9; for (const v of c) m = Math.max(m, Math.abs(v)); for (let i = 0; i < c.length; i++) c[i]! *= to / m; return c; };
+export const peak = (c: Clip, to: number) => { let m = 1e-9; for (const v of c) m = Math.max(m, Math.abs(v)); for (let i = 0; i < c.length; i++) c[i]! *= to / m; return c; };
 /** Crossfades the tail into the head so that a loop has no seam. */
-const loop = (c: Clip, over: number): Clip => { const n = Math.round(over * RATE), out = c.slice(0, c.length - n) as Clip; for (let i = 0; i < n; i++) { const t = i / n; out[i] = c[i]! * Math.sqrt(t) + c[c.length - n + i]! * Math.sqrt(1 - t); } return out; };
-const fades = (c: Clip, a = 0.002, b = 0.01) => { const n = a * RATE, m = b * RATE; for (let i = 0; i < c.length; i++) c[i]! *= Math.min(1, i / n, (c.length - 1 - i) / m); return c; };
+export const loop = (c: Clip, over: number): Clip => { const n = Math.round(over * RATE), out = c.slice(0, c.length - n) as Clip; for (let i = 0; i < n; i++) { const t = i / n; out[i] = c[i]! * Math.sqrt(t) + c[c.length - n + i]! * Math.sqrt(1 - t); } return out; };
+export const fades = (c: Clip, a = 0.002, b = 0.01) => { const n = a * RATE, m = b * RATE; for (let i = 0; i < c.length; i++) c[i]! *= Math.min(1, i / n, (c.length - 1 - i) / m); return c; };
 
 /** Pink-ish noise, the raw stuff of wind and water. */
 export function noise(r: Rng, s: number, over = 0.5): Clip {
@@ -27,11 +27,11 @@ export function noise(r: Rng, s: number, over = 0.5): Clip {
   return peak(loop(c, over), 0.8);
 }
 
-interface Say { t: number; dur: number; f0: number; f1: number; vowel: number[]; to: number[]; amp: number; breath: number }
+export interface Say { t: number; dur: number; f0: number; f1: number; vowel: number[]; to: number[]; amp: number; breath: number }
 /** Mouth shapes: first three resonances of a handful of vowels. */
-const VOWEL = [[730, 1090, 2440], [530, 1840, 2480], [390, 1990, 2550], [570, 840, 2410], [440, 1020, 2240], [660, 1720, 2410], [490, 1350, 1690], [300, 870, 2240]];
+export const VOWEL = [[730, 1090, 2440], [530, 1840, 2480], [390, 1990, 2550], [570, 840, 2410], [440, 1020, 2240], [660, 1720, 2410], [490, 1350, 1690], [300, 870, 2240]];
 /** A throat and a mouth. Good enough to be somebody talking on the far side of the street, and never a word. */
-function speak(out: Clip, list: Say[], size: number, r: Rng) {
+export function speak(out: Clip, list: Say[], size: number, r: Rng) {
   for (const s of list) {
     const from = Math.floor(s.t * RATE), n = Math.floor(s.dur * RATE), F = [0, 1, 2].map((k) => new Svf(s.vowel[k]! * size, 5 + k * 3)); let ph = r.next(), jit = 0, lp = 0;
     for (let i = 0; i < n && from + i < out.length; i++) {
@@ -44,7 +44,7 @@ function speak(out: Clip, list: Say[], size: number, r: Rng) {
     }
   }
 }
-const hiss = (out: Clip, t: number, dur: number, hz: number, amp: number, r: Rng) => { const f = new Svf(hz, 1.6), a = Math.floor(t * RATE), n = Math.floor(dur * RATE); for (let i = 0; i < n && a + i < out.length; i++) { f.run(r.next() * 2 - 1); out[a + i]! += f.band * amp * Math.sin(Math.PI * i / n) ** 1.5; } };
+export const hiss = (out: Clip, t: number, dur: number, hz: number, amp: number, r: Rng) => { const f = new Svf(hz, 1.6), a = Math.floor(t * RATE), n = Math.floor(dur * RATE); for (let i = 0; i < n && a + i < out.length; i++) { f.run(r.next() * 2 - 1); out[a + i]! += f.band * amp * Math.sin(Math.PI * i / n) ** 1.5; } };
 
 /** Somebody talking to somebody, with pauses to listen. */
 export function chatter(r: Rng, s: number, pitch: number, size: number): Clip {
@@ -99,7 +99,7 @@ export function flap(r: Rng): Clip { const c = len(0.55), f = new Svf(380, 0.9);
 export function sweep(r: Rng): Clip { const c = len(0.55), f = new Svf(2600, 0.8); let g = 0; for (let i = 0; i < c.length; i++) { const t = i / c.length; if ((i & 63) === 0) g = r.f(0.25, 1); f.set(2100 + 1500 * t); f.run((r.next() * 2 - 1) * g); c[i] = f.band * ss(0, 0.25, t) * ss(1, 0.45, t); } return peak(c, 0.6); }
 
 /** Struck things: a handful of ringing partials and the knock that started them. */
-function struck(r: Rng, s: number, parts: [number, number, number][], knock: number, hz: number): Clip {
+export function struck(r: Rng, s: number, parts: [number, number, number][], knock: number, hz: number): Clip {
   const c = len(s), f = new Svf(hz, 1.4);
   for (let i = 0; i < c.length; i++) { const t = i / RATE; f.run((r.next() * 2 - 1) * Math.exp(-t * 160)); let x = f.band * knock; for (const [w, a, d] of parts) x += Math.sin(t * w * TAU) * a * Math.exp(-t * d); c[i] = x * ss(0, 0.0006, t); }
   return peak(fades(c, 0.0004, Math.min(0.3, s * 0.3)), 0.8);
@@ -147,7 +147,7 @@ export function room(r: Rng, s: number, bright: number, early: number[]): [Clip,
   return [side(), side()];
 }
 
-export interface Bank { loops: Record<string, Clip>; shots: Record<string, Clip[]>; rooms: Record<'street' | 'arch', [Clip, Clip]> }
+export interface Bank { loops: Record<string, Clip>; shots: Record<string, Clip[]>; rooms: Record<'street' | 'arch', [Clip, Clip]> & { hall?: [Clip, Clip] } }
 /** The whole bank, handing the thread back between groups. */
 export async function buildBank(breathe: () => Promise<void>): Promise<Bank> {
   const r = new Rng(606), some = (n: number, f: (i: number) => Clip) => Array.from({ length: n }, (_, i) => f(i)), man = () => r.f(96, 142), woman = () => r.f(172, 238);

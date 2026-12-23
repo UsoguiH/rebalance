@@ -300,14 +300,6 @@ export function buildPack(f: number): Skinned {
     find(0.085, 0.030, rise(0.05, 0.30), 0.02, 1, -0.16, () => { b.mat(L.canvas, hue('#a5503a', 0.8)).cyl(0.030, 0.030, 0.20, 14, { bevel: 0.008 }); b.rope(ring(0.032, 0.15, 14), 0.004, 5); });
     find(-0.070, 0.020, rise(0.35, 0.60), -0.02, 0.30, 0.14, () => (PROPS.amphora.build as (x: Builder) => void)(b));
     find(0.012, -0.015, rise(0.65, 0.95), 0.045, 0.34, 0.08, () => b.at({ rx: 1.2 }, () => (PROPS.sluiceValve.build as (x: Builder) => void)(b)));
-    // Hooked salvage pole, strapped up the left side and standing clear of her shoulder.
-    b.at({ x: wide + 0.052, y: 0.60, z: zc - 0.01, rz: 0.10, rx: -0.05 }, () => {
-      b.mat(L.beam, grey(0.72)).tube([[0, 0, 0], [0.004, 0.7, 0.003], [0, 1.36, 0]], 0.0145, 9);
-      b.mat(L.iron, grey(1.0)).cyl(0.0185, 0.0175, 0.12, 10, { y: 1.28 }).cyl(0.017, 0.013, 0.05, 10, { y: -0.03 });
-      b.tube([[0, 1.38, 0], [0, 1.47, 0], [-0.012, 1.53, 0], [-0.050, 1.565, 0], [-0.092, 1.545, 0], [-0.108, 1.495, 0], [-0.098, 1.455, 0]], (t) => 0.0105 * (1 - 0.62 * Math.max(0, t - 0.25)), 8);
-      b.tube([[0, 1.46, 0], [0.012, 1.52, 0], [0.018, 1.60, 0]], (t) => 0.0095 * (1 - 0.7 * t), 7);
-      for (const y of [0.42, 0.66]) b.rope(Array.from({ length: 18 }, (_, i) => { const a = i * 0.72; return [Math.cos(a) * 0.020, y + i * 0.0025, Math.sin(a) * 0.020] as V3; }), 0.005, 5);
-    });
   });
   part('Lantern', () => {
     const p = REST.Lantern!;
