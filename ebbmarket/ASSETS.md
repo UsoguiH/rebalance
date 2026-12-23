@@ -172,14 +172,15 @@ Humanoid skeleton, bone names as in Mixamo without the prefix (`Hips`, `Spine`, 
 `oda.glb` and `oda_pack.glb` are connected now. She faces +Z and stands on y=0. The game reads `idle`, `walk`, `jog`, `sprint` and `dodge`;
 `attack_light_1`, `attack_light_2`, `attack_heavy`, `hit` and `fall` are played in the bathhouse; the rest are used from the milestones that need them. The pack hangs from `Spine2`.
 The two weapon files and `tileback.glb` are connected too. A supplied Tileback is only the picture: the built one still decides, moves and is hit underneath, so blows land where the built body is.
+The Chimer and the Drain Keeper are in the game with built-in models; their slots are not read yet.
 
 ### Creatures: `public/assets/creatures/`
 
 | File | Milestone | Size | Animations |
 |---|---|---|---|
 | `tileback.glb` | 4 | 1.4 m wide, about 2 m tall standing, back flush with y=0.04 when hidden | `hidden` r loop, `reveal` r, `walk` r loop, `attack_claw` r, `attack_slam`, `hit` r, `stagger`, `die` r |
-| `chimer.glb` | 5 | 2.6 m long, body along Z | `swim` r loop, `listen` r loop, `ring` r, `lunge` r, `hit` r, `die` r |
-| `drain_keeper.glb` | 5 | 4.5 m tall | `idle` r loop, `walk` r loop, `swing_chain` r, `slam` r, `open_valve` r, `close_valve` r, `hit`, `stagger` r, `die` r |
+| `chimer.glb` | 10 | 2.6 m long, body along Z | `swim` r loop, `listen` r loop, `ring` r, `lunge` r, `hit` r, `die` r |
+| `drain_keeper.glb` | 10 | 4.5 m tall | `idle` r loop, `walk` r loop, `swing_chain` r, `slam` r, `open_valve` r, `close_valve` r, `hit`, `stagger` r, `die` r |
 
 ### Equipment, sled and shop
 

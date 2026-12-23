@@ -8,7 +8,7 @@ import reliefS from './chimer-relief-small.jpg';
 import relief from './chimer-relief.jpg';
 
 /** Fins let light through; the skins over its hearing pits glow when it is about to strike. */
-const CHIMER: Living = { name: 'chimer', thin: 'step(1.5,vKind)*step(vKind,2.5)*.9', wet: '.75', hide: 'max(step(vKind,.5),max(step(1.5,vKind)*step(vKind,2.5),step(3.5,vKind)*step(vKind,4.5)))', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.10+1.5*uWarm)+(vKind>3.5&&vKind<4.5?.10*uWarm:0.)' };
+const CHIMER: Living = { name: 'chimer', thin: 'step(1.5,vKind)*step(vKind,2.5)*.9', wet: '.75', hide: 'max(step(vKind,.5),max(step(1.5,vKind)*step(vKind,2.5),step(3.5,vKind)*step(vKind,4.5)))', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.12+2.6*uWarm)+(vKind>3.5&&vKind<4.5?4.*uWarm:0.)' };
 export const SEG = 0.19, SPINE = 14, SCALE = 1.22;
 export const REST: Record<string, Vector3> = {};
 for (let i = 0; i < SPINE; i++) REST['S' + i] = new Vector3(0, 0, -SEG * i);

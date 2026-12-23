@@ -176,7 +176,7 @@ async function start(front: Front | null) {
   /** What the controls are, for the hands in use. */
   const tell = () => {
     const on = cam.enabled;
-    if (touch.on) ui.hints(visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when it glows'], ['Walk softly', 'some only listen']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
+    if (touch.on) ui.hints(visit.inside && visit.step ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when it glows'], ['Walk softly', 'some only listen']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
       : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['C', 'walk softly'], ['E', 'take, use'], ['Tab', 'pack'], ['M', 'map'], ['P', 'settings']]
       : [['WASD', 'jog'], ['M', 'map'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
@@ -203,7 +203,7 @@ async function start(front: Front | null) {
   /** Through a gate and down to the next room, in the dark between two lamps. */
   const onward = async () => {
     if (passing || !visit.next) return; passing = true; visit.run.show(false); input.release(); const name = TITLE[visit.next]; dark.classList.add('on'); line.textContent = name; await wait(query.has('manual') ? 0 : 330);
-    try { await visit.onward(async (t) => { line.textContent = `${name}  ${Math.round(t * 100)}%`; await wait(16); }); fresh = true; dim = 1; line.textContent = ''; dark.classList.remove('on'); ui.wake(); ui.announce(name); }
+    try { await visit.onward(async (t) => { line.textContent = `${name}  ${Math.round(t * 100)}%`; await wait(16); }); tell(); fresh = true; dim = 1; line.textContent = ''; dark.classList.remove('on'); ui.wake(); ui.announce(name); }
     catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); passing = false; visit.step--; await pass(false, true); line.textContent = ''; dark.classList.remove('on'); }
     finally { passing = false; }
   };
@@ -413,7 +413,7 @@ async function start(front: Front | null) {
   }
   if (query.has('probe') || query.has('state')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, still: follow.still, post: !!sign?.up, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health), room: visit.inside ? visit.room!.id : '', pack: visit.pack.length }) });
+    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, still: follow.still, post: !!sign?.up, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health), room: visit.inside ? visit.room!.id : '', hauling: visit.run.open, pack: visit.pack.length }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;

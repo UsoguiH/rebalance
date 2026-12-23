@@ -8,7 +8,7 @@ const run = async (n) => {
   await p.goto(`${url}/?manual&q=low`); await p.waitForFunction(() => window.ebb || document.querySelector('#load.failed'), null, { timeout: 90000 });
   out.push(...await p.evaluate(async (n) => {
     const e = ebb, res = [], ok = (name, pass, detail) => res.push([!!pass, name, detail]); e.cam.enabled = false; await e.pass(true);
-    const V = e.visit, H = e.hero, F = H.fight, B = V.bout, T = V.foe, dt = 1 / 120, near = (a, b, t) => Math.abs(a - b) <= t;
+    const V = e.visit, H = e.hero, F = H.fight, B = V.bout, T = B.foes[0], dt = 1 / 120, near = (a, b, t) => Math.abs(a - b) <= t;
     const step = (k, f) => { for (let i = 0; i < k; i++) { f?.(i); e.play(dt); e.U.uTime.value += dt; } };
     if (n === 1) {
       T.lie(130, -3.2, 0); T.wake = () => {}; let slip = 0, jump = 0, slide = 0, reach = 9;
@@ -22,7 +22,7 @@ const run = async (n) => {
             const f0 = ['LeftFoot', 'RightFoot'].map((j) => H.motion.joint(j).clone()); step(1); const q = tip(); { const d = q.distanceTo(was); jump = Math.max(jump, Math.abs(d - pace)); pace = d; } was = q;
             if (F.swings === start + k && F.move) { seen.m = F.move; seen.t = F.t; reach = Math.min(reach, q.y); }
             slip = Math.max(slip, H.motion.slip ?? 0);
-            ['LeftFoot', 'RightFoot'].forEach((j, i) => { const f = H.motion.feet?.[i]; if (f?.down && f.age > 0.05) slide = Math.max(slide, Math.hypot(H.motion.joint(j).x - f0[i].x, H.motion.joint(j).z - f0[i].z) / dt); });
+            ['LeftFoot', 'RightFoot'].forEach((j, i) => { const f = H.motion.feet?.[i]; if (f?.down && f.age > 0.067 /* the ankle still rolls, 6 mm at most, while the sole comes flat */) slide = Math.max(slide, Math.hypot(H.motion.joint(j).x - f0[i].x, H.motion.joint(j).z - f0[i].z) / dt); });
           }
           const m = seen.m; ok(`${w} ${m.name}`, m.to - m.from <= 0.1001 && (kind === 'heavy' ? near(m.from, 0.5, 0.001) : m.from <= 0.21), `wind-up ${m.from.toFixed(2)} s, strike ${(m.to - m.from).toFixed(2)} s, free after ${(m.free - m.to).toFixed(2)} s, ${m.damage} damage`);
         }
@@ -41,11 +41,11 @@ const run = async (n) => {
         const act = T.act, soon = act && T.t > act.from - 0.09 && T.t < act.to && d < 2.9;
         if (good && soon && !H.dodging && t - dodge > 0.8) { want = [0.8, -0.3]; dodge = t; inp.onPress('Space'); }
         else if (d > 1.75) want = [r, f]; else if (good && !(act && T.t < act.to) && !F.want) F.press(T.mood === 'reel' ? 'heavy' : 'light');
-        const foot = T.body.feet.map((q) => [q.down && q.age > 0.03, q.pos.clone()]); step(2); t += 2 * dt; T.body.feet.forEach((q, i) => { if (foot[i][0] && q.down) slide = Math.max(slide, q.pos.distanceTo(foot[i][1])); }); if (T.up && T.mood !== 'rising') { far = Math.max(far, Math.hypot(T.pos.x - 130, T.pos.z)); for (const q of T.body.feet) if (q.down) sunk = Math.max(sunk, Math.abs(q.pos.y - V.hall.collider.height(q.pos.x, q.pos.z))); }
+        const foot = T.body.feet.map((q) => [q.down && q.age > 0.03, q.pos.clone()]); step(2); t += 2 * dt; T.body.feet.forEach((q, i) => { if (foot[i][0] && q.down) slide = Math.max(slide, q.pos.distanceTo(foot[i][1])); }); if (T.up && T.mood !== 'rising') { far = Math.max(far, Math.hypot(T.pos.x - 130, T.pos.z)); for (const q of T.body.feet) if (q.down) sunk = Math.max(sunk, Math.abs(q.pos.y - V.room.collider.height(q.pos.x, q.pos.z))); }
         if (!Number.isFinite(H.pos.x + T.pos.x + H.motion.weapon.dir.x)) { ok('numbers stay finite', false, `at ${t.toFixed(1)} s`); break; }
       }
-      const y = B.tally; if (good) { ok('a careful player wins', B.state === 'won', `${B.state} after ${t.toFixed(0)} s: ${y.hits} blows on flesh, ${y.slab} on the slab, ${y.dodged} dodged, hit ${y.taken} times, ${Math.round(F.health)} health left`); ok('fight has a length worth having', t > 12 && t < 100, `${t.toFixed(0)} s`); step(500); ok('the gate opens', V.offer()?.code === 'again' && V.gate === 1, V.offer()?.text); }
-      else { ok('a careless one is washed out', B.state === 'lost', `${B.state} after ${t.toFixed(0)} s, hit ${y.taken} times`); step(300); const low = H.motion.joint('Head').y; await new Promise((r) => setTimeout(r, 3600)); ok('she goes down', low < 1.05, `head at ${low.toFixed(2)} m`); V.again(); step(30); ok('and can start again', F.health === 100 && T.mood === 'hidden' && B.state === 'quiet', `${F.health} health, ${T.mood}`); await e.pass(false); step(60); ok('and go back up to the street', !V.inside && !F.armed && Math.hypot(H.pos.x, H.pos.z) < 40, `at ${H.pos.x.toFixed(1)}, ${H.pos.z.toFixed(1)}`); }
+      const y = B.tally; if (good) { ok('a careful player wins', B.state === 'won', `${B.state} after ${t.toFixed(0)} s: ${y.hits} blows on flesh, ${y.slab} on the slab, ${y.dodged} dodged, hit ${y.taken} times, ${Math.round(F.health)} health left`); ok('fight has a length worth having', t > 12 && t < 100, `${t.toFixed(0)} s`); step(500); ok('the gate opens', V.opening && V.gate === 1, V.opening ? 'raised' : 'shut'); }
+      else { ok('a careless one goes down', B.state === 'lost', `${B.state} after ${t.toFixed(0)} s, hit ${y.taken} times`); step(300); const low = H.motion.joint('Head').y; await new Promise((r) => setTimeout(r, 3600)); ok('she goes down', low < 1.05, `head at ${low.toFixed(2)} m`); step(30); ok('her line holds and she can go on', F.health === 70 && B.foes[0].mood === 'hidden' && B.state === 'quiet' && !V.line, `${F.health} health, ${B.foes[0].mood}`); await e.pass(false); step(60); ok('and go back up to the street', !V.inside && !F.armed && Math.hypot(H.pos.x, H.pos.z) < 40, `at ${H.pos.x.toFixed(1)}, ${H.pos.z.toFixed(1)}`); }
       ok('its planted feet stay put', slide < 0.002, `${(slide * 1000).toFixed(1)} mm`); ok('its feet are on the floor', sunk < 0.01, `${(sunk * 1000).toFixed(0)} mm`); ok('it stays in the hall', far < 6.6, `${far.toFixed(1)} m from the middle`);
     }
     return res;

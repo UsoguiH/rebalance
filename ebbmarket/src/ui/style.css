@@ -173,3 +173,4 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 .touch.run.hall #hint { top: calc(var(--t) + 128px); }
 @media (min-width: 700px) { .touch #goal-box { left: calc(var(--l) + 180px); top: var(--t); } .touch #tide { top: calc(var(--t) + 2px); width: 140px; } }
 .hauling #shot, .hauling #hint { opacity: 0 !important; }
+.aside #t-haul, .sheet #haul, .aside #haul { opacity: 0; pointer-events: none; }

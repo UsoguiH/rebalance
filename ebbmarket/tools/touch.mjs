@@ -26,16 +26,17 @@ say('starts on the light preset with touch controls', start.quality === 'low' &&
 await page.touchscreen.tap(w * 0.7, h * 0.4); // skips the opening shot
 await page.waitForFunction(() => !document.body.classList.contains('aside'), null, { timeout: 90000 });
 await wait(500); await shot('0-ready');
-const buttons = () => page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
+const buttons = () => page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face, #t-haul')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
 const lay = async (want) => { const boxes = await buttons(); say('buttons on screen, 44 px or more', boxes.length === want && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
   const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => a[0] + '/' + b[0]));
 say('no buttons overlap', !overlap.length, overlap.join(' ')); };
 const mid = async (id) => { const r = await page.locator(id).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2, 3]; }, tap = async (id) => page.touchscreen.tap(...(await mid(id)).slice(0, 2));
 if (part === 'bath') {
   await tap('#t-menu'); await wait(700); await tap('#t-bath'); say('settings lead to the bathhouse', await until((p) => p.hall, 120000)); await page.waitForFunction(() => !document.getElementById('dark').classList.contains('on'), null, { timeout: 90000 }); await wait(1500);
-  await shot('4-hall'); await lay(Number(arg('hall', 5)));
+  await shot('4-hall'); await lay(Number(arg('hall', 6)));
   let n = (await probe()).swings; await tap('#t-hit'); say('strike button', await until((p) => p.swings > n, 9000)); n = (await probe()).swings; await wait(1500); await tap('#t-heavy'); say('heavy button', await until((p) => p.swings > n, 9000));
   await wait(3500); await tap('#t-swap'); say('weapon button', await until((p) => p.weapon === 'blade', 9000)); await tap('#t-dodge'); say('dodge button', await until((p) => p.dodges > 0, 9000)); await shot('5-armed');
+  await tap('#t-haul'); say('pack button opens the pack', await until((p) => p.hauling, 6000)); await wait(500); await shot('6-pack'); await tap('#t-haul'); say('and closes it', await until((p) => !p.hauling, 6000));
   say('no errors', !errors.length, errors.join(' | ')); await browser.close(); process.exit(bad ? 1 : 0);
 }
 await lay(6);
