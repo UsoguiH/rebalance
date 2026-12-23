@@ -1,3 +1,4 @@
+import { Color, Vector2 } from 'three';
 import { grey, hue, type V3 } from '../../assets/builder';
 import { L } from '../../render/layers';
 import type { SunShadows } from '../../render/shadows';
@@ -40,7 +41,7 @@ export async function buildCloak(seed: number, shadows: SunShadows, breathe: () 
   S.ceiling(HX, HZ, H, 1.25); S.heap(-1.2 * side, -1.4, 0.8, 0.6, 0.26, 34); S.rubble(30, (q) => [q.j(HX - 0.4), q.j(HZ - 0.4)], floor); S.weed(10, (q) => ({ x: q.j(HX - 0.2), y: H - 0.12, z: -HZ + 0.14, yaw: 0 }));
   S.nook(cx - side * 0.05, top, z0 - 0.25, side * 1.5); S.nook(side * (HX + 0.2), 0.05, -2.9, -side * 1.57, true); S.nook(-side * (HX - 0.27), 0.465, -1.9 * side, side * 1.57); S.nook(side * 2.9, 0.03, -4.1, 1, true); S.nook(-side * 2.4, 0.03, -4.0, 0.4); S.steam.push(local(-1.2 * side, -1.4, 0.1));
   let page = r.i(0, PAGES.length - 1), rung = 0; const bell = local(cx - side * 0.75, z0 - 0.75, 0), book = local(cx - side * 0.75, z0 + 0.25, 0);
-  const room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 0.5, mosaic: [1, HX - 0.35, HZ - 0.4], water: -0.045, opens: 'free', stand: [0, HZ - 1.2, Math.PI], exposure: 1.4, sayings: PAGES }, breathe);
+  const room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 0.5, mosaic: [1, HX - 0.35, HZ - 0.4], water: -0.045, opens: 'free', stand: [0, HZ - 1.2, Math.PI], exposure: 0.98, mood: { bounce: new Color(0.95, 1.12, 1.05), ambient: new Vector2(1.7, 5.4), vignette: 0.42 }, sayings: PAGES }, breathe);
   room.fixtures.push({ at: book, reach: 0.72, offer: () => 'Read the book', use: () => room.call.say(PAGES[page++ % PAGES.length]!) }, { at: bell, reach: 0.6, offer: () => (rung < 3 ? 'Ring for service' : null), use: () => { rung++; room.call.sound('chime', bell, 0.7); room.call.noise(bell, 12); if (rung === 3) setTimeout(() => room.call.say('Nobody comes'), 700); } });
   return room;
 }

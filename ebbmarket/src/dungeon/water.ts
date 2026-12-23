@@ -29,14 +29,14 @@ export function waterSheet(floor: (x: number, z: number) => number, hx: number, 
         // Turning water: the pattern is wound round the drain, tighter the nearer.
         vec2 s=q-uSwirl.xy; float sr=length(s), turn=uSwirl.z*3.2/(sr+.55); float ca=cos(turn*uTime*.35), sa=sin(turn*uTime*.35); vec2 w=mix(q,mat2(ca,sa,-sa,ca)*s,step(.01,uSwirl.z));
         float a=texture(uMacro,w*.21+vec2(uTime*.013,uTime*.009)).r, b=texture(uMacro,w*.29+vec2(-uTime*.011,uTime*.015)+.4).g, c=texture(uMacro,w*1.7+vec2(uTime*.05,-uTime*.03)).g;
-        vec3 n=normalize(vec3((a-.5)*.16+(c-.5)*.05+vWav.x,1.,(b-.5)*.16+(c-.5)*.05+vWav.y)), r=reflect(v,n);
+        float chop=1.+2.2*smoothstep(.25,.6,deep)*smoothstep(.0,.25,max(uSwirl.w,uWave.w*2.)); vec3 n=normalize(vec3((a-.5)*.16*chop+(c-.5)*.05*chop+vWav.x*1.3,1.,(b-.5)*.16*chop+(c-.5)*.05*chop+vWav.y*1.3)), r=reflect(v,n);
         vec4 vol=ambientVolume(vWp+vec3(0.,.45,0.)); float sun=sunVisibility(vWp,up,gl_FragCoord.xy);
-        vec3 light=hazeSky(up)*mix(uAmb.x,uAmb.y,vol.r)+uBounce*vol.g*.6+uSunCol*sun*.22; vec3 col=vec3(.030,.088,.078)*light*(.75+.5*a)*(1.-exp(-path*1.7));
+        vec3 light=hazeSky(up)*mix(uAmb.x,uAmb.y,vol.r)+uBounce*vol.g*.6+uSunCol*sun*.22; float murk=smoothstep(.35,.75,a*.7+b*.4); vec3 col=mix(vec3(.030,.082,.072),vec3(.022,.046,.036),murk)*light*(.55+.7*a)*(1.-exp(-path*1.7));
         float open=1.; for(int i=1;i<=5;i++){ float t=float(i)*float(i)*.5; open=min(open,.08+1.5*ambientVolume(vWp+vec3(r.x,abs(r.y)+.05,r.z)*t+vec3(0.,.25,0.)).r); } float f=.03+.97*pow(1.-max(dot(-v,n),0.),5.);
         col+=hazeSky(vec3(r.x,abs(r.y),r.z))*clamp(open,0.,1.)*(f*.9+.03); col+=uSunCol*sun*pow(max(dot(r,uSunDir),0.),420.)*.5;
         // Scum and foam: a thin line where it touches stone, streaks where it runs, a ring round the drain.
         float edge=smoothstep(.075,.015,deep)*smoothstep(.42,.62,c*.6+b*.5), streak=uSwirl.w*smoothstep(.56,.78,texture(uMacro,vec2(atan(s.y,s.x)*.32+sr*.5-uTime*turn*.05,sr*.42+uTime*.10*uSwirl.z)).r*.62+c*.42);
-        float drift=smoothstep(.60,.74,a*.6+c*.42)*.16, crest=uWave.w*2.2*exp(-pow((length(q-(uWave.xy-uHalf.xy))-uWave.z)/.34,2.))*smoothstep(.30,.62,b*.6+c*.5), foam=clamp(edge*.5+streak+drift+crest,0.,1.); col=mix(col,vec3(.42,.46,.40)*light*.34,foam*.7);
+        float drift=smoothstep(.60,.74,a*.6+c*.42)*.16, wr=length(q-(uWave.xy-uHalf.xy))-uWave.z, on=smoothstep(.0,.16,uWave.w), lace=smoothstep(.47,.60,c*.55+texture(uMacro,w*.85-vec2(uTime*.04)).b*.5), crest=on*smoothstep(.34,.10,abs(wr-.10))*(.55+.45*lace), trail=on*smoothstep(-2.1,-.1,wr)*step(wr,.05)*lace*.75, foam=clamp(edge*.5+streak+drift+crest+trail,0.,1.); col*=1.-.45*on*smoothstep(.9,.35,wr)*step(.2,wr); col=mix(col,vec3(.62,.66,.58)*light*mix(.34,.52,max(crest,trail)),foam*mix(.7,.92,crest));
         float T=mix(1.,exp(-path*1.9)*(1.-foam*.7)*(1.-f*.8),uShow); col*=uShow; o=vec4(applyHaze(col,cameraPosition,vWp)*(1.-T*.35),T); }`,
   }));
   m.renderOrder = 4; m.frustumCulled = false; m.userData.map = map; return m;

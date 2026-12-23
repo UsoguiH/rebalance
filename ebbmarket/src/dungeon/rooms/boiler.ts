@@ -1,3 +1,4 @@
+import { Color, Vector2 } from 'three';
 import { grey, hue, ring, type V3 } from '../../assets/builder';
 import { L } from '../../render/layers';
 import type { SunShadows } from '../../render/shadows';
@@ -39,7 +40,7 @@ export async function buildBoiler(seed: number, shadows: SunShadows, breathe: ()
   kit.put('chair', { x: -side * 2.1, z: 3.0, ry: side * 2.5 }); S.block(-side * 2.1, 3.0, 0.26, 0.9); b.mat(L.canvas, hue('#36514e')).lathe([[0, 0.085], [0.07, 0.075], [0.095, 0.03], [0.10, 0]], 16, { x: -side * 2.0, y: 0.92, z: 3.12, rx: 0.3 }); S.heap(2.3 * side, 2.4, 0.6, 0.6, 0.18, 20); S.rubble(40, (q) => [q.j(HX - 0.4), q.j(HZ - 0.4)], floor);
   S.lamp(side * 1.2, 2.85, 3.4, 0.9, 6.5); S.chain(side * 1.2, 3.4, H - 0.05, 1.4); S.ceiling(HX, HZ, H, 1.4); S.weed(12, (q) => ({ x: q.j(HX - 0.3), y: H - 0.2, z: HZ - 0.14, yaw: Math.PI }));
   S.nook(side * (HX + 0.3), 0.05, 3.1, -side * 1.57, true); S.nook(-side * 4.5, 0.03, 3.6, 1); S.nook(side * 3.4, 0.03, 0.9, 1, true); S.nook(-side * 4.6, 0.03, -4.6, 0.6, true); S.nook(side * 3.4, 0.03, -4.4, 0.3); S.steam.push(local(bx, bz + 2.3, 0.3), local(bx + side * 1.4, bz - 1.2, 0.2));
-  const room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 0.5, water: -0.05, opens: 'free', stand: [0, HZ - 1.3, Math.PI], jets, exposure: 1.3, mood: { sunPower: 6.4 } }, breathe);
+  const room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 0.5, water: -0.05, opens: 'free', stand: [0, HZ - 1.3, Math.PI], jets, exposure: 1.0, mood: { sunPower: 7.4, bounce: new Color(0.95, 1.12, 1.05), ambient: new Vector2(1.7, 5.4), vignette: 0.42 } }, breathe);
   at.forEach(([x, z, ry], i) => room.fixtures.push({ at: local(x + Math.sin(ry) * 0.5, z + Math.cos(ry) * 0.5), reach: 0.75, offer: () => `Turn the ${['red', 'blue', 'yellow'][i]} wheel`, use: () => { const p = local(x, z, 1.1); room.call.sound('valve', p, 1.2); room.call.noise(p, 8); jets.forEach((j, k) => { if (masks[i]! & (1 << k)) { j.on = !j.on; room.call.sound('snuff', j.at, j.on ? 1.6 : 0.8); } }); if (jets.every((j) => !j.on)) setTimeout(() => room.call.say('The steam is off'), 600); } }));
   return room;
 }

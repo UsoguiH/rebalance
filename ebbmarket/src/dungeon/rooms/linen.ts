@@ -1,3 +1,4 @@
+import { Color, Vector2 } from 'three';
 import { grey, hue } from '../../assets/builder';
 import { L } from '../../render/layers';
 import type { SunShadows } from '../../render/shadows';
@@ -28,6 +29,6 @@ export async function buildLinen(seed: number, shadows: SunShadows, breathe: () 
   S.lamp(-side * 0.4, 2.35, 1.6, 1.5, 7.5, 1.3); S.chain(-side * 0.4, 1.6, H - 0.1, 0.55); kit.put('tableLamp', { x: side * 0.05, y: 0.87, z: -1.1 }); kit.lamp(side * 0.05, 1.2, -1.1, 1.0, 5); S.ceiling(HX, HZ, H, 1.1); kit.put('stool', { x: side * 1.1, z: 0.2 }); S.block(side * 1.1, 0.2, 0.22, 0.4); kit.put('clothRolls', { x: side * 2.7, z: 0.9, ry: 1.57 }); S.block(side * 2.7, 0.9, 0.42, 0.5); S.rubble(12, (q) => [lx + q.j(0.7), lz + q.j(0.7)], floor);
   const Y = 0.63, wz = (i: number, n: number, len: number, x0: number) => x0 + ((i + 0.5) / n) * len, L0 = (i: number) => { const a = wz(i, 8, 8, -4.0); return side > 0 ? -a : a; }; // a wall's own x runs the other way on one side
   S.nook(-side * (HX - 0.28), Y, L0(2), side * 1.57, true); S.nook(-side * (HX - 0.28), Y, L0(5), side * 1.57, true); S.nook(-side * (HX - 0.28), Y + 0.51, L0(4), side * 1.57); const k0 = side > 0 ? -3.9 : 0.2, rz = (i: number) => { const a = wz(i, 4, 3.7, k0); return side > 0 ? a : -a; }; S.nook(side * (HX - 0.28), Y, rz(1), -side * 1.57); S.nook(side * (HX - 0.28), Y, rz(2), -side * 1.57); S.nook(side * 0.55 - side * 0.25, 0.90, -0.7, 0.4); S.nook(-side * 0.9, 0.03, -3.4, 0.8, true);
-  let rested = false; const seat = local(side * 1.1, 0.2), room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 1.2, mosaic: [2, 0, 0], water: -0.06, opens: 'free', stand: [side * 0.9, HZ - 1.1, Math.PI], ladder: local(lx, lz - 0.35), exposure: 1.25 }, breathe);
+  let rested = false; const seat = local(side * 1.1, 0.2), room = await S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: () => H, floor }, { hx: HX, hz: HZ, h: H, top: H + 1.2, mosaic: [2, 0, 0], water: -0.06, opens: 'free', stand: [side * 0.9, HZ - 1.1, Math.PI], ladder: local(lx, lz - 0.35), exposure: 0.88, mood: { bounce: new Color(0.95, 1.12, 1.05), ambient: new Vector2(1.6, 5.2), vignette: 0.42 } }, breathe);
   room.fixtures.push({ at: seat, reach: 0.95, offer: () => (rested ? null : 'Rest a minute'), use: () => { rested = true; room.call.rest(50, 60); room.call.say('A minute of tide, well spent'); } }); return room;
 }

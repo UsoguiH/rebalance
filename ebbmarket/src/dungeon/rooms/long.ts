@@ -1,3 +1,4 @@
+import { Color, Vector3, Vector4 } from 'three';
 import { grey, hue } from '../../assets/builder';
 import { L } from '../../render/layers';
 import type { SunShadows } from '../../render/shadows';
@@ -41,5 +42,5 @@ export async function buildLong(seed: number, shadows: SunShadows, breathe: () =
   S.nook(side * (HX + 0.32), 0.05, 2.2 * side, -side * Math.PI / 2, true); S.nook(side * (HX - 0.36), 0.565, -6.5, -side * Math.PI / 2); S.nook(-side * 4.1, 0.03, -1.4, 0.6); S.nook(side * 3.6, 0.03, 0.4, 2, true); S.nook(-side * (HX - 0.36), 0.565, -7.1, side * Math.PI / 2);
   S.haunt('chimer', 0.3, -2.8, 0); S.haunt('chimer', -0.3, 2.9, Math.PI);
   return S.finish({ walls: (x, z) => inRect(x, z, HX, HZ), roof: (x) => H + RISE * Math.sqrt(Math.max(0, 1 - (x / HX) ** 2)), floor, deck: (x, z) => (Math.abs(z - BZ) < BW + 0.02 && Math.abs(x) < PX + 0.3 ? 0.155 * Math.min(1, (PX + 0.3 - Math.abs(x)) * 6) + 0.02 : null), bars: (x, z) => Math.max(-pool(x, z), Math.abs(x) < PX + 0.3 ? BW - Math.abs(z - BZ) + 0.12 : -9) },
-    { hx: HX, hz: HZ, h: H, top: H + RISE, lines: { x: [-PX, -PX + 0.05, PX - 0.05, PX, -PX - 0.22, PX + 0.22], z: [Z0, Z0 + 0.05, Z1 - 0.05, Z1, Z0 - 0.22, Z1 + 0.22] }, mosaic: [1, HX - 0.5, HZ - 0.5], water: -0.085, sheet: true, opens: 'won', stand: [0, HZ - 1.3, Math.PI] }, breathe);
+    { hx: HX, hz: HZ, h: H, top: H + RISE, lines: { x: [-PX, -PX + 0.05, PX - 0.05, PX, -PX - 0.22, PX + 0.22], z: [Z0, Z0 + 0.05, Z1 - 0.05, Z1, Z0 - 0.22, Z1 + 0.22] }, mosaic: [1, HX - 0.5, HZ - 0.5], water: -0.085, sheet: true, opens: 'won', stand: [0, HZ - 1.3, Math.PI], exposure: 0.92, mood: { haze: new Vector4(0.0105, 2.6, 0.004, 0.55), warm: new Color(0.50, 0.40, 0.24), shaft: new Vector3(1.0, 0.84, 0.55).multiplyScalar(0.13) } }, breathe);
 }
