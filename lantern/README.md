@@ -32,7 +32,7 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 ## Boss, interface, music
 
 - `src/11m-keeper.js` is the Gatekeeper: its timings, health per stage, water, bowls, and what looks out of the open gate (`TW` holds the seconds, `twist()` the acts). `src/07-kit.js` builds it as part of the facade.
-- `src/11r-crest.js` is its health: the Gatekeeper itself, small, carved in stone, on a canvas of its own (`#crest`), and the one line of words under it.
+- `src/11r-crest.js` is its health: the Gatekeeper itself, small, carved in stone, on a canvas of its own (`#crest`). No words: three small bowls under it show what has to burn.
 - `src/11s-echo.js` shows what to do with the dead bowls: rings and shafts on the floor, and a ghost of the courier that runs there and strikes (`EC` holds its timings).
 - `src/11n-interface.js` holds the title, pause menu, controls page and ending in English and Arabic (`STR`), and the icons (`ICON`). `ending()` plays the last act: the first screen returns, wakes, and leads to the night menu and a new game. The faces for it are `END_POSES` and `endState()` in `intro/intro.js`. Options are kept in the browser.
 - `src/11o-music.js` is the score, played live: strings, drones and pads grow with each lit beacon, drums follow the fight. `src/11e-sound.js` draws all sounds in a worker thread while the title is on screen.
@@ -52,7 +52,8 @@ Each zone is one file, `src/09*-zone?.js`. Zone A is carved and baked during loa
 - `NM=... node tools/check-fight.cjs [timing|foes|crowd]` plays combat and measures it: swing and roll timing, the safe window, input buffer, hit-stop, damage from front and behind, both machines fought from asleep to rebuilt, and five machines at once for four minutes (never more than two attacking, none stuck or off its ground).
 - `NM=... node tools/check-boss.cjs [stage] [seed] [skill]` lets a virtual player fight the Gatekeeper and walk out through the gate.
 - `NM=... node tools/check-ui.cjs keys|touch|pad|end [keys|touch|pad|wait]` uses real input events on the running page: title, pause, options, languages, the ending and a new game.
-- `NM=... node tools/check-omen.cjs [en-US|ar-SA]` plays someone who does not know what to do in the third stage, and checks that the crest, the echo and the words appear, repeat and go.
+- `NM=... node tools/check-omen.cjs [en-US|ar-SA]` plays someone who does not know what to do in the third stage, and checks that the crest, its small bowls and the echo appear, repeat and go, and that no words do.
+- `NM=... node tools/check-rings.cjs` walks up to every lamp, beacon and jar of the first four zones and strikes it: each must answer once for each swing, and be heard (`knock` in `src/12b-world.js` and `src/11e-sound.js`; a mesh gets its voice with `rings_` in `src/06-geo.js`).
 - `NM=... node tools/check-intro.cjs play|full|plain|broken` goes from the first touch through the intro and the menu into the game (`full` = loaded before the touch); also without worker canvas and sound, and with the engine unreachable. `play` and `full` run the sound at 48000 Hz, as most phones do.
 - `NM=... node tools/check-play.cjs keys|touch|pad [seed] [start|gate]` plays the whole game in one sitting with real key, touch or gamepad events and real damage: every zone, the giant, the ending, back to the menu, and the start of a second game. `tools/bot.cjs` is that player.
 - `NM=... node tools/check-steps.cjs` follows only the footsteps from the first stair to the open gate.

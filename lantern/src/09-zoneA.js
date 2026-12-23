@@ -132,7 +132,7 @@ function buildZoneA() {
     for (let i = 0; i < 9; i++) { const t = i / 8, x = lerp(6.4, 9.2, t) + R.range(-.1, .1), z = lerp(-4.5, .4, t) + .7 * Math.sin(t * 5); sandSlab(x, z); } }
   // ---- offerings, jars, boat gear: the story -------------------------------
   for (const [x, z, s, sd, tilt] of [[3.95, -6.0, .78, 1, 0], [3.38, -5.95, .52, 2, 0], [4.18, -6.35, .44, 3, 0], [2.95, -6.35, .50, 4, 1.45], [-4.1, -2.75, .46, 6, 0]]) { const g = jar(s, sd); if (tilt) g.rot(0, .5, tilt).move(0, .17 * s / .5, 0); let y = LAND.y; if (z > LAND.z0) y = ST.y(Math.floor(-z / ST.run + .35)); clayP.add(g.rot(0, sd, 0).move(x, y + .005, z)); }
-  { const l = lathe([[.01, 0], [.16, 0, .6], [.17, .03, 1], [.10, .07, .3], [.055, .14, .3], [.05, .9, .1], [.08, .95, .8], [.17, 1.0, 1], [.21, 1.06, 1], [.20, 1.09, 1], [.12, 1.06, .1], [.01, 1.04, 0]], 26); for (const [x, z] of [[-1.05, -6.55], [-3.9, -9.2]]) { brass.add(l.clone().move(x, LAND.y, z)); } }   // cold lamps, waiting for the first beacon
+  { const l = lathe([[.01, 0], [.16, 0, .6], [.17, .03, 1], [.10, .07, .3], [.055, .14, .3], [.05, .9, .1], [.08, .95, .8], [.17, 1.0, 1], [.21, 1.06, 1], [.20, 1.09, 1], [.12, 1.06, .1], [.01, 1.04, 0]], 26); for (const [x, z] of [[-1.05, -6.55], [-3.9, -9.2]]) { brass.add(l.clone().rings_('bell', 1.09, .20, 1).move(x, LAND.y, z)); } }   // cold lamps, waiting for the first beacon
 
   // ---- coral cloth: the accent ----------------------------------------------
   const coral = [.64, .115, .07];

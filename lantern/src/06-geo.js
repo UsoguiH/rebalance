@@ -10,8 +10,10 @@ class G {
   tri(a, b, c) { this.i.push(a, b, c); }
   quad(a, b, c, d) { this.i.push(a, b, c, a, c, d); }
   map(fn) { const p = this.p; for (let i = 0; i < p.length; i += 3) { const r = fn(p[i], p[i + 1], p[i + 2], i / 3); p[i] = r[0]; p[i + 1] = r[1]; p[i + 2] = r[2]; } this.n.length = 0; return this; }
-  move(x, y, z) { const p = this.p; for (let i = 0; i < p.length; i += 3) { p[i] += x; p[i + 1] += y; p[i + 2] += z; } return this; }
-  mat(m) { const v = V3(), p = this.p, n = this.n, e = m.elements, nm = new THREE.Matrix3().getNormalMatrix(m);
+  // what answers when a blade meets it: k = bell, gong or pot, r wide and h high, s = its size. Travels with the mesh
+  rings_(k, h, r, s) { this.rings = [{ k, x: 0, y: 0, z: 0, h, r, s }]; return this; }
+  move(x, y, z) { if (this.rings) for (const r of this.rings) { r.x += x; r.y += y; r.z += z; } const p = this.p; for (let i = 0; i < p.length; i += 3) { p[i] += x; p[i + 1] += y; p[i + 2] += z; } return this; }
+  mat(m) { if (this.rings) for (const r of this.rings) { const q = V3(r.x, r.y, r.z).applyMatrix4(m); r.x = q.x; r.y = q.y; r.z = q.z; } const v = V3(), p = this.p, n = this.n, e = m.elements, nm = new THREE.Matrix3().getNormalMatrix(m);
     for (let i = 0; i < p.length; i += 3) { v.set(p[i], p[i + 1], p[i + 2]).applyMatrix4(m); p[i] = v.x; p[i + 1] = v.y; p[i + 2] = v.z; }
     for (let i = 0; i < n.length; i += 3) { v.set(n[i], n[i + 1], n[i + 2]).applyMatrix3(nm).normalize(); n[i] = v.x; n[i + 1] = v.y; n[i + 2] = v.z; }
     if (m.determinant() < 0) this.flip(); return this; }
@@ -28,10 +30,10 @@ class G {
       for (const q of [a, b, c]) { n[q] += x; n[q + 1] += y; n[q + 2] += z; } }
     for (let k = 0; k < n.length; k += 3) { const l = Math.hypot(n[k], n[k + 1], n[k + 2]) || 1; n[k] /= l; n[k + 1] /= l; n[k + 2] /= l; }
     return this; }
-  add(o) { if (!o.n.length) o.normals(); if (!this.n.length && this.p.length) this.normals(); const b = this.count;
+  add(o) { if (o.rings) this.rings = (this.rings || []).concat(o.rings.map(r => ({ ...r }))); if (!o.n.length) o.normals(); if (!this.n.length && this.p.length) this.normals(); const b = this.count;
     for (const k of ['p', 'n', 'c', 'u']) { const s = o[k], d = this[k]; for (let q = 0; q < s.length; q++) d.push(s[q]); }
     for (let q = 0; q < o.i.length; q++) this.i.push(o.i[q] + b); return this; }
-  clone() { const g = new G(); for (const k of ['p', 'n', 'c', 'u', 'i']) g[k] = this[k].slice(); return g; }
+  clone() { const g = new G(); for (const k of ['p', 'n', 'c', 'u', 'i']) g[k] = this[k].slice(); if (this.rings) g.rings = this.rings.map(r => ({ ...r })); return g; }
   raw() { if (!this.n.length) this.normals(); const a = (l, k) => ({ array: new Float32Array(l), count: l.length / k }), n = this.count;
     return { attributes: { position: a(this.p, 3), normal: a(this.n, 3), aCol: a(this.c, 4), uv: a(this.u, 2) }, index: { array: new Uint32Array(this.i), count: this.i.length }, count: n }; }
   build() { const r = this.raw(), b = new THREE.BufferGeometry(); for (const [k, n] of [['position', 3], ['normal', 3], ['aCol', 4], ['uv', 2]]) b.setAttribute(k, new THREE.BufferAttribute(r.attributes[k].array, n));
