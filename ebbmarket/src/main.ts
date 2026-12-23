@@ -192,6 +192,7 @@ async function start() {
   };
   const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
   const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave') void pass(false); else if (o.code === 'again') void again(0); else ui.announce('Flooded until low ebb'); return true; };
+  hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
   let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
@@ -209,7 +210,7 @@ async function start() {
     if (code === 'Space') wantDodge = true;
     if (visit.inside) {
       if (code === 'Light' || code === 'KeyJ') hero.fight.press('light'); else if (code === 'Heavy' || code === 'KeyK') hero.fight.press('heavy');
-      else if (code === 'KeyQ' && hero.fight.change()) { sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); ui.announce(hero.fight.weapon === 'pole' ? 'Salvage pole' : 'Pry-blade'); }
+      else if (code === 'KeyQ') hero.fight.change();
       return;
     }
     if (code === 'KeyF') { meet(!follow.close); return; }
@@ -344,7 +345,7 @@ async function start() {
   ui.ready();
   if (query.has('probe')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length }) });
+    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health) }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;

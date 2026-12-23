@@ -29,8 +29,14 @@ export class Fighter {
   private kick = { yaw: new Spring(0, 4.2, 0.35), pitch: new Spring(0, 4.2, 0.35), lean: new Spring(0, 3, 0.5) }; private T = 0; private rest = 9;
 
   press(k: Press) { if (this.armed && this.state !== 'down') this.want = { kind: k, age: 0 }; }
-  change() { if (!this.armed || this.state !== 'ready') return false; this.weapon = this.weapon === 'pole' ? 'blade' : 'pole'; this.index = 0; this.swap = 0.22; return true; }
-  reset() { this.state = 'ready'; this.move = null; this.t = 0; this.index = 0; this.want = null; this.health = HEALTH; this.hold.limp = 0; this.hold.ahead.set(0, 0, 0); this.shove.set(0, 0, 0); this.mercy = 0; Object.assign(this.base, GUARD[this.weapon]); }
+  /** The other weapon. Pressed during a blow it is remembered, and cuts the recovery short. */
+  change(): boolean {
+    if (!this.armed || this.state === 'down') return false;
+    if (this.state !== 'ready' && !(this.state === 'attack' && this.t >= this.move!.chain)) { this.later = 0.9; return false; }
+    this.later = 0; this.state = 'ready'; this.move = null; this.weapon = this.weapon === 'pole' ? 'blade' : 'pole'; this.index = 0; this.swap = 0.22; this.onChange(); return true;
+  }
+  onChange: () => void = () => {}; private later = 0;
+  reset() { this.state = 'ready'; this.later = 0; this.move = null; this.t = 0; this.index = 0; this.want = null; this.health = HEALTH; this.hold.limp = 0; this.hold.ahead.set(0, 0, 0); this.shove.set(0, 0, 0); this.mercy = 0; Object.assign(this.base, GUARD[this.weapon]); }
   /** She is committed to something and does not walk. */
   get busy() { return this.state === 'attack' || this.state === 'hurt' || this.state === 'down'; }
   get landing() { return this.state === 'attack' && !!this.move && this.t >= this.move.from && this.t <= this.move.to + 0.03; }
@@ -61,6 +67,7 @@ export class Fighter {
     const w = this.armed && this.state !== 'down' ? (hero.dodging ? 0.85 : 1) : 0; H.w += (w - H.w) * ease(this.armed ? 11 : 6, dt); if (w === 1 && H.w > 0.985) H.w = 1; if (w === 0 && H.w < 0.004) H.w = 0;
     if (this.want && (this.want.age += dt) > BUFFER) this.want = null;
     for (const s of Object.values(this.kick)) s.step(0, dt);
+    if (this.later > 0) { const left = this.later - dt; this.change(); if (this.later > 0) this.later = Math.max(0, left); }
     if (this.want && this.armed && !hero.dodging && (this.state === 'ready' || (this.state === 'attack' && this.t >= this.move!.chain))) {
       const set = MOVES[this.weapon], heavy = this.want.kind === 'heavy'; if (this.state === 'ready' && this.rest > 0.45) this.index = 0;
       if (heavy) { this.index = 0; this.begin(set.heavy, hero, o); } else { this.begin(set.light[this.index]!, hero, o); this.index = (this.index + 1) % set.light.length; }

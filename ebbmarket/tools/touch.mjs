@@ -1,9 +1,9 @@
-// Plays the page as a phone does, with real multi-touch events: --view=landscape or portrait.
+// Plays the page as a phone does, with real multi-touch events: --view=landscape or portrait, --part=street or bath.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright');
 const arg = (n, d) => process.argv.find((a) => a.startsWith(`--${n}=`))?.slice(n.length + 3) ?? d;
-const out = arg('out', 'touch'), url = arg('url', 'http://localhost:4173'), view = arg('view', 'landscape');
+const out = arg('out', 'touch'), url = arg('url', 'http://localhost:4173'), view = arg('view', 'landscape'), part = arg('part', 'street');
 mkdirSync(out, { recursive: true });
 const [w, h] = view === 'portrait' ? [390, 760] : [844, 390];
 const browser = await chromium.launch({ args: ['--ignore-gpu-blocklist', '--enable-unsafe-swiftshader'] });
@@ -16,19 +16,29 @@ const fingers = (type, ...p) => cdp.send('Input.dispatchTouchEvent', { type, tou
 const shot = (n) => page.screenshot({ path: `${out}/${view}-${n}.png` });
 const probe = () => page.evaluate(() => window.probe());
 const wait = (ms) => page.waitForTimeout(ms);
-const until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms) { if (f(await probe())) return true; await wait(150); } return false; };
+// --slow=4 waits that much longer, for a machine that draws without a graphics card.
+const slow = Number(arg('slow', 1)), until = async (f, ms) => { const t = Date.now(); while (Date.now() - t < ms * slow) { if (f(await probe())) return true; await wait(150); } return false; };
 
 await page.goto(url + '/?probe');
 await page.waitForFunction(() => document.querySelector('#load.gone, #load.failed'), null, { timeout: 60000 });
 const start = await probe();
 say('starts on the light preset with touch controls', start.quality === 'low' && start.touch);
 await page.touchscreen.tap(w * 0.7, h * 0.4); // skips the opening shot
-await page.waitForFunction(() => !document.body.classList.contains('aside'), null, { timeout: 25000 });
+await page.waitForFunction(() => !document.body.classList.contains('aside'), null, { timeout: 90000 });
 await wait(500); await shot('0-ready');
-const boxes = await page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
-say('buttons on screen, 44 px or more', boxes.length === 6 && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
-const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => a[0] + '/' + b[0]));
-say('no buttons overlap', !overlap.length, overlap.join(' '));
+const buttons = () => page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
+const lay = async (want) => { const boxes = await buttons(); say('buttons on screen, 44 px or more', boxes.length === want && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
+  const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => a[0] + '/' + b[0]));
+say('no buttons overlap', !overlap.length, overlap.join(' ')); };
+const mid = async (id) => { const r = await page.locator(id).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2, 3]; }, tap = async (id) => page.touchscreen.tap(...(await mid(id)).slice(0, 2));
+if (part === 'bath') {
+  await tap('#t-menu'); await wait(700); await tap('#t-bath'); say('settings lead to the bathhouse', await until((p) => p.hall, 120000)); await page.waitForFunction(() => !document.getElementById('dark').classList.contains('on'), null, { timeout: 90000 }); await wait(1500);
+  await shot('4-hall'); await lay(Number(arg('hall', 5)));
+  let n = (await probe()).swings; await tap('#t-hit'); say('strike button', await until((p) => p.swings > n, 9000)); n = (await probe()).swings; await wait(1500); await tap('#t-heavy'); say('heavy button', await until((p) => p.swings > n, 9000));
+  await wait(3500); await tap('#t-swap'); say('weapon button', await until((p) => p.weapon === 'blade', 9000)); await tap('#t-dodge'); say('dodge button', await until((p) => p.dodges > 0, 9000)); await shot('5-armed');
+  say('no errors', !errors.length, errors.join(' | ')); await browser.close(); process.exit(bad ? 1 : 0);
+}
+await lay(6);
 
 const a = await probe(), L = [90, h - 110, 1], R = [w * 0.72, h * 0.4, 2];
 await fingers('touchStart', L); await fingers('touchMove', [90, h - 134, 1]);
@@ -41,7 +51,6 @@ await wait(700); const b = await probe();
 say('second thumb looks while the first moves', Math.abs(b.yaw - a.yaw) > 0.2 && b.speed > 2.5, `turned ${(b.yaw - a.yaw).toFixed(2)} rad at ${b.speed} m/s`);
 // A move that leaves a finger out lifts that finger alone.
 await fingers('touchMove', [90, h - 200, 1]);
-const mid = async (id) => { const r = await page.locator(id).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2, 3]; };
 await fingers('touchStart', [90, h - 200, 1], await mid('#t-sprint')); await fingers('touchMove', [90, h - 200, 1]);
 say('sprint button', await until((p) => p.speed > 4.6, 9000), (await probe()).speed + ' m/s');
 await shot('1-sprint');

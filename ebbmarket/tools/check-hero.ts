@@ -1,12 +1,12 @@
 /** Runs Oda without a renderer and measures what a still picture cannot: planted feet, reach, turn order, cloth. */
-import { Vector3 } from 'three';
+import { Object3D, Vector3 } from 'three';
 import { U } from '../src/render/materials';
 import type { SunShadows } from '../src/render/shadows';
 import { Hero, JOG, SPRINT, WALK, type Order } from '../src/player/hero';
 import type { Collider } from '../src/world/collide';
 
 const flat = { height: () => 0, clearance: () => 9, resolve: () => false, sweep: () => 1 }, kerb = { ...flat, height: (_x: number, z: number) => (Math.floor(z / 2.6) % 2 ? 0.13 : 0) };
-const shadows = { caster: undefined, scene: { add() {} }, add: () => ({}) } as unknown as SunShadows;
+const shadows = { caster: undefined, scene: { add() {} }, add: () => new Object3D() } as unknown as SunShadows;
 const make = (w: object = flat) => { const h = new Hero(shadows, w as Collider); h.place(0, 0, 0); return h; };
 const DT = 1 / 60, go = (x: number, z: number, pace: number, dodge = false): Order => ({ x, z, pace, dodge });
 let bad = 0;

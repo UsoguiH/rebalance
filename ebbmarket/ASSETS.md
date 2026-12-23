@@ -170,13 +170,14 @@ Humanoid skeleton, bone names as in Mixamo without the prefix (`Hips`, `Spine`, 
 | `customer_01.glb` to `customer_06.glb` | 7 | 1.5 to 1.85 m tall | `idle` r loop, `walk` r loop, `browse` loop, `inspect`, `offer` r, `hesitate`, `accept` r, `refuse` r |
 
 `oda.glb` and `oda_pack.glb` are connected now. She faces +Z and stands on y=0. The game reads `idle`, `walk`, `jog`, `sprint` and `dodge`;
-the other clips are used from the milestones that need them. The pack hangs from `Spine2`. The two weapon files below are read from Milestone 4.
+`attack_light_1`, `attack_light_2`, `attack_heavy`, `hit` and `fall` are played in the bathhouse; the rest are used from the milestones that need them. The pack hangs from `Spine2`.
+The two weapon files and `tileback.glb` are connected too. A supplied Tileback is only the picture: the built one still decides, moves and is hit underneath, so blows land where the built body is.
 
 ### Creatures: `public/assets/creatures/`
 
 | File | Milestone | Size | Animations |
 |---|---|---|---|
-| `tileback.glb` | 4 | 1.4 m wide, 0.5 m tall; back flush with y=0.04 when hidden | `hidden` r loop, `reveal` r, `walk` r loop, `attack_claw` r, `attack_slam`, `hit` r, `stagger`, `die` r |
+| `tileback.glb` | 4 | 1.4 m wide, about 2 m tall standing, back flush with y=0.04 when hidden | `hidden` r loop, `reveal` r, `walk` r loop, `attack_claw` r, `attack_slam`, `hit` r, `stagger`, `die` r |
 | `chimer.glb` | 5 | 2.6 m long, body along Z | `swim` r loop, `listen` r loop, `ring` r, `lunge` r, `hit` r, `die` r |
 | `drain_keeper.glb` | 5 | 4.5 m tall | `idle` r loop, `walk` r loop, `swing_chain` r, `slam` r, `open_valve` r, `close_valve` r, `hit`, `stagger` r, `die` r |
 
@@ -184,8 +185,8 @@ the other clips are used from the milestones that need them. The pack hangs from
 
 | File | Milestone | Size and origin | Animations |
 |---|---|---|---|
-| `weapons/salvage_pole.glb` | 2 | 1.9 m long along +Y, origin at the rear hand | none |
-| `weapons/pry_blade.glb` | 2 | 0.55 m long along +Y, origin at the grip | none |
+| `weapons/salvage_pole.glb` | 4 | 1.9 m long along +Y, origin at the rear hand | none |
+| `weapons/pry_blade.glb` | 4 | 0.55 m long along +Y, origin at the grip | none |
 | `sled/sled.glb` | 6 | 3.4 × 1.0 × 2.2 m, three runners touching y=0; nodes `runner_front`, `runner_left`, `runner_right`, `mast`, `seat`, `cargo` | none, moved by physics |
 | `sled/sail.glb` | 6 | 3.2 m tall, origin at the foot of the mast | shape key `belly` from 0 slack to 1 full |
 | `shop/scales.glb` | 7 | 0.5 m tall; nodes `beam`, `pan_left`, `pan_right` | none, tilted by the game |

@@ -34,7 +34,10 @@ export class Mixer {
 
   constructor(readonly ctx: BaseAudioContext, private bank: Bank, private files: Map<string, AudioBuffer>, readonly sources: Source[]) {
     const c = ctx, g = (v: number, to?: AudioNode) => { const n = c.createGain(); n.gain.value = v; if (to) n.connect(to); return n; };
-    const stop = c.createDynamicsCompressor(); stop.threshold.value = -14; stop.ratio.value = 5; stop.attack.value = 0.004; stop.release.value = 0.22; stop.connect(c.destination);
+    const stop = c.createDynamicsCompressor(); stop.threshold.value = -14; stop.ratio.value = 5; stop.attack.value = 0.004; stop.release.value = 0.22;
+    // The last few decibels bend instead of breaking: straight up to 0.6, never past 0.92.
+    const top = c.createWaveShaper(), n = 2049, curve = new Float32Array(n); for (let i = 0; i < n; i++) { const x = ((i / (n - 1)) * 2 - 1) * 4, a = Math.abs(x); curve[i] = Math.sign(x) * (a < 0.6 ? a : 0.6 + 0.32 * Math.tanh((a - 0.6) / 0.32)); }
+    top.curve = curve; top.oversample = '2x'; stop.connect(g(0.25, top)); top.connect(c.destination);
     this.master = g(0, stop); this.bus = g(1, this.master); this.send = g(1);
     this.open = this.echo(bank.rooms.street); this.shut = this.echo(bank.rooms.arch);
     const put = (name: string, d: Clip) => { const own = files.get(name); if (own) { this.buffers.set(name, own); return; } const b = c.createBuffer(1, d.length, RATE); b.copyToChannel(d, 0); this.buffers.set(name, b); };
@@ -83,7 +86,7 @@ export class Mixer {
     const gust = 0.55 + 0.45 * Math.sin(t * 0.43 + ear.z * 0.11 + ear.x * 0.07) * Math.sin(t * 0.19 + 1.3);
     this.wind.forEach((w, i) => { to(w.gain.gain, (0.07 + 0.22 * gust ** 1.7) * mix(1, 0.45, shelter) * (i ? 0.8 : 1) * (hall ? 0.35 : 1), 0.4); to(w.band.frequency, mix(210, 520, gust) * (i ? 1.35 : 1) * mix(1, 0.7, shelter), 0.5); });
     this.bed.forEach((g, i) => to(g.gain, hall ? 0 : 0.23 * clamp(crowd / 14, 0.12, 1.1) * (0.85 + 0.15 * Math.sin(t * 0.17 + i * 2)), 0.6));
-    to(this.open.gain, hall ? 0 : mix(0.26, 0.10, shelter), 0.5); to(this.shut.gain, hall ? 0 : 0.42 * shelter, 0.5); if (this.deep) to(this.deep.gain, hall ? 0.62 : 0, 0.4);
+    to(this.open.gain, hall ? 0 : mix(0.26, 0.10, shelter), 0.5); to(this.shut.gain, hall ? 0 : 0.42 * shelter, 0.5); if (this.deep) to(this.deep.gain, hall ? 0.36 : 0, 0.4); to(this.bus.gain, hall ? 0.55 : 1, 0.3);
     // Constant sources: only the loudest few hold a voice.
     const rank = this.sources.map((q) => { const a = q.at(), p = this.place(a.x, a.y, a.z, q.near); return { q, p, v: q.gain() * p.gain * smooth(q.far, q.far * 0.6, p.d) }; }).filter((r) => r.v > 0.004 || (this.live.has(r.q) && r.v > 0.001)).sort((a, b) => b.v - a.v).slice(0, 9), keep = new Set(rank.map((r) => r.q));
     for (const [q, l] of this.live) if (!keep.has(q)) { l.out.gain.setTargetAtTime(0, now, 0.12); l.src.stop(now + 0.6); l.src.onended = () => { l.src.disconnect(); l.cut.disconnect(); l.out.disconnect(); l.pan.disconnect(); }; this.live.delete(q); }
