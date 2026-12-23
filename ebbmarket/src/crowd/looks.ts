@@ -63,14 +63,14 @@ class Tailor {
     return [['Hips', 1 - k], ['LeftUpLeg', k * l * (1 - d)], ['LeftLeg', k * l * d], ['RightUpLeg', k * (1 - l) * (1 - d)], ['RightLeg', k * (1 - l) * d]];
   };
 
-  trunk(layer: number, slot: Slot, y0: number, y1: number, out: number, o: { belt?: number; tone?: number; folds?: number } = {}) {
-    const belt = o.belt ?? 0, f = o.folds ?? 1;
+  trunk(layer: number, slot: Slot, y0: number, y1: number, out: number, o: { belt?: number; tone?: number; folds?: number; vee?: number; waist?: number } = {}) {
+    const belt = o.belt ?? 0, f = o.folds ?? 1, top = (a: number) => y1 - (o.vee ?? 0) * Math.max(0, Math.sin(a)) ** 7;
     this.part(this.torsoW, () => {
       this.mat(layer, slot, o.tone ?? 1);
       loft(this.b, 34, 22, (a, v) => {
-        const y = mix(y0, y1, v), pull = belt ? Math.exp(-(((y - belt) / 0.03) ** 2)) : 0;
+        const y = mix(y0, top(a), v), pull = belt ? Math.exp(-(((y - belt) / 0.03) ** 2)) : 0;
         const w = f * (0.0045 * smooth(1.04, 1.12, y) * smooth(1.38, 1.22, y) * Math.sin(a * 5 + y * 32 + Math.sin(a * 2) * 3) + 0.004 * Math.sin(a * 3 + y * 19) * smooth(1.40, 1.30, y)) + 0.007 * pull * Math.sin(a * 11 + Math.sin(a * 3) * 2);
-        return this.torso(a, y, out + w + (belt ? 0.010 * smooth(0.10, 0.03, Math.abs(y - belt - 0.05)) - 0.006 * pull : 0));
+        return this.torso(a, y, out + w - (o.waist ?? 0) * Math.exp(-(((y - 1.06) / 0.07) ** 2)) + (belt ? 0.010 * smooth(0.10, 0.03, Math.abs(y - belt - 0.05)) - 0.006 * pull : 0));
       }, { ao: (_u, v) => 1 - 0.4 * smooth(0.92, 1, v) });
     });
   }
@@ -99,14 +99,15 @@ class Tailor {
       const at = (a: number, t: number, r: number): V3 => { const c = Math.cos(a) * r, z = Math.sin(a) * r; return [A[0] + D[0] * t + side[0] * c, A[1] + D[1] * t + side[1] * c, A[2] + z]; };
       const armT = (x: number, y: number) => (Math.abs(x) - A[0]) * D[0] + (y - A[1]) * D[1];
       const w = (x: number, y: number) => blend([['Spine2', 0, 0], [N + 'Shoulder', -0.13, -0.06], [N + 'Arm', -0.045, 0.04], [N + 'ForeArm', UPPER_ARM - 0.05, UPPER_ARM + 0.05]], armT(x, y));
-      const g = (this.c.girth - 1) * 0.03;
+      const g = (this.c.girth - 1) * 0.024;
       b.push(new Matrix4().makeScale(s, 1, 1));
       this.part(w, () => {
         this.mat(layer, slot, o.tone ?? 1);
         loft(b, 16, 20, (a, v) => {
-          const t = mix(-0.10, to, v), [r0, r1] = curve([[-0.10, 0.030, 0.026], [-0.07, 0.056, 0.040], [-0.03, 0.074, 0.052], [0.03, 0.076, 0.059], [0.08, 0.071, 0.062], [0.14, 0.065, 0.063], [0.27, 0.058, 0.058], [0.36, 0.056, 0.056], [0.50, 0.054, 0.054]], t) as [number, number], r = mix(r0, r1, Math.max(0, Math.cos(a)) ** 0.7), k = smooth(0.05, Math.max(0.2, to), t);
+          // The crown closes over the joint like a dome; it must not start above it, or it stands up beside the neck.
+          const t = v < 0.22 ? -0.052 * Math.cos((v / 0.22) * Math.PI * 0.5) : mix(0, to, (v - 0.22) / 0.78), dome = Math.sqrt(Math.max(0, 1 - Math.min(0, t / 0.0525) ** 2)), [r0, r1] = curve([[-0.06, 0.062, 0.060], [0, 0.064, 0.062], [0.07, 0.067, 0.064], [0.14, 0.064, 0.063], [0.27, 0.058, 0.058], [0.36, 0.056, 0.056], [0.50, 0.054, 0.054]], t) as [number, number], r = mix(r0, r1, Math.max(0, Math.cos(a)) ** 0.7), k = smooth(0.05, Math.max(0.2, to), t);
           const el = Math.exp(-(((t - UPPER_ARM) / 0.07) ** 2)), f = 0.0045 * el * Math.sin(t * 105 + Math.sin(a) * 1.6) + 0.004 * Math.sin(t * 36 + a * 2) * smooth(0, 0.1, t) + (o.cap ?? 0) * Math.exp(-(((t + 0.01) / 0.05) ** 2)) * Math.max(0, Math.cos(a));
-          return at(a, t, r + g + wide * k * (1 + 0.5 * Math.max(0, -Math.cos(a))) + f);
+          return at(a, t, Math.max(0.0015, (r + g) * dome) + wide * k * (1 + 0.5 * Math.max(0, -Math.cos(a))) + f * dome);
         }, { ao: (_u, v) => 0.65 + 0.35 * smooth(0, 0.22, v) });
         const end = curve([[0, 0.076], [0.12, 0.066], [0.27, 0.058], [0.36, 0.056], [0.50, 0.054]], Math.max(0, to))[0]! + g + wide;
         if (o.roll || o.cuff !== undefined) {
@@ -222,6 +223,23 @@ class Tailor {
       }, 40, 11, { closeU: open === 0, flip: false, wind: (_u, v) => 0.7 * v * v, ao: (_u, v) => 0.7 + 0.3 * smooth(0, 0.25, v) });
     });
   }
+  /** Turned-down shirt collar, open at the throat. */
+  collar(layer: number, slot: Slot, tone = 1) {
+    this.part((_x, yy) => blend([['Spine2', 0, 0], ['Neck', 1.40, 1.46]], yy), () => { this.mat(layer, slot, tone, 0.5); const gap = 0.42;
+      this.b.surf((u, v) => { const a = Math.PI / 2 + gap + (TAU - 2 * gap) * u, open = Math.max(0, Math.sin(a)) ** 3, k = Math.min(1, v / 0.45), d = Math.max(0, (v - 0.45) / 0.55), r = 0.072 + 0.006 * k + 0.030 * d + 0.012 * open * d; return [Math.cos(a) * r * 1.06, 1.415 + 0.050 * k - (0.052 + 0.020 * open) * d - 0.030 * open, -0.004 + Math.sin(a) * (r + 0.004)]; }, 26, 9, { flip: false, ao: (_u, v) => 0.7 + 0.3 * v });
+    });
+  }
+  /** Overlapped front of a jerkin: raised edge, wooden toggles on loops, and a seam round the armhole. */
+  placket(slot: Slot, layer: number, y0: number, y1: number, out: number, n: number) {
+    const F = (a: number, y: number, o: number) => this.torso(Math.PI / 2 + a, y, out + o);
+    this.part(this.torsoW, () => {
+      this.mat(layer, slot, 0.86, 0.9);
+      this.b.surf((u, v) => F(-0.10 + (u - 0.5) * 0.30, mix(y0, y1, v), 0.004 + 0.005 * Math.sin(u * Math.PI) + 0.0015 * Math.sin(v * 40)), 6, 16, { flip: true });
+      this.b.tube(Array.from({ length: 18 }, (_, i) => F(0.055, mix(y0, y1, i / 17), 0.006)), 0.0045, 5);
+      for (const s of [-1, 1]) this.b.tube(Array.from({ length: 16 }, (_, i) => { const t = i / 15; return this.torso(Math.PI / 2 + s * mix(1.15, 1.02, t), mix(1.17, 1.37, t), out + 0.003); }), 0.004, 4);
+      for (let i = 0; i < n; i++) { const y = mix(y0 + 0.03, y1 - 0.02, i / (n - 1)); this.b.mat(L.rope, grey(0.8)).tube([F(-0.17, y, 0.010), F(-0.05, y + 0.003, 0.016), F(0.06, y, 0.012)], 0.0035, 5); const p = F(-0.02, y, 0.021); this.b.mat(L.beam, grey(1.25), { wear: 0.5 }).cyl(0.0075, 0.0075, 0.036, 7, { x: p[0], y: p[1] - 0.018, z: p[2] }); this.mat(layer, slot, 0.86, 0.9); }
+    });
+  }
   pouch(a: number, y: number, s = 1) { this.part(this.on('Hips'), () => { const p = this.torso(a, y, 0.045); this.b.at({ x: p[0], y: p[1] - 0.05, z: p[2], ry: Math.PI / 2 - a, s }, () => { this.b.mat(L.organic, hue('#5b3a22', 0.8), { wear: 0.6 }).blob(0.055, 0.062, 0.032, { pow: 0.6, seg: 10 }); this.b.box(0.112, 0.05, 0.012, { y: 0.028, z: 0.028, bevel: 0.005 }); }); }); }
   strapAcross(slot: Slot, layer: number, w: number) {
     this.part(this.torsoW, () => { this.mat(layer, slot, 0.8, 0.6); const at = (t: number, e: number): V3 => { const a = Math.PI / 2 + mix(-1.35, 1.1, t), y = mix(1.02, 1.385, t); return this.torso(a - e * 0.5, y + e * 0.8, 0.032); }; for (const back of [false, true]) this.b.surf((u, v) => { const p = at(v, (u - 0.5) * w); return back ? [p[0], p[1], -p[2] * 1.12 - 0.012] : p; }, 2, 12, { flip: !back }); });
@@ -287,10 +305,10 @@ class Tailor {
 const BOOT = hue('#4a2e1c', 0.6), DARKBOOT = hue('#2f231b', 0.7), SOLE = hue('#7a5c40', 0.6), CLOG = hue('#a98254', 0.8);
 /** Ten people to dress. Bodies differ as much as clothes do. */
 const CUTS: Cut[] = [
-  { name: 'porter', head: 'cooper', hat: 'wrap', shoulder: 0.196, girth: 1.20, belly: 0.030, bust: 0.008, stoop: 0.03, hand: 0.92, build: (t) => {
-    t.trousers(L.canvas, DYE.lower, 0.33, 0.014, { bare: true }); t.boots(0.12, BOOT, SOLE);
-    t.trunk(L.canvas, DYE.second, 0.90, 1.44, 0.004); t.sleeves(L.canvas, DYE.second, 0.17, 0.018, { roll: true, bare: true });
-    t.trunk(L.organic, DYE.main, 0.97, 1.395, 0.014, { folds: 0.6 }); t.belt(DYE.trim, L.canvas, 1.035, 0.085, 0.024); t.tails(DYE.trim, L.canvas, 0.45, 1.02, 0.32, 0.10, 0.03); t.hands(); } },
+  { name: 'porter', head: 'cooper', hat: 'wrap', shoulder: 0.200, girth: 1.08, belly: 0.012, bust: 0.014, stoop: 0.03, hand: 0.98, build: (t) => {
+    t.trousers(L.canvas, DYE.lower, 0.33, 0.012, { bare: true }); t.boots(0.12, BOOT, SOLE);
+    t.trunk(L.canvas, DYE.second, 0.91, 1.44, 0.004); t.collar(L.canvas, DYE.second, 1.06); t.sleeves(L.canvas, DYE.second, 0.225, 0.010, { roll: true, bare: true });
+    t.trunk(L.organic, DYE.main, 0.95, 1.402, 0.013, { folds: 0.7, vee: 0.10, waist: 0.008 }); t.placket(DYE.main, L.organic, 0.965, 1.295, 0.013, 4); t.belt(DYE.trim, L.canvas, 1.030, 0.060, 0.018); t.tails(DYE.trim, L.canvas, 0.45, 1.02, 0.32, 0.10, 0.03); t.hands(); } },
   { name: 'salt', head: 'salt', hat: 'souwester', shoulder: 0.182, girth: 1.04, belly: 0.012, bust: 0, stoop: 0.10, hand: 0.90, build: (t) => {
     t.trousers(L.waxed, DYE.lower, 0.30, 0.006); t.boots(0.385, DARKBOOT, SOLE); t.trunk(L.waxed, DYE.main, 0.90, 1.44, 0.014, { belt: 1.02 }); t.hem(L.waxed, DYE.main, 0.99, 0.40, 0.085, 0.014, { open: 0.10, pleats: 7 });
     t.sleeves(L.waxed, DYE.main, 0.485, 0.016, { cuff: DYE.main }); t.scarf(DYE.trim, L.knit, 2); t.pouch(2.5, 0.99); t.hands(); } },
@@ -338,7 +356,7 @@ export type ItemName = (typeof ITEM_NAMES)[number];
 export function buildItems(): Record<ItemName, { levels: BufferGeometry[]; shadow: BufferGeometry[] }> {
   const prop = (n: PropName, s = 1) => (b: Builder) => b.at({ s }, () => (PROPS[n].build as (x: Builder) => void)(b));
   const make: Record<ItemName, (b: Builder) => void> = {
-    broom: prop('broom', 0.96), crate: prop('crateProduce', 0.78), sack: (b) => b.at({ rz: 1.35, x: 0.30, y: -0.05 }, () => (PROPS.sack.build as (x: Builder) => void)(b)), basket: prop('basketProduce', 0.72), fishBasket: prop('basketFish', 0.78), gourds: prop('crateGourd', 0.74),
+    broom: prop('broom', 0.93), crate: prop('crateProduce', 0.78), sack: (b) => b.at({ rz: 1.35, x: 0.30, y: -0.05 }, () => (PROPS.sack.build as (x: Builder) => void)(b)), basket: prop('basketProduce', 0.72), fishBasket: prop('basketFish', 0.78), gourds: prop('crateGourd', 0.74),
     lantern: (b) => b.at({ y: -0.40, s: 0.9 }, () => (PROPS.lanternDead.build as (x: Builder) => void)(b)),
     yoke: (b) => { b.mat(L.beam, grey(0.8)).tube(Array.from({ length: 11 }, (_, i) => { const t = i / 5 - 1; return [t * 0.66, 0.02 - 0.05 * t * t, 0] as V3; }), (t) => 0.026 - 0.010 * Math.abs(t * 2 - 1), 8); for (const s of [-1, 1]) { b.rope([[s * 0.62, -0.02, 0], [s * 0.62, -0.42, 0]], 0.008, 5); b.at({ x: s * 0.62, y: -0.86, s: 0.95 }, () => (PROPS.bucket.build as (x: Builder) => void)(b)); } },
     net: (b) => { b.mat(L.wicker, [0.40, 0.48, 0.44]); b.surf((u, v) => { const x = (u - 0.5) * 0.62, z = v * 0.72 - 0.10; return [x * (1 + 0.3 * v), 0.075 * Math.cos(x * 4) - (v > 0.45 ? (v - 0.45) * 0.92 : 0) + 0.014 * Math.sin(u * 17 + v * 9), z > 0.30 ? 0.30 + 0.12 * (z - 0.3) : z]; }, 18, 16, { flip: true }); for (let i = 0; i < 14; i++) { const u = i / 13; b.mat(L.rope, grey(0.75)).tube(Array.from({ length: 9 }, (_, k) => { const v = k / 8, x = (u - 0.5) * 0.62 + 0.05 * Math.sin(v * 7 + i), z = v * 0.72 - 0.10; return [x * (1 + 0.3 * v), 0.082 * Math.cos(x * 4) - (v > 0.45 ? (v - 0.45) * 0.92 : 0) + 0.008, z > 0.30 ? 0.31 + 0.12 * (z - 0.3) : z] as V3; }), 0.004, 4); } for (let i = 0; i < 4; i++) b.mat(L.organic, hue('#a5432e')).blob(0.028, 0.028, 0.028, { x: (i - 1.5) * 0.17, y: -0.42 + 0.03 * i, z: 0.37, seg: 8 }); },

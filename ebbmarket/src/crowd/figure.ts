@@ -20,7 +20,7 @@ const LEN = THIGH + SHIN, SCR = N;
 
 export interface Step { x: number; y: number; z: number; yaw: number; pitch: number; down: boolean; u: number; dur: number; fx: number; fy: number; fz: number; fyaw: number; fpitch: number; tx: number; ty: number; tz: number; tyaw: number; lift: number; armed: boolean; age: number }
 /** Something carried in both hands (or on a shoulder): where the hands take hold, in the item's own frame. */
-export interface Hold { at: 'body' | 'left' | 'right' | 'hang-left' | 'hang-right'; grips: [[number, number, number] | null, [number, number, number] | null] }
+export interface Hold { at: 'body' | 'left' | 'right' | 'hang-left' | 'hang-right'; grips: [[number, number, number] | null, [number, number, number] | null]; /** A pole or handle along its own length: fingers close round it. */ wrap?: boolean }
 
 /** Two-bone reach, shared scratch. */
 const ik = { ux: 0, uy: 0, uz: 0, wx: 0, wy: 0, wz: 0, hx: 0, hy: 0, hz: 0 };
@@ -216,18 +216,29 @@ export class Figure {
       const u = a.up * 3, ux = P[u]!, uy = P[u + 1]!, uz = P[u + 2]!, gr = H?.at === 'body' ? H.grips[i] : null;
       if (gr) { // The palm goes on the grip; the wrist stops short of it on the shoulder's side.
         gx = it[9]! + it[0]! * gr[0]! + it[1]! * gr[1]! + it[2]! * gr[2]!; gy = it[10]! + it[3]! * gr[0]! + it[4]! * gr[1]! + it[5]! * gr[2]!; gz = it[11]! + it[6]! * gr[0]! + it[7]! * gr[1]! + it[8]! * gr[2]!;
-        const dx = ux - gx, dy = uy - 0.10 - gy, dz = uz - gz, l = 0.075 / (Math.hypot(dx, dy, dz) || 1); gx += dx * l; gy += dy * l; gz += dz * l;
+        if (!H!.wrap) { const dx = ux - gx, dy = uy - 0.10 - gy, dz = uz - gz, l = 0.075 / (Math.hypot(dx, dy, dz) || 1); gx += dx * l; gy += dy * l; gz += dz * l; }
       }
-      const e = q[c0 + 3]!, r = CH * 9, px = s * (0.45 + e), py = -0.75 + Math.max(0, e) * 0.5, pz = -0.60;
-      reach(ux, uy, uz, gx, gy, gz, R[r]! * px + R[r + 1]! * py + R[r + 2]! * pz, R[r + 3]! * px + R[r + 4]! * py + R[r + 5]! * pz, R[r + 6]! * px + R[r + 7]! * py + R[r + 8]! * pz, UPPER_ARM, FOREARM);
+      const e = q[c0 + 3]!, r = CH * 9, px = s * (0.45 + e), py = -0.75 + Math.max(0, e) * 0.5, pz = -0.60, wrap = !!gr && !!H!.wrap;
+      const bendTo = (x: number, y: number, z: number) => reach(ux, uy, uz, x, y, z, R[r]! * px + R[r + 1]! * py + R[r + 2]! * pz, R[r + 3]! * px + R[r + 4]! * py + R[r + 5]! * pz, R[r + 6]! * px + R[r + 7]! * py + R[r + 8]! * pz, UPPER_ARM, FOREARM);
+      let gFx = 0, gFy = 0, gFz = 0, gTx = 0, gTy = 0, gTz = 0;
+      if (wrap) { // Thumb along the pole, palm against it, fingers as square to it as the wrist allows.
+        const up = it[4]! < 0 ? -1 : 1, Ax = it[1]! * up, Ay = it[4]! * up, Az = it[7]! * up;
+        let l = Math.hypot(gx - ux, gy - uy, gz - uz) || 1, fx = (gx - ux) / l, fy = (gy - uy) / l, fz = (gz - uz) / l;
+        for (let n = 0; n < 3; n++) {
+          const d = fx * Ax + fy * Ay + fz * Az; let qx = fx - d * Ax, qy = fy - d * Ay, qz = fz - d * Az; l = Math.hypot(qx, qy, qz) || 1; qx = qx / l + 0.55 * fx; qy = qy / l + 0.55 * fy; qz = qz / l + 0.55 * fz; l = Math.hypot(qx, qy, qz) || 1; gFx = qx / l; gFy = qy / l; gFz = qz / l;
+          const b = gFx * Ax + gFy * Ay + gFz * Az; gTx = Ax - b * gFx; gTy = Ay - b * gFy; gTz = Az - b * gFz; l = Math.hypot(gTx, gTy, gTz) || 1; gTx /= l; gTy /= l; gTz /= l;
+          const nx = (gFy * gTz - gFz * gTy) * s, ny = (gFz * gTx - gFx * gTz) * s, nz = (gFx * gTy - gFy * gTx) * s;
+          bendTo(gx - gFx * 0.080 - nx * 0.030, gy - gFy * 0.080 - ny * 0.030, gz - gFz * 0.080 - nz * 0.030); fx = ik.wx; fy = ik.wy; fz = ik.wz;
+        }
+      } else bendTo(gx, gy, gz);
       const { wx, wy, wz, hx: jx, hy: jy, hz: jz } = ik;
       this.align(a.up, ik.ux, ik.uy, ik.uz, jx, jy, jz, dir0[i]!, hinge0[i]!);
       // The thumb starts on the inside of the elbow's fold; turning the forearm carries it round.
-      const tx = jy * wz - jz * wy, ty = jz * wx - jx * wz, tz = jx * wy - jy * wx, vx = wy * tz - wz * ty, vy = wz * tx - wx * tz, vz = wx * ty - wy * tx, th = q[c0 + 4]!;
+      const tx = jy * wz - jz * wy, ty = jz * wx - jx * wz, tz = jx * wy - jy * wx, vx = wy * tz - wz * ty, vy = wz * tx - wx * tz, vz = wx * ty - wy * tx, th = wrap ? Math.atan2((gTx * vx + gTy * vy + gTz * vz) * s, gTx * tx + gTy * ty + gTz * tz) : q[c0 + 4]!;
       const half = th * 0.5, c1 = Math.cos(half), s1 = Math.sin(half) * s; this.place(a.lo, a.up); this.align(a.lo, wx, wy, wz, tx * c1 + vx * s1, ty * c1 + vy * s1, tz * c1 + vz * s1, dir0[i]!, Z0);
-      const c2 = Math.cos(th), s2 = Math.sin(th) * s, Tx = tx * c2 + vx * s2, Ty = ty * c2 + vy * s2, Tz = tz * c2 + vz * s2; // thumb
-      const Mx = (wy * Tz - wz * Ty) * s, My = (wz * Tx - wx * Tz) * s, Mz = (wx * Ty - wy * Tx) * s; // palm
-      const bend = q[c0 + 5]!, cb = Math.cos(bend), sb = Math.sin(bend), Fx = wx * cb + Mx * sb, Fy = wy * cb + My * sb, Fz = wz * cb + Mz * sb, Nx = Mx * cb - wx * sb, Ny = My * cb - wy * sb, Nz = Mz * cb - wz * sb;
+      const c2 = Math.cos(th), s2 = Math.sin(th) * s, Tx = wrap ? gTx : tx * c2 + vx * s2, Ty = wrap ? gTy : ty * c2 + vy * s2, Tz = wrap ? gTz : tz * c2 + vz * s2; // thumb
+      const ox = wrap ? gFx : wx, oy = wrap ? gFy : wy, oz = wrap ? gFz : wz, Mx = (oy * Tz - oz * Ty) * s, My = (oz * Tx - ox * Tz) * s, Mz = (ox * Ty - oy * Tx) * s; // palm
+      const bend = wrap ? 0 : q[c0 + 5]!, cb = Math.cos(bend), sb = Math.sin(bend), Fx = ox * cb + Mx * sb, Fy = oy * cb + My * sb, Fz = oz * cb + Mz * sb, Nx = Mx * cb - ox * sb, Ny = My * cb - oy * sb, Nz = Mz * cb - oz * sb;
       this.place(a.ha, a.lo); this.align(a.ha, Fx, Fy, Fz, Tx, Ty, Tz, dir0[i]!, Z0);
       const cu = q[c0 + 6]!, cc = Math.cos(cu), sc = Math.sin(cu); this.place(a.fi, a.ha); this.align(a.fi, Fx * cc + Nx * sc, Fy * cc + Ny * sc, Fz * cc + Nz * sc, Tx, Ty, Tz, dir0[i]!, Z0);
       const G = this.grip[i]!; G[0] = Fx; G[1] = Fy; G[2] = Fz; G[3] = Tx; G[4] = Ty; G[5] = Tz; G[6] = Nx; G[7] = Ny; G[8] = Nz;

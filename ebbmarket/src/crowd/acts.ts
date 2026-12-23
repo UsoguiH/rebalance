@@ -77,15 +77,16 @@ export function keep(buyer: () => Person | undefined): Act {
 export function sweep(span: number): Act {
   let sx = 0, sz = 0, base: [number, number] | null = null, stroke = 0;
   return (p, dt) => {
-    base ??= [p.spot.x, p.spot.z]; p.stand(); p.take('broom', { at: 'body', grips: [[0.015, 0.80, 0], [0, 1.20, 0]] }); p.quiet = p.notice < 0.4;
+    base ??= [p.spot.x, p.spot.z]; p.stand(); p.take('broom', { at: 'body', grips: [[0.006, 0.98, 0], [0, 1.30, 0]], wrap: true }); p.quiet = p.notice < 0.4;
     if (p.turn(4, 9)) { sx = p.rng.j(span); sz = p.rng.j(span * 0.45); p.facing += p.rng.j(0.7); }
     p.spot.x += (base[0] + sx - p.spot.x) * Math.min(1, dt * 0.8); p.spot.z += (base[1] + sz - p.spot.z) * Math.min(1, dt * 0.8);
     const w = p.fig.want, was = stroke; stroke += dt * mix(0.62, 0.92, 0.5 + 0.5 * p.drift(0.13, 8)) * p.fig.tempo; const u = stroke % 1, rest = pulse((p.t * 0.043 + p.voice) % 1, 0.86, 1, 0.03);
     if (Math.floor(stroke + 0.86) !== Math.floor(was + 0.86) && rest < 0.5) p.noise('broom', 0.6, [p.fig.x + Math.sin(p.fig.yaw) * 0.6, p.fig.y, p.fig.z + Math.cos(p.fig.yaw) * 0.6]);
     const x = mix(u < 0.38 ? mix(-0.30, 0.30, smooth(0, 0.38, u)) : mix(0.30, -0.30, smooth(0.38, 1, u)), 0.16, rest), up = (u > 0.42 ? 0.05 * Math.sin(((u - 0.42) / 0.58) * Math.PI) : 0) * (1 - rest);
-    p.holdAt(x * 0.9 + 0.05, 0.02 + up, mix(0.50, 0.30, rest) + 0.06 * Math.cos(u * 6.28), mix(-0.36, -0.10, rest), 0.2, x * 0.55 * (1 - rest));
+    // Far enough out that the handle clears his chest and both hands show.
+    p.holdAt(x * 0.9 + 0.05, 0.02 + up, mix(0.78, 0.52, rest) + 0.06 * Math.cos(u * 6.28), mix(-0.36, -0.14, rest), 0.2, x * 0.62 * (1 - rest) + 0.05);
     w[C.hyaw]! += x * 0.7; w[C.cyaw]! += x * 1.1; w[C.hx]! += x * 0.12; w[C.cpit]! += mix(0.24, 0.04, rest); w[C.hpit]! += 0.08 * (1 - rest); w[C.npit] = mix(0.42, 0.05, rest); w[C.nyaw] = x * 0.6;
-    p.fig.free[0] = p.fig.free[1] = 0; p.fig.home[0]![1] = 0.12; p.fig.home[1]![1] = -0.12; p.fig.home[0]![0] = 0.14; p.fig.home[1]![0] = -0.14; p.reach(0, 0.05, 0.9, 0.3, 0.3, 0.6, 0.2, 1.3); p.reach(1, 0.0, 1.2, 0.2, 0.7, 0.3, 0.2, 1.3);
+    p.fig.free[0] = p.fig.free[1] = 0; p.fig.home[0]![1] = 0.12; p.fig.home[1]![1] = -0.12; p.fig.home[0]![0] = 0.14; p.fig.home[1]![0] = -0.14; p.reach(0, 0.05, 0.9, 0.3, 0.25, 0.6, 0.2, 1.45); p.reach(1, 0.0, 1.2, 0.2, 0.55, 0.3, 0.2, 1.45);
   };
 }
 
@@ -209,7 +210,7 @@ const LOADS: Partial<Record<ItemName, (p: Person) => void>> = {
   yoke: (p) => { p.take('yoke', { at: 'body', grips: [[0.40, 0.0, 0.02], [-0.40, 0.0, 0.02]] }); p.holdAt(0, 1.435, -0.075, 0, 0.05 * p.drift(0.3, 2), 0.02 * p.drift(0.5, 1)); const w = p.fig.want; w[C.cpit]! += 0.12; w[C.npit]! += 0.04; for (const c of [C.l, C.r]) { w[c + 3] = 0.8; w[c + 4] = 0.2; w[c + 6] = 1.2; } p.fig.free[0] = p.fig.free[1] = 0; },
   fishBasket: (p) => { p.take('fishBasket', { at: 'body', grips: [[0.27, 0.05, 0.04], null] }); p.holdAt(0, 1.705, -0.01, 0, 0.3, 0.012 * p.drift(0.4, 1)); const w = p.fig.want; w[C.cpit] = 0; w[C.npit] = 0; w[C.nrol] = 0; w[C.l + 3] = 0.7; w[C.l + 6] = 0.7; p.fig.free[0] = 0; p.quiet = true; },
   lantern: (p) => { p.take('lantern', { at: 'hang-right', grips: [null, null] }); p.hand(1, 0.08, 0.96, 0.14, 0.1, 0.2, 0, 1.3); p.fig.free[1] = 0.35; },
-  pole: (p) => { p.take('pole', { at: 'body', grips: [null, [0, -0.30, 0]] }); p.holdAt(-0.17, 1.44, -0.05, -1.05, 0.1, 0); p.fig.want[C.r + 3] = 0.2; p.fig.want[C.r + 6] = 1.2; p.fig.free[1] = 0; },
+  pole: (p) => { p.take('pole', { at: 'body', grips: [null, [0, -0.30, 0]], wrap: true }); p.holdAt(-0.17, 1.44, -0.05, -1.05, 0.1, 0); p.fig.want[C.r + 3] = 0.2; p.fig.want[C.r + 6] = 1.2; p.fig.free[1] = 0; },
 };
 
 /** Somebody with somewhere to be. Walks to a stop, spends a while there, picks another. */
