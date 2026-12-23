@@ -63,7 +63,6 @@ function renderShadows() {
 }
 
 async function boot() {
-  await Promise.race([INTRO.begun, new Promise(r => setTimeout(r, 7000))]);      // the heavy work starts behind the first beat, never in front of it
   ui = new UI(); if (ui.o.q && !params.get('q')) { quality = ui.o.q; Q = CONFIG.quality[quality]; autoQ = autoS = false; }
   const T = performance.now(); setBar(.02, 'Mixing pigments'); await paint();
   applyConfig(); buildTextures(renderer); buildSky(renderer);
