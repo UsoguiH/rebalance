@@ -8,7 +8,7 @@ const CONFIG = {
   seed: 7,
   camera: { fov: 24, pitch: 38, yaw: 45, dist: 31, target: [0.5, 1.9, -4.1] },
   move: { run: 2.95, accel: 13, brake: 17, pivot: .17 },                 // m/s, m/s2, seconds
-  follow: { dist: 23.5, pitch: 38, fx: .15, fy: .85, fz: -.65, ahead: 1.15 },
+  follow: { dist: 23.5, pitch: 38, fx: .15, fy: .85, fz: -.65, ahead: 1.15, low: .82 },
   fight: {                                                                // seconds, metres, points of light
     swing: [[.090, .070, .180], [.070, .070, .180], [.180, .080, .320]],  // anticipation, strike, recovery
     step: [.18, .18, .46], damage: [1, 1, 2], reach: .84, link: .55, buffer: .150,
