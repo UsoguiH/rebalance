@@ -121,6 +121,12 @@ export class Shell {
     const top = lantern ? Math.acos(lantern / R) : Math.PI / 2 - 0.004, skin: Skin = (u, v) => { const a = u * Math.PI * 2, f = v * top; const p: V3 = [Math.cos(a) * Math.cos(f) * R, h + Math.sin(f) * H, Math.sin(a) * Math.cos(f) * R]; return { p, n: norm([-p[0] / R ** 2, -(p[1] - h) / H ** 2, -p[2] / R ** 2]) }; };
     return this.roof(skin, Math.round(R * 14), 30, { uv: (u, v) => { const a = u * Math.PI * 2, q = (Math.PI / 2 - v * top) * R; return [Math.cos(a) * q, Math.sin(a) * q]; }, rib: (u, v) => 0.05 * Math.pow(Math.abs(Math.cos(u * Math.PI * 16)), 14) * smooth(0.75, 0.6, v), tint: (_, v) => (v < 0.045 ? CORAL : v < 0.065 ? CREAM : VAULT), ao: (_, v) => 0.55 + 0.45 * smooth(0, 0.2, v) });
   }
+  /** Ribs of cut stone up a dome, one over each column, with a ring of stones where they meet. They stop where it has fallen in. */
+  ribs(n: number, R: number, h: number, H: number, turn = 0, top = 1.18) {
+    const b = this.b, hole = (x: number, y: number, z: number) => this.holes.some((q) => torn(q, x, y, z) < 0.12), at = (a: number, f: number, d: number): V3 => [Math.sin(a) * Math.cos(f) * (R - d), h + Math.sin(f) * (H - d), Math.cos(a) * Math.cos(f) * (R - d)], N = 13;
+    for (let k = 0; k < n; k++) { const a = turn + (k / n) * Math.PI * 2; for (let i = 0; i < N; i++) { const p = at(a, (i / N) * top, 0.10), q = at(a, ((i + 1) / N) * top, 0.10); if (hole(...p) || hole(...q)) continue; const l = Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), out = Math.hypot(q[0], q[2]) - Math.hypot(p[0], p[2]), w = 0.40 - 0.16 * (i / N); b.mat(L.stone, STONE).box(w, l * 0.985, 0.26, { x: (p[0] + q[0]) / 2, y: (p[1] + q[1]) / 2, z: (p[2] + q[2]) / 2, ry: a, rx: Math.atan2(out, q[1] - p[1]), bevel: 0.03, grain: 'y' }); } }
+    for (const [f, w] of [[top, 0.34], [0.56, 0.20]] as const) { const M = Math.round((Math.cos(f) * R * 6.283) / 0.62); for (let i = 0; i < M; i++) { const a = (i / M) * Math.PI * 2, p = at(a, f, 0.08); if (hole(...p)) continue; b.mat(L.stone, f < 1 ? CREAM : STONE).box((Math.cos(f) * R * 6.283) / M * 0.98, w, 0.20, { x: p[0], y: p[1], z: p[2], ry: a, rx: -f * 0.9, bevel: 0.025, grain: 'x' }); } } return this;
+  }
   /** Flat boards on beams. */
   ceiling(hx: number, hz: number, h: number, every = 1.3) {
     const { b, r } = this; const nu = 24, nv = 24; this.roof((u, v) => ({ p: [(v * 2 - 1) * hx, h, (u * 2 - 1) * hz], n: [0, -1, 0] }), nu, nv, { uv: (u, v) => [v * hx * 2, u * hz * 2], tint: () => grey(0.62), ao: (u, v) => 0.5 + 0.5 * Math.min(1, 4 * Math.min(u, 1 - u, v, 1 - v)) });

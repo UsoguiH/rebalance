@@ -38,6 +38,8 @@ type Deed = 'sleep' | 'wake' | 'idle' | 'palm' | 'swing' | 'throw' | 'flood' | '
 const DEED: Partial<Record<Deed, Track<C>>> = { wake: WAKE, palm: PALM_, swing: SWING, throw: THROW, flood: FLOOD, slap: SLAP, pull: PULL, slump: SLUMP, dead: FALL };
 /** How high the water stands while the plug is in. */
 export const BRIM = 0.52;
+/** How far down in the well he sits. */
+const SEAT = 0.88;
 const UP = new Vector3(0, 1, 0), q0 = new Quaternion(), e0 = new Quaternion();
 
 /** The Drain Keeper. He never leaves his well; the room is his weapon. */
@@ -127,7 +129,7 @@ export class Keeper implements Foe {
 
   /** Bones from the pose. */
   private solve(dt: number) {
-    const p = this.pose, B = this.g.puppet, root = new Matrix4().makeRotationY(this.yaw).setPosition(CX, -0.52 + p.hy, CZ), rq = new Quaternion().setFromAxisAngle(UP, this.yaw), one = new Vector3(K, K, K), R = (n: string) => REST[n]!, lean = p.ln + this.shove.step(0, dt) * -0.10, eu = (k: number, y: number, z: number) => new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), k).premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), z)).premultiply(new Quaternion().setFromAxisAngle(UP, y));
+    const p = this.pose, B = this.g.puppet, root = new Matrix4().makeRotationY(this.yaw).setPosition(CX, -SEAT + p.hy, CZ), rq = new Quaternion().setFromAxisAngle(UP, this.yaw), one = new Vector3(K, K, K), R = (n: string) => REST[n]!, lean = p.ln + this.shove.step(0, dt) * -0.10, eu = (k: number, y: number, z: number) => new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), k).premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), z)).premultiply(new Quaternion().setFromAxisAngle(UP, y));
     const put = (n: string, at: Vector3, q: Quaternion) => B.bones[B.index[n]!]!.matrixWorld.compose(at.clone().applyMatrix4(root), q0.copy(rq).multiply(q), one), arm = (a: Vector3, q: Quaternion, from: string, to: string) => R(to).clone().sub(R(from)).multiplyScalar(K).applyQuaternion(q).add(a);
     const hq = eu(lean * 0.22, p.tw * 0.15, p.rl * 0.3), hips = R('Hips').clone().multiplyScalar(K); put('Hips', hips, hq); const sq = eu(lean * 0.62, p.tw * 0.55, p.rl * 0.7), spine = arm(hips, hq, 'Hips', 'Spine'); put('Spine', spine, sq); const cq = eu(lean, p.tw, p.rl), chest = arm(spine, sq, 'Spine', 'Chest'); put('Chest', chest, cq);
     const on = (n: string) => arm(chest, cq, 'Chest', n), neck = on('Neck'), nq = cq.clone().multiply(eu(p.nd * 0.4, p.tn * 0.4, 0)); put('Neck', neck, nq); const aq = cq.clone().multiply(eu(p.nd, p.tn, p.rl * -0.6)), head = arm(neck, nq, 'Neck', 'Head'); put('Head', head, aq);
@@ -136,7 +138,7 @@ export class Keeper implements Foe {
     // What hangs keeps hanging, a little late.
     const dl = dt > 0 ? (lean - this.wasLean) / dt : 0; this.wasLean = lean; this.beard.v += -dl * dt * 2.2; this.beardX.v += -this.turn * dt * 3; const bq = eu(clamp(this.beard.step(0, dt), -0.7, 0.7) + 0.05 * Math.sin(this.T * 1.1), 0, clamp(this.beardX.step(0, dt), -0.6, 0.6)), bp = arm(neck, nq, 'Neck', 'Beard'); put('Beard', bp, bq); const b2 = bq.clone().multiply(eu(this.beard.x * 0.5, 0, this.beardX.x * 0.5)); put('Beard2', arm(bp, bq, 'Beard', 'Beard2'), b2);
     for (const s of ['L', 'R'] as const) {
-      const left = s === 'L', sg = left ? 1 : -1, want = left ? new Vector3(p.lx, p.ly, p.lz) : new Vector3(p.rx, p.ry, p.rz); want.y += 0.52 - p.hy; const lift = clamp((want.y - 2.4) * 0.14, -0.1, 0.25), kq = cq.clone().multiply(eu(0, 0, sg * lift)), clav = on('Clav' + s); put('Clav' + s, clav, kq); put('Hang' + s, on('Hang' + s), eu(this.beard.x * 0.8, 0, this.beardX.x * 0.9));
+      const left = s === 'L', sg = left ? 1 : -1, want = left ? new Vector3(p.lx, p.ly, p.lz) : new Vector3(p.rx, p.ry, p.rz); want.y += SEAT - p.hy; const lift = clamp((want.y - 2.4) * 0.14, -0.1, 0.25), kq = cq.clone().multiply(eu(0, 0, sg * lift)), clav = on('Clav' + s); put('Clav' + s, clav, kq); put('Hang' + s, on('Hang' + s), eu(this.beard.x * 0.8, 0, this.beardX.x * 0.9));
       const S = arm(clav, kq, 'Clav' + s, 'Arm' + s), a = R('Fore' + s).distanceTo(R('Arm' + s)) * K, b = R('Hand' + s).distanceTo(R('Fore' + s)) * K, d = want.clone().sub(S), l = clamp(d.length(), Math.abs(a - b) + 0.12, (a + b) * 0.992); d.normalize(); const pole = new Vector3(sg * 1.0, -0.15 + clamp(want.y - S.y, 0, 1) * -0.4, -0.55), side = pole.addScaledVector(d, -pole.dot(d)).normalize(), cosA = clamp((a * a + l * l - b * b) / (2 * a * l), -1, 1), E = S.clone().addScaledVector(d, a * cosA).addScaledVector(side, a * Math.sqrt(1 - cosA * cosA)), H = S.clone().addScaledVector(d, l);
       const rs = R('Arm' + s), re = R('Fore' + s), rw = R('Hand' + s), rd = rw.clone().sub(rs).normalize(), rp = re.clone().sub(rs); rp.addScaledVector(rd, -rp.dot(rd)).normalize(); const uq = between(re.clone().sub(rs), rp, E.clone().sub(S), side), fq = between(rw.clone().sub(re), rp, H.clone().sub(E), side); put('Arm' + s, S, uq); put('Fore' + s, E, fq);
       let w = fq.clone(); if (left) { const f = new Vector3(d.x * 0.35, -0.10, 1).normalize(), n = new Vector3(0, -1, 0).addScaledVector(f, f.y).normalize(); w = fq.clone().slerp(between(FINGERS, PALM, f, n), p.pf); }

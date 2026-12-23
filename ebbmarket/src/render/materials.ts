@@ -310,8 +310,8 @@ alb.rgb*=mix(vec3(1.05,.99,.92),vec3(.95,1.,1.05),m1.g);
   float weed=below*smoothstep(.40,.66,m2.g*.62+m1.r*.42+.22*smoothstep(.2,.9,gN.y)+.30*(1.-nr.a)+.12*smoothstep(.9,.0,vWp.y));
   alb.rgb*=mix(1.,.60,below); nr.b=mix(nr.b,min(nr.b,.20+.22*m2.b),below*.9);
   alb.rgb=mix(alb.rgb,vec3(.034,.050,.020)*(.5+1.1*m2.b),weed*.86); alb.a*=1.-weed*.9; nr.b=mix(nr.b,.34+.3*m2.r,weed*.8); nr.xy=mix(nr.xy,vec2(.5)+(vec2(m2.r,m2.b)-.5)*.5,weed*.6);
-  float salt=smoothstep(uRoom.w-.06,uRoom.w+.05,ty)*smoothstep(uRoom.w+1.25,uRoom.w+.10,ty)*smoothstep(.44,.70,m2.b*.72+m1.g*.36+.10*(1.-nr.a));
-  alb.rgb=mix(alb.rgb,vec3(.50,.485,.43),salt*.72); alb.a*=1.-salt; nr.b=mix(nr.b,.96,salt*.85);
+  float salt=smoothstep(uRoom.w-.06,uRoom.w+.05,ty)*smoothstep(uRoom.w+1.25,uRoom.w+.10,ty)*smoothstep(.40,.80,m2.b*.72+m1.g*.36+.10*(1.-nr.a));
+  alb.rgb=mix(alb.rgb,vec3(.40,.385,.33)+alb.rgb*.25,salt*.55); alb.a*=1.-salt; nr.b=mix(nr.b,.96,salt*.85);
 #endif
 #else
   float dust=0.;

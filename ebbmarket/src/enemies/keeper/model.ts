@@ -11,10 +11,10 @@ import gloss from './keeper-gloss.jpg';
 import reliefS from './keeper-relief-small.jpg';
 import relief from './keeper-relief.jpg';
 
-const KEEPER: Living = { name: 'keeper', thin: '0.', wet: 'smoothstep(.75,-.1,vRest.y+(m2.r-.5)*.5)*.8', hide: '0.', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.55+2.6*uWarm)' };
+const KEEPER: Living = { name: 'keeper', gain: 1.75, thin: '0.', wet: 'smoothstep(.75,-.1,vRest.y+(m2.r-.5)*.5)*.8', hide: '0.', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.55+2.6*uWarm)' };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z), mir = (p: Vector3) => v(-p.x, p.y, p.z);
 /** Drawn this much larger than he was sculpted. */
-export const K = 2.35;
+export const K = 2.5;
 const SH = v(0.470, 1.180, 0), EL = v(0.690, 0.800, 0.090), WR = v(0.640, 0.420, 0.330);
 /** The way his fingers point at rest, the way his left palm looks, and the side his thumb is on. */
 export const FINGERS = WR.clone().sub(EL).normalize(), PALM = v(-0.75, -0.35, -0.45); PALM.addScaledVector(FINGERS, -PALM.dot(FINGERS)).normalize(); const THUMB = FINGERS.clone().cross(PALM);

@@ -28,7 +28,7 @@ export async function sheets(colour: string, relief: string, gloss: string, anis
 export interface Skinning { uHurt: { value: number }; uDead: { value: number }; uWarm: { value: number } }
 
 /** What differs from one creature to the next: where light shines through it, where it is wet, which kind of surface is hide, how it glows. */
-export interface Living { name: string; thin: string; wet: string; hide: string; glow: string; shine?: number }
+export interface Living { /** How much paler, and how much less like bare metal, he is lit. */ gain?: number; name: string; thin: string; wet: string; hide: string; glow: string; shine?: number }
 export const TILEBACK: Living = { name: 'tileback', thin: 'smoothstep(.125,.21,abs(vRest.x))*smoothstep(1.02,1.10,vRest.y)*smoothstep(.10,.22,vRest.z)*.9', wet: 'smoothstep(.95,.05,vRest.y+(m2.r-.5)*.7)*.7', hide: 'step(vKind,.5)', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.35+.9*uWarm)' };
 /** Living hide, bronze and tile in one: the sheets say which is which, the air and the light are the hall's. */
 export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Texture }, living: Living | null, state: Skinning): MeshStandardMaterial {
@@ -65,7 +65,7 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
         rough=mix(rough,rough*.72,hide*.6); col*=mix(vec3(1.),vec3(1.30,1.22,1.08),hide);
         col=mix(col,col*vec3(.55,.56,.62),uDead*hide);` : `
         float ty=vWp.y+(m2.r-.5)*.3; float salt=smoothstep(uRoom.w-.1,uRoom.w+.15,ty)*smoothstep(uRoom.w+1.6,uRoom.w+.2,ty)*smoothstep(.5,.72,m2.b*.7+m2.g*.3+cav*-.15); col=mix(col,vec3(.40,.42,.37),salt*.6); rough=mix(rough,.95,salt*.8); metal*=1.-salt;`}
-        col*=mix(.55,1.18,smoothstep(-.7,.6,cav));
+        col*=mix(.55,1.18,smoothstep(-.7,.6,cav));${living?.gain ? ` col*=${living.gain.toFixed(2)}; metal*=.45;` : ''}
         diffuseColor.rgb=col;`)
       .replace('#include <roughnessmap_fragment>', 'float roughnessFactor=clamp(rough,.06,1.);')
       .replace('#include <metalnessmap_fragment>', 'float metalnessFactor=metal;')
