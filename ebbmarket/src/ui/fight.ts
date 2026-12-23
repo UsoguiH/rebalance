@@ -19,7 +19,7 @@ export class FightHud {
     this.bar.style.transform = `scaleX(${foe.toFixed(4)})`; const lag = Number(this.lag.dataset.v ?? 1), to = foe > lag ? foe : lag + (foe - lag) * (1 - Math.exp(-dt * 3)); this.lag.dataset.v = String(to); this.lag.style.transform = `scaleX(${to.toFixed(4)})`;
     // Over its head, but never off the glass or under a thumb.
     const v = this.v.copy(over).project(cam), away = v.z > 1, half = Math.min(90, innerWidth * 0.24), px = away ? innerWidth / 2 : Math.min(innerWidth - half - 12, Math.max(half + 12, (v.x * 0.5 + 0.5) * innerWidth)), py = away ? 90 : Math.min(innerHeight * 0.55, Math.max(84, (0.5 - v.y * 0.5) * innerHeight));
-    this.foe.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px)`;
+    this.foe.style.transform = `translate(${px.toFixed(1)}px, ${py.toFixed(1)}px) translateX(-50%)`;
   }
   private draw(k: number, flash: number, low: boolean) {
     const r = Math.min(3, devicePixelRatio || 1), c = this.rope, g = c.getContext('2d')!; if (c.width !== Math.round(W * r)) { c.width = Math.round(W * r); c.height = Math.round(H * r); }

@@ -1,6 +1,7 @@
 import { Matrix4, Mesh, Quaternion, Vector3, type BufferGeometry, type Group } from 'three';
 import { Builder, grey, hue, ring, type V3 } from '../assets/builder';
 import { Rng } from '../assets/rng';
+import type { SlotModel } from '../assets/slots';
 import { clamp, mix, type Motion } from '../player/motion';
 import { REST, type Rig } from '../player/skeleton';
 import { L } from '../render/layers';
@@ -53,7 +54,10 @@ export class Weapons {
   }
   get meshes() { return Object.values(this.items).flatMap((i) => [i.mesh, i.cast]); }
   /** Swaps in supplied geometry; same directions, same origin. */
-  replace(n: WeaponName, mesh: Mesh) { this.items[n].mesh.geometry = mesh.geometry; this.items[n].mesh.material = mesh.material; this.items[n].cast.geometry = mesh.geometry; }
+  replace(n: WeaponName, parts: SlotModel['parts']) {
+    const it = this.items[n]; it.mesh.geometry = it.cast.geometry = parts[0]!.geometry; it.mesh.material = parts[0]!.material;
+    for (const p of parts.slice(1)) { const m = new Mesh(p.geometry, p.material); m.matrixAutoUpdate = false; m.frustumCulled = false; it.mesh.add(m); }
+  }
   update(dt: number, motion: Motion, inHand: WeaponName | null, w: number, load: number, edge: Vector3) {
     for (const n of ['pole', 'blade'] as const) {
       const it = this.items[n], use = inHand === n ? w : 0; it.out += (use - it.out) * (1 - Math.exp(-dt * 26)); if (use === 1 && it.out > 0.97) it.out = 1; if (use === 0 && it.out < 0.02) it.out = 0;

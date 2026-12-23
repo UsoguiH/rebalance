@@ -80,7 +80,7 @@ export function sculptMaterial(t: { colour: Texture; relief: Texture; gloss: Tex
         reflectedLight.indirectDiffuse+=material.diffuseContribution*vec3(.10,.17,.15)*saturate(-wn.y*.8+.15)*(.3+vol.g*2.)*ao;
         reflectedLight.directDiffuse*=mix(1.,ao,.45); reflectedLight.directSpecular*=mix(.4,1.,ao); reflectedLight.indirectSpecular*=ao*mix(.35,1.5,skyV);
         // The instant of a blow: skin flushes, edges catch light.
-        reflectedLight.indirectDiffuse+=uHurt*(vec3(.95,.36,.20)*(.10+.9*edge)+material.diffuseContribution*1.2);
+        reflectedLight.indirectDiffuse+=uHurt*(vec3(.80,.26,.12)*(.015+.85*edge*edge)+material.diffuseContribution*.40);
         ${living ? 'if(vKind>2.5&&vKind<3.5) totalEmissiveRadiance+=col*(.35+.9*uWarm)*(1.-uDead);' : ''}`)
       .replace('#include <opaque_fragment>', `#include <opaque_fragment>\n if(!(dot(gl_FragColor.rgb,vec3(1.))<1e4)) gl_FragColor.rgb=vec3(0.);\n gl_FragColor.rgb=mix(gl_FragColor.rgb,applyHaze(gl_FragColor.rgb,cameraPosition,vWp),${living ? 'smoothstep(1.5,9.,distance(cameraPosition,vWp))*.6+.4' : '1.'});\n${living ? ' gl_FragColor.a=2.;' : ''}`);
     // Move the lighting override below the functions it relies on.

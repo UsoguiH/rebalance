@@ -4,10 +4,12 @@ import type { Sound } from '../audio/sound';
 import { Rng } from '../assets/rng';
 import { Bout } from '../combat/bout';
 import type { FollowCamera } from '../camera/follow';
+import { loadModelSlot } from '../assets/slots';
 import { buildAirs } from '../effects/airs';
 import type { Puffs } from '../effects/puffs';
 import { loadTileback } from '../enemies/tileback/model';
 import { Tileback } from '../enemies/tileback/tileback';
+import { SuppliedBeast } from '../enemies/supplied';
 import type { Hero } from '../player/hero';
 import { smooth } from '../player/motion';
 import { U } from '../render/materials';
@@ -25,7 +27,7 @@ interface Parts { hero: Hero; follow: FollowCamera; puffs: Puffs; sound: Sound; 
 /** Everything about being in the bathhouse: made the first time she goes down, kept for the next. */
 export class Visit {
   hall: Hall | null = null; bout: Bout | null = null; foe: Tileback | null = null; readonly hud = new FightHud(); won = false;
-  private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; private opening = false; private pool = new Vector3(); private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
+  private other: SuppliedBeast | null = null; private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; private opening = false; private pool = new Vector3(); private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
   constructor(private p: Parts) { this.streetWet = p.puffs.wet; this.streetFloor = p.puffs.floor; }
   get inside() { return this.p.places.inside; }
 
@@ -36,12 +38,14 @@ export class Visit {
     const [beast, bath] = await Promise.all([loadTileback(shadows, p.fine, p.small), buildBath(() => new Promise((r) => setTimeout(r)))]); await say(0.45);
     const h = await buildHall(shadows, async () => { await say(0.6); }); await say(0.7);
     const F = await buildFountain(h, shadows, p.fine); this.pool.copy(F.pool); await say(0.8);
-    const g = new Group(); g.add(beast.puppet.mesh); const airs = buildAirs({ chimneys: [], fires: [], steam: h.steam, eaves: [] }, 1, true);
+    const g = new Group(), other = await SuppliedBeast.load(shadows); this.other = other; g.add(beast.puppet.mesh); if (other) { g.add(other.root); beast.puppet.mesh.visible = false; } const airs = buildAirs({ chimneys: [], fires: [], steam: h.steam, eaves: [] }, 1, true);
     p.sound.learn(bath.shots, bath.loops, bath.hall); p.sound.sources.push({ loop: 'pour', at: () => this.pool, gain: () => (this.inside ? 0.40 : 0), near: 1.7, far: 24 });
     const bout = new Bout({ hero: p.hero, puffs: p.puffs, sound: p.sound, follow: p.follow, post: p.post, hud: this.hud }); this.bout = bout; this.foe = bout.foe = new Tileback(beast, h.collider, bout.events); this.foe.lie(CX, CZ, 0);
     bout.onWon = () => { this.won = true; this.open(); p.sound.shot('toll', CX, 2, CZ, 1); this.say?.ui.announce('Mosaic plate, 4 kg'); p.hero.cargo = Math.min(1, p.hero.cargo + 4 / 38); }; bout.onLost = () => { this.say?.ui.announce('Washed out'); void this.say?.again(2600); };
+    // Supplied weapons take the place of the built ones: same length, same grip.
+    for (const [n, f] of [['pole', 'salvage_pole'], ['blade', 'pry_blade']] as const) { const m = await loadModelSlot('weapons/' + f); if (m) p.hero.weapons.replace(n, m.parts); }
     p.add(h.group); p.add(g); p.add(airs); p.add(bout.trail.mesh);
-    p.places.open(h, [g, airs, bout.trail.mesh], [beast.puppet.cast as Mesh], [g, p.hero.group, airs]); this.hall = h; this.drop = h.drips.map(() => this.rng.f(0.3, 4)); p.places.go(false); await say(1);
+    p.places.open(h, [g, airs, bout.trail.mesh], [beast.puppet.cast as Mesh, ...(other?.casts ?? [])], [g, p.hero.group, airs]); this.hall = h; this.drop = h.drips.map(() => this.rng.f(0.3, 4)); p.places.go(false); await say(1);
   }
   /** What follows a win or a loss. */
   wire(again: (after: number) => Promise<void>, ui: { announce: (t: string) => void }, hero: Hero) { this.say = { again, ui, hero }; }
@@ -63,7 +67,7 @@ export class Visit {
 
   /** `k` for the fighters, `dt` for water, gate and air. */
   update(k: number, dt: number) {
-    const { puffs, post, sound } = this.p, h = this.hall!, t = U.uTime.value; this.bout!.update(k, dt);
+    const { puffs, post, sound } = this.p, h = this.hall!, t = U.uTime.value; this.bout!.update(k, dt); this.other?.update(k, this.foe!);
     if (this.opening && this.gate < 1) { this.gate = Math.min(1, this.gate + dt / 2.4); h.gate.open(smooth(0, 1, this.gate) * 0.98 + 0.02 * Math.abs(Math.sin(this.gate * 34)) * (1 - this.gate)); }
     h.drips.forEach((d, i) => { if ((this.drop[i]! -= dt) > 0) return; this.drop[i] = this.rng.f(1.2, 5.5); puffs.drip(d); this.falls.push({ at: d, t: Math.sqrt((2 * d.y) / 9.81) - 0.02 }); });
     for (const f of this.falls) f.t -= dt; while (this.falls.length && this.falls[0]!.t <= 0) { const { at } = this.falls.shift()!; if (puffs.wet(at.x, at.z)) post.ripple(at.x, at.z, t, 0.5); sound.shot('drip', at.x, 0, at.z, this.rng.f(0.5, 1)); }

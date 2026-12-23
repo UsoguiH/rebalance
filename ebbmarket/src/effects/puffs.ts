@@ -47,8 +47,8 @@ export class Puffs {
           vec3 R=vec3(viewMatrix[0][0],viewMatrix[1][0],viewMatrix[2][0]), Up=vec3(viewMatrix[0][1],viewMatrix[1][1],viewMatrix[2][1]);
           if(kind<.5){ float s=sin(aLook.y*6.28), c=cos(aLook.y*6.28); vec2 r=mat2(c,s,-s,c)*q.xy; w+=(R*r.x+Up*r.y)*aPos.w; w.y=max(w.y,aPos.y-aPos.w*.32); }
           else if(kind>2.5&&kind<3.5){ float a=aLook.w*14.*(aLook.y-.5)*step(.01,length(aVel))+aLook.y*40.; vec3 d=normalize(vec3(cos(a),sin(a*.83),sin(a*1.21))), e=normalize(cross(d,vec3(.31,.72,.62))); w+=(d*q.x+e*q.y*.8)*aPos.w; }
-          else if(kind>3.5){ float s=sin(aLook.y*6.28), c=cos(aLook.y*6.28); vec2 r=mat2(c,s,-s,c)*(q.xy*vec2(1.,.16)); w+=(R*r.x+Up*r.y)*aPos.w; }
-          else { vec3 f=normalize(cameraPosition-w), d=aVel; float l=length(d); d=l>.01?d/l:vec3(0,1,0); vec3 sd=normalize(cross(d,f)); w+=sd*q.x*aPos.w+d*q.y*aPos.w*(1.+l*(kind>1.5?1.9:1.4)); }
+          else if(kind>3.5){ float s=sin(aLook.y*6.28), c=cos(aLook.y*6.28); vec2 r=mat2(c,s,-s,c)*(q.xy*vec2(1.,.11)); w+=(R*r.x+Up*r.y)*aPos.w; }
+          else { vec3 f=normalize(cameraPosition-w), d=aVel; float l=length(d); d=l>.01?d/l:vec3(0,1,0); vec3 sd=normalize(cross(d,f)); w+=sd*q.x*aPos.w+d*q.y*aPos.w*(1.+min(l,2.6)*(kind>1.5?2.4:.62)); }
           vec3 c=aPos.xyz+vec3(0.,.06,0.); vec3 m=(uShadowM[0]*vec4(c,1.)).xyz; float sun=0.;
           vec2 e=abs(m.xy-.5); if(max(e.x,e.y)<.48){ for(int i=0;i<5;i++) sun+=.2*shadowTap(0,m,vec2(sin(float(i)*2.4),cos(float(i)*2.4))*.004*sqrt(float(i))); } else sun=shadowTap(3,(uShadowM[3]*vec4(c,1.)).xyz,vec2(0.));
           vec4 vol=texture(uVol,(c-uVolMin)*uVolInv); vec3 d=normalize(w-cameraPosition);
@@ -56,7 +56,7 @@ export class Puffs {
           vec3 amb=hazeSky(vec3(0.,1.,0.))*mix(.10,1.,vol.r)+uBounce*vol.g*.22;
           vCol=kind<.5?vec3(.52,.42,.31)*(uSunCol*.085*sun*ph+amb*.85):vec3(.9)*(uSunCol*.10*sun*ph+hazeSky(reflect(d,vec3(0.,1.,0.)))*.75+uSunCol*.012);
           if(kind>2.5&&kind<3.5){ int c0=int(aLook.y*5.); vec3 tone=c0==0?vec3(.05,.13,.14):c0==1?vec3(.40,.35,.25):c0==2?vec3(.34,.10,.05):c0==3?vec3(.28,.24,.19):vec3(.16,.22,.2); vCol=tone*(uSunCol*.22*sun+amb*1.6); }
-          if(kind>1.5&&kind<2.5) vCol=mix(vec3(14.,7.2,2.4),vec3(5.,1.1,.18),aLook.w); if(kind>3.5) vCol=vec3(5.2,4.6,3.7);
+          if(kind>1.5&&kind<2.5) vCol=mix(vec3(14.,7.2,2.4),vec3(5.,1.1,.18),aLook.w); if(kind>3.5) vCol=vec3(5.4,3.7,1.9);
           vQ=q.xy*2.; vL=aLook; vWp=w; gl_Position=projectionMatrix*viewMatrix*vec4(w,1.); vNear=smoothstep(.25,.9,gl_Position.w);
         }`,
       fragmentShader: /* glsl */ `
@@ -67,7 +67,7 @@ export class Puffs {
           float r=length(vQ), a;
           if(vL.z<.5){ float n=fbm(vQ*1.3+vL.y*37.,vec2(64.),5); a=smoothstep(.95,.05,r+(n-.5)*1.5+vL.w*.22); a*=a*(.6+.8*n); }
           else if(vL.z>2.5&&vL.z<3.5) a=step(max(abs(vQ.x),abs(vQ.y)),.92);
-          else if(vL.z>3.5) a=pow(max(0.,1.-abs(vQ.x)),1.6)*pow(max(0.,1.-abs(vQ.y)),1.4);
+          else if(vL.z>3.5) { float n=fbm(vec2(vQ.x*5.+vL.y*31.,vQ.y*2.),vec2(64.),3); a=pow(max(0.,1.-abs(vQ.x)),2.2)*pow(max(0.,1.-abs(vQ.y)*(1.+1.6*abs(vQ.x))),2.6)*smoothstep(.25,.62,n+.22*(1.-abs(vQ.x))); }
           else a=smoothstep(1.,.3,r);
           a*=vL.x*vNear; if(a<.003) discard;
           o=vec4(applyHaze(vCol,cameraPosition,vWp),a);
@@ -105,11 +105,11 @@ export class Puffs {
   /** A blow landing: (x, z) is the way it drives. */
   hit(p: Vector3, x: number, z: number, side: number, heavy: boolean, hard: boolean) {
     const r = this.rng, k = heavy ? 1.6 : 1, sx = z * side, sz = -x * side;
-    this.spawn(Kind.Flash, p, [0, 0, 0], heavy ? 0.13 : 0.09, 0.95 * k, 0.9, 1); this.list[(this.next + MAX - 1) % MAX]!.seed = r.f(0.02, 0.12) * (side || 1) + (side ? 0 : 0.25); this.spawn(Kind.Flash, p, [0, 0, 0], 0.07, 0.5 * k, 0.5, 0.8);
-    for (let i = 0; i < (hard ? 26 : 9) * k; i++) { const a = r.f(0, 6.283), q = r.f(0.5, 3.4) * k; this.spawn(Kind.Spark, p, [Math.cos(a) * q * 0.7 + sx * 2.6 - x * r.f(0, 1.5), r.f(-0.4, 3.0), Math.sin(a) * q * 0.7 + sz * 2.6 - z * r.f(0, 1.5)], r.f(0.12, hard ? 0.5 : 0.24), r.f(0.006, 0.013), 0, 1); }
+    this.spawn(Kind.Flash, p, [0, 0, 0], heavy ? 0.17 : 0.12, 1.25 * k, 1.1, 1); this.list[(this.next + MAX - 1) % MAX]!.seed = r.f(0.02, 0.12) * (side || 1) + (side ? 0 : 0.25); this.spawn(Kind.Flash, p, [0, 0, 0], heavy ? 0.12 : 0.09, 0.8 * k, 0.6, 1); this.list[(this.next + MAX - 1) % MAX]!.seed = r.f(0.3, 0.5);
+    for (let i = 0; i < (hard ? 34 : 20) * k; i++) { const a = r.f(0, 6.283), q = r.f(0.5, 3.4) * k; this.spawn(Kind.Spark, p, [Math.cos(a) * q * 0.7 + sx * 2.6 - x * r.f(0, 1.5), r.f(-0.4, 3.0), Math.sin(a) * q * 0.7 + sz * 2.6 - z * r.f(0, 1.5)], r.f(0.16, hard ? 0.55 : 0.36), r.f(0.009, 0.020), 0, 1); }
     // Whatever it was wearing, wet: water, slime and grit come off it.
-    for (let i = 0; i < (hard ? 6 : 26) * k; i++) { const a = r.f(0, 6.283), q = r.f(0.3, 1.8); this.spawn(Kind.Drop, p, [Math.cos(a) * q + (x * 1.7 + sx * 2.0) * k * r.f(0.4, 1.2), r.f(0.2, 2.8), Math.sin(a) * q + (z * 1.7 + sz * 2.0) * k * r.f(0.4, 1.2)], r.f(0.35, 0.8), r.f(0.010, 0.027), 0, r.f(0.5, 0.95)); }
-    for (let i = 0; i < 4 * k; i++) this.spawn(Kind.Dust, p, [x * r.f(0.2, 1.1) + r.j(0.4), r.f(-0.1, 0.5), z * r.f(0.2, 1.1) + r.j(0.4)], r.f(0.5, 1.0), r.f(0.10, 0.2), r.f(0.4, 0.9), r.f(0.14, 0.30));
+    for (let i = 0; i < (hard ? 8 : 34) * k; i++) { const a = r.f(0, 6.283), q = r.f(0.3, 1.8); this.spawn(Kind.Drop, p, [Math.cos(a) * q + (x * 1.7 + sx * 2.0) * k * r.f(0.4, 1.2), r.f(0.2, 2.8), Math.sin(a) * q + (z * 1.7 + sz * 2.0) * k * r.f(0.4, 1.2)], r.f(0.35, 0.8), r.f(0.012, 0.036), 0, r.f(0.6, 1)); }
+    for (let i = 0; i < 7 * k; i++) this.spawn(Kind.Dust, p, [x * r.f(0.2, 1.1) + r.j(0.4), r.f(-0.1, 0.5), z * r.f(0.2, 1.1) + r.j(0.4)], r.f(0.5, 1.0), r.f(0.10, 0.2), r.f(0.4, 0.9), r.f(0.14, 0.30));
   }
   /** Water jumping where a thin stream lands. */
   bead(p: Vector3) { const r = this.rng; for (let i = 0; i < 2; i++) { const a = r.f(0, 6.283), q = r.f(0.1, 0.55); this.spawn(Kind.Drop, p, [Math.cos(a) * q, r.f(0.4, 1.3), Math.sin(a) * q], r.f(0.18, 0.34), r.f(0.006, 0.013), 0, r.f(0.4, 0.9)); } if (r.chance(0.12)) this.spawn(Kind.Dust, p, [r.j(0.2), 0.15, r.f(0, 0.25)], 1.6, 0.12, 0.6, 0.10); }

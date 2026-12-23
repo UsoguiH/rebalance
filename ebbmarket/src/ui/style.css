@@ -99,7 +99,7 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 #life canvas { position: static; width: 208px; height: 34px; }
 .hall #life.on { opacity: 1; }
 .hall #hint { bottom: 70px; }
-#foe { position: fixed; left: 0; top: 0; width: 0; opacity: 0; transition: opacity 0.25s; pointer-events: none; display: grid; justify-items: center; }
+#foe { position: fixed; left: 0; top: 0; width: max-content; opacity: 0; transition: opacity 0.25s; pointer-events: none; display: grid; justify-items: center; }
 #foe.on { opacity: 1; }
 #foe-name { font: 700 calc(17px * var(--text))/1 'Barlow Condensed', sans-serif; white-space: nowrap; text-shadow: 0 1px 5px rgb(8 14 15 / 0.9); margin-bottom: 6px; }
 #foe-line { position: relative; width: min(180px, 44vw); height: 3px; background: rgb(8 14 15 / 0.62); box-shadow: 0 0 0 1px rgb(8 14 15 / 0.45); }
@@ -126,3 +126,6 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 .touch.hall #t-face { display: none; }
 .touch #life { left: calc(var(--l) - 4px); bottom: auto; top: calc(var(--t) + 2px); width: 160px; height: 26px; }
 .touch #life canvas { width: 160px; height: 26px; }
+
+/* Up in the street neither belongs, not even while fading. */
+body:not(.hall) #foe, body:not(.hall) #life { visibility: hidden; transition: none; }

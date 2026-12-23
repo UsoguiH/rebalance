@@ -23,10 +23,10 @@ export class Bout {
   readonly trail = new Trail(); foe!: Tileback; state: 'quiet' | 'fight' | 'won' | 'lost' = 'quiet';
   onWon: () => void = () => {}; onLost: () => void = () => {};
   /** Seconds left of frozen time, and of slowed time. */
-  stop = 0; private slow = 0; private slowTo = 1; private jolt = new Vector3(); private T = 0; private since = 0;
+  stop = 0; private slow = 0; private slowTo = 1; private jolt = new Vector3(); private T = 0; /** Clips of a supplied model that go with what she does. */ private clip(n: string, s?: number) { this.p.hero.supplied?.play(n, s); } private since = 0;
   readonly tally = { hits: 0, slab: 0, dodged: 0, taken: 0, stops: [] as number[] };
   private a = new Vector3(); private b = new Vector3(); private a0 = new Vector3(); private b0 = new Vector3(); private live = false;
-  constructor(private p: Parts) { p.hero.fight.onSwing = (m) => { const h = p.hero.pos; p.sound.shot(m.sound, h.x, h.y + 1.2, h.z, m.heavy ? 1.1 : 0.85, { gap: 0.06 }); if (m.heavy || p.hero.fight.swings % 3 === 0) p.sound.shot('effort', h.x, h.y + 1.5, h.z, m.heavy ? 1.3 : 0.8); }; p.hero.fight.onDown = () => { this.state = 'lost'; this.since = 0; this.slow = 0.8; this.slowTo = 0.4; p.sound.shot('toll', p.hero.pos.x, 1, p.hero.pos.z, 1); this.onLost(); }; }
+  constructor(private p: Parts) { p.hero.fight.onSwing = (m) => { const h = p.hero.pos; this.clip(m.heavy ? 'attack_heavy' : p.hero.fight.swings % 2 ? 'attack_light_1' : 'attack_light_2', m.free); p.sound.shot(m.sound, h.x, h.y + 1.2, h.z, m.heavy ? 1.1 : 0.85, { gap: 0.06 }); if (m.heavy || p.hero.fight.swings % 3 === 0) p.sound.shot('effort', h.x, h.y + 1.5, h.z, m.heavy ? 1.3 : 0.8); }; p.hero.fight.onDown = () => { this.state = 'lost'; this.since = 0; this.slow = 0.8; this.slowTo = 0.4; p.sound.shot('toll', p.hero.pos.x, 1, p.hero.pos.z, 1); this.onLost(); }; }
   /** What the creature may do to the world. */
   readonly events: FoeEvents = {
     sound: (k, q, f) => this.p.sound.shot(k, q.x, q.y, q.z, f), burst: (q, k) => { this.p.puffs.burst(q, k); this.p.post.ripple(q.x, q.z, U.uTime.value, clamp(k)); if (k > 0.8) this.p.sound.shot('splash', q.x, q.y, q.z, 1.4); },
@@ -49,7 +49,7 @@ export class Bout {
     const { hero, sound, puffs, follow, hud } = this.p, F = hero.fight, h = hero.pos; if (F.state === 'down') return;
     if (hero.invulnerable) { this.tally.dodged++; this.slow = 0.32; this.slowTo = 0.32; sound.shot('whooshLow', h.x, h.y + 1.3, h.z, 1.3, { rate: 0.7 }); follow.kick(0, 0, 0, -26); return; }
     if (F.mercy > 0) return;
-    F.hurt(damage, heavy, from, hero); this.tally.taken++; const x = h.x - from.x, z = h.z - from.z, l = Math.hypot(x, z) || 1, at = new Vector3(h.x - (x / l) * 0.18, h.y + 1.12, h.z - (z / l) * 0.18);
+    F.hurt(damage, heavy, from, hero); this.clip(F.health > 0 ? 'hit' : 'fall'); this.tally.taken++; const x = h.x - from.x, z = h.z - from.z, l = Math.hypot(x, z) || 1, at = new Vector3(h.x - (x / l) * 0.18, h.y + 1.12, h.z - (z / l) * 0.18);
     puffs.hit(at, x / l, z / l, 1, heavy, false); sound.shot('thrown', h.x, h.y + 1, h.z, heavy ? 1.3 : 1); sound.shot('hurt', h.x, h.y + 1.5, h.z, 1); follow.shake(heavy ? 0.85 : 0.6); follow.kick((x / l) * 1.6, 0.3, (z / l) * 1.6, 30); hud.hurt(); buzz(heavy ? [60, 30, 60] : 55); this.freeze(heavy ? STOP.heavy : STOP.light); this.jolt.set(0, 0, 0);
   }
 
@@ -83,7 +83,8 @@ export class Bout {
     } else if (this.jolt.lengthSq() > 0) { const s = Math.sin(this.T * 190), e = foe.beast.puppet; for (const o of [e.mesh, e.cast]) { o.matrix.elements[12]! = foe.pos.x + this.jolt.x * s; o.matrix.elements[14]! = foe.pos.z + this.jolt.z * s; o.matrixWorld.copy(o.matrix); } }
     this.trail.update(k > 0 ? k : dt * 0.15); if (this.state === 'won' || this.state === 'lost') { const was = this.since; this.since += dt; if (this.state === 'won' && was < 1.7 && this.since >= 1.7) this.onWon(); }
     const near = U.uNear.value, [L, R] = foe.body.feet; near[3]!.set(L.pos.x, L.pos.y, L.pos.z, foe.alive ? 0.26 : 0.01); near[4]!.set(R.pos.x, R.pos.y, R.pos.z, foe.alive ? 0.26 : 0.01); const C = foe.body.P.Hips!.clone().applyMatrix4(foe.body.root); near[5]!.set(C.x, Math.min(C.y, 0.35), C.z, foe.mood === 'hidden' ? 0.01 : 0.85);
-    hud.update(dt, F.health / HEALTH, foe.health / FOE_HEALTH, this.state === 'fight', foe.body.world('Head').add(new Vector3(0, 0.55, 0)), follow.camera);
+    hud.update(dt, F.health / HEALTH, foe.health / FOE_HEALTH, this.state === 'fight', this.over(), follow.camera);
   }
+  private over() { const h = this.foe.body.world('Head'); h.y = Math.max(h.y + 0.5, 1.9); return h; }
   wet(x: number, z: number) { return waterAt(x - CX, z - CZ) > 0.015; }
 }

@@ -80,10 +80,10 @@ export class FollowCamera {
     const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
     if (this.close) { this.round = clamp(this.round - lookX, -2.2, 2.2); this.tilt = clamp(this.tilt + lookY, -0.45, 0.6); lookX = lookY = 0; }
     if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
-    const F = this.foe; this.guard += ((F ? 1 : 0) - this.guard) * ease(2.2, dt); const BACK = BACK0 + 0.55 * this.guard;
+    const F = this.foe; this.guard += ((F ? 1 : 0) - this.guard) * ease(2.2, dt); const narrow = smooth(0.95, 0.6, cam.aspect), BACK = BACK0 + mix(-0.55, -0.35, narrow) * this.guard, over = mix(0.34, 0.40, narrow);
     if (F && sinceLook > 0.3 && !this.close) {
-      const off = wrap(Math.atan2(h.pos.x - F.x, h.pos.z - F.z) + 0.16 - this.aimYaw), d = Math.hypot(h.pos.x - F.x, h.pos.z - F.z), k = smooth(0.3, 0.9, sinceLook) * smooth(0.6, 1.4, d);
-      this.aimYaw += clamp((Math.abs(off) < 0.12 ? 0 : off - Math.sign(off) * 0.12) * 2.9, -2.9, 2.9) * k * dt; this.aimPitch += (-0.20 - this.aimPitch) * k * 1.5 * dt;
+      const off = wrap(Math.atan2(h.pos.x - F.x, h.pos.z - F.z) + over - this.aimYaw), d = Math.hypot(h.pos.x - F.x, h.pos.z - F.z), k = smooth(0.3, 0.9, sinceLook) * smooth(0.6, 1.4, d);
+      this.aimYaw += clamp((Math.abs(off) < 0.12 ? 0 : off - Math.sign(off) * 0.12) * 2.9, -2.9, 2.9) * k * dt; this.aimPitch += (mix(-0.19, -0.29, narrow) - this.aimPitch) * k * 1.5 * dt;
     } else
     // Left alone, it drifts round behind her; never when she is running at the lens.
     if (sinceLook > 1.1 && v > 0.8 && !h.dodging) {
