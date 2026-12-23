@@ -37,7 +37,7 @@ interface Parts { hero: Hero; follow: FollowCamera; puffs: Puffs; sound: Sound; 
 export const TITLE: Record<RoomId, string> = { hall: 'The Old Baths', long: 'The Long Bath', cloak: 'The Cloakroom', boiler: 'The Boiler Hall', cistern: 'The Cistern', plunge: 'The Plunge', linen: 'The Linen Store', works: 'The Mosaic Workshop', drain: 'The Great Drain' };
 const HAUL: Record<RoomId, number> = { hall: 1, long: 2, cloak: 3, boiler: 2, cistern: 3, plunge: 3, linen: 6, works: 2, drain: 0 };
 /** Seconds from the first step down to high water, and from there to the end of it. */
-export const LOW_TIDE = 14 * 60, SPILL = 34;
+export const LOW_TIDE = 16 * 60, SPILL = 34;
 export type Offer = { text: string; code: 'leave' | 'on' | 'climb' | 'take' | 'use' | 'gate'; find?: Find; fix?: Fixture };
 export interface Say { lost: (after: number) => Promise<void>; ui: { announce: (t: string) => void } }
 
@@ -116,7 +116,7 @@ export class Visit {
     // Lamps furthest from the way on go out first; the last one never does.
     const order = h.lamps.map((l, i) => ({ i, d: l.pos.distanceTo(h.exit) })).sort((a, b) => b.d - a.d); order.forEach(({ i }, k) => { h.lamps[i]!.power = this.full[i]!; if (k < order.length - 1) this.lamps.push({ power: this.full[i]!, i, at: 0.72 + 0.26 * ((k + 0.5) / Math.max(1, order.length - 1)) }); }); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
     this.people(); hero.place(h.door.x, h.door.z, h.facing); this.bout!.reset(); hero.fight.health = health; this.hud.end(); this.water(0); this.lights(9);
-    follow.foe = null; follow.snap({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: 0, dodging: false }); this.p.pack(); this.run.goal(this.left ? 'Reach the Great Drain' : 'The Drain Keeper', this.left ? `${this.left} room${this.left > 1 ? 's' : ''} below` : 'Here');
+    follow.foe = null; follow.snap({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: 0, dodging: false }); this.p.pack(); this.run.goal(this.left ? 'The Great Drain' : 'Beat the Keeper', this.left ? `${this.left} room${this.left > 1 ? 's' : ''} below` : 'The last room');
   }
   /** Whoever lives here, where they live. */
   private people() {

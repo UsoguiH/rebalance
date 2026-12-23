@@ -83,7 +83,8 @@ export class Keeper implements Foe {
       glow = 0.25; if (t > this.wait && alive) { this.count++;
         if (!this.flooded && (this.count > (this.rage ? 4 : 5) || (this.rage && !this.child))) { this.go('flood'); this.count = 0; }
         else if (this.flooded) { if (this.slaps < 3) this.go('slap'); else this.go('pull'); }
-        else if (far < 4.6 && !(this.last === 'palm' && this.rng.chance(0.6))) this.go('palm'); else this.go(far > 5.9 || this.rng.chance(0.42) ? 'throw' : 'swing');
+        else { // Never the same thing twice running, and what suits how far off she is.
+          const w: [Deed, number][] = [['palm', far < 4.7 ? 4 : 0.6], ['swing', far < 5.7 ? 3.4 : 0.5], ['throw', far > 4.7 ? 4 : 1.4]], l = w.filter(([d]) => d !== this.last); let q = this.rng.f(0, l.reduce((n, [, k]) => n + k, 0)), pick = l[0]![0]; for (const [d, k] of l) { pick = d; if ((q -= k) < 0) break; } this.go(pick); }
         this.last = this.deed; this.on.sound(this.deed === 'palm' || this.deed === 'slap' ? 'keeperLow' : 'chain', this.deed === 'palm' ? this.headAt : this.plug, 1); }
     } else if (D === 'palm') {
       turn = t < 0.86 ? 3.0 : 0; glow = t < 1 ? smooth(0, 0.6, t) : 0.2; if (at(0.92)) this.on.sound('sweepLow', this.palmAt, 1.3);

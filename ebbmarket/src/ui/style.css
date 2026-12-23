@@ -172,3 +172,4 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 .touch.hauling #t-hit, .touch.hauling #t-heavy, .touch.hauling #t-swap, .touch.hauling #t-dodge { opacity: 0.25; }
 .touch.run.hall #hint { top: calc(var(--t) + 128px); }
 @media (min-width: 700px) { .touch #goal-box { left: calc(var(--l) + 180px); top: var(--t); } .touch #tide { top: calc(var(--t) + 2px); width: 140px; } }
+.hauling #shot, .hauling #hint { opacity: 0 !important; }
