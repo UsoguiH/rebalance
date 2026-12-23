@@ -192,3 +192,8 @@ The two weapon files and `tileback.glb` are connected too. A supplied Tileback i
 | `shop/scales.glb` | 7 | 0.5 m tall; nodes `beam`, `pan_left`, `pan_right` | none, tilted by the game |
 | `items/item_01.glb` to `items/item_16.glb` | 7 | Real size, 0.1 to 0.7 m | none |
 | `dungeon/<room>_<nn>.glb` | 4, 5 | Doorways 2.4 m wide at the edges of a 4 m grid | none |
+
+## Pictures, film and music in front of the game
+
+Everything in `src/front/art` was made for this project by the programs in `tools/intro`: traced pictures, a drawn chart, a synthesised score. No stock pictures, samples or recordings.
+Type on the chart and its labels: IM Fell English and Reenie Beanie, both under the SIL Open Font License, from the `@fontsource` packages, as are Big Shoulders Display and Barlow Condensed.

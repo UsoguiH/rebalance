@@ -17,6 +17,8 @@ import { bakeAmbient } from './render/ambient';
 import { Lamps } from './render/lamps';
 import { U } from './render/materials';
 import { SUN_COLOR, SUN_DIR, SUN_INTENSITY } from './render/palette';
+import type { Front } from './front/front';
+import { onChart, PLACES, type Place } from './front/places';
 import { Post } from './render/post';
 import { QUALITY, type QualityName } from './render/quality';
 import { SunShadows } from './render/shadows';
@@ -39,7 +41,8 @@ const BASE_EXPOSURE = 0.84;
 const stored = () => { try { return localStorage.getItem('ebbmarket.quality'); } catch { return null; } };
 const pickQuality = (): QualityName => { const v = query.get('q') ?? stored(); return v && v in QUALITY ? (v as QualityName) : matchMedia('(pointer: coarse)').matches ? 'low' : 'high'; };
 
-async function start() {
+async function start(front: Front | null) {
+  if (front) ui.also = (l, t) => front.progress(l, t);
   const canvas = document.getElementById('view') as HTMLCanvasElement;
   const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance', stencil: false, depth: false });
   if (!gl) throw new Error('Ebbmarket needs WebGL 2. Turn on hardware acceleration in your browser settings, then reload.');
@@ -161,8 +164,8 @@ async function start() {
     const on = cam.enabled;
     if (touch.on) ui.hints(visit.inside ? [['Strike', 'three make a combo'], ['Heavy', 'breaks its stance'], ['Dodge', 'when its eyes light up']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['WASD', 'move'], ['E', 'use'], ['P', 'settings']]
-      : [['WASD', 'jog'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['WASD', 'move'], ['E', 'use'], ['M', 'chart'], ['P', 'settings']]
+      : [['WASD', 'jog'], ['M', 'chart'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
   begin(false);
@@ -173,31 +176,48 @@ async function start() {
   // Down to the bathhouse and back, behind a dark screen.
   const dark = document.getElementById('dark')!, line = document.getElementById('dark-line')!, use = document.getElementById('use') as HTMLButtonElement, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const door = at(5.45, 3.25, 0); let passing = false, dim = 0, offered = '';
-  const pass = async (down: boolean) => {
+  const pass = async (down: boolean, covered = !!front && held) => {
     if (passing || down === visit.inside) return;
-    passing = true; meet(false); if (cam.enabled) free(false); ui.toggleSettings(false); input.release(); follow.skip(); line.textContent = ''; dark.classList.add('on'); await wait(query.has('manual') ? 0 : 330);
+    passing = true; meet(false); if (cam.enabled) free(false); ui.toggleSettings(false); input.release(); follow.skip(); line.textContent = ''; if (!covered) { dark.classList.add('on'); await wait(query.has('manual') ? 0 : 330); }
     try {
       if (down) { if (!visit.hall) { line.textContent = 'Down the wet steps'; await visit.prepare(async (t) => { line.textContent = `Down the wet steps  ${Math.round(t * 100)}%`; await wait(16); }); } visit.enter(); }
       else { visit.leave(); hero.place(door.x, door.z, Math.PI * 1.5); const a = at(5.45, 0, 0); hero.yaw = Math.atan2(a.x - door.x, a.z - door.z); follow.snap(subject()); }
-      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go to the bathhouse'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); dark.classList.remove('on'); ui.wake(); ui.announce(visit.inside ? 'The Old Baths' : 'Ebbmarket');
-    } catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); dark.classList.remove('on'); }
+      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go to the bathhouse'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); line.textContent = ''; dark.classList.remove('on'); ui.wake(); if (!covered || down) ui.announce(visit.inside ? 'The Old Baths' : 'Ebbmarket');
+    } catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); line.textContent = ''; dark.classList.remove('on'); }
     finally { passing = false; }
   };
   /** The fight starts over with the screen dark for a moment. */
   const again = async (after: number) => { if (passing) return; passing = true; await wait(after); dark.classList.add('on'); line.textContent = ''; await wait(330); visit.again(); fresh = true; dim = 1; dark.classList.remove('on'); passing = false; ui.wake(); };
+  // Two doors that are on the chart and on the street, but not yet open: the smith and the Saltwitch.
+  const doors = PLACES.filter((p) => p.door).map((p) => ({ p, at: at(...p.door!, 0) }));
   const offer = () => {
     if (passing || cam.enabled || follow.shot >= 0) return null;
     if (visit.inside) return visit.offer();
-    return Math.hypot(hero.pos.x - door.x, hero.pos.z - door.z) < 1.7 ? { text: 'Enter the bathhouse', code: 'enter' as const } : null;
+    const near = (d: Vector3, r: number) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < r;
+    if (near(door, 1.7)) return { text: 'Enter the bathhouse', code: 'enter' as const };
+    const shut = doors.find((d) => near(d.at, 1.9)); return shut ? { text: `Knock: ${shut.p.name}`, code: 'knock' as const, shut } : null;
   };
+  let knocked = -9;
+  const knock = (d: (typeof doors)[number]) => { if (U.uTime.value - knocked < 1.6) return; knocked = U.uTime.value; hero.motion.lookToward(new Vector3(d.at.x, 1.6, d.at.z), hero.pos); for (const ms of [0, 190, 400]) setTimeout(() => sound.shot('tap', d.at.x, 1.3, d.at.z, 0.9), ms); setTimeout(() => ui.announce(d.p.shut!), 900); };
+  /** Sets her down at a place on the chart, facing what she came for. Nobody sees it happen: the lens is under water. */
+  const travel = async (p: Place) => {
+    if (visit.inside) await pass(false, true); if (cam.enabled) free(false); meet(false); follow.skip(); const a = at(...p.at, 0), l = at(...p.look, 0);
+    const v = a.clone(); for (let i = 0; i < 8 && (world.collider.resolve(v, 0.34) || crowd.block(v)); i++); hero.place(v.x, v.z, Math.atan2(l.x - v.x, l.z - v.z)); follow.snap(subject()); fresh = true; crowd.update(0.02); frame(1 / 60); ui.wake(); setTimeout(() => ui.announce(p.name), 700);
+  };
+  let held = false, shown = false;
+  const hold = (on: boolean) => { held = on; input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
+  const chart = () => { if (front && !passing && !held) { ui.toggleSettings(false); front.showChart('game'); } };
   const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
-  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave') void pass(false); else if (o.code === 'again') void again(0); else ui.announce('Flooded until low ebb'); return true; };
+  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave') void pass(false); else if (o.code === 'again') void again(0); else if (o.code === 'knock') knock(o.shut); else ui.announce('Flooded until low ebb'); return true; };
   hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
   let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
     if (code === 'KeyO') { nextQuality(); return; }
-    if (code === 'KeyM') { const i = document.getElementById('set-sound') as HTMLInputElement; if (+i.value) { loud = i.value; i.value = '0'; } else i.value = loud; i.dispatchEvent(new Event('input')); ui.announce(+i.value ? 'Sound on' : 'Sound off'); return; }
+    if (code === 'Menu') { ui.toggleSettings(false); if (!held) front?.showMenu(); return; }
+    if (held) return;
+    if (code === 'KeyM') { chart(); return; }
+    if (code === 'KeyN') { const i = document.getElementById('set-sound') as HTMLInputElement; if (+i.value) { loud = i.value; i.value = '0'; } else i.value = loud; i.dispatchEvent(new Event('input')); ui.announce(+i.value ? 'Sound on' : 'Sound off'); return; }
     if (code === 'Full') { void (document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen({ navigationUI: 'hide' })).catch(() => {}); return; }
     if (code === 'NextView') { shotNo = (shotNo + 1) % SHOTS.length; cam.go(SHOTS[shotNo]!); fresh = true; ui.announce(SHOTS[shotNo]!.name); return; }
     if (touch.on && ui.settingsOpen && (code === 'KeyR' || code === 'KeyV')) ui.toggleSettings(false);
@@ -267,7 +287,7 @@ async function start() {
   const saved = (k: string, d: number) => { try { const v = localStorage.getItem('ebbmarket.' + k); return v === null || !Number.isFinite(+v) ? d : +v; } catch { return d; } };
   const keep = (k: string, v: number) => { try { localStorage.setItem('ebbmarket.' + k, String(v)); } catch { /* private window */ } };
   const setting = (id: string, d: number, set: (v: number) => void) => ui.slider('set-' + id, saved(id, d), (v) => { set(v); keep(id, v); });
-  setting('sound', 0.8, (v) => (sound.volume = v));
+  setting('sound', 0.8, (v) => { sound.volume = v; if (front) front.sound = v; });
   setting('shake', 0.6, (v) => (follow.shakeAmount = v));
   setting('blur', 1, (v) => (post.motionBlur = v));
   setting('look', 1, (v) => (input.sensitivity = v));
@@ -297,7 +317,7 @@ async function start() {
     let sky = 0;
     for (const d of [0, 4, 9]) sky += places.now.meter(probe.copy(c.position).addScaledVector(look, d)) / 3;
     const toward = MathUtils.smoothstep(look.dot(SUN_DIR), -0.35, 0.98);
-    return places.now.exposure * MathUtils.lerp(1.75, 0.86, toward) * MathUtils.lerp(1.5, 0.86, Math.min(1, sky * 1.35));
+    return places.now.exposure * MathUtils.lerp(1.75, 1.08, toward) * MathUtils.lerp(1.5, 0.86, Math.min(1, sky * 1.35));
   };
   const frame = (dt: number) => {
     U.uTime.value += dt;
@@ -340,12 +360,23 @@ async function start() {
     Object.assign(window, { ebb: { visit, pass, again, places, frame, cam, post, stats, world: world.stats, SHOTS, U, shadows, hero, follow, meet, puffs, crowd, sound, bank, sources, ear, Mixer, listen, collider: world.collider, subject, settle, free, begin, at, input, play, cut: () => (fresh = true), go: (i: number) => { cam.go(SHOTS[i]!); fresh = true; } } });
     return;
   }
-  if (!cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
+  if (!front && !cam.enabled) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches);
   frame(1 / 60);
   ui.ready();
-  if (query.has('probe')) { // Read-only state for tools/touch.mjs.
+  if (!front) { document.getElementById('t-map')!.remove(); document.getElementById('t-main')!.remove(); }
+  else {
+    hold(true); ui.onSheet = (on) => { if (!on) { ui.rename('t-main', 'Main menu'); front.sheetClosed(); } };
+    front.attach({
+      hold, travel, sheet: (on) => { ui.rename('t-main', on ? 'Back to the lever' : 'Main menu'); ui.toggleSettings(on); }, baths: async () => { shown = true; if (!visit.inside) await pass(true, true); frame(1 / 60); },
+      ashore: async () => { if (visit.inside) await pass(false, true); else if (!shown) begin(!matchMedia('(prefers-reduced-motion: reduce)').matches); shown = true; frame(1 / 60); },
+      meet: async () => { if (visit.inside) await pass(false, true); if (!shown) begin(false); shown = true; if (cam.enabled) free(false); meet(true); for (let i = 0; i < 50; i++) follow.update(0.04, subject(), 0, 0, 9, false, hero.motion.joint('Head')); fresh = true; frame(1 / 60); },
+      where: () => { const [s, t] = toStreet(hero.pos.x, hero.pos.z), [a, b] = onChart(s, t), [q, w] = toStreet(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw)), [c, d] = onChart(q, w); return { s, t, yaw: Math.atan2((c - a) * 1536, (b - d) * 2280), below: visit.inside }; },
+      stuck: () => (visit.inside && visit.bout!.state === 'fight' ? 'Not while it is hunting you' : ''),
+    });
+  }
+  if (query.has('probe') || query.has('state')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health) }) });
+    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health) }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;
@@ -353,13 +384,15 @@ async function start() {
     // The first timestamp can predate a slow first frame, so the clock starts from it and never runs backwards.
     const ms = last < 0 ? 1000 / 60 : Math.max(0, now - last);
     last = now;
+    if (held) return;
     const dt = Math.min(0.05, ms / 1000);
     play(dt);
     frame(dt);
     adapt(ms);
     ui.readout(`${(1000 / Math.max(1, stats.ms || ms)).toFixed(0)} fps  ${quality.name}  ${(scale * 100).toFixed(0)}%\n${stats.calls} draws  ${(stats.view / 1e6).toFixed(2)} M triangles`);
   });
-  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); renderer.setAnimationLoop(null); ui.fail('The graphics driver reset. Reload the page to continue.'); document.getElementById('load')!.classList.remove('gone'); });
+  canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); renderer.setAnimationLoop(null); front?.fail(); ui.fail('The graphics driver reset. Reload the page to continue.'); document.getElementById('load')!.classList.remove('gone'); });
 }
 
-start().catch((e: unknown) => { console.error(e); ui.fail(e instanceof Error ? e.message : String(e)); });
+/** Called once by boot.ts, with the pages in front of the game or without them. */
+export const run = start;

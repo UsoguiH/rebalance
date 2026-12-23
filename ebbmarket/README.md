@@ -4,7 +4,10 @@ Third-person dungeon and shopkeeping game for desktop browsers. Three.js, TypeSc
 **State: Milestone 4, one bathhouse room and one fight.** From the street, the alley under the OLD BATHS sign leads down to a flooded hall with a broken dome. Something there wears a slab of mosaic floor on its back and hides as the floor: the Tileback.
 Oda Venn walks, jogs, sprints, dodges and carries a pack that fills. In the hall she fights with a hooked salvage pole or a fast pry-blade: three-blow combos, a heavy blow, and a dodge that slows time when it is just in time.
 Up to 46 townspeople work, haggle, carry and wander around her and step out of her way; smoke, steam, sparks, straw and gulls move on the wind; and every sound is made in code.
-There is one room and one enemy so far, and no shop yet.
+The game opens with a film cut to its own beat, a main menu that is a ship's telegraph answered by a diver, and a harbour chart she holds in her hands. The chart also carries her: pick a place and the tide takes her there.
+There is one room and one enemy so far, and no shop yet. The Forge and the Saltwitch are on the chart and in the street, but their doors stay shut until they are built.
+
+Stills of the film, menu and chart are in `docs/front`.
 
 ## Run
 
@@ -30,8 +33,9 @@ npm run build      # static files in dist/
 | Space | A or B | Dodge |
 | [ and ] | Shoulder buttons | Empty or fill the pack, to feel the weight |
 | R | | Opening shot again |
-| M | | Sound on or off |
-| P | Start | Settings: sound, camera shake, motion blur, look speed, text size |
+| M | Back or Select | The chart: arrows or stick pick a place, Enter or A goes there, Esc or B folds it away |
+| N | | Sound on or off |
+| P | Start | Settings and the way back to the main menu: sound, camera shake, motion blur, look speed, text size |
 | F | | Look at Oda from the front; moving steps back |
 | V | | Free camera and back; there 1 to 8 are bookmarked views, Q and E go down and up |
 | O | | Quality: Low, Medium, High (reloads) |
@@ -44,7 +48,9 @@ where the browser allows it, full screen. Touch devices start on Low.
 
 Browsers keep a page silent until it is touched, clicked or a key is pressed. An iPhone's silent switch mutes the game too.
 
-`?q=low|medium|high` sets the quality, `?view=1` to `8` starts in the free camera.
+In the main menu tap an order on the dial, drag the lever, or use the arrows and Enter. "Start calmly instead" on the first page leaves out the film, the flicker and the stutter.
+
+`?street` goes straight into the street. `?q=low|medium|high` sets the quality, `?view=1` to `8` starts in the free camera.
 
 ## Where things are
 
@@ -62,6 +68,8 @@ Browsers keep a page silent until it is touched, clicked or a key is pressed. An
 | `src/enemies` | The Tileback: sculpted and baked model, its body and balance, what it decides |
 | `src/dungeon` | The bathhouse: hall, water, fountain, light, going in and out |
 | `src/camera` | Follow camera with the opening shot, free camera |
+| `src/front` | First tap, film, main menu, chart, tide and the list of places; `art` holds the finished pictures and music |
+| `tools/intro` | Where those come from: a small ray tracer for the diver, dial and board, the drawn chart, the score and the cut. `make.sh` runs it all |
 | `src/ui` | Loading line, hints, cargo line, settings, stats |
 
 Your own models and textures: see [ASSETS.md](ASSETS.md).
@@ -73,6 +81,7 @@ npm run typecheck
 sh tools/check.sh          # props, kit parts, and Oda: speeds, foot slip, turn order, dodge, cloth delay
 npm run preview &          # then:
 node tools/start.mjs       # opens the page as a player does: opening shot, HUD, keys, stand-in gamepad
+node tools/front.mjs       # film, menu, chart, fast travel; --view=phone or desk, --part=film, play or bath, --only=forge,witch visits places
 node tools/touch.mjs       # plays as a phone does; add --view=portrait, --part=bath
 node tools/roam.mjs        # walks at random through the real street: collisions, camera, cloth
 node tools/crowd.mjs       # townspeople: feet, walls, each other, timing, letting Oda by; --q=high --secs=60 --v=1

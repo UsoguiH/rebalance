@@ -21,7 +21,7 @@ const aside = () => page.evaluate(() => document.body.classList.contains('aside'
 const shot = (n) => page.screenshot({ path: `${out}/${n}.png` });
 const until = (f, ms) => page.waitForFunction(f, null, { timeout: ms }).then(() => true, () => false);
 
-await page.goto(url + '/?q=low');
+await page.goto(url + '/?street&q=low');
 await page.waitForFunction(() => document.querySelector('#load.gone, #load.failed'), null, { timeout: 60000 });
 say('loads', !(await page.$('#load.failed')));
 say('HUD steps aside for the opening shot', await aside());

@@ -119,7 +119,9 @@ export class Sound {
     document.addEventListener('visibilitychange', () => { if (!this.ctx) return; void (document.hidden ? this.ctx.suspend() : this.ctx.resume()).catch(() => {}); });
   }
   set volume(v: number) { this.level = v; if (this.mixer && this.ctx) this.mixer.master.gain.setTargetAtTime(this.gain, this.ctx.currentTime, 0.1); }
-  private get gain() { return 1.5 * this.level ** 1.6; }
+  /** Turned well down while the menu or the chart is up. */
+  private hush = false; set quiet(on: boolean) { this.hush = on; this.volume = this.level; if (!on) this.wake(); }
+  private get gain() { return 1.5 * this.level ** 1.6 * (this.hush ? 0.10 : 1); }
   get state() { return this.ctx?.state ?? 'waiting'; }
   /** Has to run inside a tap or key press, or phones keep it silent. */
   private wake() {

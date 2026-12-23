@@ -36,5 +36,6 @@ export default defineConfig({
   base: './',
   plugins: [assetList()],
   assetsInclude: ['**/*.bin'],
-  build: { target: 'es2022', chunkSizeWarningLimit: 2000, assetsInlineLimit: 100000 },
+  build: { target: 'es2022', chunkSizeWarningLimit: 2000, // The pages in front of the game must arrive fast, so their pictures stay files of their own.
+    assetsInlineLimit: (file, content) => !file.includes('/src/front/art/') && content.length < 100000 },
 });

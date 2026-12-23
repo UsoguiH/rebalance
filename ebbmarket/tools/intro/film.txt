@@ -1,0 +1,20 @@
+a0 yaw=0 body=0
+a1 yaw=-7 body=-2 key=.9
+b yaw=15 body=8
+c yaw=40 body=26 zoom=1.03
+c2 yaw=62 body=45 zoom=1.06
+d yaw=86 body=64 zoom=1.1
+e yaw=109 body=86 zoom=1.12
+f yaw=130 body=106 zoom=1.18
+f2 yaw=146 body=124 zoom=1.25
+g yaw=160 body=142 zoom=1.4
+h yaw=172 body=156 zoom=1.6
+i2 yaw=177 body=165 zoom=2.05
+j yaw=178 body=166 zoom=2.5 ebb=.30 eyes=0 glow=1.2
+j2 yaw=178 body=166 zoom=2.6 ebb=.62 eyes=1 glow=1.2
+k yaw=179 body=167 zoom=2.7 ebb=1 eyes=2 glow=1.15
+k2 yaw=184 body=168 zoom=3.3 ebb=1 eyes=2 glow=1.2
+m yaw=0 body=0 zoom=2.6 px=.09 py=.17
+m2 yaw=112 body=90 zoom=3.2 px=-.13 py=-.05
+l yaw=179 body=167 zoom=8 px=.034 py=.012 ebb=1 eyes=2 ap=.004
+n yaw=140 body=110 zoom=3.4 px=-.06 py=.03 ebb=.2

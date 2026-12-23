@@ -47,10 +47,10 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 
 /* Thumbs. Printed rings, no panels; shown only once a finger is in use. */
 :root { --l: max(20px, env(safe-area-inset-left)); --r: max(20px, env(safe-area-inset-right)); --t: max(14px, env(safe-area-inset-top)); --b: max(22px, env(safe-area-inset-bottom)); }
-#touch, #t-menu, #t-face, #more { display: none; }
+#touch, #t-menu, #t-map, #t-face, #more { display: none; }
 .touch { overscroll-behavior: none; touch-action: none; user-select: none; -webkit-user-select: none; -webkit-touch-callout: none; -webkit-tap-highlight-color: transparent; }
 .touch #touch { display: block; transition: opacity 0.25s; }
-.touch #touch button, .touch #t-menu, .touch #t-face { position: fixed; touch-action: none; }
+.touch #touch button, .touch #t-menu, .touch #t-map, .touch #t-face { position: fixed; touch-action: none; }
 #ring { position: fixed; left: 0; top: 0; width: 0; height: 0; pointer-events: none; opacity: 0.5; transform: translate(calc(var(--l) + 62px), calc(100vh - var(--b) - 62px)); transform: translate(calc(var(--l) + 62px), calc(100dvh - var(--b) - 62px)); }
 #ring::before { content: ''; position: absolute; left: -52px; top: -52px; width: 104px; height: 104px; border: 1.5px solid var(--bone); border-radius: 50%; filter: drop-shadow(0 1px 3px rgb(20 12 8 / 0.7)); }
 #ring.held { opacity: 0.95; }
@@ -62,16 +62,18 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 .touch #t-sprint { right: calc(var(--r) + 94px); bottom: var(--b); width: 66px; height: 66px; }
 #t-pack { position: fixed; right: var(--r); bottom: calc(var(--b) + 98px); display: flex; align-items: center; text-shadow: 0 1px 6px rgb(20 12 8 / 0.8); }
 .touch #t-pack button { position: static; width: 44px; height: 44px; font-size: 26px; line-height: 1; color: var(--brass); }
-.touch #t-menu, .touch #t-face, .touch #t-back { top: calc(var(--t) - 8px); height: 44px; padding: 0 8px; font-weight: 700; }
-.touch #t-menu, .touch #t-face { display: block; right: calc(var(--r) - 8px); }
-.touch #t-face { right: calc(var(--r) + 82px); }
+.touch #t-menu, .touch #t-map, .touch #t-face, .touch #t-back { top: calc(var(--t) - 8px); height: 44px; padding: 0 8px; font-weight: 700; }
+.touch #t-menu, .touch #t-map, .touch #t-face { display: block; right: calc(var(--r) - 8px); }
+.touch #t-map { right: calc(var(--r) + 70px); }
+.touch #t-face { right: calc(var(--r) + 124px); }
+.touch.sheet #t-map, .touch.roaming #t-map { display: none; }
 .touch.roaming #t-face, .touch.sheet #t-face { display: none; }
 .touch #t-back { left: calc(var(--l) - 8px); }
 #t-next, #t-back, .roaming #t-dodge, .roaming #t-pack { display: none; }
 .roaming #t-next, .roaming #t-back { display: block; }
-.aside #touch, .aside #t-menu, .aside #t-face, .sheet #touch { opacity: 0; pointer-events: none; }
-.aside #touch *, .aside #t-menu, .aside #t-face, .sheet #touch * { pointer-events: none; }
-.bare #touch, .bare #t-menu, .bare #t-face { display: none; }
+.aside #touch, .aside #t-menu, .aside #t-map, .aside #t-face, .sheet #touch { opacity: 0; pointer-events: none; }
+.aside #touch *, .aside #t-menu, .aside #t-map, .aside #t-face, .sheet #touch * { pointer-events: none; }
+.bare #touch, .bare #t-map, .bare #t-menu, .bare #t-face { display: none; }
 .touch #hint { left: 0; right: 0; bottom: auto; top: calc(var(--t) + 44px); max-width: none; text-align: center; }
 @media (max-width: 640px) { .touch #hint { top: calc(var(--t) + 104px); } }
 .touch #cargo { right: var(--r); bottom: auto; top: calc(var(--t) + 38px); }
@@ -90,7 +92,7 @@ button:focus-visible { outline: 1px solid var(--brass); outline-offset: 3px; }
 #more button { min-height: 44px; color: var(--brass); font-weight: 700; }
 .touch::after { content: ''; position: fixed; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.25s; background: linear-gradient(to left, rgb(26 19 16 / 0.82), rgb(26 19 16 / 0.55) 340px, transparent 520px); }
 .touch.sheet::after { opacity: 1; }
-#settings, #t-menu, #t-face { z-index: 1; }
+#settings, #t-menu, #t-map, #t-face { z-index: 1; }
 #load { z-index: 2; }
 @media (prefers-reduced-motion: reduce) { #cargo, #settings, #hint, #bar, #load { transition: none; } }
 

@@ -15,7 +15,12 @@ export class Overlay {
   private shown = '';
   showStats = false;
 
+  /** Told as well, when a page in front of the game shows the progress its own way. */
+  also: (label: string, t: number) => void = () => {};
+  onSheet: (on: boolean) => void = () => {};
+
   async progress(label: string, t: number) {
+    this.also(label, t);
     this.label.textContent = label;
     this.bar.style.transform = `scaleX(${t})`;
     await new Promise((r) => requestAnimationFrame(() => setTimeout(r)));
@@ -38,7 +43,7 @@ export class Overlay {
   get settingsOpen() { return this.sheet.classList.contains('on'); }
   toggleSettings(on = !this.settingsOpen) {
     this.sheet.classList.toggle('on', on); document.body.classList.toggle('sheet', on); this.sheet.inert = !on;
-    if (on) this.sheet.querySelector('input')?.focus(); else (document.activeElement as HTMLElement | null)?.blur();
+    if (on) this.sheet.querySelector('input')?.focus(); else (document.activeElement as HTMLElement | null)?.blur(); this.onSheet(on);
   }
   slider(id: string, value: number, change: (v: number) => void) {
     const el = document.getElementById(id) as HTMLInputElement, out = el.nextElementSibling as HTMLElement, show = () => { out.textContent = `${Math.round(+el.value * 100)}`; el.style.setProperty('--at', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`); change(+el.value); };
