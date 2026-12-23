@@ -1,6 +1,7 @@
 import { Chart } from './chart';
 import { Cues } from './cues';
-import { PLACES, type Place } from './places';
+import type { Plan } from './mosaic';
+import type { Place } from './places';
 import { BOARDS, boxes, half, pose, upright, type Way } from './signpost';
 import { Pad, Stage } from './stage';
 import { drawHaze } from './haze';
@@ -8,7 +9,7 @@ import { drawHaze } from './haze';
 /** What the pages in front of the game ask of it. */
 export interface Game {
   /** Lantern to a board; a hand on it. */ choose(i: number): void; press(i: number): void;
-  /** Back to the signpost, wherever she is. */ menu(pick: number): Promise<boolean>; play(): void; baths(): Promise<void>; meet(): void; travel(p: Place): Promise<void>; sheet(on: boolean): void;
+  /** Back to the signpost, wherever she is. */ menu(pick: number): Promise<boolean>; play(): void; baths(): Promise<void>; meet(): void; travel(p: Place): Promise<void>; /** What she knows of the baths while she is in them. */ plan(): Plan | null; walk(id: string): Promise<void>; ring(): void; sheet(on: boolean): void;
   where(): { s: number; t: number; yaw: number; below: boolean }; /** Why she cannot leave right now, if she cannot. */ stuck(): string; hold(on: boolean): void;
 }
 type Page = 'menu' | 'chart' | 'haze' | 'none';
@@ -25,13 +26,18 @@ export class Front {
   /** How far the player leans to look round the post, -1 to 1. */
   readonly glance = { x: 0, y: 0 };
   constructor() {
-    this.chart.calm = this.calm; const nav = el('boards'), ports = el('ports'), marks = el('marks');
+    this.chart.calm = this.calm; const nav = el('boards');
     BOARDS.forEach((o, i) => { const b = document.createElement('button'); b.type = 'button'; b.textContent = o.name.toLowerCase(); b.title = ''; b.setAttribute('aria-description', o.tell); b.addEventListener('focus', () => this.choose(i)); b.addEventListener('pointerenter', (e) => { if (e.pointerType === 'mouse') this.choose(i); }); b.addEventListener('pointerdown', () => this.choose(i)); b.addEventListener('click', () => this.press(i)); nav.append(b); this.boards.push(b); });
-    for (const p of PLACES) { const b = document.createElement('button'), m = document.createElement('span'); b.type = 'button'; b.textContent = p.short; b.dataset.place = p.id; b.addEventListener('click', () => this.seal(p)); ports.append(b); m.textContent = p.short; if (p.shut) m.className = 'shut'; marks.append(m); this.labels.push(m); }
-    const y = document.createElement('span'); y.id = 'you'; y.textContent = 'You'; marks.append(y); this.labels.push(y);
+    this.names();
     el('go').addEventListener('click', () => { if (this.chart.pick) void this.travel(this.chart.pick); }); el('shade').addEventListener('click', () => this.game?.sheet(false)); el('leave').addEventListener('click', () => this.back()); this.touchable(); addEventListener('keydown', (e) => this.key(e), { capture: true });
     for (const n of ['pointerdown', 'pointerup', 'touchend', 'click'] as const) addEventListener(n, () => this.cues.wake(), { capture: true, passive: true });
     addEventListener('resize', () => this.lay()); this.lay(); this.page = 'menu'; document.body.dataset.page = 'menu'; document.body.classList.add('loading'); this.words();
+  }
+  /** The places written on what she is holding, and a button for each. */
+  private names() {
+    const ports = el('ports'), marks = el('marks'), slab = this.chart.slab; ports.replaceChildren(); marks.replaceChildren(); this.labels = []; document.body.classList.toggle('slab', slab); el('chart').querySelector('h2')!.textContent = slab ? 'The Old Baths' : 'Map';
+    for (const p of this.chart.places) { const b = document.createElement('button'), m = document.createElement('span'); b.type = 'button'; b.textContent = p.short || 'Unknown'; b.dataset.place = p.id; b.addEventListener('click', () => this.seal(p)); ports.append(b); m.textContent = p.short; if (p.shut) m.className = 'shut'; marks.append(m); this.labels.push(m); }
+    const y = document.createElement('span'); y.id = 'you'; y.textContent = 'You'; marks.append(y); this.labels.push(y); if (slab) { const r = document.createElement('button'); r.type = 'button'; r.id = 'bell'; r.textContent = 'Ring to be hauled out'; r.addEventListener('click', () => { this.back(); this.game!.ring(); }); ports.append(r); }
   }
   private set at(p: Page) { this.page = p; document.body.dataset.page = p; }
   set sound(v: number) { this.cues.volume = v; }
@@ -67,17 +73,17 @@ export class Front {
 
   // ---- the chart
   showChart(from: 'menu' | 'game') {
-    if (!this.game || (from === 'game' && this.page !== 'none')) return; this.from = from; this.game.hold(true); this.at = 'chart'; const w = this.game.where(); this.chart.you = w; this.chart.open(); this.cues.paper(); this.tag(null); this.stage.run(this.tick);
+    if (!this.game || (from === 'game' && this.page !== 'none')) return; this.from = from; this.game.hold(true); this.at = 'chart'; const w = this.game.where(); this.chart.you = w; const plan = this.game.plan(); if (plan) this.chart.you.yaw = plan.you[2]; this.chart.lay(plan); this.names(); this.chart.open(); if (plan && this.chart.mosaic.fresh) setTimeout(() => { if (this.page === 'chart') this.cues.stones(); }, this.calm ? 0 : 650); this.cues.paper(); this.tag(null); this.stage.run(this.tick);
     if (!this.chart.ready) void this.chart.load().catch(() => {});
   }
   private seal(p: Place | null) { if (this.page !== 'chart') return; if (p === this.chart.pick) p = null; this.chart.choose(p); if (p) { this.cues.knock(); this.cues.scratch(); } else this.cues.paper(0.4); this.tag(p); }
   private tag(p: Place | null) {
-    const t = el('tag'); t.classList.toggle('on', !!p); t.inert = !p; document.body.classList.toggle('picked', !!p); for (const b of el('ports').children) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.place === p?.id)); if (!p) return; const why = this.game!.stuck();
-    el('tag-name').textContent = p.name; el('tag-tell').textContent = p.tell; el('tag-shut').textContent = why || (p.shut ? `${p.shut}. The door is there.` : ''); el('go').hidden = !!why;
+    const t = el('tag'); t.classList.toggle('on', !!p); t.inert = !p; document.body.classList.toggle('picked', !!p); for (const b of el('ports').querySelectorAll('[data-place]')) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.place === p?.id)); if (!p) return; const why = this.game!.stuck();
+    el('tag-name').textContent = p.name; el('tag-tell').textContent = p.tell; el('tag-shut').textContent = why || (p.shut ? `${p.shut}. The door is there.` : ''); el('go').hidden = !!why; if (this.chart.slab) { const plan = this.chart.mosaic.plan, can = plan.fare(p.id as never) >= 0; el('go').hidden = !!why || !can; if (!can) el('tag-shut').textContent = ''; }
   }
   private back() { if (this.page !== 'chart') return; this.chart.close(); this.cues.paper(0.7); this.tag(null); document.body.dataset.page = 'closing'; }
   private closed() { this.at = this.from === 'menu' ? 'menu' : 'none'; this.stage.run(null); this.game!.hold(false); }
-  private async travel(p: Place) { if (this.page !== 'chart' || this.game!.stuck()) return; await this.haze(() => this.game!.travel(p)); }
+  private async travel(p: Place) { if (this.page !== 'chart' || this.game!.stuck()) return; if (this.chart.slab) { const id = p.id; this.back(); await wait(this.calm ? 40 : 380); await this.game!.walk(id); return; } await this.haze(() => this.game!.travel(p)); }
 
   // ---- the haze
   private moving = false; private phase: 'in' | 'full' | 'out' = 'in';
@@ -98,7 +104,7 @@ export class Front {
   };
   /** Called by the game once a frame while the signpost is up. */
   beat() { if (this.page === 'menu') this.pad.poll((c) => this.hit(c)); }
-  private mark() { const w = innerWidth, h = innerHeight, show = this.chart.up >= 1 && this.page === 'chart'; el('marks').classList.toggle('on', show); if (!show) return; this.labels.forEach((m, i) => { const p = PLACES[i], [x, y] = this.chart.screen(p ? p.seal : this.chart.here); m.style.transform = p ? `translate(${(x * w).toFixed(1)}px,${(y * h).toFixed(1)}px) translate(calc(${p.side < 0 ? '-100%' : '0%'} + ${p.side * (12 * this.chart.zoom + 5)}px),-50%)` : `translate(${(x * w).toFixed(1)}px,${(y * h).toFixed(1)}px) translate(-50%,14px)`; m.classList.toggle('picked', !!p && p === this.chart.pick); }); }
+  private mark() { const w = innerWidth, h = innerHeight, show = this.chart.up >= 1 && this.page === 'chart'; el('marks').classList.toggle('on', show); if (!show) return; this.labels.forEach((m, i) => { const p = this.chart.places[i], [x, y] = this.chart.screen(p ? p.seal : this.chart.here); m.style.transform = p && this.chart.slab ? `translate(${(x * w).toFixed(1)}px,${(this.chart.screen([p.seal[0], p.seal[1] + (p.id === 'drain' ? -0.079 : p.id === 'hall' ? -0.083 : p.id === 'works' ? -0.058 : -0.073)])[1] * h).toFixed(1)}px) translate(-50%,-50%)` : p ? `translate(${(x * w).toFixed(1)}px,${(y * h).toFixed(1)}px) translate(calc(${p.side < 0 ? '-100%' : '0%'} + ${p.side * (12 * this.chart.zoom + 5)}px),-50%)` : `translate(${(x * w).toFixed(1)}px,${(y * h).toFixed(1)}px) translate(-50%,14px)`; m.classList.toggle('picked', !!p && p === this.chart.pick); }); }
 
   // ---- hands
   private touchable() {
@@ -123,8 +129,8 @@ export class Front {
     if (document.body.classList.contains('menu-sheet')) { if (code === 'Escape') this.game?.sheet(false); return; }
     const right = code === 'ArrowRight' || code === 'ArrowDown' || code === 'KeyD' || code === 'KeyS', left = code === 'ArrowLeft' || code === 'ArrowUp' || code === 'KeyA' || code === 'KeyW', yes = code === 'Enter' || code === 'Space' || code === 'KeyE', n = BOARDS.length;
     if (this.page === 'menu') { if (right || left) { (document.activeElement as HTMLElement | null)?.blur(); this.choose((this.picked + (right ? 1 : n - 1)) % n); } else if (yes) this.press(this.picked); else if (code === 'KeyM') this.press(BOARDS.findIndex((b) => b.id === 'map')); }
-    else if (this.page === 'chart') { const i = this.chart.pick ? PLACES.indexOf(this.chart.pick) : right ? -1 : 0; if (right || left) this.seal(PLACES[(i + (right ? 1 : PLACES.length - 1)) % PLACES.length]!); else if (yes && this.chart.pick) void this.travel(this.chart.pick); else if (code === 'Escape' && this.chart.pick) this.seal(null); else if (code === 'Escape' || code === 'KeyM') this.back(); }
+    else if (this.page === 'chart') { const all = this.chart.places, i = this.chart.pick ? all.indexOf(this.chart.pick) : right ? -1 : 0; if (right || left) this.seal(all[(i + (right ? 1 : all.length - 1)) % all.length]!); else if (yes && this.chart.pick) void this.travel(this.chart.pick); else if (code === 'Escape' && this.chart.pick) this.seal(null); else if (code === 'Escape' || code === 'KeyM') this.back(); }
   }
   /** For tools/front.mjs. */
-  get state() { return { page: this.page, board: BOARDS[this.picked]!.id, done: this.done, ready: !!this.game, busy: this.busy, pick: this.chart.pick?.id ?? null, up: this.chart.up, sound: this.cues.state, seals: Object.fromEntries(PLACES.map((p) => [p.id, this.chart.screen(p.seal)])), you: this.chart.screen(this.chart.here) }; }
+  get state() { return { page: this.page, board: BOARDS[this.picked]!.id, done: this.done, ready: !!this.game, busy: this.busy, pick: this.chart.pick?.id ?? null, up: this.chart.up, sound: this.cues.state, slab: this.chart.slab, seals: Object.fromEntries(this.chart.places.map((p) => [p.id, this.chart.screen(p.seal)])), you: this.chart.screen(this.chart.here) }; }
 }

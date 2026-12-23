@@ -30,6 +30,8 @@ import { Find, KIND, MOST, strew, TOOLS, worth, type Held } from './finds';
 import { buildFountain } from './fountain';
 import { buildHall } from './hall';
 import { Lift, RIM } from './lift';
+import type { Plan } from '../front/mosaic';
+import { drawWeb } from '../ui/web';
 import type { Fixture, Haunt, Room, RoomId } from './plan';
 import type { Places } from './places';
 import { ROOMS } from './rooms';
@@ -123,6 +125,12 @@ export class Visit {
   async through(port: Port, say: (t: number) => Promise<void>) { const to = this.beyond(port); if (!to) return; const was = this.id; if (port !== 'door' && to.port === 'door') this.keepOf(to.id).from = { id: was, port }; if (to.port === 'hatch') this.keepOf(to.id).calm = true; await this.go(to.id, to.port, say); }
   /** Into a room by one of its openings. */
   async go(id: RoomId, port: Port, say: (t: number) => Promise<void>) { const F = this.p.hero.fight, health = F.health, fresh = !this.seen.includes(id); await this.build(id, say); this.id = id; this.arriveBy = port; F.health = fresh ? Math.min(100, health + 25) : health; this.arrive(); }
+  /** What she knows of the house, for the map in her hands. */
+  plan(): Plan {
+    const h = this.room!, hero = this.p.hero, w = Math.max(1, h.max.x - h.min.x - 5) / 2, d = Math.max(1, h.max.z - h.min.z - 5) / 2, c = (v: number) => Math.max(-1, Math.min(1, v)); const rooms: Plan['rooms'] = new Map();
+    for (const id of this.web.keys()) { const K = this.kept.get(id), on = id === this.id; rooms.set(id, { title: TITLE[id], open: !!K?.open, foes: on ? this.bout!.foes.filter((f) => f.alive).length : K?.crew ? K.crew.length - K.dead.size : 0, finds: on ? this.finds.length : K?.finds?.length ?? 0 }); }
+    return { seed: this.seed, web: this.web, at: this.id, seen: [...this.seen], knows: (id) => this.knows(id), rooms, fare: (id) => this.fare(id), tide: this.tide / LOW_TIDE, you: [c(-(hero.pos.x - CX) / w), c(-(hero.pos.z - CZ) / d), Math.atan2(-Math.sin(hero.yaw), Math.cos(hero.yaw))] };
+  }
   /** What walking back to a room costs in tide, or -1 if there is no way. */
   fare(id: RoomId) { if (id === this.id || !this.seen.includes(id)) return -1; const n = hops(this.web, this.id, id, (q) => this.seen.includes(q)); return n < 0 ? -1 : n * WALK_BACK; }
   /** She stands inside the door of this room, and everything in it is as it was. */
@@ -136,7 +144,7 @@ export class Visit {
   }
   /** What to do here, in a few words; said again only when it changes. */
   private goal() {
-    const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; const w = this.lift.way;
+    const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; drawWeb(document.getElementById('web') as unknown as SVGElement, this.plan()); const w = this.lift.way;
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
     else if (this.id === 'drain') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
     else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'They sleep', `${n} left`);

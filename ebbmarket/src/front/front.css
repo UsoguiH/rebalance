@@ -21,13 +21,16 @@
 /* The chart. The world behind it goes soft; names are printed on the paper, the tag is the only sheet. */
 #view { transition: filter 0.4s, transform 0.5s; }
 [data-page='chart'] #view { filter: blur(9px) brightness(0.42) saturate(0.8); transform: scale(1.05); }
-body[data-page]:not([data-page='none']) :is(#hint, #touch, #t-menu, #t-face, #t-map, #use, #cargo, #shot, #life, #foe) { opacity: 0 !important; pointer-events: none !important; } body[data-page]:not([data-page='none']) #touch * { pointer-events: none !important; }
+body[data-page]:not([data-page='none']) :is(#hint, #touch, #goal-box, #t-haul, #haul, #t-menu, #t-face, #t-map, #use, #cargo, #shot, #life, #foe) { opacity: 0 !important; pointer-events: none !important; } body[data-page]:not([data-page='none']) #touch * { pointer-events: none !important; }
 #marks { position: absolute; inset: 0; opacity: 0; } #marks.on { opacity: 1; transition: opacity 0.2s; }
 #marks span { position: absolute; left: 0; top: 0; font: 700 calc(13px * var(--text))/1 'Barlow Condensed', sans-serif; color: #2b1a12; white-space: nowrap; letter-spacing: 0.02em; text-shadow: 0 0 3px #e8d3a2, 0 0 3px #e8d3a2, 0 0 6px #e8d3a2, 0 0 9px #e8d3a2; }
 #marks .shut { color: #6b5138; } #marks .picked { color: #a5200f; font-size: calc(16px * var(--text)); } #marks #you { color: #a5200f; font-family: 'Chart Hand', cursive; font-size: calc(23px * var(--text)); font-weight: 400; text-transform: none; }
 #ports { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; justify-content: center; flex-wrap: wrap; gap: 0 4px; padding: 0 10px; text-shadow: 0 1px 8px rgb(5 6 6 / 0.95); pointer-events: none; transition: opacity 0.2s; }
 #ports button { pointer-events: auto; min-height: 44px; padding: 0 9px; font-weight: 700; } #ports button[aria-pressed='true'] { color: var(--brass); }
 .picked #ports { opacity: 0; } .picked #ports button { pointer-events: none; }
+/* Below ground the names are chalked beside the stones. */
+.slab #marks span { color: #f6ecd6; text-shadow: 0 1px 2px #1a120b, 0 0 5px #1a120b, 0 0 9px #1a120b; letter-spacing: 0.03em; } .slab #marks .picked { color: #ffd27a; } .slab #marks #you { display: none; }
+.slab #ports [data-place]:not(:focus-visible) { position: absolute; opacity: 0; pointer-events: none; } #bell { white-space: nowrap; color: var(--brass); font-size: calc(19px * var(--text)); }
 #leave { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font-weight: 700; pointer-events: auto; }
 #chart h2 { position: absolute; left: max(22px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); margin: 0; font: 800 calc(26px * var(--text))/1 'Big Shoulders Display', sans-serif; text-shadow: 0 1px 8px rgb(5 6 6 / 0.8); }
 /* A luggage label on a string, slid out from under the board. */

@@ -416,13 +416,14 @@ async function start(front: Front | null) {
       play: () => { leave(); ui.wake(); }, meet: () => { leave(); meet(true); }, baths: async () => { await pass(true); menu = false; s.show(false); crowd.post = null; },
       menu: async (pick) => { if (passing) return false; passing = true; dark.classList.add('on'); line.textContent = ''; await wait(330); passing = false; if (visit.inside) await pass(false, true); meet(false); if (cam.enabled) free(false); menu = true; toPost(pick); dim = 1; dark.classList.remove('on'); return true; },
       where: () => { const [s, t] = toStreet(hero.pos.x, hero.pos.z), [a, b] = onChart(s, t), [q, w] = toStreet(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw)), [c, d] = onChart(q, w); return { s, t, yaw: Math.atan2((c - a) * 1536, (b - d) * 2280), below: visit.inside }; },
+      plan: () => (visit.inside ? visit.plan() : null), walk: (id) => onward('gate', id as RoomId), ring: () => { if (visit.ring()) ui.announce('The bell is heard up on the quay'); },
       stuck: () => (visit.inside && visit.bout!.state === 'fight' ? 'Not while it is hunting you' : ''),
     });
     fresh = true; frame(1 / 60);
   }
   if (query.has('probe') || query.has('state')) { // Read-only state for tools/touch.mjs.
     let dodges = 0, was = false;
-    Object.assign(window, { probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, still: follow.still, post: !!sign?.up, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health), room: visit.inside ? visit.room!.id : '', hauling: visit.run.open, pack: visit.pack.length }) });
+    Object.assign(window, { below: { visit, onward, pass, hero, input }, probe: () => ({ s: +toStreet(hero.pos.x, hero.pos.z)[0].toFixed(2), t: +toStreet(hero.pos.x, hero.pos.z)[1].toFixed(2), clear: +hero.world.clearance(hero.pos.x, hero.pos.z).toFixed(2), quality: quality.name, touch: touch.on, speed: +Math.hypot(hero.vel.x, hero.vel.z).toFixed(2), yaw: follow.yaw, dodges, sprint: touch.sprint, kg: Math.round(hero.load * 38), free: cam.enabled, close: follow.close, still: follow.still, post: !!sign?.up, sheet: ui.settingsOpen, sound: sound.state, voices: sound.mixer?.stats ?? null, people: crowd.people.length, hall: visit.inside, weapon: hero.fight.weapon, swings: hero.fight.swings, health: Math.round(hero.fight.health), room: visit.inside ? visit.room!.id : '', hauling: visit.run.open, pack: visit.pack.length }) });
     setInterval(() => { const d = !!hero.dodging; if (d && !was) dodges++; was = d; }, 20);
   }
   let last = -1;
