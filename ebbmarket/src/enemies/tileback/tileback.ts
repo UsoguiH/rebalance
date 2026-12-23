@@ -88,7 +88,7 @@ export class Tileback {
     if ('covered' in this.ground) this.ground.covered = true;
     b.pos.set(x, 0, z); b.yaw = yaw; b.afloat = true; b.sink = -1; b.look = 0; b.lookY = 0; b.breath = 0; b.set(this.hide); b.vel.set(0, 0, 0); b.update(0);
     // Slide the whole body until the slab sits where the stone should be.
-    const s = b.world('Shell', new Vector3(0, 1.075, -0.235).addScaledVector(new Vector3(0, 0.559, -0.829), 0.048)); b.pos.x += x - s.x; b.pos.z += z - s.z; b.sink += 0.072 - s.y; this.rise = b.sink; b.set(this.hide); b.update(0); this.beast.state.uDead.value = 0; this.beast.state.uHurt.value = 0;
+    const s = b.world('Shell', new Vector3(0, 1.075, -0.235).addScaledVector(new Vector3(0, 0.559, -0.829), 0.048)); b.pos.x += x - s.x; b.pos.z += z - s.z; b.sink += 0.148 - s.y; this.rise = b.sink; b.set(this.hide); b.update(0); this.beast.state.uDead.value = 0; this.beast.state.uHurt.value = 0;
   }
   wake() {
     if (this.mood !== 'hidden') return; this.mood = 'rising'; this.t = 0; this.track = RISE; this.track.start({ ...this.body.now }); this.on.woke();
