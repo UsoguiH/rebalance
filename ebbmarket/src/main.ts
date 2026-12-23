@@ -57,7 +57,7 @@ async function start(front: Front | null) {
   const quality = QUALITY[pickQuality()];
 
   await ui.progress('Mixing plaster and rust', 0.08);
-  await Promise.all([document.fonts.load('800 40px "Big Shoulders Display"'), document.fonts.load('700 40px "Barlow Condensed"')]);
+  await Promise.all([document.fonts.load('700 40px "Almendra"'), document.fonts.load('700 40px "Grenze"'), document.fonts.load('500 40px "Grenze"')]);
   const tex = await bakeTextures(renderer, quality.textureSize, assetFiles);
   U.uAlb.value = tex.albedo;
   U.uNrm.value = tex.nrm;
@@ -179,9 +179,9 @@ async function start(front: Front | null) {
   /** What the controls are, for the hands in use. */
   const tell = () => {
     const on = cam.enabled;
-    if (touch.on) ui.hints(visit.inside && visit.seen.length > 1 ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Dodge', 'when one glows'], ['Strike a thrown tile', 'it flies back'], ['Hold Leave', 'to be hauled out']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
+    if (touch.on) ui.hints(visit.inside && visit.seen.length > 1 ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Dodge', 'when one glows, it costs breath'], ['Strike a thrown shell', 'it flies back'], ['Hold Leave', 'to be hauled out']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['C', 'walk softly'], ['E', 'take, use'], ['Tab', 'pack'], ['M', 'map'], ['Hold H', 'be hauled out'], ['P', 'settings']]
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['F', 'focus'], ['R', 'use item'], ['Wheel', 'next item'], ['C', 'walk softly'], ['E', 'carve, take, use'], ['Tab', 'pack'], ['M', 'map'], ['Hold H', 'be hauled out'], ['P', 'settings']]
       : [['WASD', 'jog'], ['M', 'map'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
@@ -190,16 +190,16 @@ async function start(front: Front | null) {
   const order: Order = { x: 0, z: 0, pace: 0, dodge: false }, ahead = new Vector3();
   let wantDodge = false;
   input.onAny = touch.onAny = () => { if (!cam.enabled) { ui.wake(); follow.skip(); } };
-  // Down to the bathhouse and back, behind a dark screen.
+  // Down to Old Marrow and back, behind a dark screen.
   const dark = document.getElementById('dark')!, line = document.getElementById('dark-line')!, use = document.getElementById('use') as HTMLButtonElement, wait = (ms: number) => new Promise((r) => setTimeout(r, ms));
   const door = at(5.45, 3.25, 0); let passing = false, dim = 0, offered = '';
-  const pass = async (down: boolean, covered = false, word = '') => {
+  const pass = async (down: boolean, covered = false, word: string | Homecoming = '') => {
     if (passing || down === visit.inside) return;
     passing = true; meet(false); if (cam.enabled) free(false); ui.toggleSettings(false); visit.run.show(false); input.release(); follow.skip(); line.textContent = ''; if (!covered) { dark.classList.add('on'); await wait(query.has('manual') ? 0 : 330); }
     try {
-      if (down) { line.textContent = 'Down the wet steps'; await visit.prepare(async (t) => { line.textContent = `Down the wet steps  ${Math.round(t * 100)}%`; await wait(16); }); visit.enter(); }
+      if (down) { line.textContent = 'Down the wet stair'; await visit.prepare(async (t) => { line.textContent = `Down the wet stair  ${Math.round(t * 100)}%`; await wait(16); }); visit.enter(); }
       else { visit.leave(); hero.place(door.x, door.z, Math.PI * 1.5); const a = at(5.45, 0, 0); hero.yaw = Math.atan2(a.x - door.x, a.z - door.z); follow.snap(subject()); }
-      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go to the bathhouse'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); line.textContent = ''; dark.classList.remove('on'); ui.wake(); if (word || !covered || down) ui.announce(word || (visit.inside ? visit.here : 'Ebbmarket'));
+      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go down to Old Marrow'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); line.textContent = ''; dark.classList.remove('on'); ui.wake(); if (visit.inside) return; if (typeof word !== 'string') { const w = word; setTimeout(() => { visit.run.banner(w.small, w.big, w.under, w.kind); sound.shot(w.kind === 'done' ? 'won' : 'toll', hero.pos.x, 2, hero.pos.z, 0.9); }, 350); } else if (word || !covered) ui.announce(word || 'Ebbmarket');
     } catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); line.textContent = ''; dark.classList.remove('on'); }
     finally { passing = false; }
   };
@@ -213,7 +213,7 @@ async function start(front: Front | null) {
   /** She went down. Her line holds once; after that the water has her, and half of what she carried. */
   const lost = async (after: number) => {
     if (passing) return; passing = true; await wait(after); if (!visit.inside) { passing = false; return; } dark.classList.add('on'); line.textContent = ''; await wait(330);
-    if (visit.line) { visit.again(); fresh = true; dim = 1; dark.classList.remove('on'); passing = false; ui.wake(); } else { passing = false; await pass(false, false, visit.tally('washed')); }
+    if (visit.line) { visit.again(); fresh = true; dim = 1; dark.classList.remove('on'); passing = false; ui.wake(); } else { passing = false; await pass(false, false, home('washed')); }
   };
   // Two doors that are on the chart and on the street, but not yet open: the smith and the Saltwitch.
   const doors = PLACES.filter((p) => p.door).map((p) => ({ p, at: at(...p.door!, 0) }));
@@ -221,7 +221,7 @@ async function start(front: Front | null) {
     if (passing || menu || cam.enabled || follow.shot >= 0 || follow.still > 0.3) return null;
     if (visit.inside) return visit.offer();
     const near = (d: Vector3, r: number) => Math.hypot(hero.pos.x - d.x, hero.pos.z - d.z) < r;
-    if (near(door, 1.7)) return { text: 'Enter the bathhouse', code: 'enter' as const };
+    if (near(door, 1.7)) return { text: 'Go down to Old Marrow', code: 'enter' as const };
     const shut = doors.find((d) => near(d.at, 1.9)); return shut ? { text: `Knock: ${shut.p.name}`, code: 'knock' as const, shut } : null;
   };
   let knocked = -9;
@@ -234,15 +234,18 @@ async function start(front: Front | null) {
   let held = false, menu = false;
   const hold = (on: boolean) => { held = on; input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
   const chart = () => { if (front && !passing && !held && !menu) { ui.toggleSettings(false); front.showChart('game'); } };
-  const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('b'); b.textContent = 'E'; use.replaceChildren(b, text); } };
-  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave' || o.code === 'climb') void pass(false, false, visit.pack.length || o.code === 'climb' ? visit.tally('climbed') : ''); else if (o.code === 'on') void onward('gate'); else if (o.code === 'aside') void onward('hatch'); else if (o.code === 'back') void onward('door'); else if (o.code === 'knock') knock(o.shut); else visit.use(o); return true; };
+  const icon = (n: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#i-${n}`); s.setAttribute('aria-hidden', 'true'); s.append(u); return s; };
+  const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('kbd'), s = document.createElement('span'); b.textContent = 'E'; s.textContent = text; use.replaceChildren(b, icon(o.code === 'carve' ? 'carve' : 'hand'), s); } };
+  const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave' || o.code === 'climb') void pass(false, false, home('climbed')); else if (o.code === 'on') void onward('gate'); else if (o.code === 'aside') void onward('hatch'); else if (o.code === 'back') void onward('door'); else if (o.code === 'knock') knock(o.shut); else visit.use(o); return true; };
   hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
   // Held for a moment, so that nobody rings for it by accident in the middle of a fight.
   const bell = document.getElementById('t-leave')!; let pull = 0, rung = false;
   const haul = (dt: number) => {
     const on = input.holds('KeyH') && visit.inside && !passing && !held && !menu; if (!on) rung = false; const was = pull; pull = on && !rung && !visit.lift.busy ? pull + dt / 0.6 : Math.max(0, pull - dt * 4); if (pull !== was) bell.style.setProperty('--k', String(Math.min(1, pull))); if (pull >= 1) { pull = 0; rung = true; bell.style.setProperty('--k', '0'); if (visit.ring()) ui.announce('The bell is heard up on the quay'); }
   };
-  visit.onRise = () => { setTimeout(() => { if (visit.inside && !passing) void pass(false, false, visit.tally('hauled')); }, query.has('manual') ? 0 : 900); };
+  visit.onRise = () => { setTimeout(() => { if (visit.inside && !passing) void pass(false, false, home('hauled')); }, query.has('manual') ? 0 : 900); };
+  /** How it went, for the banner in the street: the hunt done, or only a haul. */
+  const home = (how: 'climbed' | 'washed' | 'hauled'): string | Homecoming => { const won = visit.beaten, any = visit.pack.length > 0, line = visit.tally(how); return won && how !== 'washed' ? { small: 'Home from the hunt', big: 'Hunt complete', under: line, kind: 'done' } : how === 'washed' ? { small: 'The sea came back', big: 'Washed out', under: line.replace('Washed out with', 'She kept'), kind: 'lost' } : any ? { small: 'Out of Old Marrow', big: 'Back on the quay', under: line, kind: 'start' } : ''; };
   let shotNo = 0, loud = '0.8';
   input.onPress = touch.onPress = (code) => {
     if (code === 'KeyI') { ui.showStats = !ui.showStats; return; }
@@ -255,7 +258,7 @@ async function start(front: Front | null) {
     if (code === 'NextView') { shotNo = (shotNo + 1) % SHOTS.length; cam.go(SHOTS[shotNo]!); fresh = true; ui.announce(SHOTS[shotNo]!.name); return; }
     if (touch.on && ui.settingsOpen && (code === 'KeyR' || code === 'KeyV')) ui.toggleSettings(false);
     if (code === 'KeyP') { ui.toggleSettings(); input.release(); return; }
-    if (code === 'Bath') { if (visit.inside) void pass(false, false, visit.pack.length ? visit.tally('climbed') : ''); else void pass(true); return; }
+    if (code === 'Bath') { if (visit.inside) void pass(false, false, home('climbed')); else void pass(true); return; }
     if (code === 'Tab') { if (visit.inside) visit.run.show(); if (visit.run.open) input.release(); return; }
     if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
     if (cam.enabled) return;
@@ -267,7 +270,8 @@ async function start(front: Front | null) {
     if (code === 'Space') wantDodge = true;
     if (visit.inside) {
       if (code === 'Light' || code === 'KeyJ') hero.fight.press('light'); else if (code === 'Heavy' || code === 'KeyK') hero.fight.press('heavy');
-      else if (code === 'KeyQ') hero.fight.change();
+      else if (code === 'KeyQ') hero.fight.change(); else if (code === 'KeyF') visit.bout!.target();
+      else if (code === 'KeyR') visit.belt(); else if (code === 'PouchPrev' || code === 'PouchNext' || code === 'KeyT') { hero.fight.kit.step(code === 'PouchPrev' ? -1 : 1); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.7); }
       return;
     }
     if (code === 'KeyF') { meet(!follow.close); return; }
@@ -413,7 +417,7 @@ async function start(front: Front | null) {
     front.attach({
       hold, choose: (i) => s.choose(i), press: (i) => s.press(i), sheet: (on) => { ui.rename('t-main', on ? 'Back to the signpost' : 'Main menu'); ui.toggleSettings(on); },
       travel: async (p) => { menu = false; s.show(false); crowd.post = null; await travel(p); },
-      play: () => { leave(); ui.wake(); }, meet: () => { leave(); meet(true); }, baths: async () => { await pass(true); menu = false; s.show(false); crowd.post = null; },
+      play: () => { leave(); ui.wake(); }, meet: () => { leave(); meet(true); }, descend: async () => { await pass(true); menu = false; s.show(false); crowd.post = null; },
       menu: async (pick) => { if (passing) return false; passing = true; dark.classList.add('on'); line.textContent = ''; await wait(330); passing = false; if (visit.inside) await pass(false, true); meet(false); if (cam.enabled) free(false); menu = true; toPost(pick); dim = 1; dark.classList.remove('on'); return true; },
       where: () => { const [s, t] = toStreet(hero.pos.x, hero.pos.z), [a, b] = onChart(s, t), [q, w] = toStreet(hero.pos.x + Math.sin(hero.yaw), hero.pos.z + Math.cos(hero.yaw)), [c, d] = onChart(q, w); return { s, t, yaw: Math.atan2((c - a) * 1536, (b - d) * 2280), below: visit.inside }; },
       plan: () => (visit.inside ? visit.plan() : null), walk: (id) => onward('gate', id as RoomId), ring: () => { if (visit.ring()) ui.announce('The bell is heard up on the quay'); },
@@ -442,5 +446,6 @@ async function start(front: Front | null) {
   canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); renderer.setAnimationLoop(null); front?.fail(); ui.fail('The graphics driver reset. Reload the page to continue.'); document.getElementById('load')!.classList.remove('gone'); });
 }
 
+interface Homecoming { small: string; big: string; under: string; kind: 'start' | 'done' | 'lost' }
 /** Called once by boot.ts, with the pages in front of the game or without them. */
 export const run = start;

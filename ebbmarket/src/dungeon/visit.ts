@@ -3,6 +3,7 @@ import { buildBath } from '../audio/bath';
 import type { Sound } from '../audio/sound';
 import { Rng } from '../assets/rng';
 import { Bout } from '../combat/bout';
+import { ITEMS } from '../combat/kit';
 import type { FollowCamera } from '../camera/follow';
 import { loadModelSlot } from '../assets/slots';
 import { buildAirs } from '../effects/airs';
@@ -42,7 +43,9 @@ export const TITLE: Record<RoomId, string> = { jaws: 'The Jaws', ribs: 'The Rib 
 const HAUL: Record<RoomId, number> = { jaws: 1, ribs: 2, ship: 3, vents: 2, kelp: 3, pearl: 3, camp: 6, nest: 2, heart: 0 };
 /** Seconds from the first step down to high water, and from there to the end of it. */
 export const LOW_TIDE = 16 * 60, SPILL = 34;
-export type Offer = { text: string; code: 'leave' | 'on' | 'aside' | 'back' | 'climb' | 'take' | 'use' | 'gate'; find?: Find; fix?: Fixture };
+export type Offer = { text: string; code: 'leave' | 'on' | 'aside' | 'back' | 'climb' | 'take' | 'use' | 'gate' | 'carve'; find?: Find; fix?: Fixture; body?: Remains };
+/** Something she has brought down, and what is still to be had from it. */
+interface Remains { foe: Foe; name: string; at: Vector3; parts: string[]; ready: number; reach: number }
 export interface Say { lost: (after: number) => Promise<void>; ui: { announce: (t: string) => void } }
 
 /** What a room is like when she is not in it. */
@@ -51,12 +54,12 @@ const ORDER: RoomId[] = ['jaws', 'ribs', 'ship', 'vents', 'kelp', 'pearl', 'camp
 /** Seconds of tide a walk back through one room costs. */
 export const WALK_BACK = 12;
 
-/** One run through the bathhouse: which room, what lives in it, what she carries, and how long before the sea comes back. */
+/** One hunt through Old Marrow: which room, what lives in it, what she carries, and how long before the sea comes back. */
 export class Visit {
-  room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud();
+  room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud(this.hud.vital);
   web: Web = new Map(); id: RoomId = 'jaws'; /** Rooms she has stood in, in that order. */ readonly seen: RoomId[] = []; readonly kept = new Map<RoomId, Kept>(); seed = 1; /** Seconds since she came down. */ tide = 0; line = true; finds: Find[] = []; readonly pack: Held[] = []; beaten = false;
   private beasts: Beast[] = []; private makeBeast!: (s: SunShadows) => Beast; lift!: Lift; private index = new Map<Foe, number>(); private count = ''; private scalded = new WeakMap<Foe, number>(); private safe = false; private eels: Eel[] = []; private makeEel!: (s: SunShadows) => Eel; private giant: Giant | null = null; private actors = new Group(); private other: SuppliedBeast | null = null; private airs: Mesh | null = null; private jets: Jets | null = null; private burn = 0;
-  private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
+  private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private remains: Remains[] = []; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
   private base = 0; private levelTo = 0; private levelSpeed = 0.1; private rise = 0; private told = 0; private lamps: { power: number; at: number; i: number }[] = []; private full: number[] = []; private from = new Vector3();
   constructor(private p: Parts) { this.streetWet = p.puffs.wet; this.streetFloor = p.puffs.floor; this.run.onDrop = (i) => this.put(i); }
   /** Between rooms there is nothing to run: the old one is gone and she does not stand in the new one yet. */
@@ -83,8 +86,8 @@ export class Visit {
       p.sound.learn(bath.shots, bath.loops, bath.hall); const near = new Vector3(), d = this;
       p.sound.sources.push({ loop: 'pour', at: () => d.pool ?? near.set(0, -99, 0), gain: () => (d.inside && d.pool ? 0.40 : 0), near: 1.7, far: 24 }, { loop: 'pour', at: () => d.room?.door ?? near, gain: () => (d.inside ? 0.5 * smooth(0.5, 0.9, d.tide / LOW_TIDE) + 0.9 * SWIRL.value.w : 0), near: 2.6, far: 30 }, { loop: 'steam', at: () => { const j = d.jets?.list.filter((q) => q.k > 0.3).sort((a, b) => a.at.distanceToSquared(p.hero.pos) - b.at.distanceToSquared(p.hero.pos))[0]; return j ? j.at : near.set(0, -99, 0); }, gain: () => (d.inside && d.jets ? 0.5 : 0), near: 1.3, far: 14 });
       const bout = new Bout({ hero: p.hero, puffs: p.puffs, sound: p.sound, follow: p.follow, post: p.post, hud: this.hud }); this.bout = bout; this.actors.add(bout.tiles.group); this.lift = new Lift(p.shadows, { sound: (k, q, f, rate) => p.sound.shot(k, q.x, q.y, q.z, f, rate ? { rate } : {}), dust: (q, k) => p.puffs.burst(q, k), shake: (k) => p.follow.shake(k) }); this.actors.add(this.lift.group); p.add(this.actors); p.add(bout.trail.mesh);
-      bout.noise = (at, k) => this.noise(at, k); bout.onLost = () => { void this.say?.lost(2600); }; bout.onFell = (f) => this.fell(f); bout.onHurt = (heavy) => this.knock(heavy);
-      bout.onWon = () => { p.sound.shot('toll', p.hero.pos.x, 2, p.hero.pos.z, 1); if (this.room!.opens === 'won') this.open(); if (this.room!.id === 'heart') this.beaten = true; };
+      bout.noise = (at, k) => this.noise(at, k); bout.onLost = () => { void this.say?.lost(2600); }; bout.onFell = (f) => this.fell(f); bout.onDull = (to) => { if (to < 0.3) this.say?.ui.announce(to > 0 ? 'Her edge is dull' : 'Her edge is gone'); }; bout.onHurt = (heavy) => this.knock(heavy);
+      bout.onWon = () => { p.sound.shot('toll', p.hero.pos.x, 2, p.hero.pos.z, 1); if (this.room!.opens === 'won') this.open(); if (this.room!.id === 'heart') { this.beaten = true; setTimeout(() => { if (this.inside) { this.run.banner('Hunt complete', 'The Marrow Keeper', 'Carve what you can, then climb out', 'done'); p.sound.shot('won', p.hero.pos.x, 2, p.hero.pos.z, 1); } }, 700); } };
       // Supplied weapons take the place of the built ones: same length, same grip.
       for (const [n, f] of [['pole', 'salvage_pole'], ['blade', 'pry_blade']] as const) { const m = await loadModelSlot('weapons/' + f); if (m) p.hero.weapons.replace(n, m.parts); }
     }
@@ -107,7 +110,7 @@ export class Visit {
     this.drop = h.drips.map(() => this.rng.f(0.3, 4)); this.falls = []; await say(1);
   }
   private clear() {
-    const { p } = this, h = this.room; this.lift.clear(); this.bout?.tiles.clear(); if (h && this.kept.has(h.id)) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
+    const { p } = this, h = this.room; this.lift.clear(); this.remains = []; this.bout?.tiles.clear(); if (h && this.kept.has(h.id)) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
     h.group.removeFromParent(); for (const d of h.dispose) d(); if (this.airs) { this.airs.removeFromParent(); this.airs.geometry.dispose(); (this.airs.material as ShaderMaterial).dispose(); } if (this.jets) { this.jets.mesh.removeFromParent(); this.jets.dispose(); this.jets = null; } this.room = null;
   }
   /** Sets a find down. */
@@ -118,13 +121,13 @@ export class Visit {
     const { hero, puffs, places, sound } = this.p; places.go(true); this.tide = 0; this.line = true; this.beaten = false; this.told = 0; this.pack.length = 0; this.weigh();
     puffs.wet = (x, z) => HERE.depth(x, z) > 0.015; puffs.floor = (x, z) => HERE.floor(x, z);
     hero.others = (p) => { let hit = false; for (const f of this.bout!.foes) { if (!f.up || f.soft) continue; const dx = p.x - f.pos.x, dz = p.z - f.pos.z, d = Math.hypot(dx, dz), r = f.radius + 0.26; if (d >= r || d < 1e-4) continue; p.x += (dx / d) * (r - d); p.z += (dz / d) * (r - d); hit = true; } return hit; };
-    sound.hall = true; hero.fight.armed = true; hero.fight.health = 100; this.arrive(); this.hud.on(true); this.run.on(true);
+    sound.hall = true; hero.fight.armed = true; hero.fight.health = 100; hero.fight.kit.fill(); this.arrive(); this.hud.on(true); this.run.on(true); setTimeout(() => { if (this.inside) { this.run.banner('The hunt begins', 'Old Marrow', 'Bring down the Marrow Keeper before high water', 'start'); sound.shot('hunt', hero.pos.x, 2, hero.pos.z, 0.9); } }, 500);
   }
   private arriveBy: Port = 'door';
   /** Through one of this room's openings, with the picture dark. */
   async through(port: Port, say: (t: number) => Promise<void>) { const to = this.beyond(port); if (!to) return; const was = this.id; if (port !== 'door' && to.port === 'door') this.keepOf(to.id).from = { id: was, port }; if (to.port === 'hatch') this.keepOf(to.id).calm = true; await this.go(to.id, to.port, say); }
   /** Into a room by one of its openings. */
-  async go(id: RoomId, port: Port, say: (t: number) => Promise<void>) { const F = this.p.hero.fight, health = F.health, fresh = !this.seen.includes(id); await this.build(id, say); this.id = id; this.arriveBy = port; F.health = fresh ? Math.min(100, health + 25) : health; this.arrive(); }
+  async go(id: RoomId, port: Port, say: (t: number) => Promise<void>) { const F = this.p.hero.fight, health = F.health, fresh = !this.seen.includes(id); await this.build(id, say); this.id = id; this.arriveBy = port; F.health = fresh ? Math.min(100, health + 20) : health; this.arrive(); }
   /** What she knows of the house, for the map in her hands. */
   plan(): Plan {
     const h = this.room!, hero = this.p.hero, w = Math.max(1, h.max.x - h.min.x - 5) / 2, d = Math.max(1, h.max.z - h.min.z - 5) / 2, c = (v: number) => Math.max(-1, Math.min(1, v)); const rooms: Plan['rooms'] = new Map();
@@ -136,7 +139,7 @@ export class Visit {
   /** She stands inside the door of this room, and everything in it is as it was. */
   private arrive() {
     const { hero, follow } = this.p, h = this.room!, health = hero.fight.health; HERE.floor = (x, z) => h.collider.bed(x, z); hero.world = follow.world = h.collider; const K = this.keep; if (!this.seen.includes(this.id)) this.seen.push(this.id); this.opening = K.open; this.gate = K.open ? 1 : 0; h.gate(this.gate); h.hatch?.set(K.open || K.calm ? 1 : 0); this.count = ''; this.safe = false; SWIRL.value.set(0, 0, 0, 0); this.base = this.levelTo = h.water.level; this.lamps = [];
-    h.call.open = () => this.open(); h.call.say = (t) => this.say?.ui.announce(t); h.call.sound = (k, at, f) => this.p.sound.shot(k, at.x, at.y, at.z, f); h.call.noise = (at, k) => this.noise(at, k); h.call.rest = (health, s) => { const F = hero.fight; F.health = Math.min(100, F.health + health); this.tide = Math.min(Math.max(this.tide, LOW_TIDE - 5), this.tide + s); this.p.sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); }; h.call.level = (to, v) => { this.levelTo = to; this.levelSpeed = v; };
+    h.call.open = () => this.open(); h.call.say = (t) => this.say?.ui.announce(t); h.call.sound = (k, at, f) => this.p.sound.shot(k, at.x, at.y, at.z, f); h.call.noise = (at, k) => this.noise(at, k); h.call.rest = (health, s) => { const F = hero.fight; F.health = Math.min(100, F.health + health); F.sore = 0; F.kit.fill(); this.tide = Math.min(Math.max(this.tide, LOW_TIDE - 5), this.tide + s); this.p.sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); }; h.call.level = (to, v) => { this.levelTo = to; this.levelSpeed = v; };
     // Lamps furthest from the way on go out first; the last one never does.
     const order = h.lamps.map((l, i) => ({ i, d: l.pos.distanceTo(h.exit) })).sort((a, b) => b.d - a.d); order.forEach(({ i }, k) => { h.lamps[i]!.power = this.full[i]!; if (k < order.length - 1) this.lamps.push({ power: this.full[i]!, i, at: 0.72 + 0.26 * ((k + 0.5) / Math.max(1, order.length - 1)) }); }); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
     this.people(); const D = this.arriveBy === 'gate' ? { at: h.exit, yaw: Math.atan2(CX - h.exit.x, CZ - h.exit.z) } : this.arriveBy === 'hatch' && h.hatch ? { at: h.hatch.at, yaw: h.hatch.facing } : { at: h.door, yaw: h.facing }; hero.place(D.at.x, D.at.z, D.yaw); this.bout!.reset(); hero.fight.health = health; this.hud.end(); this.water(0); this.lights(9);
@@ -146,9 +149,9 @@ export class Visit {
   private goal() {
     const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; drawWeb(document.getElementById('web') as unknown as SVGElement, this.plan()); const w = this.lift.way;
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
-    else if (this.id === 'heart') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
-    else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'They sleep', `${n} left`);
-    else this.run.goal('The Great Drain', this.opening && s.aside ? 'Two ways on' : `${this.left} room${this.left > 1 ? 's' : ''} below`);
+    else if (this.id === 'heart') this.run.goal(n ? 'Slay the Marrow Keeper' : 'Climb out', n ? 'Strike the heart when it opens' : 'By the light, up the throat');
+    else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Clear the room' : 'They sleep', `${n} left`);
+    else this.run.goal('Reach the Old Heart', this.opening && s.aside ? 'Two ways on' : `${this.left} room${this.left > 1 ? 's' : ''} deeper`);
   }
   /** Who lives here on this run. Fixed the first time she comes in. */
   private crew(h: Room, seed: number) { const K = this.keepOf(h.id); K.crew ??= muster(h, seed, this.web.get(h.id)!.col); for (const n = K.crew.filter((q) => q.kind in KINDS).length; this.beasts.length < n;) { const e = this.makeBeast(this.p.shadows); this.beasts.push(e); this.actors.add(e.puppet.mesh); } for (const e of this.beasts) e.puppet.mesh.visible = e.puppet.cast.visible = false; }
@@ -174,7 +177,7 @@ export class Visit {
   tally(how: 'climbed' | 'washed' | 'hauled'): string {
     const all = [...this.pack]; if (how === 'washed') { const r = new Rng(this.seed + this.seen.length); while (all.length > Math.floor(this.pack.length / 2)) all.splice(r.i(0, all.length - 1), 1); } const marks = all.reduce((a, h) => a + worth(h), 0);
     try { const was = JSON.parse(localStorage.getItem('ebbmarket.stock') ?? '[]') as unknown; localStorage.setItem('ebbmarket.stock', JSON.stringify([...(Array.isArray(was) ? was : []), ...all.map((h) => ({ id: h.kind.id, broken: h.broken }))].slice(-200))); } catch { /* private window */ }
-    this.pack.length = 0; this.weigh(); const n = all.length, what = n ? `${n} find${n > 1 ? 's' : ''}, ${marks} marks` : 'nothing'; return how === 'washed' ? `Washed out with ${what}` : this.beaten ? `The Keeper is down. ${n ? `Hauled up ${what}` : ''}`.trim() : `Hauled up ${what}`;
+    this.pack.length = 0; this.weigh(); const n = all.length, what = n ? `${n} find${n > 1 ? 's' : ''}, ${marks} marks` : 'nothing'; return how === 'washed' ? `Washed out with ${what}` : `Brought up ${what}`;
   }
 
   open() { if (this.opening) return; this.opening = this.keep.open = true; const g = this.room!.exit; this.p.sound.shot('gate', g.x, 1.6, g.z, 1); const q = this.room!.hatch; if (q) setTimeout(() => { if (this.inside) this.p.sound.shot('valve', q.at.x, 1, q.at.z, 1); }, 700); this.goal(); }
@@ -184,18 +187,16 @@ export class Visit {
   heard(p: Vector3, force: number) { if (!this.inside || !this.room) return; const v = this.p.hero.pace, wet = HERE.depth(p.x, p.z) > 0.015; this.noise(p, (v < 1.9 ? 1.1 : v < 4.4 ? 4.6 : 8.5) * (wet ? 1.2 : 0.9) * (0.85 + 0.35 * this.p.hero.load) * (force > 1.4 ? 1.3 : 1)); }
 
   private fell(f: Foe) {
-    const n = this.index.get(f); if (n !== undefined) this.keep.dead.add(n); this.goal(); const small = ['tap', 'scent', 'float', 'linen', 'lamp', 'boat'], way = f instanceof Tileback ? f.kind.way : '';
-    const id = way === 'maul' ? 'plate' : way === 'sling' ? (this.rng.chance(0.55) ? this.rng.pick(small) : '') : way === 'chip' ? (this.rng.chance(0.16) ? this.rng.pick(small) : '') : f instanceof Keeper ? 'crown' : f instanceof Chimer && this.rng.chance(0.4) ? 'tongue' : ''; if (!id) return;
-    const h = this.p.hero.pos, dx = h.x - f.pos.x, dz = h.z - f.pos.z, l = Math.hypot(dx, dz) || 1, at = new Vector3(f.pos.x + (dx / l) * (f.radius + 0.5), 0, f.pos.z + (dz / l) * (f.radius + 0.5)), wait = f instanceof Keeper ? 3600 : 1500; this.room!.collider.resolve(at, 0.35); const room = this.room;
-    if (f instanceof Keeper) { at.set(CX, 0, CZ + 1.6); room!.collider.resolve(at, 0.35); }
-    setTimeout(() => { if (this.room !== room || !this.inside) return; at.y = room!.collider.height(at.x, at.z); this.lay({ kind: KIND[id]!, broken: false }, at, this.rng.f(0, 6)); this.p.sound.shot('chips', at.x, 0.1, at.z, 0.7); }, wait);
+    const n = this.index.get(f); if (n !== undefined) this.keep.dead.add(n); this.goal(); const r = this.rng, way = f instanceof Tileback ? f.kind.way : '';
+    const parts = f instanceof Keeper ? ['crown', 'tusk', 'plate', 'fang'] : way === 'maul' ? (f instanceof Tileback && f.kind.fierce ? ['pearl', 'plate', 'fang'] : ['plate', r.chance(0.5) ? 'fang' : 'urchin']) : way === 'chip' ? [r.chance(0.75) ? 'claw' : 'urchin'] : way === 'sling' ? [r.chance(0.6) ? 'valve' : 'claw'] : ['tongue', 'skin'].slice(0, r.chance(0.5) ? 2 : 1);
+    const at = f instanceof Keeper ? new Vector3(CX, 0, CZ + 0.6) : f.pos.clone(); this.remains.push({ foe: f, name: f.name, at, parts, ready: this.tide + (f instanceof Keeper ? 4.2 : way === 'chip' ? 1.5 : 2.3), reach: f instanceof Keeper ? 3.4 : f.radius + 0.95 });
   }
   /** A blow she takes goes through the pack as well. */
   private knock(heavy: boolean) { const frail = this.pack.filter((h) => !h.broken && this.rng.chance(h.kind.frail * (heavy ? 0.5 : 0.24))); const h = frail[0]; if (!h) return; h.broken = true; this.weigh(); const p = this.p.hero.pos; this.p.sound.shot('smash', p.x, 1.1, p.z, 1); setTimeout(() => this.say?.ui.announce(`${h.kind.name} broke`), 350); }
   private weigh() { this.p.hero.cargo = Math.min(1, this.kilos / MOST); this.run.pack(this.pack, this.kilos, MOST); }
   take(f: Find) {
     const { hero, sound } = this.p; if (this.kilos + f.held.kind.kg > MOST) { this.say?.ui.announce(`Too heavy: ${f.held.kind.kg} kg`); sound.shot('effort', f.at.x, 1.2, f.at.z, 0.8); return false; }
-    this.finds.splice(this.finds.indexOf(f), 1); this.p.places.drop(f.mesh, f.casts); f.remove(); this.pack.push(f.held); this.weigh(); sound.shot('take', f.at.x, f.at.y, f.at.z, 1); hero.motion.lookToward(f.at, hero.pos); this.say?.ui.announce(`${f.held.broken ? 'Broken ' + f.held.kind.name.toLowerCase() : f.held.kind.name}, ${f.held.kind.kg} kg`); this.p.pack(); return true;
+    this.finds.splice(this.finds.indexOf(f), 1); this.p.places.drop(f.mesh, f.casts); f.remove(); this.pack.push(f.held); this.weigh(); sound.shot('take', f.at.x, f.at.y, f.at.z, 1); hero.motion.lookToward(f.at, hero.pos); this.run.got(f.held.kind.name, `${f.held.broken ? 'broken, ' : ''}${f.held.kind.kg} kg`, f.held.broken); this.p.pack(); return true;
   }
   /** Out of the pack again, at her feet. */
   put(i: number) { const h = this.pack[i], { hero, sound } = this.p; if (!h || !this.inside || hero.fight.state === 'down') return; this.pack.splice(i, 1); const at = new Vector3(hero.pos.x + Math.sin(hero.yaw) * 0.55, 0, hero.pos.z + Math.cos(hero.yaw) * 0.55); this.room!.collider.resolve(at, 0.22); at.y = hero.world.height(at.x, at.z); this.lay(h, at, hero.yaw); this.weigh(); sound.shot('drop', at.x, at.y, at.z, Math.min(1.2, 0.5 + h.kind.kg / 8)); this.noise(at, 5 + h.kind.kg * 0.4); this.p.pack(); }
@@ -226,10 +227,26 @@ export class Visit {
     const h = this.room!, late = this.tide / LOW_TIDE; this.lamps.forEach((l, n) => { const s = h.lamps[l.i]!, off = late >= l.at; if (off && s.power === l.power && dt < 5) this.p.sound.shot('snuff', s.pos.x, s.pos.y, s.pos.z, 1); if (off) { s.power = Math.max(0, s.power - l.power * dt * 1.6); if (s.power < l.power * 0.45 && s.power > 0 && this.rng.chance(dt * 8)) s.power = l.power * 0.6; } if (n < 8) U.uOut.value[n]!.set(s.pos.x, s.pos.y, s.pos.z, 1 - s.power / l.power); });
   }
 
+  /** Takes the next part off a body: the knife goes in, and it is hers or it lies at her feet. */
+  private carve(q: Remains) {
+    const { hero, sound } = this.p, room = this.room!; hero.fight.work('carve', () => {
+      if (this.room !== room || !q.parts.length) return; const k = KIND[q.parts.shift()!]!, held: Held = { kind: k, broken: false }; this.p.puffs.burst(q.at, 0.25); if (!q.parts.length) this.remains.splice(this.remains.indexOf(q), 1);
+      if (this.kilos + k.kg > MOST) { const at = new Vector3(hero.pos.x + Math.sin(hero.yaw + 1.4) * 0.5, 0, hero.pos.z + Math.cos(hero.yaw + 1.4) * 0.5); room.collider.resolve(at, 0.25); at.y = room.collider.height(at.x, at.z); this.lay(held, at, hero.yaw); this.run.got(k.name, 'too heavy, left on the ground', true); sound.shot('drop', at.x, at.y, at.z, 0.7); } else { this.pack.push(held); this.weigh(); this.run.got(k.name, `${k.kg} kg`); sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); } this.p.pack();
+    }, q.at);
+  }
+  /** Whatever is to hand on her belt. */
+  belt() {
+    const { hero, sound } = this.p, F = hero.fight, K = F.kit, id = K.item, tell = (t: string) => { this.say?.ui.announce(t); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.8); }; if (!this.ready || hero.dodging || F.state === 'down') return; if (K.count(id) <= 0) { tell(`No ${ITEMS[id].name.toLowerCase()} left`); return; }
+    if (id === 'tonic') { if (F.health >= 99.5) { tell('She is not hurt'); return; } F.work('drink', () => { K.belt.tonic--; K.mend = 50; this.hud.number(new Vector3(hero.pos.x, hero.pos.y + 1.75, hero.pos.z), Math.min(50, 100 - F.health), 'heal'); }); }
+    else if (id === 'stone') { if (K.edge[F.weapon] > 0.985) { tell('The edge is keen'); return; } F.work('whet', () => { K.edge[F.weapon] = 1; sound.shot('keen', hero.pos.x, 1.2, hero.pos.z, 1); }); }
+    else F.work('throw', () => { K.belt.flash--; const at = new Vector3(hero.pos.x + Math.sin(hero.yaw) * 2, 1.5, hero.pos.z + Math.cos(hero.yaw) * 2); setTimeout(() => { if (this.inside) this.bout!.flash(at); }, 220); }, this.bout!.foe?.pos);
+  }
+
   /** What she can do from where she stands. */
   offer(): Offer | null { if (!this.ready) return null;
     const p = this.p.hero.pos, h = this.room, b = this.bout!; if (!h || b.state === 'lost' || this.p.hero.fight.state === 'down') return null; const near = (q: Vector3, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
     let best: Find | null = null, d = 1.35; for (const f of this.finds) { const q = Math.hypot(p.x - f.at.x, p.z - f.at.z); if (q < d) { d = q; best = f; } }
+    if (b.state !== 'fight') for (const q of this.remains) if (this.tide > q.ready && near(q.at, q.reach)) return { text: `Carve the ${q.name.replace(/^The /, '')}`, code: 'carve', body: q };
     // What lies there goes before what can be turned or read, unless she cannot lift it or is standing right at the other.
     for (const f of h.fixtures) if (near(f.at, f.reach)) { const text = f.offer(); if (text && (!best || this.kilos + best.held.kind.kg > MOST || Math.hypot(p.x - f.at.x, p.z - f.at.z) < d - 0.5)) return { text, code: 'use', fix: f }; }
     if (best) return { text: `Take ${best.held.broken ? 'broken ' : ''}${best.held.kind.name.toLowerCase()}, ${best.held.kind.kg} kg`, code: 'take', find: best };
@@ -256,5 +273,5 @@ export class Visit {
   /** She is being hauled up and answers to nobody. */
   get rising() { return this.safe && this.lift.way === 'up'; }
   /** Takes it, turns it, raises it. The rest is for whoever moves her between places. */
-  use(o: Offer) { const at = this.room!.exit; if (o.code === 'take') this.take(o.find!); else if (o.code === 'use') o.fix!.use(); else if (o.code === 'gate') { this.open(); this.noise(at, 15); } }
+  use(o: Offer) { const at = this.room!.exit; if (o.code === 'take') this.take(o.find!); else if (o.code === 'carve') this.carve(o.body!); else if (o.code === 'use') o.fix!.use(); else if (o.code === 'gate') { this.open(); this.noise(at, 15); } }
 }

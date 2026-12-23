@@ -1,5 +1,5 @@
-// The Chimer: a blind eel that has grown into a drowned bell and hunts by what the bell hears.
-// Sculpted lying straight along z: bell mouth at +z, tail at -z. Metres.
+// The Hornmaw: a blind eel that grew up inside a great whelk, and hunts by what the horn of it hears.
+// Sculpted lying straight along z: mouth of the horn at +z, tail at -z. Metres.
 #pragma once
 #include "sdf.h"
 enum { S0, S1, S2, S3, S4, S5, S6, S7, S8, S9, S10, S11, S12, S13, HEAD, PETU, PETR, PETD, PETL, TONG, KNOB, FINL, FINR, NB };
@@ -65,11 +65,13 @@ static float chimer(V p, bool fine, Out *o) {
   float scal = 1 + .030f * std::cos(4 * a - PIE) * ss(.20f, .40f, p.z), zz = p.z / scal, u, side; float bl = bellAt(rho, zz, u, side);
   if (p.z > -.06f) {
     float th = .0068f + .0065f * ss(.86f, .97f, u) + .002f * ss(.2f, .0f, u), d = bl - th;
-    if (fine) { bool outer = side > 0;
-      float e = 0; if (outer) { for (float k : {.30f, .335f, .62f, .655f, .80f}) e += .0030f * gauss(u - k, .008f); float wa = (u - .475f) - .035f * std::sin(a * 10); e += .0026f * gauss(wa, .010f); float wb = (u - .475f) + .035f * std::sin(a * 10); e += .0026f * gauss(wb, .010f); for (int i = 0; i < 1; i++) { float k = std::remainder(a - .3f, 2 * PIE / 10) * PR[5]; e += .0030f * ss(.0085f, .006f, std::sqrt(k * k + (u - .475f) * (u - .475f) * .22f)); }
-        float pit = fbm(p * 60, 3); e -= .0030f * ss(.15f, .55f, pit); e -= .0070f * gauss(rho * std::sin(a - 2.2f - .9f * (u - .6f) - .06f * vn(p * 30)), .0028f) * ss(.52f, .66f, u) * (std::cos(a - 2.2f) > 0 ? 1 : 0); }
+    bool outer = side > 0; float wind = 3.1f * std::pow(cl(u), .8f) - a / (2 * PIE), kn = wind - std::floor(wind) - .5f; // the whorls run round and forward
+    if (outer) d -= (.022f * gauss(kn, .22f) + .002f) * ss(.05f, .18f, u) * ss(.99f, .84f, u);
+    if (fine) { float e = 0; if (outer) { float rb = std::cos(a * 26 + 6 * kn); e += .0016f * rb * ss(.10f, .3f, u); e += .0007f * std::sin(u * 150 + 4 * vn(p * 14)); e -= .0040f * ss(.25f, .6f, fbm(p * 40, 3)); } else e += .0028f * std::pow(std::fabs(std::cos(a * 14)), 3.f) * ss(.55f, .9f, u);
       e += .0008f * vn(p * 120); d -= e; }
     put(d, M_BRONZE, u, side > 0 ? 1 : 0);
+    // Horns along the shoulder of each whorl, longest near the mouth, some broken.
+    for (int i = 0; i < 17; i++) { float W = .75f + i * .145f, uu = .22f + .60f * i / 16.f, A0 = (3.1f * std::pow(uu, .8f) - W) * 2 * PIE + .5f * 0; { float w0 = std::floor(3.1f * std::pow(uu, .8f)) ; (void)w0; A0 = i * 1.38f; float need = std::remainder(3.1f * std::pow(uu, .8f) - A0 / (2 * PIE) - .5f, 1.f); uu = std::pow(std::max(.02f, std::pow(uu, .8f) - need / 3.1f), 1.25f); } if (uu < .12f || uu > .90f) continue; float L0 = 0, tot = 0; for (int k = 1; k < NP; k++) tot += std::hypot(PR[k] - PR[k - 1], PZ[k] - PZ[k - 1]); float t = uu * tot, R0 = 0, Z0 = 0; for (int k = 1; k < NP; k++) { float l = std::hypot(PR[k] - PR[k - 1], PZ[k] - PZ[k - 1]); if (t <= L0 + l) { float f = (t - L0) / l; R0 = mix(PR[k - 1], PR[k], f); Z0 = mix(PZ[k - 1], PZ[k], f); break; } L0 += l; } if (Z0 <= 0) continue; float l = (.022f + .042f * ss(.15f, .8f, uu)) * (h1(i, 4, 9) > .8f ? .4f : 1); V o(std::cos(A0) * R0, std::sin(A0) * R0, Z0), n(std::cos(A0), std::sin(A0), -.32f); put(cap(p, o, o + n * l, .0150f, .0022f) * .8f - (fine ? .0010f * vn(p * 130) : 0), M_BRONZE, .30f + l * 9, 1); }
     // Twelve hearing pits just above the lip, each with a skin stretched over it.
     { float k = std::remainder(a + .26f, 2 * PIE / 12), z0 = .322f, R0 = .1745f; float c = k * R0, h = (p.z - z0) * 1.12f, q = std::sqrt(c * c + h * h); float dome = std::max(std::fabs(q - .0135f) - .0035f, std::fabs(bl) - .0125f); put(dome * .8f, M_BRONZE, .8f, 1); float lens = std::max(q - .0125f, std::fabs(bl - .0105f) - .0040f); if (side > 0) put(lens * .8f, M_PIT, 0, 0); }
     // Living hide that has crept up over the crown in five fingers and will not let go.
@@ -80,10 +82,9 @@ static float chimer(V p, bool fine, Out *o) {
     // The tongue and its clapper.
     { V t0(0, -.010f, .01f), t1(0, -.016f, .20f), t2(0, -.012f, .335f); float d = smin(cap(p, t0, t1, .030f, .019f), cap(p, t1, t2, .019f, .013f), .02f); if (fine) d -= .0026f * std::sin(p.z * 150) + .001f * vn(p * 100); put(d, M_THROAT, p.z, 1); V k = p - V(0, -.012f, .362f); float kn = smin(sph(k, V(0), .036f), sph(k, V(0, 0, .034f), .017f), .014f); if (fine) kn -= .0014f * vn(p * 70) + .0022f * gauss(k.z + .004f, .004f); put(kn, M_BRONZE, .5f, 2); }
   }
-  // What it carries: a lamp ring it swam into, a length of rope, a tag, shells.
-  { V q = V(p.x, p.z + .345f - .10f * p.y, p.y); float R0 = .134f; float d = torus(q, R0, .0085f); if (fine) d -= .0012f * vn(p * 60) + .0010f * std::cos(a * 40); put(d, M_BRONZE, .4f, 3); float lugs = 9; { V l(p.x - .03f, p.y - .146f, p.z + .33f); lugs = torus(V(l.x, l.z, l.y - .012f), .015f, .0035f); } put(lugs, M_BRONZE, .4f, 3); }
+  // What it carries: a length of somebody's rope, a tooth, shells.
   for (int k = 0; k < 2; k++) { float z0 = -.86f - .045f * k, R0 = bodyR(z0) + .004f; V q(p.x / flat(z0), p.z - z0 - .16f * p.y, p.y); float tw = std::atan2(p.y, p.x) * 22 + k * 2, d = torus(q, R0, .0082f) - (fine ? .0020f * std::sin(tw + 260 * q.y) : 0); put(d * .85f, M_ROPE, std::sin(tw + 260 * q.y), 0); }
-  { V q = p - V(.134f, .020f, -.93f); float d = std::max(len(V(0, q.y, q.z)) - .026f, std::fabs(q.x) - .0032f); d = std::max(d, -(len(V(0, q.y - .017f, q.z)) - .004f)); if (fine) d += .0012f * ss(.002f, .0f, std::fabs(len(V(0, q.y, q.z)) - .020f)); put(d, M_BRONZE, .6f, 3); }
+put(cap(p, V(.136f, .014f, -.90f), V(.146f, -.052f, -.885f), .0125f, .0012f), M_BONE, .8f, 0);
   for (const Barn &b : BARN) { V q = p - b.c; float l = len(q); if (l > b.r * 3) continue; V n = norm(V(b.c.x, b.c.y, b.c.z > 0 ? -.02f : 0)); float h = dot(q, n), rr = std::sqrt(std::max(0.f, l * l - h * h)); float cone = std::max((rr - (b.r - h * .45f)) * .85f, std::fabs(h) - b.r * .8f); cone = std::max(cone, -std::max(rr - b.r * .38f, b.r * .35f - h)); if (fine) cone += .0010f * std::cos(std::atan2(dot(q, cross(n, V(0, 0, 1))), q.z) * 9); put(cone, M_SHELL, cl(h / b.r), 0); }
 
   if (o) {
@@ -102,12 +103,12 @@ static Skin paint(V p, V n, const Out &o, float cav, float ao) {
   float g1_ = fbm(p * 7, 4), g2 = fbm(p * 26 + V(3), 3), g3 = vn(p * 90); float a = std::atan2(p.y, p.x); Skin k{V(.2f), .5f, 0};
   switch (o.m) {
     case M_SKIN: { // back like wet slate and bottle glass, belly like tallow, a broken pattern between
-      V top = mix(rgb(0x3d4233), rgb(0x1c211d), cl(.5f + 1.3f * g1_)), low = mix(rgb(0xb8ab87), rgb(0x9d9a7c), cl(.5f + g2)); float b = o.a; V c = mix(top, low, ss(.15f, .85f, b + .28f * g1_));
-      Cell s = vor(V(p.x, p.y, p.z * .62f) * 15); float spot = ss(.44f, .30f, s.a + .10f * g2) * (1 - ss(.35f, .8f, b)); c = mix(c, rgb(0x5d5a3c), spot * .55f); c = mix(c, rgb(0x8d7844), ss(.20f, .10f, s.a) * spot * .45f); c = mix(c, rgb(0x141a18), ss(.3f, .95f, o.b) * .5f);
+      V top = mix(rgb(0x3a5048), rgb(0x16252a), cl(.5f + 1.3f * g1_)), low = mix(rgb(0xb8ab87), rgb(0x9d9a7c), cl(.5f + g2)); float b = o.a; V c = mix(top, low, ss(.15f, .85f, b + .28f * g1_));
+      Cell s = vor(V(p.x, p.y, p.z * .62f) * 15); float spot = ss(.44f, .30f, s.a + .10f * g2) * (1 - ss(.35f, .8f, b)); c = mix(c, rgb(0x8a7a3e), spot * .60f); c = mix(c, rgb(0x1a2422), ss(.24f, .12f, s.a) * spot * .7f); c = mix(c, rgb(0x141a18), ss(.3f, .95f, o.b) * .5f);
       c = mix(c, rgb(0x7c4a48), ss(-.05f, -.5f, cav) * .42f); c = c * (1 + .22f * cav + .16f * g3); c = mix(c, rgb(0x8a5a52), gauss(p.z + .12f, .09f) * ss(.05f, .07f, std::fabs(p.x)) * .38f); float line = gauss(p.y - bodyR(p.z) * .10f, .010f); c = mix(c, rgb(0xb7b893), line * .30f * (p.z < -.1f));
       k.c = c * 1.05f; k.r = .30f + .14f * g2 + .10f * std::max(0.f, -cav); break; }
-    case M_BRONZE: { V br = mix(rgb(0x7a5a2e), rgb(0x3f2d1a), cl(.5f + g1_ + .4f * g2)), ver = mix(rgb(0x3f6f60), rgb(0x7da088), cl(.45f + .8f * g2)); float in = o.b < .5f ? 1.f : 0.f, run = ss(.0f, .5f, fbm(V(a * 6, p.z * 3, 2), 3)); float v = cl(ss(-.10f, .38f, fbm(p * 5 + V(9), 3) + .30f * run - .55f * cav - .05f) * (1 - .5f * in)); v = cl(v - ss(.12f, .5f, cav) * .9f);
-      if (o.b == 2) { v *= .35f; br = rgb(0xa88445); } k.c = mix(br * (1 + .4f * cav), ver * (.85f + .25f * g3), v * .82f); if (in > 0 && o.b != 2) k.c = mix(k.c, rgb(0x3a4a40), .45f); k.c = k.c * (1 + .1f * g3); k.m = 1 - v * .92f; k.r = mix(.30f + .10f * g2, .78f, v); break; }
+    case M_BRONZE: { if (o.b == 2) { k.c = mix(rgb(0xd8cfc4), rgb(0xb8a4a8), cl(.5f + g1_ + n.y * .3f)); k.r = .14f; break; } float in = o.b < .5f ? 1.f : 0.f, band = .5f + .5f * std::sin((3.1f * std::pow(cl(o.a), .8f) - a / (2 * PIE)) * 25.f + 2 * g1_), weed = ss(.02f, .42f, fbm(p * 5 + V(9), 3) + .3f * g2 - .3f * cav) * (1 - in);
+      V c = mix(rgb(0xc8ab80), rgb(0x8d4f38), cl(.15f + .75f * band + .5f * g1_) * .85f); c = mix(c, rgb(0xe6d6ba), ss(.05f, .6f, cav) * .6f); c = mix(c, rgb(0x34463a), weed * .75f); if (in > 0) c = mix(rgb(0xc77b6c), rgb(0x8a3c40), ss(.95f, .45f, o.a) + .3f * g2); k.c = c * (1 + .12f * g3 + .2f * std::min(0.f, cav)); k.r = in > 0 ? .20f : mix(.42f, .75f, weed); break; }
     case M_FIN: { float t = o.b; V c = mix(rgb(0x20332c), mix(rgb(0x7d5a44), rgb(0xb06a4c), cl(.5f + g1_)), ss(.15f, .95f, t)); c = mix(c, rgb(0x141d19), o.a * .55f); k.c = c * (1 + .18f * g2); k.r = .32f; break; }
     case M_PIT: k.c = rgb(0x8fd6cf); k.r = .16f; break;
     case M_THROAT: { V c = mix(rgb(0x8f4a48), rgb(0x5a2428), ss(.20f, .02f, p.z)); if (o.b == 1) c = mix(rgb(0xa0605a), rgb(0x6d3438), cl(.5f + g1_)); c = mix(c, rgb(0xc79084), ss(.1f, .6f, cav) * .5f); k.c = c * (1 + .25f * cav); k.r = .24f; break; }

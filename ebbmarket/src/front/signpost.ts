@@ -1,9 +1,9 @@
 /** The signpost at Oda's door is the main menu. This is where it stands, what is on it, and where the lens stands to read it. */
-export type Way = 'play' | 'baths' | 'map' | 'oda' | 'settings';
+export type Way = 'play' | 'marrow' | 'map' | 'oda' | 'settings';
 export interface Board { id: Way; name: string; tell: string; /** Middle of the board above the ground, and sideways from the post. */ y: number; x: number; /** Length to the shoulder of the arrow, height, and which way it points. */ w: number; h: number; to: 1 | -1; tilt: number; turn: number; fg: string; bg: string }
 export const BOARDS: Board[] = [
   { id: 'play', name: 'PLAY', tell: 'Into the street', y: 3.64, x: 0.02, w: 1.36, h: 0.33, to: 1, tilt: 0.022, turn: 0.05, fg: '#f0e0bb', bg: '#93331f' },
-  { id: 'baths', name: 'OLD BATHS', tell: 'Down to the drowned hall, pole in hand', y: 3.28, x: 0.05, w: 1.42, h: 0.30, to: -1, tilt: 0.018, turn: 0.04, fg: '#e6dfc4', bg: '#1f5550' },
+  { id: 'marrow', name: 'OLD MARROW', tell: 'Down into the great beast, pole in hand', y: 3.28, x: 0.05, w: 1.42, h: 0.30, to: -1, tilt: 0.018, turn: 0.04, fg: '#e6dfc4', bg: '#1f5550' },
   { id: 'map', name: 'MAP', tell: 'Go straight to a place you know', y: 2.945, x: -0.06, w: 1.12, h: 0.30, to: 1, tilt: -0.026, turn: -0.03, fg: '#33231a', bg: '#c9a562' },
   { id: 'oda', name: 'ODA VENN', tell: 'A closer look at her', y: 2.61, x: 0.02, w: 1.32, h: 0.30, to: -1, tilt: -0.012, turn: 0.05, fg: '#e8c47c', bg: '#3c4a2c' },
   { id: 'settings', name: 'SETTINGS', tell: 'Sound, picture and controls', y: 2.28, x: 0.0, w: 1.28, h: 0.28, to: 1, tilt: 0.030, turn: -0.04, fg: '#dfd3ba', bg: '#352c2a' },

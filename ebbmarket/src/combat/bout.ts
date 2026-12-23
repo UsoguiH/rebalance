@@ -9,6 +9,7 @@ import { U } from '../render/materials';
 import type { Post } from '../render/post';
 import type { FightHud } from '../ui/fight';
 import { LENGTH, type Move } from './moves';
+import { edgeOf } from './kit';
 import { HEALTH } from './oda';
 import { Tiles, type Tile } from './tiles';
 import { Trail } from './trail';
@@ -19,7 +20,7 @@ const buzz = (ms: number | number[]) => { try { navigator.vibrate?.(ms); } catch
 
 /** One fight: what touches what, and everything that says so at the instant it happens. */
 export class Bout {
-  readonly trail = new Trail(); readonly tiles = new Tiles(); foes: Foe[] = []; /** The one she is facing. */ foe: Foe | null = null; state: 'quiet' | 'fight' | 'won' | 'lost' = 'quiet';
+  readonly trail = new Trail(); readonly tiles = new Tiles(); foes: Foe[] = []; /** The one she is facing. */ foe: Foe | null = null; /** The one she has fixed her eyes on. */ lock: Foe | null = null; state: 'quiet' | 'fight' | 'won' | 'lost' = 'quiet';
   /** Loudness of what she does, for whatever listens. */
   noise: (at: Vector3, loud: number) => void = () => {};
   onWon: () => void = () => {}; onLost: () => void = () => {};
@@ -27,7 +28,7 @@ export class Bout {
   stop = 0; private slow = 0; private slowTo = 1; private jolt = new Vector3(); private T = 0; /** Clips of a supplied model that go with what she does. */ private clip(n: string, s?: number) { this.p.hero.supplied?.play(n, s); } private since = 0;
   readonly tally = { hits: 0, slab: 0, dodged: 0, taken: 0, stops: [] as number[] };
   private a = new Vector3(); private b = new Vector3(); private a0 = new Vector3(); private b0 = new Vector3(); private live = false;
-  constructor(private p: Parts) { p.hero.fight.onSwing = (m) => { const h = p.hero.pos; this.clip(m.heavy ? 'attack_heavy' : p.hero.fight.swings % 2 ? 'attack_light_1' : 'attack_light_2', m.free); this.noise(h, m.heavy ? 6.5 : 4.5); p.sound.shot(m.sound, h.x, h.y + 1.2, h.z, m.heavy ? 1.1 : 0.85, { gap: 0.06 }); if (m.heavy || p.hero.fight.swings % 3 === 0) p.sound.shot('effort', h.x, h.y + 1.5, h.z, m.heavy ? 1.3 : 0.8); }; p.hero.fight.onDown = () => { this.state = 'lost'; this.since = 0; this.slow = 0.8; this.slowTo = 0.4; p.sound.shot('toll', p.hero.pos.x, 1, p.hero.pos.z, 1); this.onLost(); }; }
+  constructor(private p: Parts) { p.hero.fight.onSound = (k, f) => { const h = p.hero.pos; p.sound.shot(k, h.x, h.y + 1.1, h.z, f); if (k === 'whet') this.noise(h, 5); }; p.hero.fight.onSwing = (m) => { const h = p.hero.pos; this.clip(m.heavy ? 'attack_heavy' : p.hero.fight.swings % 2 ? 'attack_light_1' : 'attack_light_2', m.free); this.noise(h, m.heavy ? 6.5 : 4.5); p.sound.shot(m.sound, h.x, h.y + 1.2, h.z, m.heavy ? 1.1 : 0.85, { gap: 0.06 }); if (m.heavy || p.hero.fight.swings % 3 === 0) p.sound.shot('effort', h.x, h.y + 1.5, h.z, m.heavy ? 1.3 : 0.8); }; p.hero.fight.onDown = () => { this.state = 'lost'; this.since = 0; this.slow = 0.8; this.slowTo = 0.4; p.sound.shot('toll', p.hero.pos.x, 1, p.hero.pos.z, 1); this.onLost(); }; }
   /** What the creature may do to the world. */
   readonly events = (who: () => Foe): FoeEvents => ({
     sound: (k, q, f, rate) => this.p.sound.shot(k, q.x, q.y, q.z, f, rate ? { rate } : {}), burst: (q, k) => { this.p.puffs.burst(q, k); this.p.post.ripple(q.x, q.z, U.uTime.value, clamp(k)); if (k > 0.8) this.p.sound.shot('splash', q.x, q.y, q.z, 1.4); },
@@ -70,6 +71,17 @@ export class Bout {
     }
     const w = hero.world as { solid?: (x: number, y: number, z: number) => boolean }; if (t.at.y < 0.02 || w.solid?.(t.at.x, t.at.y, t.at.z)) this.smash(t);
   }
+  /** Fixes her eyes on the nearest, then on the next one, and after the last lets go. */
+  target() {
+    const h = this.p.hero.pos, near = this.foes.filter((f) => f.alive && f.up && f.pos.distanceTo(h) < 14).sort((a, b) => a.pos.distanceTo(h) - b.pos.distanceTo(h)); this.tried = this.lock ? this.tried : [];
+    if (this.lock) this.tried.push(this.lock); this.lock = near.find((f) => !this.tried.includes(f)) ?? null; const at = this.lock?.pos ?? h; this.p.sound.shot('draw', at.x, 1.2, at.z, 0.5, { rate: this.lock ? 1.7 : 1.2 }); return this.lock;
+  }
+  private tried: Foe[] = [];
+  /** A pearl goes off in front of them: whoever is near reels, and nobody starts anything for a while. */
+  flash(at: Vector3) {
+    this.p.hud.flash(); this.p.sound.shot('flash', at.x, at.y, at.z, 1.2); this.noise(at, 7); this.p.follow.shake(0.3); buzz(40); this.last = this.lastFar = this.clock + 1.6;
+    for (const f of this.foes) { if (!f.alive || !f.up || f.pos.distanceTo(at) > 7.5) continue; const c = f.targets()[0]?.[0] ?? f.pos; f.strike({ damage: 2, poise: 12, heavy: true, side: 0, down: false, from: this.p.hero.pos.clone(), point: c.clone() }); }
+  }
   /** Tiles she has sent back. */
   returned = 0;
   onFell: (f: Foe) => void = () => {};
@@ -77,7 +89,7 @@ export class Bout {
   scald(damage: number, from: Vector3) { this.caught(damage, false, from); }
   /** Steam is nobody's friend: whoever stands in it is thrown out of it. */
   steam(f: Foe, from: Vector3) { const at = f.targets()[0]?.[0]; if (!at) return; const p = at.clone(), x = p.x - from.x, z = p.z - from.z, l = Math.hypot(x, z) || 1; f.strike({ damage: 14, poise: 6, heavy: true, side: 1, down: false, from: from.clone(), point: p }); this.p.puffs.hit(p, x / l, z / l, 1, true, false); this.p.sound.shot('hurl', p.x, p.y, p.z, 0.8, { gap: 0.2 }); }
-  reset() { this.state = 'quiet'; this.stop = this.slow = this.since = 0; this.live = false; this.tiles.clear(); this.asked.clear(); this.last = this.lastFar = this.clock = 0; this.p.hero.fight.reset(); }
+  reset() { this.state = 'quiet'; this.lock = null; this.stop = this.slow = this.since = 0; this.live = false; this.tiles.clear(); this.asked.clear(); this.last = this.lastFar = this.clock = 0; this.p.hero.fight.reset(); }
 
   /** How much time passes for the two of them while `dt` passes for the player. */
   time(dt: number): number {
@@ -87,7 +99,7 @@ export class Bout {
   }
   private freeze(s: number) { this.stop = Math.max(this.stop, s); this.tally.stops.push(s); }
 
-  onHurt: (heavy: boolean) => void = () => {};
+  onHurt: (heavy: boolean) => void = () => {}; /** Her edge has gone down a colour. */ onDull: (to: number) => void = () => {};
   private caught(damage: number, heavy: boolean, from: Vector3) {
     const { hero, sound, puffs, follow, hud } = this.p, F = hero.fight, h = hero.pos; if (F.state === 'down') return;
     if (hero.invulnerable) { this.tally.dodged++; this.slow = 0.32; this.slowTo = 0.32; sound.shot('whooshLow', h.x, h.y + 1.3, h.z, 1.3, { rate: 0.7 }); follow.kick(0, 0, 0, -26); return; }
@@ -111,8 +123,8 @@ export class Bout {
     // A blow that was aimed well and drawn close counts, even if the hook passed a hand's width over.
     const mark = foe.aim(hero.pos) ?? foe.pos; if (!hit && foe === this.foe && F.t >= m.to - 0.02) { const dx = mark.x - hero.pos.x, dz = mark.z - hero.pos.z, d = Math.hypot(dx, dz); if (d < m.gap + 0.55 && Math.abs(wrap(Math.atan2(dx, dz) - hero.yaw)) < 0.8 && foe.up && ball.length) { hit = ball[0]![0].clone().lerp(this.b, 0.35); } }
     if (!hit) return; F.struck = true; const first = !this.met.size; this.met.add(foe);
-    this.noise(hit, 7.5); const dx = mark.x - hero.pos.x, dz = mark.z - hero.pos.z, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l, on = foe.strike({ damage: m.damage * (first ? 1 : 0.75), poise: m.poise, heavy: m.heavy, side: m.side, down: m.down, from: hero.pos.clone(), point: hit }); if (on === 'none') return;
-    const hard = on === 'slab', dead = !foe.alive; this.tally[hard ? 'slab' : 'hits']++;
+    this.noise(hit, 7.5); const dx = mark.x - hero.pos.x, dz = mark.z - hero.pos.z, l = Math.hypot(dx, dz) || 1, x = dx / l, z = dz / l, K = F.kit, was = foe.health, on = foe.strike({ damage: m.damage * (first ? 1 : 0.75) * edgeOf(K.edge[F.weapon]).cut, poise: m.poise, heavy: m.heavy, side: m.side, down: m.down, from: hero.pos.clone(), point: hit }); if (on === 'none') return;
+    const hard = on === 'slab', dead = !foe.alive, did = was - foe.health, wore = edgeOf(K.edge[F.weapon]); this.p.hud.number(hit, did, hard ? 'hard' : did > m.damage * wore.cut * 1.18 ? 'weak' : m.heavy ? 'heavy' : 'hit'); K.wear(F.weapon, m.heavy, hard); if (edgeOf(K.edge[F.weapon]) !== wore) this.onDull(edgeOf(K.edge[F.weapon]).from); this.tally[hard ? 'slab' : 'hits']++;
     F.met(m.side, m.down, m.heavy, hard); puffs.hit(hit, x, z, m.side, m.heavy, hard); sound.shot(hard ? 'slab' : m.heavy || dead ? 'fleshDeep' : 'flesh', hit.x, hit.y, hit.z, m.heavy ? 1.25 : 1, { rate: dead ? 0.86 : F.weapon === 'blade' ? 1.18 : 1 }); if (m.heavy && !hard) sound.shot('flesh', hit.x, hit.y, hit.z, 0.7); if (!first && !dead) return;
     // The lens is shoved the way the blow goes.
     const sx = z * m.side, sz = -x * m.side, k = m.heavy ? 1.5 : 0.75; follow.kick((x * 0.6 + sx) * k, m.down ? -1.3 * k : 0.2 * k, (z * 0.6 + sz) * k, m.heavy ? -46 : -18); follow.shake(m.heavy ? 0.52 : 0.26); buzz(m.heavy ? 38 : 16);
@@ -125,8 +137,8 @@ export class Bout {
   update(k: number, dt: number) {
     const { hero, follow, hud } = this.p, F = hero.fight; this.T += dt;
     // The nearest thing that can be hit, but not a new one every instant.
-    let best: Foe | null = null, near0 = 9e9; for (const f of this.foes) { const a = f.alive ? f.aim(hero.pos) : null; if (!a) continue; const d = a.distanceTo(hero.pos) - (f === this.foe ? 0.9 : 0); if (d < near0) { near0 = d; best = f; } } this.foe = best ?? this.foes.find((f) => f.hunting) ?? null;
-    F.aim = best && near0 < 7 ? best.aim(hero.pos) : null; follow.foe = best?.up && best.hunting && near0 < 9 && F.state !== 'down' ? F.aim ?? best.pos : null; { let n = 0, x = 0, z = 0; for (const f of this.foes) if (f !== best && f.alive && f.up && f.hunting && f.pos.distanceTo(hero.pos) < 7) { n++; x += f.pos.x; z += f.pos.z; } follow.others = n ? (follow.others ?? new Vector3()).set(x / n, 0, z / n) : null; } const hunted = this.foes.some((f) => f.hunting); if (this.state === 'fight' && !hunted) this.state = 'quiet'; else if (this.state === 'quiet' && hunted) this.state = 'fight';
+    let best: Foe | null = null, near0 = 9e9; for (const f of this.foes) { const a = f.alive ? f.aim(hero.pos) : null; if (!a) continue; const d = a.distanceTo(hero.pos) - (f === this.foe ? 0.9 : 0); if (d < near0) { near0 = d; best = f; } } if (this.lock && (!this.lock.alive || this.lock.pos.distanceTo(hero.pos) > 16)) { const was = this.lock; this.lock = null; this.tried = []; if (!was.alive && this.foes.some((f) => f.alive && f.up)) this.target(); } if (this.lock) { best = this.lock; near0 = best.pos.distanceTo(hero.pos); } this.foe = best ?? this.foes.find((f) => f.hunting) ?? null; hero.hunted = this.state === 'fight';
+    F.aim = best && near0 < 7 ? best.aim(hero.pos) : null; follow.foe = best?.up && best.hunting && near0 < (this.lock ? 16 : 9) && F.state !== 'down' ? F.aim ?? best.pos : null; { let n = 0, x = 0, z = 0; for (const f of this.foes) if (f !== best && f.alive && f.up && f.hunting && f.pos.distanceTo(hero.pos) < 7) { n++; x += f.pos.x; z += f.pos.z; } follow.others = n ? (follow.others ?? new Vector3()).set(x / n, 0, z / n) : null; } const hunted = this.foes.some((f) => f.hunting); if (this.state === 'fight' && !hunted) this.state = 'quiet'; else if (this.state === 'quiet' && hunted) this.state = 'fight';
     if (k > 0) {
       this.a0.copy(this.a); this.b0.copy(this.b); this.edge(this.a, this.b); const m = F.move, swing = F.state === 'attack' && !!m && F.t > m.from - 0.05 && F.t < m.to + 0.07;
       if (swing && this.live) { const w = hero.motion.weapon; for (let i = 1; i <= 6; i++) { const u = i / 6, h = this.a0.clone().lerp(this.a, u), t = this.b0.clone().lerp(this.b, u), r0 = this.b0.distanceTo(w.at), r1 = this.b.distanceTo(w.at), r = r0 + (r1 - r0) * u; t.sub(w.at).setLength(Math.max(0.1, r)).add(w.at); this.trail.add(h.lerp(t, 0.35), t, m!.heavy ? 1.15 : 0.85); } }
@@ -135,7 +147,7 @@ export class Bout {
     } else if (this.jolt.lengthSq() > 0) { const s = Math.sin(this.T * 190); this.foe?.jolt(this.jolt.x * s, this.jolt.z * s); }
     this.trail.update(k > 0 ? k : dt * 0.15); if (this.state === 'won' || this.state === 'lost') { const was = this.since; this.since += dt; if (this.state === 'won' && was < 1.7 && this.since >= 1.7) this.onWon(); }
     const near = U.uNear.value, cast = this.foe ?? this.foes[0]; for (let i = 3; i < 9; i++) near[i]!.set(0, -99, 0, 0.01); cast?.shades((i, x, y, z, r) => near[3 + i]!.set(x, y, z, r)); let n = 6; for (const f of this.foes) if (f !== cast && n < 9) { const at = near[n++]!; f.shades((i, x, y, z, r) => { if (i === 2) at.set(x, y, z, r); }); }
-    const f = this.foe?.hunting ? this.foe : null; hud.fighting(f?.name ?? null); hud.update(dt, F.health / HEALTH, f ? f.health / f.full : 1, this.state === 'fight', f ? f.crown(this.at) : this.at, follow.camera); hud.rest(this.foes, f, follow.camera);
+    const f = this.foe?.hunting ? this.foe : null; hud.fighting(f?.name ?? null); hud.update(dt, { health: F.health / HEALTH, sore: F.sore / HEALTH, kit: F.kit, weapon: F.weapon, foe: f ? f.health / f.full : 1, fighting: this.state === 'fight', over: f ? f.crown(this.at) : this.at, lock: this.lock ? this.mark.copy(this.lock.targets()[0]?.[0] ?? this.lock.pos) : null }, follow.camera); hud.rest(this.foes, f, follow.camera);
   }
-  private at = new Vector3();
+  private at = new Vector3(); private mark = new Vector3();
 }

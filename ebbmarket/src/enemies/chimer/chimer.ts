@@ -17,7 +17,7 @@ const R = (i: number) => SCALE * (i < 8 ? 0.13 : mix(0.13, 0.03, (i - 8) / 5));
  * along behind its head, joint after joint, and lies on whatever is under it.
  */
 export class Chimer implements Foe {
-  readonly name = 'Chimer'; readonly full = 66; health = 66; readonly radius = 0.30; readonly pos = new Vector3(); way: Way = 'lurk'; t = 0;
+  readonly name = 'Hornmaw'; readonly full = 66; health = 66; readonly radius = 0.30; readonly pos = new Vector3(); way: Way = 'lurk'; t = 0;
   /** Last sound: where, how sure it is of it, and how long since. */
   readonly heard = new Vector3(); sure = 0; private age = 99; private woken = false;
   private p = Array.from({ length: SPINE }, () => new Vector3()); private q = Array.from({ length: SPINE }, () => new Vector3()); private yaw = 0; private pitch = 0; private lift = new Spring(0.2, 2.6, 0.8); private flare = new Spring(0, 5, 0.45); private bend = new Spring(0, 5, 0.35); private tip = new Spring(0, 5, 0.35); private tong = new Spring(0, 6, 0.10); private roll = new Spring(0, 2, 0.6);

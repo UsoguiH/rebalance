@@ -34,6 +34,14 @@ function throat(r: Rng, s: number, hz: (u: number) => number, open: (u: number) 
   }
   return peak(fades(c, 0.006, 0.05), 0.85);
 }
+/** A hunting horn made of a big shell: notes slide into place and the air is heard before them. */
+function horn(r: Rng, notes: [at: number, long: number, hz: number][], s: number): Clip {
+  const c = len(s); for (const v of [1, 1.004, 0.5]) { let ph = r.next(), lp = 0, lq = 0; for (let i = 0; i < c.length; i++) { const t = i / RATE; let hz = 0, g = 0; for (const [a, l, h] of notes) if (t >= a && t < a + l + 0.25) { const q = t - a; hz = h * (1 - 0.10 * Math.exp(-q * 14)) * (1 + 0.006 * Math.sin(q * 33) * ss(0.25, 0.7, q)); g = ss(0, 0.07, q) * ss(l + 0.25, l * 0.7, q); } if (!hz) { lp *= 0.999; continue; } ph += (hz * v) / RATE; const x = ((ph % 1) * 2 - 1) * g * (v < 1 ? 0.6 : 1) + white(r) * 0.05 * g, k = 0.05 + 0.13 * g; lp += (x - lp) * k; lq += (lp - lq) * (k * 1.3); c[i]! += lq; } } return peak(fades(c, 0.01, 0.2), 0.85);
+}
+/** A strip of hide coming away. */
+function rip(r: Rng, s: number): Clip { const c = len(s), f = new Svf(1500, 1.2); let g = 0; for (let i = 0; i < c.length; i++) { const u = i / c.length; if (!(i & 63)) { g = r.next() < 0.55 ? r.f(0.4, 1) : 0.08; f.set(mix(900, 2600, u)); } f.run(white(r) * g); c[i] = f.band * ss(0, 0.1, u) * ss(1, 0.7, u); } return peak(c, 1); }
+/** Stone along steel, away from the hand. */
+function whet(r: Rng, s: number): Clip { const c = len(s), a = new Svf(3200, 3), b = new Svf(5400, 7); for (let i = 0; i < c.length; i++) { const u = i / c.length; if (!(i & 31)) { a.set(mix(2300, 4600, u)); b.set(mix(4700, 6600, u)); } const w = white(r) * (0.55 + 0.45 * Math.sin(i * 0.021)); a.run(w); b.run(w); c[i] = (a.band + b.band * 0.8) * ss(0, 0.12, u) * ss(1, 0.62, u); } return peak(c, 1); }
 const swell = (a: number, b: number) => (u: number) => ss(0, a, u) * ss(1, b, u);
 
 /** What only the bathhouse sounds like. Made on the way down the stair. */
@@ -71,5 +79,11 @@ export async function buildBath(breathe: () => Promise<void>): Promise<{ shots: 
   shots.take = some(3, () => stack(0.5, 0.7, [breath(0.3, 700, 1300), 0.7], [struck(r, 0.2, [[r.f(900, 1500), 0.3, 26]], 0.7, 2000), 0.35, 0.05], [breath(0.2, 1700, 900), 0.5, 0.18])); shots.drop = some(3, () => stack(0.5, 0.8, [thump(0.3, 170, 66, 40, 16), 1], [struck(r, 0.25, [[r.f(500, 900), 0.4, 22], [r.f(1700, 2300), 0.2, 34]], 0.8, 1900), 0.5]));
   { const over = 0.4, c = len(2.4 + over), a = new Svf(3400, 0.6), b = new Svf(900, 0.9); for (let i = 0; i < c.length; i++) { const w = white(r) * (0.86 + 0.14 * Math.sin(i / RATE * 53) * Math.sin(i / RATE * 7)); const h = a.run(w); b.run(w); c[i] = a.band * 0.6 + h * 0.25 + b.band * 0.25; } loops.steam = peak(loop(c, over), 0.6); } await breathe();
   { const over = 0.5, c = len(3.4 + over), a = new Svf(620, 0.8), b = new Svf(2600, 0.7); let g = 0.6, to = 0.6; for (let i = 0; i < c.length; i++) { if (!(i & 1023)) to = r.f(0.45, 1); g += (to - g) * 0.0009; const w = white(r); a.run(w); b.run(w); c[i] = (a.low * 0.7 + a.band * 0.5 + b.band * 0.3) * g; } for (let k = 0; k < 230; k++) { const at = Math.floor(r.next() * (c.length - 1500)), hz = r.f(300, 1400), n = Math.floor(r.f(0.012, 0.05) * RATE); let ph = 0; for (let i = 0; i < n; i++) { ph += hz * (1 + 0.4 * i / n) / RATE; c[at + i]! += Math.sin(ph * TAU) * 0.13 * Math.exp(-4 * i / n) * clamp(i / 30); } } loops.pour = peak(loop(c, over), 0.6); }
+  shots.whet = some(3, () => stack(0.6, 0.62, [whet(r, r.f(0.30, 0.36)), 1], [struck(r, 0.5, [[r.f(2900, 3300), 0.3, 9], [r.f(4700, 5200), 0.2, 13]], 0.1, 5000), 0.35, 0.24])); shots.keen = [stack(1.0, 0.6, [struck(r, 0.95, [[2350, 0.5, 5], [3720, 0.4, 6.5], [5630, 0.25, 9]], 0.1, 5000), 1])];
+  shots.cork = [stack(0.2, 0.6, [thump(0.14, 620, 240, 60, 34), 1], [snap(r, 0.05, 2400, 130), 0.4])]; shots.gulp = some(3, () => stack(0.3, 0.6, [thump(0.2, r.f(230, 260), 120, 22, 20), 1], [squelch(r, 0.16), 0.3, 0.05])); shots.carve = some(4, () => stack(0.5, 0.8, [rip(r, r.f(0.24, 0.32)), 0.8], [squelch(r, 0.3), 0.6, 0.03], [thump(0.2, 190, 80, 30, 18), 0.35])); await breathe();
+  shots.flash = [stack(1.6, 0.92, [snap(r, 0.16, 3600, 26), 1], [thump(0.5, 240, 60, 26, 9), 0.7], [struck(r, 1.5, [[1870, 0.4, 3.2], [2810, 0.35, 3.8], [4230, 0.3, 4.6], [6310, 0.2, 6]], 0.2, 4200), 0.55, 0.02])];
+  const drum = (g: number, at: number): [Clip, number, number] => [stack(0.9, 1, [thump(0.85, 128, 52, 20, 5), 1], [snap(r, 0.08, 700, 60), 0.35]), g, at];
+  shots.hunt = [stack(3.6, 0.8, drum(1, 0), drum(0.6, 0.28), drum(1, 0.56), [horn(r, [[0, 0.5, 146.8], [0.56, 1.5, 220]], 2.6), 0.85, 0.56], drum(0.9, 1.68))]; await breathe();
+  shots.won = [stack(5.0, 0.85, drum(1, 0), [horn(r, [[0, 0.32, 220], [0.38, 0.32, 293.7], [0.76, 0.32, 329.6], [1.14, 2.0, 440]], 3.7), 0.8, 0], [horn(r, [[0, 0.7, 146.8], [0.76, 0.32, 164.8], [1.14, 2.0, 220]], 3.7), 0.6, 0], drum(0.8, 0.38), drum(0.8, 0.76), drum(1.1, 1.14), drum(0.5, 1.5), drum(0.5, 1.68), drum(1.1, 1.86), [struck(r, 2.4, [[880, 0.3, 1.6], [1320, 0.22, 2.1], [2640, 0.12, 3]], 0.05, 3000), 0.35, 1.14])]; await breathe();
   return { shots, loops, hall: room(r, 2.7, 0.30, [0.013, 0.021, 0.031, 0.044, 0.061, 0.083]) };
 }

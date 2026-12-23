@@ -4,7 +4,7 @@ export interface Place { id: string; name: string; short: string; tell: string; 
 export function onChart(s: number, t: number): [number, number] { const b = Math.max(0, s - 12), k = -0.0052 * b, l = Math.hypot(1, k); return [(846 + (-0.0026 * b * b + t / l) * 30) / 1536, (1790 + (-s + (t * k) / l) * 30) / 2280]; }
 const on = (s: number, t: number) => onChart(s, t);
 export const PLACES: Place[] = [
-  { id: 'baths', name: 'The Old Baths', short: 'Old Baths', tell: 'The way down. Something lives under the mosaic.', at: [3.5, 0.5], look: [5.5, 3.4], seal: on(5.45, 7.2), side: -1 },
+  { id: 'marrow', name: 'Old Marrow', short: 'Old Marrow', tell: 'The way down, into the bones of the great beast. Hunters only.', at: [3.5, 0.5], look: [5.5, 3.4], seal: on(5.45, 7.2), side: -1 },
   { id: 'home', name: 'Venn & Daughter', short: 'Home', tell: 'Your shop. What comes up from below is cleaned and sold here.', at: [-1.2, 0.5], look: [1.6, 3.5], seal: on(1.4, 7), side: -1 },
   { id: 'forge', name: 'The Forge', short: 'Forge', tell: 'Under the net loft. Poles straightened, blades given an edge.', at: [27.6, -0.6], look: [26.9, 3.6], seal: on(25.7, 7), side: 1, shut: 'The fires are not lit yet', door: [26.9, 3.3] },
   { id: 'witch', name: 'The Saltwitch', short: 'Saltwitch', tell: 'Above the lantern glass. She makes you stronger, and gives things away for a price.', at: [12.6, 0.3], look: [14.5, 3.5], seal: on(14.45, 7), side: -1, shut: 'Nobody answers. Not yet', door: [14.5, 3.3] },

@@ -9,7 +9,7 @@ import { drawHaze } from './haze';
 /** What the pages in front of the game ask of it. */
 export interface Game {
   /** Lantern to a board; a hand on it. */ choose(i: number): void; press(i: number): void;
-  /** Back to the signpost, wherever she is. */ menu(pick: number): Promise<boolean>; play(): void; baths(): Promise<void>; meet(): void; travel(p: Place): Promise<void>; /** What she knows of the baths while she is in them. */ plan(): Plan | null; walk(id: string): Promise<void>; ring(): void; sheet(on: boolean): void;
+  /** Back to the signpost, wherever she is. */ menu(pick: number): Promise<boolean>; play(): void; descend(): Promise<void>; meet(): void; travel(p: Place): Promise<void>; /** What she knows of Old Marrow while she is in them. */ plan(): Plan | null; walk(id: string): Promise<void>; ring(): void; sheet(on: boolean): void;
   where(): { s: number; t: number; yaw: number; below: boolean }; /** Why she cannot leave right now, if she cannot. */ stuck(): string; hold(on: boolean): void;
 }
 type Page = 'menu' | 'chart' | 'haze' | 'none';
@@ -35,7 +35,7 @@ export class Front {
   }
   /** The places written on what she is holding, and a button for each. */
   private names() {
-    const ports = el('ports'), marks = el('marks'), slab = this.chart.slab; ports.replaceChildren(); marks.replaceChildren(); this.labels = []; document.body.classList.toggle('slab', slab); el('chart').querySelector('h2')!.textContent = slab ? 'The Old Baths' : 'Map';
+    const ports = el('ports'), marks = el('marks'), slab = this.chart.slab; ports.replaceChildren(); marks.replaceChildren(); this.labels = []; document.body.classList.toggle('slab', slab); el('chart').querySelector('h2')!.textContent = slab ? 'Old Marrow' : 'Map';
     for (const p of this.chart.places) { const b = document.createElement('button'), m = document.createElement('span'); b.type = 'button'; b.textContent = p.short || 'Unknown'; b.dataset.place = p.id; b.addEventListener('click', () => this.seal(p)); ports.append(b); m.textContent = p.short; if (p.shut) m.className = 'shut'; marks.append(m); this.labels.push(m); }
     const y = document.createElement('span'); y.id = 'you'; y.textContent = 'You'; marks.append(y); this.labels.push(y); if (slab) { const r = document.createElement('button'); r.type = 'button'; r.id = 'bell'; r.textContent = 'Ring to be hauled out'; r.addEventListener('click', () => { this.back(); this.game!.ring(); }); ports.append(r); }
   }
@@ -65,7 +65,7 @@ export class Front {
     const g = this.game!, id = BOARDS[i]!.id; this.busy = true; g.press(i); await wait(this.calm ? 60 : 260); this.glance.x = this.glance.y = 0;
     if (id === 'settings') { document.body.classList.add('menu-sheet'); g.sheet(true); }
     else if (id === 'map') { this.busy = false; this.showChart('menu'); }
-    else { this.boards.forEach((b) => b.blur()); if (id === 'baths') { await g.baths(); this.at = 'none'; } else { this.at = 'none'; if (id === 'oda') g.meet(); else g.play(); } }
+    else { this.boards.forEach((b) => b.blur()); if (id === 'marrow') { await g.descend(); this.at = 'none'; } else { this.at = 'none'; if (id === 'oda') g.meet(); else g.play(); } }
     this.busy = false;
   }
   async showMenu() { if (!this.game || this.page !== 'none' || this.busy) return; this.busy = true; if (await this.game.menu(0)) { this.picked = 0; this.at = 'menu'; this.words(); } this.busy = false; }

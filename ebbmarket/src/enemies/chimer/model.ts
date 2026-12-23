@@ -20,5 +20,5 @@ let kept: Promise<(shadows: SunShadows) => Eel> | null = null;
 export function loadChimers(anisotropy: number, small: boolean) {
   return (kept ??= Promise.all([import('./shape').then((m) => m.shape()), small ? sheets(colourS, reliefS, gloss, anisotropy) : sheets(colour, relief, gloss, anisotropy)]).then(([packed, t]) => {
     const s = readSculpt(packed); return (shadows: SunShadows) => { const state: Skinning = { uHurt: { value: 0 }, uDead: { value: 0 }, uWarm: { value: 0 } }; return { puppet: new Puppet(s, sculptMaterial(t, CHIMER, state), shadows, s.bones.map((n) => REST[n]!)), state }; };
-  }).catch((e) => { kept = null; console.error(e); throw new Error('The bathhouse did not load. Check the connection, then try the stair again.'); }));
+  }).catch((e) => { kept = null; console.error(e); throw new Error('Old Marrow did not load. Check the connection, then try the jaw again.'); }));
 }

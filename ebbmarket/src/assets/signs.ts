@@ -22,7 +22,7 @@ const DEFS = {
   cooper: { text: 'COOPER', w: 0.42, h: 1.3, fg: '#dcc489', bg: '#40302a', vertical: true },
   ebb: { text: 'EBB 7.10', sub: 'BACK BY THE THIRD BELL', w: 0.5, h: 0.62, fg: '#ddd3bd', bg: '#29322f' },
   stair: { text: 'BASIN STAIR', w: 1.2, h: 0.28, fg: BONE, bg: '#46605c', face: 'thin' },
-  baths: { text: 'OLD BATHS', sub: 'SHUT SINCE THE HIGH TIDE', w: 1.42, h: 0.5, fg: '#dfe0cb', bg: '#28504d', rule: true },
+  baths: { text: 'OLD MARROW', sub: 'HUNTERS GO DOWN AT EBB', w: 1.42, h: 0.5, fg: '#dfe0cb', bg: '#28504d', rule: true },
   gauge: { text: 'HIGH WATER', w: 1.0, h: 0.24, fg: '#8d3a28', bg: null, face: 'thin' },
   sailmaker: { text: 'SAILS CUT & PATCHED', w: 3.1, h: 0.5, fg: '#d9c69c', bg: null },
 } satisfies Record<string, SignDef>;
@@ -66,7 +66,7 @@ function draw(g: CanvasRenderingContext2D, d: SignDef, x: number, y: number, w: 
   if (d.bg) { g.fillStyle = d.bg; g.fillRect(x - 2, y - 2, w + 4, h + 4); }
   else { g.fillStyle = d.fg + '03'; g.fillRect(x, y, w, h); }
   if (d.rule) { g.strokeStyle = d.fg; g.lineWidth = Math.max(2, h * 0.016); g.globalAlpha = 0.85; const m = Math.min(w, h) * 0.07; g.strokeRect(x + m, y + m, w - m * 2, h - m * 2); g.globalAlpha = 1; }
-  const face = d.face === 'thin' ? '700 {}px "Barlow Condensed"' : '800 {}px "Big Shoulders Display"';
+  const face = d.face === 'thin' ? '700 {}px "Grenze"' : '700 {}px "Almendra"';
   const fit = (text: string, maxW: number, maxH: number) => { let s = maxH; g.font = face.replace('{}', String(s)); const m = g.measureText(text).width; if (m > maxW) s *= maxW / m; g.font = face.replace('{}', s.toFixed(1)); return s; };
   // Hand lettering: every glyph sits slightly off its line.
   const line = (text: string, cx: number, cy: number, maxW: number, maxH: number) => {

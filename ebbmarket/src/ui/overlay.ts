@@ -1,4 +1,4 @@
-/** Loading line, control hint and frame readout. Printed straight over the picture, no panels. */
+/** Loading line, control hint, short words across the picture and the frame readout. */
 export class Overlay {
   private hint = document.getElementById('hint')!;
   private stats = document.getElementById('stats')!;
@@ -49,7 +49,7 @@ export class Overlay {
     const el = document.getElementById(id) as HTMLInputElement, out = el.nextElementSibling as HTMLElement, show = () => { out.textContent = `${Math.round(+el.value * 100)}`; el.style.setProperty('--at', `${((+el.value - +el.min) / (+el.max - +el.min)) * 100}%`); change(+el.value); };
     el.value = String(value); el.addEventListener('input', show); show();
   }
-  rename(id: string, text: string) { document.getElementById(id)!.textContent = text; }
+  rename(id: string, text: string) { const e = document.getElementById(id)!; (e.querySelector('span') ?? e).textContent = text; }
   readout(text: string) { this.stats.textContent = this.showStats ? text : ''; }
   hide() { document.body.classList.add('bare'); }
 }

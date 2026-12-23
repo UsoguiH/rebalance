@@ -14,16 +14,16 @@
 /* Until the real lantern is lit, the chosen board just catches a little light. */
 .loading #boards button.lit { background: radial-gradient(closest-side, rgb(255 190 110 / 0.34), transparent); }
 #foot { position: absolute; left: 0; right: 0; bottom: max(26px, env(safe-area-inset-bottom)); display: grid; justify-items: center; gap: 10px; pointer-events: none; text-align: center; padding: 0 24px; }
-#tell { margin: 0; font-weight: 700; font-size: calc(18px * var(--text)); text-shadow: 0 1px 7px rgb(20 12 8 / 0.95), 0 0 18px rgb(20 12 8 / 0.7); }
+#tell { margin: 0; font-family: 'Almendra', serif; font-weight: 700; font-size: calc(21px * var(--text)); text-shadow: 0 1px 7px rgb(20 12 8 / 0.95), 0 0 18px rgb(20 12 8 / 0.7); }
 #course { width: min(240px, 56vw); height: 1.5px; background: rgb(241 232 216 / 0.28); opacity: 0; transition: opacity 0.5s; } .loading #course { opacity: 1; } #way { display: block; height: 100%; background: var(--brass); transform: scaleX(0); transform-origin: left; transition: transform 0.3s; }
 @media (hover: none) { body:not(.loading) #foot { opacity: 0; transition: opacity 0.6s; } }
 
 /* The chart. The world behind it goes soft; names are printed on the paper, the tag is the only sheet. */
 #view { transition: filter 0.4s, transform 0.5s; }
 [data-page='chart'] #view { filter: blur(9px) brightness(0.42) saturate(0.8); transform: scale(1.05); }
-body[data-page]:not([data-page='none']) :is(#hint, #touch, #goal-box, #t-haul, #haul, #t-menu, #t-face, #t-map, #use, #cargo, #shot, #life, #foe) { opacity: 0 !important; pointer-events: none !important; } body[data-page]:not([data-page='none']) #touch * { pointer-events: none !important; }
+body[data-page]:not([data-page='none']) :is(#hint, #touch, #goal-box, #t-haul, #haul, #t-menu, #t-face, #t-map, #use, #cargo, #shot, #life, #foe, #pouch, #lock, #got, #quest, #t-leave) { opacity: 0 !important; pointer-events: none !important; } body[data-page]:not([data-page='none']) #touch * { pointer-events: none !important; }
 #marks { position: absolute; inset: 0; opacity: 0; } #marks.on { opacity: 1; transition: opacity 0.2s; }
-#marks span { position: absolute; left: 0; top: 0; font: 700 calc(13px * var(--text))/1 'Barlow Condensed', sans-serif; color: #2b1a12; white-space: nowrap; letter-spacing: 0.02em; text-shadow: 0 0 3px #e8d3a2, 0 0 3px #e8d3a2, 0 0 6px #e8d3a2, 0 0 9px #e8d3a2; }
+#marks span { position: absolute; left: 0; top: 0; font: 700 calc(13px * var(--text))/1 'Grenze', serif; color: #2b1a12; white-space: nowrap; letter-spacing: 0.02em; text-shadow: 0 0 3px #e8d3a2, 0 0 3px #e8d3a2, 0 0 6px #e8d3a2, 0 0 9px #e8d3a2; }
 #marks .shut { color: #6b5138; } #marks .picked { color: #a5200f; font-size: calc(16px * var(--text)); } #marks #you { color: #a5200f; font-family: 'Chart Hand', cursive; font-size: calc(23px * var(--text)); font-weight: 400; text-transform: none; }
 #ports { position: absolute; left: 0; right: 0; bottom: max(10px, env(safe-area-inset-bottom)); display: flex; justify-content: center; flex-wrap: wrap; gap: 0 4px; padding: 0 10px; text-shadow: 0 1px 8px rgb(5 6 6 / 0.95); pointer-events: none; transition: opacity 0.2s; }
 #ports button { pointer-events: auto; min-height: 44px; padding: 0 9px; font-weight: 700; } #ports button[aria-pressed='true'] { color: var(--brass); }
@@ -32,13 +32,13 @@ body[data-page]:not([data-page='none']) :is(#hint, #touch, #goal-box, #t-haul, #
 .slab #marks span { color: #f6ecd6; text-shadow: 0 1px 2px #1a120b, 0 0 5px #1a120b, 0 0 9px #1a120b; letter-spacing: 0.03em; } .slab #marks .picked { color: #ffd27a; } .slab #marks #you { display: none; }
 .slab #ports [data-place]:not(:focus-visible) { position: absolute; opacity: 0; pointer-events: none; } #bell { white-space: nowrap; color: var(--brass); font-size: calc(19px * var(--text)); }
 #leave { position: absolute; right: max(14px, env(safe-area-inset-right)); top: max(10px, env(safe-area-inset-top)); min-height: 44px; padding: 0 8px; font-weight: 700; pointer-events: auto; }
-#chart h2 { position: absolute; left: max(22px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); margin: 0; font: 800 calc(26px * var(--text))/1 'Big Shoulders Display', sans-serif; text-shadow: 0 1px 8px rgb(5 6 6 / 0.8); }
+#chart h2 { position: absolute; left: max(22px, env(safe-area-inset-left)); top: max(20px, env(safe-area-inset-top)); margin: 0; font: 700 calc(28px * var(--text))/1 'Almendra', serif; text-shadow: 0 1px 8px rgb(5 6 6 / 0.8); }
 /* A luggage label on a string, slid out from under the board. */
 #tag { position: absolute; left: 50%; bottom: max(16px, env(safe-area-inset-bottom)); width: min(350px, calc(100vw - 32px)); padding: 20px 22px 14px 48px; color: #2b1a12; text-shadow: none; letter-spacing: 0; text-transform: none; background: radial-gradient(circle at 24px 50%, #0000 0 6px, #7d5a30 6.6px 9px, #0000 10px), radial-gradient(120% 160% at 20% 0, #f0dfb6, #dcc08a 72%, #c6a469); clip-path: polygon(22px 0, 100% 1%, 99.3% 52%, 100% 99%, 23px 100%, 0 76%, 1px 23%); -webkit-mask: radial-gradient(circle at 24px 50%, #0000 0 5.5px, #000 6.2px); mask: radial-gradient(circle at 24px 50%, #0000 0 5.5px, #000 6.2px); transform: translate(-50%, 130%) rotate(5deg); opacity: 0; transition: transform 0.34s cubic-bezier(0.2, 1.25, 0.4, 1), opacity 0.12s; }
 #tag.on { transform: translate(-50%, 0) rotate(-0.8deg); opacity: 1; pointer-events: auto; }
-#tag h3 { margin: 0 0 4px; font: 800 calc(31px * var(--text))/0.95 'Big Shoulders Display', sans-serif; text-transform: uppercase; }
+#tag h3 { margin: 0 0 4px; font: 700 calc(31px * var(--text))/0.95 'Almendra', serif; }
 #tag p { margin: 0; font: 400 calc(19px * var(--text))/1.16 'Chart Print', serif; } #tag-shut { color: #a5200f; font: 400 calc(24px * var(--text))/1 'Chart Hand', cursive !important; } #tag-shut:not(:empty) { margin-top: 6px; }
-#go { display: block; margin: 8px 0 0 auto; min-height: 46px; padding: 0 2px; font: 800 calc(25px * var(--text))/1 'Big Shoulders Display', sans-serif; text-transform: uppercase; letter-spacing: 0.02em; color: #a5200f; text-shadow: none; border-bottom: 2px solid #a5200f; } #go[hidden] { display: none; } #go:focus-visible { outline-color: #a5200f; }
+#go { display: block; margin: 8px 0 0 auto; min-height: 46px; padding: 0 2px; font: 700 calc(26px * var(--text))/1 'Almendra', serif; color: #a5200f; text-shadow: none; border-bottom: 2px solid #a5200f; } #go[hidden] { display: none; } #go:focus-visible { outline-color: #a5200f; }
 @media (min-aspect-ratio: 75/100) { #tag { left: auto; right: max(4vw, 24px); bottom: 18%; transform: translate(120%, 0) rotate(5deg); } #tag.on { transform: rotate(-1.2deg); } }
 @media (max-height: 520px) and (min-aspect-ratio: 75/100) { #tag { bottom: 58px; } #ports button { min-height: 40px; } }
 .menu-sheet #settings { z-index: 7; } .menu-sheet #menu { opacity: 0; visibility: hidden; } .menu-sheet :is(#t-bath, #more [data-code='KeyR'], #more [data-code='KeyV'], #more [data-code='KeyI']) { display: none; } #t-main { min-height: 44px; color: var(--brass); font-weight: 700; }

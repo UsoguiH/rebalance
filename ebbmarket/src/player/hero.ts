@@ -10,6 +10,7 @@ import { clamp, dodgeCurve, ease, mix, Motion, smooth, wrap, type Dodge, type Dr
 import { makeRig, type Rig } from './skeleton';
 import type { SuppliedHero } from './supplied';
 import { Fighter } from '../combat/oda';
+import { DODGE } from '../combat/kit';
 import { Weapons } from '../combat/weapons';
 
 export const WALK = 1.6, JOG = 3.8, SPRINT = 6.2;
@@ -30,7 +31,7 @@ export class Hero {
   /** How far she is wading, 0 to 1: water at her thighs takes half her pace. */
   wade = 0;
   triangles = 0;
-  supplied: SuppliedHero | null = null;
+  supplied: SuppliedHero | null = null; /** Something is after her. */ hunted = false;
   view: Vector3 | null = null;
   face: Face | null = null;
   /** Where the lens is: close by, she notices it. */
@@ -128,13 +129,16 @@ export class Hero {
     this.load += (this.cargo - this.load) * ease(2.6, dt); this.fillPack();
     this.cool = Math.max(0, this.cool - dt);
     const F = this.fight;
-    if (o.dodge && !this.dodging && this.cool === 0 && F.canDodge()) {
+    if (o.dodge && !this.dodging && this.cool === 0 && F.canDodge() && (!F.armed || F.kit.ready)) {
+      if (F.armed) F.kit.spend(DODGE);
       F.cancel();
       const dir = want > 0.1 ? new Vector3(o.x / want, 0, o.z / want) : new Vector3(-Math.sin(this.yaw), 0, -Math.cos(this.yaw));
       // Weight costs time and distance.
       this.dodging = { t: 0, dur: 0.45 * (1 + 0.35 * smooth(0.3, 1, heavy)), dir, reach: mix(2.5, 1.7, heavy) * (1 - 0.28 * this.wade) };
       this.motion.dodge(this.drive(0));
     }
+    // Below ground a run costs breath while something is after her.
+    const winded = F.armed && F.kit.spent; if (F.armed) F.kit.breathe(dt, this.hunted && o.pace >= SPRINT && !winded && want > 0.3 && this.speed > JOG); if (winded && o.pace > JOG) o = { ...o, pace: JOG };
     const was = this.pos.clone(), led = F.step(dt, o, this);
     if (led) { this.speed *= Math.exp(-14 * dt); this.accel = 0; this.yawRate *= Math.exp(-14 * dt); this.push.multiplyScalar(Math.exp(-10 * dt)); if (F.move && F.t < 0.12) { this.pos.x += Math.sin(this.yaw) * this.speed * dt; this.pos.z += Math.cos(this.yaw) * this.speed * dt; } }
     else if (this.dodging) {
@@ -172,7 +176,7 @@ export class Hero {
     if (hit && !this.dodging) this.speed = Math.min(this.speed, Math.max(0, this.vel.x * Math.sin(this.yaw) + this.vel.z * Math.cos(this.yaw)) + 0.25);
     this.pos.y = this.world.height(this.pos.x, this.pos.z);
     this.motion.update(dt, this.drive(want * o.pace));
-    F.after(dt, this); this.weapons.update(dt, this.motion, F.armed ? F.weapon : null, smooth(0.35, 0.8, F.hold.w), this.load, F.edge);
+    F.after(dt, this); this.weapons.update(dt, this.motion, F.armed ? F.shown : null, smooth(0.35, 0.8, F.hold.w), this.load, F.edge); this.weapons.busy(this.motion, F.chore, F.t);
     this.hangings.update(dt, U.uTime.value, this.motion.capsules, (x, z) => this.world.height(x, z));
     const near = U.uNear.value, L = this.motion.joint('LeftToeBase'), R = this.motion.joint('RightToeBase');
     near[0]!.set(L.x, L.y - 0.03, L.z, 0.17); near[1]!.set(R.x, R.y - 0.03, R.z, 0.17); near[2]!.set(this.pos.x, this.pos.y + 0.25, this.pos.z, 0.62);

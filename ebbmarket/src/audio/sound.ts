@@ -15,9 +15,9 @@ const MAX_VOICES = 26;
 /** Loudness of each kind of noise at arm's length. */
 const LEVEL: Record<string, number> = { cobble: 0.95, flags: 0.88, dirt: 0.80, wet: 0.90, broom: 0.20, tap: 0.34, clink: 0.13, dice: 0.22, splash: 0.26, flap: 0.26, cloth: 0.12, creak: 0.16, call: 0.55, laugh: 0.36, gull: 0.55, bell: 0.46, buoy: 0.26,
   whoosh: 0.50, whooshLow: 0.62, swish: 0.42, flesh: 0.95, fleshDeep: 1.15, slab: 0.90, chips: 0.42, slam: 1.35, snarl: 0.62, roar: 0.95, yelp: 0.62, reel: 0.66, fall: 0.85, grind: 0.55, burst: 1.05, sweepLow: 0.60, thrown: 0.62, hurt: 0.70, effort: 0.30, drip: 0.30, gate: 0.75, toll: 0.42, draw: 0.34,
-  chime: 0.42, hiss: 0.40, tank: 0.80, chain: 0.50, keeper: 1.15, keeperLow: 0.70, pull: 1.10, snuff: 0.34, smash: 0.70, take: 0.40, drop: 0.60, valve: 0.55, brew: 0.40 };
+  chime: 0.42, hiss: 0.40, tank: 0.80, chain: 0.50, keeper: 1.15, keeperLow: 0.70, pull: 1.10, snuff: 0.34, smash: 0.70, take: 0.40, drop: 0.60, valve: 0.55, brew: 0.40, whet: 0.42, keen: 0.40, cork: 0.40, gulp: 0.42, carve: 0.50, flash: 0.75, hunt: 0.62, won: 0.62 };
 /** Metres at which a noise has halved. */
-const REACH: Record<string, number> = { call: 5, laugh: 3, gull: 16, bell: 60, buoy: 40, tap: 3.5, roar: 6, slam: 6, burst: 5, snarl: 4, drip: 3.2, gate: 5, toll: 12, grind: 3.5, reel: 4, yelp: 4, chime: 5, hiss: 3.4, tank: 7, chain: 4.5, keeper: 9, keeperLow: 7, pull: 9, valve: 4 };
+const REACH: Record<string, number> = { call: 5, laugh: 3, gull: 16, bell: 60, buoy: 40, tap: 3.5, roar: 6, slam: 6, burst: 5, snarl: 4, drip: 3.2, gate: 5, toll: 12, grind: 3.5, reel: 4, yelp: 4, chime: 5, hiss: 3.4, tank: 7, chain: 4.5, keeper: 9, keeperLow: 7, pull: 9, valve: 4, hunt: 20, won: 20, flash: 6 };
 
 /** The ears. Works the same on a live device and in an offline render, which is how the check listens to it. */
 export class Mixer {
@@ -72,7 +72,7 @@ export class Mixer {
   shot(kind: string, x: number, y: number, z: number, force: number, o: { rate?: number; pick?: number; gap?: number } = {}) {
     const list = this.bank.shots[kind]; if (!list || !this.buffers.size) return;
     const now = this.ctx.currentTime; if (now - (this.last.get(kind) ?? -9) < (o.gap ?? 0.025)) return;
-    const p = this.place(x, y, z, REACH[kind] ?? 2.2), v = LEVEL[kind]! * force * p.gain; if (v < 0.006 || this.voices >= MAX_VOICES) return;
+    const p = this.place(x, y, z, REACH[kind] ?? 2.2), v = (LEVEL[kind] ?? 0.4) * force * p.gain; if (v < 0.006 || this.voices >= MAX_VOICES) return;
     this.last.set(kind, now);
     const c = this.ctx, s = c.createBufferSource(), g = c.createGain(), f = c.createBiquadFilter(), q = c.createStereoPanner(), i = o.pick === undefined ? this.rng.i(0, list.length - 1) : Math.floor(o.pick * list.length * 0.999);
     s.buffer = this.buffers.get(`${kind}_${i + 1}`)!; s.playbackRate.value = o.rate ?? this.rng.f(0.94, 1.07); g.gain.value = v * this.rng.f(0.82, 1.1); f.type = 'lowpass'; f.frequency.value = p.cut; q.pan.value = p.pan;

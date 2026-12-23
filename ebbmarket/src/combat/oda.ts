@@ -1,6 +1,7 @@
 import { Vector3 } from 'three';
 import { clamp, ease, mix, smooth, Spring, wrap, type Hold } from '../player/motion';
 import type { Hero, Order } from '../player/hero';
+import { CHORES, Kit, type Chore } from './kit';
 import { CH, GUARD, MOVES, type HeldPose, type Move, type WeaponName } from './moves';
 
 export type Press = 'light' | 'heavy';
@@ -14,7 +15,15 @@ export class Fighter {
   /** Only where there is something to fight. */
   armed = false;
   health = HEALTH;
-  state: 'ready' | 'attack' | 'hurt' | 'down' = 'ready';
+  /** What of her lost health comes back if she is left alone. */
+  sore = 0; private calm = 0; readonly kit = new Kit();
+  state: 'ready' | 'attack' | 'hurt' | 'down' | 'chore' = 'ready';
+  chore: Chore | null = null; private done: (() => void) | null = null; onSound: (kind: string, force: number) => void = () => {};
+  /** The weapon that is in her hand now: small work is done with the blade. */
+  get shown(): WeaponName { return this.chore?.tool ?? this.weapon; }
+  /** Hands to something other than fighting; `then` happens when it takes effect. */
+  work(n: keyof typeof CHORES, then: () => void, face?: Vector3): boolean { if (!this.armed || this.state !== 'ready') return false; this.chore = CHORES[n]; this.state = 'chore'; this.t = 0; this.done = then; this.want = null; this.look = face ? face.clone() : null; this.chore.track.start(this.base); return true; }
+  private look: Vector3 | null = null;
   move: Move | null = null; t = 0; struck = false; swings = 0;
   /** What she is facing, or null. */
   aim: Vector3 | null = null;
@@ -36,19 +45,19 @@ export class Fighter {
     this.later = 0; this.state = 'ready'; this.move = null; this.weapon = this.weapon === 'pole' ? 'blade' : 'pole'; this.index = 0; this.swap = 0.22; this.onChange(); return true;
   }
   onChange: () => void = () => {}; private later = 0;
-  reset() { this.state = 'ready'; this.later = 0; this.move = null; this.t = 0; this.index = 0; this.want = null; this.health = HEALTH; this.hold.limp = 0; this.hold.ahead.set(0, 0, 0); this.shove.set(0, 0, 0); this.mercy = 0; Object.assign(this.base, GUARD[this.weapon]); }
+  reset() { this.state = 'ready'; this.chore = null; this.done = null; this.sore = 0; this.kit.mend = 0; this.later = 0; this.move = null; this.t = 0; this.index = 0; this.want = null; this.health = HEALTH; this.hold.limp = 0; this.hold.ahead.set(0, 0, 0); this.shove.set(0, 0, 0); this.mercy = 0; Object.assign(this.base, GUARD[this.weapon]); }
   /** She is committed to something and does not walk. */
-  get busy() { return this.state === 'attack' || this.state === 'hurt' || this.state === 'down'; }
+  get busy() { return this.state === 'chore' || this.state === 'attack' || this.state === 'hurt' || this.state === 'down'; }
   get landing() { return this.state === 'attack' && !!this.move && this.t >= this.move.from && this.t <= this.move.to + 0.03; }
   /** Can a dodge cut in? Not in the instant of the blow itself. */
-  canDodge() { if (this.state === 'ready') return true; if (this.state === 'hurt') return this.t > 0.16; return this.state === 'attack' && !!this.move && (this.t < this.move.from - 0.03 || this.t > this.move.to + 0.05); }
-  cancel() { this.state = 'ready'; this.move = null; this.hold.ahead.set(0, 0, 0); this.index = 0; this.rest = 0; }
+  canDodge() { if (this.state === 'ready' || this.state === 'chore') return true; if (this.state === 'hurt') return this.t > 0.16; return this.state === 'attack' && !!this.move && (this.t < this.move.from - 0.03 || this.t > this.move.to + 0.05); }
+  cancel() { this.state = 'ready'; this.move = null; this.chore = null; this.done = null; this.hold.ahead.set(0, 0, 0); this.index = 0; this.rest = 0; }
 
   /** The weapon has met something hard or soft. */
   met(side: number, down: boolean, heavy: boolean, hard: boolean) { const k = (heavy ? 1.5 : 1) * (hard ? 1.7 : 0.9); if (down) this.kick.pitch.v += 5.5 * k; else this.kick.yaw.v -= side * 7 * k; this.kick.lean.v -= 1.0 * k; this.far = Math.min(this.far, this.went); }
 
   hurt(damage: number, heavy: boolean, from: Vector3, hero: Hero) {
-    this.health = Math.max(0, this.health - damage); this.mercy = 0.75; this.move = null; this.hold.ahead.set(0, 0, 0); this.want = null; this.index = 0;
+    this.health = Math.max(0, this.health - damage); this.sore = this.health > 0 ? Math.min(100 - this.health, this.sore * 0.5 + damage * 0.45) : 0; this.calm = 0; this.mercy = 0.75; this.move = null; this.chore = null; this.done = null; this.hold.ahead.set(0, 0, 0); this.want = null; this.index = 0;
     const x = hero.pos.x - from.x, z = hero.pos.z - from.z, l = Math.hypot(x, z) || 1; this.shove.set(x / l, 0, z / l).multiplyScalar(heavy ? 6.2 : 3.6); hero.motion.jolt(x / l, z / l, heavy ? 9 : 5.5);
     this.heavyHit = heavy; this.hurtFor = heavy ? 0.72 : 0.38; this.t = 0; this.state = this.health > 0 ? 'hurt' : 'down'; if (this.health <= 0) this.onDown();
   }
@@ -63,7 +72,7 @@ export class Fighter {
 
   /** One slice of time. True while the blow, not the player, moves her. */
   step(dt: number, o: Order, hero: Hero): boolean {
-    this.T += dt; const H = this.hold, B = this.base; H.both = this.weapon === 'pole'; this.mercy = Math.max(0, this.mercy - dt); this.swap = Math.max(0, this.swap - dt); this.rest += dt;
+    this.T += dt; const H = this.hold, B = this.base; H.both = this.weapon === 'pole' && !this.chore; if (this.state !== 'down') { const K = this.kit; this.calm += dt; if (this.sore > 0 && this.calm > 2.5) { const g = Math.min(this.sore, 2.6 * dt); this.sore -= g; this.health = Math.min(HEALTH, this.health + g); } if (K.mend > 0) { const g = Math.min(K.mend, 42 * dt); K.mend -= g; this.health = Math.min(HEALTH, this.health + g); this.sore = Math.min(this.sore, HEALTH - this.health); } } this.mercy = Math.max(0, this.mercy - dt); this.swap = Math.max(0, this.swap - dt); this.rest += dt;
     const w = this.armed && this.state !== 'down' ? (hero.dodging ? 0.85 : 1) : 0; H.w += (w - H.w) * ease(this.armed ? 11 : 6, dt); if (w === 1 && H.w > 0.985) H.w = 1; if (w === 0 && H.w < 0.004) H.w = 0;
     if (this.want && (this.want.age += dt) > BUFFER) this.want = null;
     for (const s of Object.values(this.kick)) s.step(0, dt);
@@ -80,6 +89,10 @@ export class Fighter {
       hero.yaw += wrap(Math.atan2(this.dir.x, this.dir.z) - hero.yaw) * ease(this.t < m.from ? 17 : 5, dt);
       m.track.at(Math.min(this.t, m.track.end), B);
       if (this.t >= m.track.end || (this.t >= m.free && Math.hypot(o.x, o.z) > 0.3 && !this.want)) { this.state = 'ready'; this.move = null; this.rest = 0; H.ahead.set(0, 0, 0); mine = this.t < m.track.end ? false : mine; }
+    } else if (this.state === 'chore') {
+      const c = this.chore!, was = this.t; this.t += dt; mine = true; c.track.at(Math.min(this.t, c.end), B); for (const [s, k, f] of c.sounds) if (was < s && this.t >= s) this.onSound(k, f);
+      if (this.look) hero.yaw += wrap(Math.atan2(this.look.x - hero.pos.x, this.look.z - hero.pos.z) - hero.yaw) * ease(9, dt); if (was < c.at && this.t >= c.at) { const f = this.done; this.done = null; f?.(); }
+      if (this.t >= c.end || (this.t > c.at + 0.12 && Math.hypot(o.x, o.z) > 0.3)) { this.state = 'ready'; this.chore = null; this.rest = 9; this.swap = 0.22; }
     } else if (this.state === 'hurt' || this.state === 'down') {
       this.t += dt; mine = true; hero.pos.addScaledVector(this.shove, dt); this.shove.multiplyScalar(Math.exp(-dt * (this.heavyHit ? 6 : 8)));
       const u = clamp(this.t / this.hurtFor), g = GUARD[this.weapon], f = Math.sin(Math.PI * Math.min(1, u * 1.15)) * (this.heavyHit ? 1 : 0.6);

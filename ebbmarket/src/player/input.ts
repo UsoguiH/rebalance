@@ -25,8 +25,9 @@ export class Input {
     });
     addEventListener('keyup', (e) => this.keys.delete(e.code));
     addEventListener('blur', () => this.keys.clear());
+    let turned = 0; el.addEventListener('wheel', (e) => { if (performance.now() - turned > 140 && Math.abs(e.deltaY) > 4) { turned = performance.now(); this.onPress(e.deltaY > 0 ? 'PouchNext' : 'PouchPrev'); } }, { passive: true });
     let drag = false; el.addEventListener('contextmenu', (e) => e.preventDefault());
-    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; this.onPress(e.button === 2 ? 'Heavy' : 'Light'); drag = true; el.setPointerCapture(e.pointerId); this.onAny(); void Promise.resolve(el.requestPointerLock?.()).catch(() => {}); });
+    el.addEventListener('pointerdown', (e) => { if (e.pointerType !== 'mouse') return; this.onPress(e.button === 2 ? 'Heavy' : e.button === 1 ? 'KeyF' : 'Light'); drag = true; el.setPointerCapture(e.pointerId); this.onAny(); void Promise.resolve(el.requestPointerLock?.()).catch(() => {}); });
     for (const n of ['pointerup', 'pointercancel']) el.addEventListener(n, () => (drag = false));
     el.addEventListener('pointermove', (e) => { if (e.pointerType === 'mouse' && (drag || document.pointerLockElement === el)) { this.dx += e.movementX * 0.0023; this.dy += e.movementY * 0.0023; } });
   }
@@ -48,7 +49,7 @@ export class Input {
       if (mx || my) { x = mx; y = -my; this.walk = Math.hypot(mx, my) < 0.55; this.onAny(); }
       this.lookX += Math.sign(lx) * lx * lx * dt * 3.0 * this.sensitivity; this.lookY += Math.sign(ly) * ly * ly * dt * 2.1 * this.sensitivity;
       this.sprint ||= !!pad.buttons[10]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.4;
-      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'Heavy'], [12, 'KeyQ'], [13, 'PadDown'], [9, 'KeyP'], [8, 'KeyM'], [4, 'BracketLeft'], [5, 'BracketRight']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
+      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'Heavy'], [12, 'KeyQ'], [13, 'PadDown'], [9, 'KeyP'], [8, 'KeyM'], [4, 'KeyF'], [5, 'KeyR'], [14, 'PouchPrev'], [15, 'PouchNext']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
     }
     const t = this.touch, [tx, ty] = t.look();
     if (t.x || t.y) { x = t.x; y = t.y; this.walk = Math.hypot(x, y) < 0.55 && !t.sprint; }

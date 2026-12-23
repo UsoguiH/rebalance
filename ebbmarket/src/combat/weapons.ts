@@ -7,6 +7,8 @@ import { REST, type Rig } from '../player/skeleton';
 import { L } from '../render/layers';
 import { worldMaterial } from '../render/materials';
 import type { SunShadows } from '../render/shadows';
+import { smooth } from '../player/motion';
+import type { Chore } from './kit';
 import type { WeaponName } from './moves';
 
 /** Both weapons lie along +y with the right hand at the origin; the hook and the claw look along +z. */
@@ -43,6 +45,12 @@ function blade(): BufferGeometry {
   return b.build();
 }
 
+/** A stoppered gourd, a grey whetstone and a pearl that burns: along +y, held in the middle by the left hand. */
+function flask(): BufferGeometry { const b = new Builder(new Rng(33)); b.mat(L.organic, hue('#7a4a26', 1.1)).lathe([[0, -0.052], [0.026, -0.049], [0.037, -0.026], [0.035, -0.002], [0.021, 0.022], [0.015, 0.036], [0.017, 0.050], [0.013, 0.053]], 18); b.mat(L.rope, hue('#8a7350')).tube(ring(0.0205, 0.024, 16), 0.0032, 5).tube(ring(0.0375, -0.022, 18), 0.0028, 5); b.mat(L.brass).lathe([[0.0165, 0.047], [0.0195, 0.049], [0.0190, 0.056], [0.0130, 0.057]], 16); return b.build(); }
+function stone(): BufferGeometry { const b = new Builder(new Rng(34)); b.mat(L.stone, hue('#6f757a')).box(0.030, 0.115, 0.020, { bevel: 0.004 }); b.mat(L.organic, hue('#4b3221')).box(0.034, 0.050, 0.024, { y: -0.038, bevel: 0.005 }); return b.build(); }
+function pearl(): BufferGeometry { const b = new Builder(new Rng(35)); b.mat(L.ceramic, [1.5, 1.45, 1.35], { em: 0.5 }).blob(0.024, 0.024, 0.024, { seg: 14, lump: 0.01 }); return b.build(); }
+const HELD = { drink: 'flask', whet: 'stone', throw: 'pearl', carve: null } as const;
+
 /** Her tools: on her back and belt until she needs them, then in her hands. */
 export class Weapons {
   private items: Record<WeaponName, { mesh: Mesh; cast: Mesh; out: number }>;
@@ -50,7 +58,14 @@ export class Weapons {
   constructor(group: Group, shadows: SunShadows, private rig: Rig) {
     const mat = worldMaterial('actor');
     const add = (g: BufferGeometry) => { const mesh = new Mesh(g, mat), cast = shadows.add(g); for (const m of [mesh, cast]) { m.matrixAutoUpdate = false; m.frustumCulled = false; } group.add(mesh); return { mesh, cast, out: 0 }; };
-    this.items = { pole: add(pole()), blade: add(blade()) };
+    this.items = { pole: add(pole()), blade: add(blade()) }; this.small = { flask: add(flask()), stone: add(stone()), pearl: add(pearl()) }; for (const i of Object.values(this.small)) i.mesh.visible = i.cast.visible = false;
+  }
+  private small: Record<'flask' | 'stone' | 'pearl', { mesh: Mesh; cast: Mesh }>;
+  /** What her left hand holds while she drinks, whets or throws. */
+  busy(motion: Motion, c: Chore | null, t: number) {
+    const n = c && t > 0.12 && t < c.end - 0.12 && !(c.name === 'throw' && t >= c.at) ? HELD[c.name] : null; for (const [k, i] of Object.entries(this.small)) { const on = k === n; i.mesh.visible = i.cast.visible = on; if (!on) continue;
+      this.q.copy(this.rig.bones.Spine2!.getWorldQuaternion(this.q)); const tip = c!.name === 'drink' ? smooth(0.40, 0.62, t) * smooth(c!.end - 0.15, c!.end - 0.4, t) : 0, turn = new Quaternion().setFromAxisAngle(new Vector3(1, 0, 0), c!.name === 'whet' ? 0.2 : 0.2 - 1.9 * tip).premultiply(new Quaternion().setFromAxisAngle(new Vector3(0, 0, 1), c!.name === 'whet' ? -1.3 : 0));
+      this.m.compose(motion.weapon.left, this.q.multiply(turn), this.one); for (const o of [i.mesh, i.cast]) { o.matrix.copy(this.m); o.matrixWorld.copy(this.m); } }
   }
   get meshes() { return Object.values(this.items).flatMap((i) => [i.mesh, i.cast]); }
   /** Swaps in supplied geometry; same directions, same origin. */

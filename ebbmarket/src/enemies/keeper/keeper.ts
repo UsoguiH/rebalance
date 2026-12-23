@@ -44,7 +44,7 @@ const UP = new Vector3(0, 1, 0), q0 = new Quaternion(), e0 = new Quaternion();
 
 /** The Drain Keeper. He never leaves his well; the room is his weapon. */
 export class Keeper implements Foe {
-  readonly name = 'The Drain Keeper'; readonly full = 720; health = 720; readonly radius = 1.6; readonly soft = true; readonly pos = new Vector3(CX, 0, CZ); deed: Deed = 'sleep'; t = 0;
+  readonly name = 'The Marrow Keeper'; readonly full = 720; health = 720; readonly radius = 1.6; readonly soft = true; readonly pos = new Vector3(CX, 0, CZ); deed: Deed = 'sleep'; t = 0;
   private pose: P = { ...SLEEP }; private from: P = { ...SLEEP }; private yaw = 0; private turn = 0; private T = 0; private wait = 0.6; private hurt = 0; private glow = 0; private rng = new Rng(4); private struck = false; private flooded = 0; private slaps = 0; private child = false; private rage = false; private count = 0;
   private spin = new Spring(0, 1.2, 0.25); private crownA = 0; private wheelA = 0; private beard = new Spring(0, 1.3, 0.12); private beardX = new Spring(0, 1.2, 0.12); private shove = new Spring(0, 4, 0.35); private headAt = new Vector3(); private palmAt = new Vector3(); private heartAt = new Vector3(); private fist = new Vector3(); private wasLean = 0;
   /** The plug: where it is, how it lies, who holds it. */
