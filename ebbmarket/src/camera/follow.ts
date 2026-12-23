@@ -47,6 +47,8 @@ export class FollowCamera {
   private last: FollowCamera['stage'] = null;
   /** Something she is fighting: the lens stands further back and keeps both in the picture. */
   foe: Vector3 | null = null;
+  /** Middle of the others that are after her, when it is not the only one: the lens steps back and turns a little so as to keep them in the picture. */
+  others: Vector3 | null = null; private packed = 0;
   private guard = 0; private punch = [new Spring(0, 4.6, 0.42), new Spring(0, 4.6, 0.42), new Spring(0, 4.6, 0.42)];
   /** Shoves the lens along a blow. */
   kick(x: number, y: number, z: number, wide = 0) { const k = this.shakeAmount * 1.6; this.punch[0]!.v += x * k; this.punch[1]!.v += y * k; this.punch[2]!.v += z * k; this.fov.v += wide * k; }
@@ -85,9 +87,9 @@ export class FollowCamera {
     const cam = this.camera, v = Math.hypot(h.vel.x, h.vel.z);
     if (this.close) { this.round = clamp(this.round - lookX, -2.2, 2.2); this.tilt = clamp(this.tilt + lookY, -0.45, 0.6); lookX = lookY = 0; }
     if (this.shot < 0 || this.shot > REVEAL) { this.aimYaw -= lookX; this.aimPitch = clamp(this.aimPitch - lookY, -0.95, 0.62); }
-    const F = this.foe; this.guard += ((F ? 1 : 0) - this.guard) * ease(2.2, dt); const narrow = smooth(0.95, 0.6, cam.aspect), BACK = BACK0 + mix(-0.55, -0.35, narrow) * this.guard, over = mix(0.34, 0.40, narrow);
+    const F = this.foe; this.guard += ((F ? 1 : 0) - this.guard) * ease(2.2, dt); const O = F ? this.others : null; this.packed += ((O ? 1 : 0) - this.packed) * ease(1.6, dt); const narrow = smooth(0.95, 0.6, cam.aspect), BACK = BACK0 + mix(-0.55, -0.35, narrow) * this.guard + mix(0.35, 0.72, narrow) * this.packed, over = mix(0.34, 0.40, narrow);
     if (F && sinceLook > 0.3 && !this.close) {
-      const off = wrap(Math.atan2(h.pos.x - F.x, h.pos.z - F.z) + over - this.aimYaw), d = Math.hypot(h.pos.x - F.x, h.pos.z - F.z), k = smooth(0.3, 0.9, sinceLook) * smooth(0.6, 1.4, d);
+      const to = Math.atan2(h.pos.x - F.x, h.pos.z - F.z), turn = O ? clamp(wrap(Math.atan2(h.pos.x - O.x, h.pos.z - O.z) - to), -1.3, 1.3) * 0.32 : 0, off = wrap(to + turn + over * (1 - 0.4 * this.packed) - this.aimYaw), d = Math.hypot(h.pos.x - F.x, h.pos.z - F.z), k = smooth(0.3, 0.9, sinceLook) * smooth(0.6, 1.4, d);
       this.aimYaw += clamp((Math.abs(off) < 0.12 ? 0 : off - Math.sign(off) * 0.12) * 2.9, -2.9, 2.9) * k * dt; this.aimPitch += (mix(-0.19, -0.29, narrow) - this.aimPitch) * k * 1.5 * dt;
     } else
     // Left alone, it drifts round behind her; never when she is running at the lens.
@@ -99,7 +101,7 @@ export class FollowCamera {
     const tx = F ? clamp((F.x - h.pos.x) * 0.20, -0.7, 0.7) : 0, tz = F ? clamp((F.z - h.pos.z) * 0.20, -0.7, 0.7) : 0; this.px.step(h.pos.x + h.vel.x * 0.155 + tx, dt); this.pz.step(h.pos.z + h.vel.z * 0.155 + tz, dt); this.py.step(h.pos.y, dt);
     const run = smooth(4.2, 6, v) * (sprint ? 1 : 0.4);
     // About half a second to open, a little longer to close.
-    cam.fov = this.fov.step(mix(FOV, FOV_SPRINT, run), dt);
+    cam.fov = this.fov.step(mix(FOV, FOV_SPRINT, run) + 3.5 * narrow * this.packed, dt);
 
     const swing = h.phase * Math.PI * 2, sway = run * 0.016, cy = Math.cos(this.yaw), sy = Math.sin(this.yaw), cp = Math.cos(this.pitch), sp = Math.sin(this.pitch);
     const pivot = new Vector3(this.px.x, this.py.x + HEIGHT, this.pz.x);

@@ -364,7 +364,7 @@ async function start(front: Front | null) {
     const c = cam.camera;
     c.updateMatrixWorld();
     renderer.info.reset();
-    if (places.inside) visit.room!.props.update(c.position, quality.lod, fresh);
+    if (places.inside) visit.room?.props.update(c.position, quality.lod, fresh);
     else { world.props.update(c.position, quality.lod, fresh); crowd.view(c, !cam.enabled); gulls.update(U.uTime.value); }
     lamps.update(c.position, U.uTime.value);
     shadows.update(renderer, c, fresh);

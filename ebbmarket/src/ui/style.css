@@ -146,7 +146,7 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 #tide.late #tide-time { color: var(--coral); }
 #tide.late #tide-mark::before { background: var(--coral); }
 .run #goal-box, .run #tide { opacity: 0.95; }
-.run #shot { top: 84px; }
+.run #shot { top: 122px; }
 #haul { right: 32px; top: 50%; transform: translate(14px, -50%); width: min(330px, 80vw); }
 #haul.on { opacity: 1; transform: translate(0, -50%); pointer-events: auto; }
 #haul p { margin: 0 0 8px; padding-bottom: 7px; border-bottom: 1px solid var(--brass); display: flex; justify-content: space-between; align-items: baseline; }
@@ -165,7 +165,7 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 .touch #goal { font-size: calc(17px * var(--text)); }
 .touch #goal-far { font-size: calc(14px * var(--text)); }
 .touch #tide { top: calc(var(--t) + 40px); width: 96px; gap: 5px; }
-.touch.run #shot { top: calc(var(--t) + 92px); }
+.touch.run #shot { top: calc(var(--t) + 132px); }
 .touch.run #cargo { top: calc(var(--t) + 40px); }
 .touch #haul { right: var(--r); top: calc(var(--t) + 86px); transform: translateX(14px); touch-action: pan-y; }
 .touch #haul.on { transform: none; }
@@ -195,3 +195,5 @@ body:not(.run) #goal-box, body:not(.run) #tide, body:not(.run) #haul { visibilit
 .run:is(.bare, .sheet, .aside, .roaming) #t-web, body[data-page]:not([data-page='none']) #t-web { opacity: 0; pointer-events: none; }
 #web { width: 124px; height: 36px; display: block; overflow: visible; } #web line { stroke: var(--bone, #f1e8d8); stroke-width: 1; opacity: 0.6; } #web line.went, #web line.went.aside { stroke-width: 1.8; opacity: 1; } #web line.aside { stroke-dasharray: 1.5 2.5; }
 #web circle { fill: none; stroke: var(--bone, #f1e8d8); stroke-width: 1.2; } #web .been { fill: var(--bone, #f1e8d8); } #web .foes { fill: var(--coral); stroke: var(--coral); } #web .here { fill: var(--brass); stroke: var(--brass); } #web .ring { stroke: var(--brass); opacity: 0.8; }
+/* On an upright phone the prompt keeps clear of the column of buttons on the right. */
+@media (max-aspect-ratio: 80/100) { .touch.hall #use { left: calc(50% - 34px); bottom: calc(var(--b) + 282px); max-width: calc(100vw - 40px); font-size: calc(21px * var(--text)); } }

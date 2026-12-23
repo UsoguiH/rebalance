@@ -13,7 +13,7 @@ import { loadChimers, type Eel } from '../enemies/chimer/model';
 import type { Foe } from '../enemies/foe';
 import { Keeper } from '../enemies/keeper/keeper';
 import { loadKeeper, type Giant } from '../enemies/keeper/model';
-import { KINDS } from '../enemies/tileback/kinds';
+import { born, KINDS } from '../enemies/tileback/kinds';
 import { loadTilebacks, type Beast } from '../enemies/tileback/model';
 import { Tileback } from '../enemies/tileback/tileback';
 import { SuppliedBeast } from '../enemies/supplied';
@@ -61,6 +61,8 @@ export class Visit {
   private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
   private base = 0; private levelTo = 0; private levelSpeed = 0.1; private rise = 0; private told = 0; private lamps: { power: number; at: number; i: number }[] = []; private full: number[] = []; private from = new Vector3();
   constructor(private p: Parts) { this.streetWet = p.puffs.wet; this.streetFloor = p.puffs.floor; this.run.onDrop = (i) => this.put(i); }
+  /** Between rooms there is nothing to run: the old one is gone and she does not stand in the new one yet. */
+  private ready = false;
   get inside() { return this.p.places.inside; }
   get spot(): Spot { return this.web.get(this.id)!; }
   get keep(): Kept { return this.keepOf(this.id); }
@@ -98,7 +100,7 @@ export class Visit {
   /** Takes the old room down and puts the next one up. */
   private async build(id: RoomId, say: (t: number) => Promise<void>) {
     const { p } = this, { shadows, places } = p, seed = this.seed + ORDER.indexOf(id) * 7919, r = new Rng(seed); if (id === 'drain' && !this.giant) { this.giant = await loadKeeper(shadows, p.fine, p.small); this.actors.add(this.giant.puppet.mesh, ...this.giant.gear); }
-    this.clear(); await say(0.55); const h = id === 'hall' ? await buildHall(shadows, async () => { await say(0.6); }) : await ROOMS[id](seed, shadows, async () => { await say(0.65); }); await say(0.75);
+    this.ready = false; this.clear(); await say(0.55); const h = id === 'hall' ? await buildHall(shadows, async () => { await say(0.6); }) : await ROOMS[id](seed, shadows, async () => { await say(0.65); }); await say(0.75);
     this.pool = null; if (id === 'hall') this.pool = (await buildFountain(h, shadows, p.fine)).pool.clone(); else if (h.spring) this.pool = h.spring.pool; await say(0.85);
     p.add(h.group); this.airs = buildAirs({ chimneys: [], fires: [], steam: h.steam, eaves: [] }, 1, true); p.add(this.airs); this.jets = h.jets ? new Jets(h.jets) : null; if (this.jets) p.add(this.jets.mesh); this.room = h; this.full = h.lamps.map((l) => l.power);
     this.crew(h, seed); const casts = [this.lift.casts, ...this.beasts.map((e) => e.puppet.cast), ...(this.other?.casts ?? []), ...this.eels.map((e) => e.puppet.cast), ...(this.giant?.casts ?? [])];
@@ -140,7 +142,7 @@ export class Visit {
     // Lamps furthest from the way on go out first; the last one never does.
     const order = h.lamps.map((l, i) => ({ i, d: l.pos.distanceTo(h.exit) })).sort((a, b) => b.d - a.d); order.forEach(({ i }, k) => { h.lamps[i]!.power = this.full[i]!; if (k < order.length - 1) this.lamps.push({ power: this.full[i]!, i, at: 0.72 + 0.26 * ((k + 0.5) / Math.max(1, order.length - 1)) }); }); U.uOut.value.forEach((v) => v.set(0, -99, 0, 0));
     this.people(); const D = this.arriveBy === 'gate' ? { at: h.exit, yaw: Math.atan2(CX - h.exit.x, CZ - h.exit.z) } : this.arriveBy === 'hatch' && h.hatch ? { at: h.hatch.at, yaw: h.hatch.facing } : { at: h.door, yaw: h.facing }; hero.place(D.at.x, D.at.z, D.yaw); this.bout!.reset(); hero.fight.health = health; this.hud.end(); this.water(0); this.lights(9);
-    follow.foe = null; follow.snap({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: 0, dodging: false }); this.p.pack(); this.goal();
+    follow.foe = null; follow.snap({ pos: hero.pos, vel: hero.vel, yaw: hero.yaw, phase: 0, dodging: false }); this.p.pack(); this.ready = true; this.goal();
   }
   /** What to do here, in a few words; said again only when it changes. */
   private goal() {
@@ -148,7 +150,7 @@ export class Visit {
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
     else if (this.id === 'drain') this.run.goal(n ? 'Beat the Keeper' : 'Climb out', n ? 'The last room' : 'Up the drain stair');
     else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Beat them' : 'They sleep', `${n} left`);
-    else this.run.goal('The Great Drain', this.opening && s.aside ? 'Gate and hatch are open' : `${this.left} room${this.left > 1 ? 's' : ''} below`);
+    else this.run.goal('The Great Drain', this.opening && s.aside ? 'Two ways on' : `${this.left} room${this.left > 1 ? 's' : ''} below`);
   }
   /** Who lives here on this run. Fixed the first time she comes in. */
   private crew(h: Room, seed: number) { const K = this.keepOf(h.id); K.crew ??= muster(h, seed, this.web.get(h.id)!.col); for (const n = K.crew.filter((q) => q.kind in KINDS).length; this.beasts.length < n;) { const e = this.makeBeast(this.p.shadows); this.beasts.push(e); this.actors.add(e.puppet.mesh); } for (const e of this.beasts) e.puppet.mesh.visible = e.puppet.cast.visible = false; }
@@ -159,7 +161,7 @@ export class Visit {
       if (K.dead.has(i)) return; let f!: Foe; const on = events(() => f);
       if (q.kind === 'chimer') { f = this.eel(eel++, q.at, q.yaw, on); }
       else if (q.kind === 'keeper') f = new Keeper(this.giant!, h, on, (at, yaw) => { const c = this.eel(eel++, at, yaw, bout.events(() => c)); bout.foes.push(c); c.hear(this.p.hero.pos, 30); return c; });
-      else { const t = new Tileback(this.beasts[n++]!, h.collider, on, KINDS[q.kind], this.seed + i * 31); if (q.pit) t.lie(q.at.x, q.at.z, q.yaw); else t.curl(q.at.x, q.at.z, q.yaw); f = t; if (this.other && q.kind === 'tileback') this.other.root.visible = true; }
+      else { const t = new Tileback(this.beasts[n++]!, h.collider, on, born(KINDS[q.kind], this.seed + i * 31), this.seed + i * 31); if (q.pit) t.lie(q.at.x, q.at.z, q.yaw); else t.curl(q.at.x, q.at.z, q.yaw); f = t; if (this.other && q.kind === 'tileback') this.other.root.visible = true; }
       for (const o of [...f.shown, ...f.casts]) o.visible = !(this.other && q.kind === 'tileback'); out.push(f); this.index.set(f, i);
     }); if (!K.crew!.some((q, i) => q.pit && !K.dead.has(i))) h.collider.covered = false; bout.foes = out;
   }
@@ -202,6 +204,7 @@ export class Visit {
 
   /** `k` for the fighters, `dt` for water, gate and air. */
   update(k: number, dt: number) {
+    if (!this.ready) return;
     const { puffs, post, sound, hero } = this.p, h = this.room!, t = U.uTime.value; this.bout!.update(k, dt); const f = this.bout!.foes.find((q) => q instanceof Tileback && q.kind.way === 'maul'); if (f) this.other?.update(k, f as Tileback); this.haul(dt); this.goal();
     if (this.opening && this.gate < 1) { this.gate = Math.min(1, this.gate + dt / 2.4); if (!this.keep.calm) h.hatch?.set(smooth(0.3, 1, this.gate)); h.gate(smooth(0, 1, this.gate) * 0.98 + 0.02 * Math.abs(Math.sin(this.gate * 34)) * (1 - this.gate)); }
     if (hero.fight.state !== 'down') this.tide += dt; const late = this.tide / LOW_TIDE, wet = smooth(0.55, 0.8, late);
@@ -226,7 +229,7 @@ export class Visit {
   }
 
   /** What she can do from where she stands. */
-  offer(): Offer | null {
+  offer(): Offer | null { if (!this.ready) return null;
     const p = this.p.hero.pos, h = this.room, b = this.bout!; if (!h || b.state === 'lost' || this.p.hero.fight.state === 'down') return null; const near = (q: Vector3, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
     let best: Find | null = null, d = 1.35; for (const f of this.finds) { const q = Math.hypot(p.x - f.at.x, p.z - f.at.z); if (q < d) { d = q; best = f; } }
     // What lies there goes before what can be turned or read, unless she cannot lift it or is standing right at the other.

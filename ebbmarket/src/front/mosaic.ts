@@ -97,7 +97,7 @@ void main(){
     vec2 P=w*S; vec3 mud=pow(vec3(.50,.445,.37),vec3(2.2))*1.25;
     // The room just found is laid stone by stone, from the middle out.
     float ring=0.; if(uFresh.z>0.&&uGrow<1.){ vec2 q=(w-uFresh.xy)*vec2(1.,S.y/S.x); float r=length(q)/uFresh.z; if(r<1.08){ float d=h21(floor(P/13.))*.35+r*.65, on=smoothstep(d,d+.03,uGrow*1.05); ring=smoothstep(.10,.0,abs(uGrow*1.05-d-.03))*on; p=mix(mud,p,on); set*=on; } }
-    float e=vnoise(P*.09)*.5+vnoise(P*.31)*.3+vnoise(P*1.1)*.2, trowel=vnoise(vec2(P.x*.016+P.y*.004,P.y*.10)); p*=mix(.62+.55*e+.25*trowel,.90+.16*vnoise(P*.4),set);
+    vec2 G=mat2(.82,.57,-.57,.82)*P; float e=vnoise(P*.09)*.45+vnoise(G*.27)*.33+vnoise(G.yx*.61+3.7)*.22, trowel=vnoise(vec2(P.x*.016+P.y*.004,P.y*.10)); p*=mix(.66+.46*e+.25*trowel,.90+.16*vnoise(P*.4),set);
     vec2 g=vec2(texture(uLie,w+vec2(1.6/S.x,0.)).b-texture(uLie,w-vec2(1.6/S.x,0.)).b,texture(uLie,w+vec2(0.,1.6/S.y)).b-texture(uLie,w-vec2(0.,1.6/S.y)).b);
     vec3 n=normalize(vec3(mix((vec2(vnoise(P*.16),vnoise(P*.16+9.))-.5)*.9,(l.rg-.5)*.85,set)-g*.55,1.)); vec3 L=vec3(uLight-k*vec2(1.,1.48),.42); float far=dot(L,L); L=normalize(L); float dif=.42+.92*max(dot(n,L),0.)/(1.+far*.55); vec3 H=normalize(L+vec3(0.,0.,1.));
     float gloss=pow(max(dot(n,H),0.),mix(14.,70.,set))*mix(.05,.85,set)/(1.+far*.9);
