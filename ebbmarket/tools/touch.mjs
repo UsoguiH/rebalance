@@ -61,10 +61,10 @@ const dodge = await mid('#t-dodge'); await fingers('touchStart', [90, h - 200, 1
 say('dodge button', await until((p) => p.dodges > 0, 4000));
 await fingers('touchEnd');
 say('stops when the thumb lifts', await until((p) => p.speed < 0.1, 12000) && !(await probe()).sprint);
-const kg = (await probe()).kg; await page.touchscreen.tap(...(await mid('[data-code=BracketRight]')).slice(0, 2));
-say('pack button', await until((p) => p.kg > kg, 5000));
 await page.touchscreen.tap(...(await mid('#t-menu')).slice(0, 2)); await wait(700); await shot('2-settings');
 say('settings open', (await probe()).sheet);
+const kg = (await probe()).kg; await page.evaluate(() => document.querySelector('[data-code=BracketRight]').scrollIntoView({ block: 'center' })); await wait(300);
+await page.touchscreen.tap(...(await mid('[data-code=BracketRight]')).slice(0, 2)); say('pack weight in settings', await until((p) => p.kg > kg, 5000));
 await page.touchscreen.tap(...(await mid('#more [data-code=KeyV]')).slice(0, 2)); await wait(900);
 await page.touchscreen.tap(...(await mid('#t-next')).slice(0, 2)); await wait(1500); await shot('3-views');
 say('free camera and next view', (await probe()).free && !(await probe()).sheet);
