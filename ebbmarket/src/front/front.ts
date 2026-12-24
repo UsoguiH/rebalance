@@ -1,6 +1,6 @@
 import { Chart } from './chart';
 import { Cues } from './cues';
-import type { Plan } from './mosaic';
+import type { Plan } from './hide';
 import type { Place } from './places';
 import { BOARDS, boxes, half, pose, upright, type Way } from './signpost';
 import { Pad, Stage } from './stage';
@@ -73,13 +73,13 @@ export class Front {
 
   // ---- the chart
   showChart(from: 'menu' | 'game') {
-    if (!this.game || (from === 'game' && this.page !== 'none')) return; this.from = from; this.game.hold(true); this.at = 'chart'; const w = this.game.where(); this.chart.you = w; const plan = this.game.plan(); if (plan) this.chart.you.yaw = plan.you[2]; this.chart.lay(plan); this.names(); this.chart.open(); if (plan && this.chart.mosaic.fresh) setTimeout(() => { if (this.page === 'chart') this.cues.stones(); }, this.calm ? 0 : 650); this.cues.paper(); this.tag(null); this.stage.run(this.tick);
+    if (!this.game || (from === 'game' && this.page !== 'none')) return; this.from = from; this.game.hold(true); this.at = 'chart'; const w = this.game.where(); this.chart.you = w; const plan = this.game.plan(); if (plan) this.chart.you.yaw = plan.you[2]; this.chart.lay(plan); this.names(); this.chart.open(); if (plan && this.chart.hide.fresh) setTimeout(() => { if (this.page === 'chart') this.cues.stones(); }, this.calm ? 0 : 650); this.cues.paper(); this.tag(null); this.stage.run(this.tick);
     if (!this.chart.ready) void this.chart.load().catch(() => {});
   }
   private seal(p: Place | null) { if (this.page !== 'chart') return; if (p === this.chart.pick) p = null; this.chart.choose(p); if (p) { this.cues.knock(); this.cues.scratch(); } else this.cues.paper(0.4); this.tag(p); }
   private tag(p: Place | null) {
     const t = el('tag'); t.classList.toggle('on', !!p); t.inert = !p; document.body.classList.toggle('picked', !!p); for (const b of el('ports').querySelectorAll('[data-place]')) b.setAttribute('aria-pressed', String((b as HTMLElement).dataset.place === p?.id)); if (!p) return; const why = this.game!.stuck();
-    el('tag-name').textContent = p.name; el('tag-tell').textContent = p.tell; el('tag-shut').textContent = why || (p.shut ? `${p.shut}. The door is there.` : ''); el('go').hidden = !!why; if (this.chart.slab) { const plan = this.chart.mosaic.plan, can = plan.fare(p.id as never) >= 0; el('go').hidden = !!why || !can; if (!can) el('tag-shut').textContent = ''; }
+    el('tag-name').textContent = p.name; el('tag-tell').textContent = p.tell; el('tag-shut').textContent = why || (p.shut ? `${p.shut}. The door is there.` : ''); el('go').hidden = !!why; if (this.chart.slab) { const plan = this.chart.hide.plan, can = plan.fare(p.id as never) >= 0; el('go').hidden = !!why || !can; if (!can) el('tag-shut').textContent = ''; }
   }
   private back() { if (this.page !== 'chart') return; this.chart.close(); this.cues.paper(0.7); this.tag(null); document.body.dataset.page = 'closing'; }
   private closed() { this.at = this.from === 'menu' ? 'menu' : 'none'; this.stage.run(null); this.game!.hold(false); }

@@ -4,7 +4,7 @@ import plateUrl from './art/board.webp?url';
 import maskUrl from './art/board-mask.webp?url';
 import { NOISE, type Stage } from './stage';
 import { dice, plane, quad, through } from './plane';
-import { Mosaic, SLAB, type Plan } from './mosaic';
+import { Hide, SLAB, type Plan } from './hide';
 import { onChart, PLACES, type Place } from './places';
 
 const FRAG = NOISE + `
@@ -34,15 +34,15 @@ const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v)), 
 
 /** The harbour chart on its board, in her two hands. */
 export class Chart {
-  /** What is on the board: the harbour on paper, or the baths in little stones. */
-  slab = false; readonly mosaic = new Mosaic(); private stones: WebGLTexture[] = []; private grow = 1; private tide = 0;
+  /** What is on the board: the harbour on paper, or Old Marrow on a hide. */
+  slab = false; readonly hide = new Hide(); private skins: WebGLTexture[] = []; private grow = 1; private tide = 0;
   zoom = 1; cx = 0.5; cy = 0.5; pick: Place | null = null; you = { s: 0, t: 0, yaw: 0, below: false }; calm = false; up = 0; private z = 1; private x = 0.5; private y = 0.5; private want: 0 | 1 = 0; private t = 0; private trail = 0; private north = 0.6; private spin = 0; private tex: WebGLTexture[] = []; private toChart: number[]; private toPlate: number[]; private view = [1, 0, 0, 0, 1, 0, 0, 0, 1]; ready = false;
   constructor(private st: Stage) { const c: [number, number][] = [[0, 0], [1, 0], [1, 1], [0, 1]]; this.toChart = plane(quad(art.paper), c); this.toPlate = plane(c, quad(art.paper)); }
   async load() { this.tex = await Promise.all([this.st.picture(plateUrl), this.st.picture(maskUrl), this.st.picture(chartUrl)]); this.ready = true; }
   open() { this.want = 1; this.pick = null; this.zoom = 1; this.trail = 0; this.home(); this.x = this.cx; this.y = this.cy; this.z = 1; this.spin = 9; this.north = 1.4; }
-  get places(): Place[] { return this.slab ? this.mosaic.places : PLACES; }
-  /** Puts the baths on the board, or with nothing the harbour again. */
-  lay(p: Plan | null) { this.slab = !!p; if (!p) return; const was = this.mosaic.plan; this.mosaic.update(p); this.grow = this.mosaic.fresh && !this.calm ? 0 : 1; if (was?.seed !== p.seed) this.tide = 0; this.stones = [this.mosaic.paint, this.mosaic.lie].map((c, i) => this.st.texture(c, this.stones[i])); }
+  get places(): Place[] { return this.slab ? this.hide.places : PLACES; }
+  /** Puts Old Marrow on the board, or with nothing the harbour again. */
+  lay(p: Plan | null) { this.slab = !!p; if (!p) return; const was = this.hide.plan; this.hide.update(p); this.grow = this.hide.fresh && !this.calm ? 0 : 1; if (was?.seed !== p.seed) this.tide = 0; this.skins = [this.hide.paint, this.hide.bare].map((c, i) => this.st.texture(c, this.skins[i])); }
   close() { this.want = 0; this.pick = null; }
   get gone() { return this.want === 0 && this.up <= 0; }
   /** Screen heights the plate covers at rest: the paper fills a phone's width, or a wide screen's height. */
@@ -53,7 +53,7 @@ export class Chart {
   pinch(f: number) { this.zoom = clamp(this.zoom * f, 1, 3); if (this.zoom === 1) this.home(); }
   /** Chart point (0 to 1) to screen point (0 to 1). */
   screen(p: readonly [number, number]): [number, number] { const [u, v] = through(this.toPlate, p[0], p[1]), m = this.view, a = m[0]!, b = m[3]!, c = m[1]!, d = m[4]!, x = u - m[6]!, y = v - m[7]!, det = a * d - b * c; return [(x * d - b * y) / det, (a * y - c * x) / det]; }
-  get here(): [number, number] { return this.slab ? this.mosaic.you : onChart(this.you.s, this.you.t); }
+  get here(): [number, number] { return this.slab ? this.hide.you : onChart(this.you.s, this.you.t); }
   draw(dt: number) {
     if (!this.ready) return; this.t += dt; this.up = clamp(this.up + (this.want ? dt / 0.62 : -dt / 0.36), 0, 1); const t = this.t, f = 1 - Math.exp(-dt * 7), u = t; this.z += (this.zoom - this.z) * f; this.x += (this.cx - this.x) * f; this.y += (this.cy - this.y) * f; if (this.pick) this.trail = Math.min(1, this.trail + dt / 0.75);
     const e = this.calm ? (this.want || this.up > 0 ? 1 : 0) : this.want ? ease(this.up) : this.up * this.up, rot = (1 - e) * -0.34 + 0.0055 * Math.sin(u * 0.83), k = 1 / (this.size * this.z), ca = Math.cos(rot), sa = Math.sin(rot), A = this.st.aspect, X = this.x + 0.0022 * Math.sin(u * 0.61), Y = this.y + 0.0030 * Math.sin(u * 0.97) - (1 - e) * 1.05 * k * this.size;
@@ -61,8 +61,8 @@ export class Chart {
     this.spin += (-this.north * 16 - this.spin * 1.5) * Math.min(dt, 0.03) + (dice(Math.floor(t * 3)) - 0.5) * 0.10; this.north += this.spin * Math.min(dt, 0.03);
     const { gl } = this.st, c = art.compass, h = this.here; gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     if (this.slab) {
-      const p = this.mosaic.plan, F = this.mosaic.fresh; if (this.up > 0.7) { this.grow = Math.min(1, this.grow + dt / 1.5); this.tide += (Math.min(1, p.tide) - this.tide) * Math.min(1, dt * 1.6); } else if (this.calm) this.tide = p.tide;
-      this.st.draw('slab', SLAB, { uPlate: this.tex[0]!, uMask: this.tex[1]!, uPaint: this.stones[0]!, uLie: this.stones[1]!, uView: this.view, uH: this.toChart, uYou: [h[0], h[1], this.you.yaw, 0], uTo: this.pick ? [...this.pick.seal] : [0, 0], uSeal: this.pick ? ease(this.trail) : 0, uFresh: F ? [...F, 0] : [0, 0, 0, 0], uGrow: this.grow, uTide: this.tide, uLight: [0.42 + 0.34 * Math.sin(t * 0.43), 0.55 + 0.42 * Math.sin(t * 0.29 + 1)], uLamp: 1.03 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 2.9), uT: t }); gl.disable(gl.BLEND); return;
+      const p = this.hide.plan, F = this.hide.fresh; if (this.up > 0.7) { this.grow = Math.min(1, this.grow + dt / 1.5); this.tide += (Math.min(1, p.tide) - this.tide) * Math.min(1, dt * 1.6); } else if (this.calm) this.tide = p.tide;
+      this.st.draw('slab', SLAB, { uPlate: this.tex[0]!, uMask: this.tex[1]!, uPaint: this.skins[0]!, uBare: this.skins[1]!, uView: this.view, uH: this.toChart, uYou: [h[0], h[1], this.you.yaw, 0], uTo: this.pick ? [...this.pick.seal] : [0, 0], uSeal: this.pick ? ease(this.trail) : 0, uFresh: F ? [...F, 0] : [0, 0, 0, 0], uGrow: this.grow, uTide: this.tide, uLight: [0.42 + 0.34 * Math.sin(t * 0.43), 0.55 + 0.42 * Math.sin(t * 0.29 + 1)], uLamp: 1.03 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 2.9), uT: t }); gl.disable(gl.BLEND); return;
     }
     this.st.draw('chart', FRAG, { uPlate: this.tex[0]!, uMask: this.tex[1]!, uChart: this.tex[2]!, uView: this.view, uH: this.toChart, uC: [c[0]!, c[1]!, c[4]! - c[0]!, c[5]! - c[1]!], uCx: [c[2]! - c[0]!, c[3]! - c[1]!], uNorth: this.north, uYou: [h[0], h[1], this.you.yaw, 0], uTo: this.pick ? [...this.pick.seal] : [0, 0], uTrail: this.pick ? ease(this.trail) : 0, uSeal: this.pick ? clamp(this.trail * 2 - 0.7, 0, 1) : 0, uLamp: 1.03 + 0.03 * Math.sin(t * 7.3) * Math.sin(t * 2.9), uT: t }); gl.disable(gl.BLEND);
   }

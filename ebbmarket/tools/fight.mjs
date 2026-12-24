@@ -1,4 +1,4 @@
-// node tools/fight.mjs [--part=1|2|3]   Plays the bathhouse without a player and measures it. Needs the built page on :4173.
+// node tools/fight.mjs [--part=1|2|3]   Plays the dungeon without a player and measures it. Needs the built page on :4173.
 //   1 timings of every blow, frozen time, grip, feet   2 a bot that fights well must win   3 one that stands still must lose, and can start again
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright'), part = Number(process.argv.find((a) => a.startsWith('--part='))?.slice(7) ?? 0), url = process.env.URL ?? 'http://localhost:4173';

@@ -10,6 +10,8 @@ export class Input {
   active = false;
   sensitivity = 1;
   onPress: (code: string) => void = () => {};
+  /** For what is held and let go: only the weapon ring. */
+  onLift: (code: string) => void = () => {};
   onAny: () => void = () => {};
   private keys = new Set<string>();
   private walking = false;
@@ -23,7 +25,7 @@ export class Input {
       if (!e.repeat) { if (e.code === 'KeyC') this.walking = !this.walking; this.onPress(e.code); }
       this.keys.add(e.code); this.onAny();
     });
-    addEventListener('keyup', (e) => this.keys.delete(e.code));
+    addEventListener('keyup', (e) => { if (this.keys.delete(e.code)) this.onLift(e.code); });
     addEventListener('blur', () => this.keys.clear());
     let turned = 0; el.addEventListener('wheel', (e) => { if (performance.now() - turned > 140 && Math.abs(e.deltaY) > 4) { turned = performance.now(); this.onPress(e.deltaY > 0 ? 'PouchNext' : 'PouchPrev'); } }, { passive: true });
     let drag = false; el.addEventListener('contextmenu', (e) => e.preventDefault());
@@ -49,7 +51,7 @@ export class Input {
       if (mx || my) { x = mx; y = -my; this.walk = Math.hypot(mx, my) < 0.55; this.onAny(); }
       this.lookX += Math.sign(lx) * lx * lx * dt * 3.0 * this.sensitivity; this.lookY += Math.sign(ly) * ly * ly * dt * 2.1 * this.sensitivity;
       this.sprint ||= !!pad.buttons[10]?.pressed || (pad.buttons[7]?.value ?? 0) > 0.4;
-      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'Heavy'], [12, 'KeyQ'], [13, 'PadDown'], [9, 'KeyP'], [8, 'KeyM'], [4, 'KeyF'], [5, 'KeyR'], [14, 'PouchPrev'], [15, 'PouchNext']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); this.pad.set(b, p); }
+      for (const [b, code] of [[1, 'Space'], [0, 'PadA'], [2, 'Light'], [3, 'PadY'], [12, 'KeyT'], [13, 'PadDown'], [9, 'KeyP'], [8, 'KeyM'], [4, 'KeyQ'], [6, 'KeyF'], [5, 'KeyR'], [14, 'PouchPrev'], [15, 'PouchNext']] as const) { const p = !!pad.buttons[b]?.pressed; if (p && !this.pad.get(b)) this.onPress(code); if (!p && this.pad.get(b)) this.onLift(code); this.pad.set(b, p); }
     }
     const t = this.touch, [tx, ty] = t.look();
     if (t.x || t.y) { x = t.x; y = t.y; this.walk = Math.hypot(x, y) < 0.55 && !t.sprint; }

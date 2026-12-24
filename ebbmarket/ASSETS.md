@@ -197,4 +197,4 @@ The Chimer and the Drain Keeper are in the game with built-in models; their slot
 ## Pictures in front of the game
 
 `board`, `board-mask` and `chart` in `src/front/art` were made for this project by the programs in `tools/chart`: a traced board and a drawn sheet. `still-tall` and `still-wide` are the game's own street, taken with `sh tools/still.sh`; they stand in while it loads. Take them again whenever the street or the signpost changes. No stock pictures, samples or recordings.
-Type on the chart and its labels: IM Fell English and Reenie Beanie, both under the SIL Open Font License, from the `@fontsource` packages, as are Big Shoulders Display and Barlow Condensed.
+Type: the titles and figures on screen are our own, drawn by `tools/glyph/cut.py`. Saira Semi Condensed, Reenie Beanie on the harbour map, and Almendra and Grenze on the painted signs are under the SIL Open Font License, from the `@fontsource` packages. All icons are drawn for this project in `src/ui/icons.ts`.

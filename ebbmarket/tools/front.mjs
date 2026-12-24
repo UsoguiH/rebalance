@@ -1,4 +1,4 @@
-// The menu, the chart and the haze, used the way a player does: node tools/front.mjs --out=dir --view=phone|desk [--part=play|bath] [--only=forge,witch]
+// The menu, the chart and the haze, used the way a player does: node tools/front.mjs --out=dir --view=phone|desk [--part=play|marrow] [--only=forge,witch]
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -20,8 +20,8 @@ await until(() => !document.getElementById('still')); if (!only && part === 'pla
 if (only) {
   await board(2); say('map opens from the signpost', await until(() => window.front.state.up >= 1));
   for (const id of only.split(',')) { if ((await st()).page !== 'chart') { await (phone ? press('#t-map') : page.keyboard.press('KeyM')); await until(() => window.front.state.page === 'chart' && window.front.state.up >= 1); } await press(`#ports [data-place=${id}]`); await page.waitForTimeout(500); await press('#go'); await until(() => window.front.state.page === 'haze', null, 6000); say(`${id}: arrives`, await on('none')); const a = await street(); await page.waitForTimeout(700); await shot(`p-${id}`); say(`${id}: stands clear`, a.clear > 0.3, `s ${a.s} t ${a.t} clear ${a.clear}`); say(`${id}: no signpost left behind`, !a.post); }
-} else if (part === 'bath') {
-  await board(1); say('down to the baths', await on('none', 60000)); say('she is in the hall', (await street()).hall); await page.waitForTimeout(500); await shot('b-hall'); await (phone ? press('#t-map') : page.keyboard.press('KeyM')); await until(() => window.front.state.up >= 1); await shot('b-chart');
+} else if (part === 'marrow') {
+  await board(1); say('down to Old Marrow', await on('none', 60000)); say('she is in the hall', (await street()).hall); await page.waitForTimeout(500); await shot('b-hall'); await (phone ? press('#t-map') : page.keyboard.press('KeyM')); await until(() => window.front.state.up >= 1); await shot('b-chart');
   say('the map below is the one in stones', (await st()).slab); await press('#leave'); say('and is folded away', await on('none')); // walking back and being hauled out: tools/slab.mjs
   say('back to the signpost', await toMenu()); await page.waitForTimeout(500); await shot('b-menu'); await board(1); say('down again', await on('none', 60000) && (await street()).hall); say('and from the hall to the signpost', await toMenu() && !(await street()).hall); await board(0); say('play', await on('none')); say('she starts at the signpost', Math.abs((await street()).s - 1.62) < 0.8);
 } else {

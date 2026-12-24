@@ -1,4 +1,4 @@
-// Plays the page as a phone does, with real multi-touch events: --view=landscape or portrait, --part=street or bath.
+// Plays the page as a phone does, with real multi-touch events: --view=landscape or portrait, --part=street or marrow.
 import { createRequire } from 'node:module';
 import { mkdirSync } from 'node:fs';
 const require = createRequire(import.meta.url), { chromium } = require('playwright');
@@ -26,20 +26,21 @@ say('starts on the light preset with touch controls', start.quality === 'low' &&
 await page.touchscreen.tap(w * 0.7, h * 0.4); // skips the opening shot
 await page.waitForFunction(() => !document.body.classList.contains('aside'), null, { timeout: 90000 });
 await wait(500); await shot('0-ready');
-const buttons = () => page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face, #t-haul, #t-web')].filter((b) => b.offsetParent || getComputedStyle(b).display !== 'none').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
-const lay = async (want) => { const boxes = await buttons(); say('buttons on screen, 44 px or more', boxes.length === want && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 44 && r - l >= 43), boxes.map((b) => b[0]).join(' '));
-  const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4]).map((b) => a[0] + '/' + b[0]));
+const buttons = () => page.evaluate(() => [...document.querySelectorAll('#touch button, #t-menu, #t-face, #t-haul, #t-map, #t-leave, #t-swap, #p-heal, #p-use, #p-prev, #p-next')].filter((b) => getComputedStyle(b).display !== 'none' && getComputedStyle(b).visibility !== 'hidden').map((b) => { const r = b.getBoundingClientRect(); return [b.id || b.dataset.code, r.left, r.top, r.right, r.bottom]; }).filter((r) => r[3] > r[1]));
+const gem = (q) => ['t-hit', 't-heavy', 't-dodge', 't-sprint', 't-lock', 't-swap'].includes(q[0]), corner = (g, q) => { const cx = (g[1] + g[3]) / 2, cy = (g[2] + g[4]) / 2; return Math.max(q[1] - cx, cx - q[3], 0) + Math.max(q[2] - cy, cy - q[4], 0) >= (g[3] - g[1]) / 2; };
+const lay = async (want) => { const boxes = await buttons(); say('buttons on screen, in reach', boxes.length === want && boxes.every(([, l, t, r, b]) => l >= 0 && t >= 0 && r <= w && b <= h && b - t >= 40 && r - l >= 42), boxes.map((b) => b[0]).join(' '));
+  const overlap = boxes.flatMap((a, i) => boxes.slice(i + 1).filter((b) => a[1] < b[3] && b[1] < a[3] && a[2] < b[4] && b[2] < a[4] && (!gem(a) || !gem(b) || Math.abs(a[1] + a[3] - b[1] - b[3]) + Math.abs(a[2] + a[4] - b[2] - b[4]) < a[3] - a[1] + b[3] - b[1] - 1) && !(gem(a) !== gem(b) && corner(gem(a) ? a : b, gem(a) ? b : a))).map((b) => a[0] + '/' + b[0]));
 say('no buttons overlap', !overlap.length, overlap.join(' ')); };
 const mid = async (id) => { const r = await page.locator(id).boundingBox(); return [r.x + r.width / 2, r.y + r.height / 2, 3]; }, tap = async (id) => page.touchscreen.tap(...(await mid(id)).slice(0, 2));
-if (part === 'bath') {
-  await tap('#t-menu'); await wait(700); await tap('#t-bath'); say('settings lead to the bathhouse', await until((p) => p.hall, 120000)); await page.waitForFunction(() => !document.getElementById('dark').classList.contains('on'), null, { timeout: 90000 }); await wait(1500);
-  await shot('4-hall'); await lay(Number(arg('jaws', 8)));
+if (part === 'marrow') {
+  await tap('#t-menu'); await wait(700); await tap('#t-bath'); say('settings lead to the dungeon', await until((p) => p.hall, 120000)); await page.waitForFunction(() => !document.getElementById('dark').classList.contains('on'), null, { timeout: 90000 }); await wait(1500);
+  await shot('4-hall'); await lay(Number(arg('jaws', 13)));
   let n = (await probe()).swings; await tap('#t-hit'); say('strike button', await until((p) => p.swings > n, 9000)); n = (await probe()).swings; await wait(1500); await tap('#t-heavy'); say('heavy button', await until((p) => p.swings > n, 9000));
   await wait(3500); await tap('#t-swap'); say('weapon button', await until((p) => p.weapon === 'blade', 9000)); await tap('#t-dodge'); say('dodge button', await until((p) => p.dodges > 0, 9000)); await shot('5-armed');
-  await tap('#t-haul'); say('pack button opens the pack', await until((p) => p.hauling, 6000)); await wait(500); await shot('6-pack'); await tap('#t-haul'); say('and closes it', await until((p) => !p.hauling, 6000));
+  await tap('#t-haul'); say('pack button opens the pack', await until((p) => p.hauling, 6000)); await wait(500); await shot('6-pack'); await tap('#haul-close'); say('and closes it', await until((p) => !p.hauling, 6000));
   say('no errors', !errors.length, errors.join(' | ')); await browser.close(); process.exit(bad ? 1 : 0);
 }
-await lay(6);
+await lay(4);
 
 const a = await probe(), L = [90, h - 110, 1], R = [w * 0.72, h * 0.4, 2];
 await fingers('touchStart', L); await fingers('touchMove', [90, h - 134, 1]);

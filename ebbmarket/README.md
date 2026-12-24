@@ -1,16 +1,17 @@
 # Ebbmarket
 
 Third-person dungeon and shopkeeping game for desktop browsers. Three.js, TypeScript, Vite, WebGL 2.
-**State: Milestone 5, the whole bathhouse.** The alley under the OLD BATHS sign leads down to nine rooms on a plan that is new every time: a flooded hall, three storeys of two rooms each, a mosaic workshop with its keeper's best beast, and the Great Drain. From most rooms a gate goes straight on and a round iron hatch crosses over; cleared rooms can be walked back to and stay as she left them. Two to four creatures live in a room and they take turns. Sixteen kinds of finds lie about; each has weight, worth and a chance of breaking.
+**State: Milestone 5, Old Marrow, waiting for approval.** The dungeon lies inside the skeleton of a dead sea beast: nine rooms on a plan that is new every time, two to four creatures in most of them, and the Marrow Keeper in the old heart. From most rooms a gate goes straight on and a hatch crosses over; cleared rooms can be walked back to and stay as she left them.
 Oda Venn walks, jogs, sprints, dodges and carries a pack that fills. Below she fights with a hooked salvage pole or a fast pry-blade: three-blow combos, a heavy blow, and a dodge that slows time when it is just in time.
 The sea comes back in 16 minutes. Water trickles in, puddles join, and the lamps go out one by one, furthest from the way on first. Her line holds once if she falls; the second time she is washed out with half of what she carried.
 Up to 46 townspeople work, haggle, carry and wander around her and step out of her way; smoke, steam, sparks, straw and gulls move on the wind; and every sound is made in code.
 The main menu is in the street itself: a painted signpost by her door, with a lantern that is hauled up or down to the board you choose. Play is one move of the camera, no cut. The harbour map she holds in her hands also carries her: pick a place, haze rolls in off the water, and she is there.
-The map below ground is a slab of mortar on the same board. She sets a picture of each room into it in little stones as she finds it; what she has only heard through a door is scratched in with a question mark; coral stones are what still bites there, brass ones what she left lying, and the tide rises over it from the foot. Tap a room to walk back to it for some of the tide. A small line drawing of the same plan is under the goal.
+The map below ground is a tanned hide with the beast's bones on it: a picture of each room as she finds it. Tap a room to walk back to it for some of the tide.
+On screen: health in four lengths, a compass, the quest, the tide with the number of rooms she has stood in, a cross with her tonic and what is to hand, and diamonds for the blows. Stand at a body or at something on the ground and a panel opens by itself with a tile for each thing in it: Close, Take All, Take. Hold the weapon button and time nearly stops while she chooses from a stone ring.
 She can leave from any room at any time: hold Leave (H) and the quay crew lower a round plank board on four ropes; step on it and she is hauled up with everything she carries. It takes 3 seconds to come, 5 in a fight.
 There is no shop yet: what she hauls up is counted and put by for it. The Forge and the Saltwitch are on the map and in the street, but their doors stay shut until they are built.
 
-Stills of the menu and the map are in `docs/front`, of the bathhouse in `docs/milestone-5`.
+Stills of the menu and the map are in `docs/front`, of the earlier bathhouse in `docs/milestone-5`.
 
 ## Run
 
@@ -31,9 +32,13 @@ npm run build      # static files in dist/
 | C | Light push | Walk softly, on or off: Chimers only listen |
 | Left click | X | Strike; three in a row make a combo |
 | Right click | Y | Heavy blow |
-| Q | D-pad up | Salvage pole or pry-blade |
-| E | A | Go in, take, turn, read, raise the gate, climb out |
-| Tab | D-pad down | What is in the pack; Q and E, or down and A, set something down |
+| Q | Left shoulder | Salvage pole or pry-blade; held, the weapon ring: point with the mouse or step with the wheel, let go to take |
+| T | D-pad up | Drink a tonic |
+| R, wheel | Right shoulder, D-pad left and right | Below: use what is to hand, choose another |
+| F | Left trigger | Below: fix her eyes on a beast |
+| E, F, X | A, Y | In the panel over a body or a find: Take, Take All, Close; arrows or wheel choose |
+| E | A | Go in, turn, read, raise the gate, climb out |
+| Tab | D-pad down | What is in the pack; arrows choose, X or A sets it down |
 | Space | A or B | Dodge |
 | [ and ] | Shoulder buttons | Empty or fill the pack, to feel the weight |
 | R | | Opening shot again |
@@ -47,7 +52,7 @@ npm run build      # static files in dist/
 | I | | Frame rate, resolution, draw calls, triangles |
 
 On a phone or tablet: the left thumb moves (light push walks, full push jogs), the right thumb looks, and Sprint, Dodge, Pack and Look at Oda are printed on screen.
-In the bathhouse Strike, Heavy, Dodge, Blade or Pole and Leave (hold it) take their place, and Pack lists what she carries. Settings has a shortcut there and back.
+Below, Strike, Heavy, Dodge, Focus and the weapon in her hand take their place as diamonds. Tap the weapon to change it, hold it for the ring and slide to what you want.
 Sprint stays on until you tap it again or let go of the stick. Settings also holds the opening shot, free camera, quality, frame rate and,
 where the browser allows it, full screen. Touch devices start on Low.
 
@@ -75,7 +80,8 @@ In the main menu tap a board, or use the arrows and Enter (stick and A on a game
 | `src/camera` | Follow camera with the opening shot, free camera |
 | `src/front` | Main menu, map, haze and the list of places; `signpost.ts` says what is on the boards and where the lens stands; `art` holds the pictures |
 | `tools/chart` | Where the map comes from: a small ray tracer for the board and hands, and the drawn sheet. `sh tools/still.sh` takes the two loading pictures again |
-| `src/ui` | Loading line, hints, cargo line, settings, stats |
+| `src/ui` | Everything on the glass: health, compass, loot panel, weapon ring, belt, pack, settings; `icons.ts` holds the drawings and the stone |
+| `tools/glyph` | `cut.py` draws the two title faces, Ebb Tall and Ebb Wide, stroke by stroke (needs fonttools, brotli, shapely) |
 
 Your own models and textures: see [ASSETS.md](ASSETS.md).
 
@@ -88,7 +94,8 @@ npm run preview &          # then:
 node tools/start.mjs       # opens the page as a player does: opening shot, HUD, keys, stand-in gamepad
 node tools/front.mjs       # menu, map, fast travel; --view=phone or desk, --part=play or bath, --only=forge,witch visits places
 node tools/slab.mjs        # the map below ground, walking back, the haul board, the Leave button; --part=map, lift or hold
-node tools/touch.mjs       # plays as a phone does; add --view=portrait, --part=bath
+node tools/touch.mjs       # plays as a phone does; add --view=portrait, --part=marrow
+node tools/loot.mjs        # the panel over bodies and finds, the pack, the weapon ring; --part=panel or ring
 node tools/roam.mjs        # walks at random through the real street: collisions, camera, cloth
 node tools/crowd.mjs       # townspeople: feet, walls, each other, timing, letting Oda by; --q=high --secs=60 --v=1
 node tools/sound.mjs       # renders four takes of the street and measures them; --part=bath measures a fight; --out=dir keeps them as WAV

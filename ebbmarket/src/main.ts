@@ -3,6 +3,7 @@ import { assetFiles } from './assets/slots';
 import { buildSignAtlas } from './assets/signs';
 import { FollowCamera, type Subject } from './camera/follow';
 import { FreeCamera, SHOTS } from './camera/free';
+import { ITEMS } from './combat/kit';
 import { groundAt, Mixer, Sound, type Source } from './audio/sound';
 import { buildBank } from './audio/voices';
 import { COUNT, Crowd } from './crowd/crowd';
@@ -31,7 +32,10 @@ import type { RoomId } from './dungeon/plan';
 import { LOW_TIDE, TITLE, Visit } from './dungeon/visit';
 import { muster } from './dungeon/crew';
 import { hops, links, weave, type Port } from './dungeon/web';
+import { Compass, type Mark } from './ui/compass';
+import { dress, icon } from './ui/icons';
 import { Overlay } from './ui/overlay';
+import { Wheel } from './ui/wheel';
 import { FIRE, KETTLE } from './world/dressing';
 import { Fingerpost } from './world/fingerpost';
 import { dustMotes } from './world/motes';
@@ -57,7 +61,7 @@ async function start(front: Front | null) {
   const quality = QUALITY[pickQuality()];
 
   await ui.progress('Mixing plaster and rust', 0.08);
-  await Promise.all([document.fonts.load('700 40px "Almendra"'), document.fonts.load('700 40px "Grenze"'), document.fonts.load('500 40px "Grenze"')]);
+  dress(); await Promise.all([document.fonts.load('40px "Ebb Tall"'), document.fonts.load('40px "Ebb Wide"'), document.fonts.load('500 40px "Saira Semi Condensed"'), document.fonts.load('700 40px "Almendra"'), document.fonts.load('700 40px "Grenze"'), document.fonts.load('500 40px "Grenze"')]);
   const tex = await bakeTextures(renderer, quality.textureSize, assetFiles);
   U.uAlb.value = tex.albedo;
   U.uNrm.value = tex.nrm;
@@ -181,7 +185,7 @@ async function start(front: Front | null) {
     const on = cam.enabled;
     if (touch.on) ui.hints(visit.inside && visit.seen.length > 1 ? [] : visit.inside ? [['Strike', 'three make a combo'], ['Dodge', 'when one glows, it costs breath'], ['Strike a thrown shell', 'it flies back'], ['Hold Leave', 'to be hauled out']] : touch.taught ? [] : [['Left thumb', 'move'], ['Right thumb', 'look']]);
     else ui.hints(on ? [['WASD', 'move'], ['Q E', 'down, up'], ['Drag', 'look'], ['Shift', 'faster'], ['1 to 8', 'views'], ['V', 'back to Oda'], ['O', 'quality'], ['I', 'frame stats']]
-      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['F', 'focus'], ['R', 'use item'], ['Wheel', 'next item'], ['C', 'walk softly'], ['E', 'carve, take, use'], ['Tab', 'pack'], ['M', 'map'], ['Hold H', 'be hauled out'], ['P', 'settings']]
+      : visit.inside ? [['Click', 'strike'], ['Right click', 'heavy'], ['Space', 'dodge'], ['Q', 'pole or blade'], ['Hold Q', 'weapon ring'], ['F', 'focus'], ['T', 'tonic'], ['R', 'use item'], ['Wheel', 'next item'], ['C', 'walk softly'], ['E', 'take, use'], ['Tab', 'pack'], ['M', 'map'], ['Hold H', 'be hauled out'], ['P', 'settings']]
       : [['WASD', 'jog'], ['M', 'map'], ['Shift', 'sprint'], ['C', 'walk'], ['Space', 'dodge'], ['F', 'look at Oda'], ['[ ]', 'empty, fill pack'], ['R', 'opening shot'], ['V', 'free camera'], ['P', 'settings'], ['O', 'quality']]);
   };
   touch.onMode = tell;
@@ -199,7 +203,7 @@ async function start(front: Front | null) {
     try {
       if (down) { line.textContent = 'Down the wet stair'; await visit.prepare(async (t) => { line.textContent = `Down the wet stair  ${Math.round(t * 100)}%`; await wait(16); }); visit.enter(); }
       else { visit.leave(); hero.place(door.x, door.z, Math.PI * 1.5); const a = at(5.45, 0, 0); hero.yaw = Math.atan2(a.x - door.x, a.z - door.z); follow.snap(subject()); }
-      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go down to Old Marrow'); ui.rename('t-swap', hero.fight.weapon === 'pole' ? 'Blade' : 'Pole'); tell(); line.textContent = ''; dark.classList.remove('on'); ui.wake(); if (visit.inside) return; if (typeof word !== 'string') { const w = word; setTimeout(() => { visit.run.banner(w.small, w.big, w.under, w.kind); sound.shot(w.kind === 'done' ? 'won' : 'toll', hero.pos.x, 2, hero.pos.z, 0.9); }, 350); } else if (word || !covered) ui.announce(word || 'Ebbmarket');
+      fresh = true; dim = 1; ui.rename('t-bath', visit.inside ? 'Back to the street' : 'Go down to Old Marrow'); tell(); line.textContent = ''; dark.classList.remove('on'); ui.wake(); if (visit.inside) return; if (typeof word !== 'string') { const w = word; setTimeout(() => { visit.run.banner(w.small, w.big, w.under, w.kind); sound.shot(w.kind === 'done' ? 'won' : 'toll', hero.pos.x, 2, hero.pos.z, 0.9); }, 350); } else if (word || !covered) ui.announce(word || 'Ebbmarket');
     } catch (e) { console.error(e); line.textContent = e instanceof Error ? e.message : String(e); await wait(3200); line.textContent = ''; dark.classList.remove('on'); }
     finally { passing = false; }
   };
@@ -232,12 +236,16 @@ async function start(front: Front | null) {
     const v = a.clone(); for (let i = 0; i < 8 && (world.collider.resolve(v, 0.34) || crowd.block(v)); i++); hero.place(v.x, v.z, Math.atan2(l.x - v.x, l.z - v.z)); follow.snap(subject()); fresh = true; crowd.update(0.02); frame(1 / 60); ui.wake(); setTimeout(() => ui.announce(p.name), 700);
   };
   let held = false, menu = false;
-  const hold = (on: boolean) => { held = on; input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
+  const hold = (on: boolean) => { held = on; wheel.shut(); input.release(); input.clear(); touch.clear(); wantDodge = false; sound.quiet = on; };
   const chart = () => { if (front && !passing && !held && !menu) { ui.toggleSettings(false); front.showChart('game'); } };
-  const icon = (n: string) => { const s = document.createElementNS('http://www.w3.org/2000/svg', 'svg'), u = document.createElementNS('http://www.w3.org/2000/svg', 'use'); u.setAttribute('href', `#i-${n}`); s.setAttribute('aria-hidden', 'true'); s.append(u); return s; };
-  const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('kbd'), s = document.createElement('span'); b.textContent = 'E'; s.textContent = text; use.replaceChildren(b, icon(o.code === 'carve' ? 'carve' : 'hand'), s); } };
+  const prompt = () => { const o = offer(), text = o?.text ?? ''; if (text === offered) return; offered = text; use.hidden = !o; if (o) { const b = document.createElement('kbd'), s = document.createElement('span'); b.textContent = 'E'; s.textContent = text; b.className = 'disc'; use.innerHTML = `<i class="disc">${icon('hand')}</i>`; use.append(b, s); } };
   const useIt = () => { const o = offer(); if (!o) return false; if (o.code === 'enter') void pass(true); else if (o.code === 'leave' || o.code === 'climb') void pass(false, false, home('climbed')); else if (o.code === 'on') void onward('gate'); else if (o.code === 'aside') void onward('hatch'); else if (o.code === 'back') void onward('door'); else if (o.code === 'knock') knock(o.shut); else visit.use(o); return true; };
-  hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.rename('t-swap', pole ? 'Blade' : 'Pole'); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
+  hero.fight.onChange = () => { const pole = hero.fight.weapon === 'pole'; sound.shot('draw', hero.pos.x, 1.2, hero.pos.z, 1); ui.announce(pole ? 'Salvage pole' : 'Pry-blade'); };
+  // The weapon button and Q: a tap changes hands, held they bring up the ring.
+  const wheel = new Wheel(), compass = new Compass(), spots: Mark[] = [{ x: door.x, z: door.z, kind: 'way' }, ...doors.map((d): Mark => ({ x: d.at.x, z: d.at.z, kind: 'door' })), ...[FIRE, KETTLE].map(([s, t]): Mark => { const [x, z] = toWorld(s, t); return { x, z, kind: 'fire' }; })];
+  wheel.set(hero.fight.kit, () => hero.fight.weapon); wheel.can = () => visit.inside && !passing && !held && !menu && !cam.enabled && hero.fight.state !== 'down'; wheel.onSwap = () => { if (wheel.can()) hero.fight.change(); }; wheel.onTick = visit.loot.onTick = () => sound.shot('tap', hero.pos.x, 1.2, hero.pos.z, 0.35); wheel.onSharpen = () => visit.belt('stone');
+  wheel.onOpen = (on) => { if (on) { visit.run.show(false); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.8); } }; wheel.onPick = (q) => { if (q.weapon) { if (q.weapon !== hero.fight.weapon) hero.fight.change(); } else if (q.item === 'tonic') visit.belt('tonic'); else if (q.item) { hero.fight.kit.choose(q.item); ui.announce(ITEMS[q.item].name); } };
+  input.onLift = (code) => { if (code === 'KeyQ' && visit.inside && !cam.enabled) wheel.release(); };
   // Held for a moment, so that nobody rings for it by accident in the middle of a fight.
   const bell = document.getElementById('t-leave')!; let pull = 0, rung = false;
   const haul = (dt: number) => {
@@ -262,16 +270,18 @@ async function start(front: Front | null) {
     if (code === 'Tab') { if (visit.inside) visit.run.show(); if (visit.run.open) input.release(); return; }
     if (code === 'KeyV') { free(!cam.enabled); ui.announce(cam.enabled ? 'Free camera' : 'Oda Venn'); return; }
     if (cam.enabled) return;
+    if (wheel.open) { if (code === 'PouchPrev' || code === 'PouchNext') wheel.step(code === 'PouchNext' ? 1 : -1); else if (code === 'Escape') wheel.shut(); return; }
+    if (!visit.run.open && visit.loot.key(code)) return;
     if (code === 'KeyE') { useIt(); return; }
     if (code === 'PadA') { if (visit.run.open && visit.run.press()) return; if (!useIt()) wantDodge = true; return; }
-    if (visit.run.open && (code === 'KeyQ' || code === 'PadDown')) { visit.run.step(code === 'KeyQ' ? -1 : 1); return; }
-    if (code === 'PadDown') { if (visit.inside) { visit.run.show(true); visit.run.step(1); } return; }
+    if (visit.run.open && ['KeyQ', 'PadDown', 'PouchNext', 'PouchPrev', 'KeyX'].includes(code)) { if (code === 'KeyX') visit.run.press(); else visit.run.step(code === 'KeyQ' || code === 'PouchPrev' ? -1 : 1); return; }
+    if (code === 'PadDown') { if (visit.inside) { visit.run.show(true); } return; }
     if (code === 'Space' && visit.run.open) visit.run.show(false);
     if (code === 'Space') wantDodge = true;
     if (visit.inside) {
-      if (code === 'Light' || code === 'KeyJ') hero.fight.press('light'); else if (code === 'Heavy' || code === 'KeyK') hero.fight.press('heavy');
-      else if (code === 'KeyQ') hero.fight.change(); else if (code === 'KeyF') visit.bout!.target();
-      else if (code === 'KeyR') visit.belt(); else if (code === 'PouchPrev' || code === 'PouchNext' || code === 'KeyT') { hero.fight.kit.step(code === 'PouchPrev' ? -1 : 1); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.7); }
+      if (code === 'Light' || code === 'KeyJ') hero.fight.press('light'); else if (code === 'Heavy' || code === 'KeyK' || code === 'PadY') hero.fight.press('heavy');
+      else if (code === 'KeyQ') wheel.press(); else if (code === 'KeyF') visit.bout!.target();
+      else if (code === 'KeyR') visit.belt(); else if (code === 'KeyT') visit.belt('tonic'); else if (code === 'PouchPrev' || code === 'PouchNext') { hero.fight.kit.step(code === 'PouchPrev' ? -1 : 1); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.7); }
       return;
     }
     if (code === 'KeyF') { meet(!follow.close); return; }
@@ -293,9 +303,11 @@ async function start(front: Front | null) {
       hero.view = follow.close ? null : ahead;
     }
     wantDodge = false;
-    const k = visit.inside ? visit.bout!.time(dt) : dt;
+    // The ring stops the hunt almost dead, but not quite.
+    if (wheel.open) { if (!wheel.can()) wheel.shut(); else { if (!touch.on) wheel.nudge(input.lookX * 430, input.lookY * 430); input.lookX = input.lookY = 0; } } const slow = wheel.open ? dt * 0.1 : dt;
+    const k = visit.inside ? visit.bout!.time(slow) : dt;
     hero.lens.copy(cam.camera.position); if (k > 0) hero.update(k, order); else if (order.dodge) wantDodge = true;
-    if (visit.inside) { haul(dt); visit.update(k, dt); }
+    if (visit.inside) { haul(slow); visit.update(k, slow); }
     if (menu) frameMenu(dt);
     if (sign?.up) { sign.update(dt); if (!menu) { sign.forget(cam.camera); if (!sign.up) crowd.post = null; } }
     if (cam.enabled) cam.update(dt);
@@ -311,7 +323,7 @@ async function start(front: Front | null) {
     let about = 0; if (!visit.inside) for (const p of crowd.people) if (Math.hypot(p.fig.x - ear.x, p.fig.z - ear.z) < 16) about++;
     sound.update(dt, U.uTime.value, ear, shelter, about);
   };
-  const settle = (dt: number) => { listen(dt); prompt(); if (!visit.inside) crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
+  const settle = (dt: number) => { listen(dt); prompt(); if (!menu && !cam.enabled) { follow.forward(ahead); compass.update(hero.pos, ahead.x, ahead.z, visit.inside ? visit.bearings() : spots, visit.inside && visit.bout!.state === 'fight'); } if (!visit.inside) crowd.update(dt); puffs.update(dt, U.uTime.value); U.uFade.value = follow.opacity(subject()); ui.carry(hero.load); };
   cam.go(SHOTS[Math.max(0, Math.min(SHOTS.length - 1, Number(query.get('view') ?? 1) - 1))]!);
 
   let scale = quality.maxScale;

@@ -3,7 +3,7 @@ import { buildBath } from '../audio/bath';
 import type { Sound } from '../audio/sound';
 import { Rng } from '../assets/rng';
 import { Bout } from '../combat/bout';
-import { ITEMS } from '../combat/kit';
+import { ITEMS, type ItemId } from '../combat/kit';
 import type { FollowCamera } from '../camera/follow';
 import { loadModelSlot } from '../assets/slots';
 import { buildAirs } from '../effects/airs';
@@ -23,14 +23,15 @@ import { clamp, smooth } from '../player/motion';
 import { U } from '../render/materials';
 import type { Post } from '../render/post';
 import type { SunShadows } from '../render/shadows';
-import { FightHud } from '../ui/fight';
-import { RunHud } from '../ui/run';
+import type { Mark } from '../ui/compass';
+import { FightHud, type Worth } from '../ui/fight';
+import { LootPanel, type Haul } from '../ui/loot';
+import { RunHud, rowsOf } from '../ui/run';
 import type { Terrain } from '../world/collide';
 import { muster } from './crew';
 import { Find, KIND, MOST, strew, TOOLS, worth, type Held } from './finds';
 import { Lift, RIM } from './lift';
-import type { Plan } from '../front/mosaic';
-import { drawWeb } from '../ui/web';
+import type { Plan } from '../front/hide';
 import type { Fixture, Haunt, Room, RoomId } from './plan';
 import type { Places } from './places';
 import { ROOMS } from './rooms';
@@ -43,7 +44,7 @@ export const TITLE: Record<RoomId, string> = { jaws: 'The Jaws', ribs: 'The Rib 
 const HAUL: Record<RoomId, number> = { jaws: 1, ribs: 2, ship: 3, vents: 2, kelp: 3, pearl: 3, camp: 6, nest: 2, heart: 0 };
 /** Seconds from the first step down to high water, and from there to the end of it. */
 export const LOW_TIDE = 16 * 60, SPILL = 34;
-export type Offer = { text: string; code: 'leave' | 'on' | 'aside' | 'back' | 'climb' | 'take' | 'use' | 'gate' | 'carve'; find?: Find; fix?: Fixture; body?: Remains };
+export type Offer = { text: string; code: 'leave' | 'on' | 'aside' | 'back' | 'climb' | 'take' | 'use' | 'gate' | 'search'; find?: Find; fix?: Fixture };
 /** Something she has brought down, and what is still to be had from it. */
 interface Remains { foe: Foe; name: string; at: Vector3; parts: string[]; ready: number; reach: number }
 export interface Say { lost: (after: number) => Promise<void>; ui: { announce: (t: string) => void } }
@@ -56,7 +57,7 @@ export const WALK_BACK = 12;
 
 /** One hunt through Old Marrow: which room, what lives in it, what she carries, and how long before the sea comes back. */
 export class Visit {
-  room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud(this.hud.vital);
+  room: Room | null = null; bout: Bout | null = null; readonly hud = new FightHud(); readonly run = new RunHud(); readonly loot = new LootPanel();
   web: Web = new Map(); id: RoomId = 'jaws'; /** Rooms she has stood in, in that order. */ readonly seen: RoomId[] = []; readonly kept = new Map<RoomId, Kept>(); seed = 1; /** Seconds since she came down. */ tide = 0; line = true; finds: Find[] = []; readonly pack: Held[] = []; beaten = false;
   private beasts: Beast[] = []; private makeBeast!: (s: SunShadows) => Beast; lift!: Lift; private index = new Map<Foe, number>(); private count = ''; private scalded = new WeakMap<Foe, number>(); private safe = false; private eels: Eel[] = []; private makeEel!: (s: SunShadows) => Eel; private giant: Giant | null = null; private actors = new Group(); private other: SuppliedBeast | null = null; private airs: Mesh | null = null; private jets: Jets | null = null; private burn = 0;
   private rng = new Rng(5); private falls: { at: Vector3; t: number }[] = []; private drop: number[] = []; private gate = 0; opening = false; private pool: Vector3 | null = null; private remains: Remains[] = []; private spill = 0; private streetWet: Puffs['wet']; private streetFloor: Puffs['floor'];
@@ -110,7 +111,7 @@ export class Visit {
     this.drop = h.drips.map(() => this.rng.f(0.3, 4)); this.falls = []; await say(1);
   }
   private clear() {
-    const { p } = this, h = this.room; this.lift.clear(); this.remains = []; this.bout?.tiles.clear(); if (h && this.kept.has(h.id)) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
+    const { p } = this, h = this.room; this.lift.clear(); this.remains = []; this.loot.show(null, false); this.bout?.tiles.clear(); if (h && this.kept.has(h.id)) this.keepOf(h.id).finds = this.finds.map((f) => ({ held: f.held, at: f.at.clone(), yaw: f.yaw })); for (const f of this.finds) { p.places.drop(f.mesh, f.casts); f.remove(); } this.finds = []; if (!h) return;
     h.group.removeFromParent(); for (const d of h.dispose) d(); if (this.airs) { this.airs.removeFromParent(); this.airs.geometry.dispose(); (this.airs.material as ShaderMaterial).dispose(); } if (this.jets) { this.jets.mesh.removeFromParent(); this.jets.dispose(); this.jets = null; } this.room = null;
   }
   /** Sets a find down. */
@@ -147,7 +148,7 @@ export class Visit {
   }
   /** What to do here, in a few words; said again only when it changes. */
   private goal() {
-    const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; drawWeb(document.getElementById('web') as unknown as SVGElement, this.plan()); const w = this.lift.way;
+    const h = this.room!, foes = this.bout!.foes, n = foes.filter((f) => f.alive).length, fight = this.bout!.state === 'fight', s = this.spot, key = `${this.id}|${n}|${fight}|${this.opening}|${this.lift.way}`; if (key === this.count) return; this.count = key; this.run.depth(this.seen.length); const w = this.lift.way;
     if (w === 'called' || w === 'coming') this.run.goal('The haul board', 'On its way down'); else if (w === 'down' || w === 'up') this.run.goal('The haul board', 'Step on it');
     else if (this.id === 'heart') this.run.goal(n ? 'Slay the Marrow Keeper' : 'Climb out', n ? 'Strike the heart when it opens' : 'By the light, up the throat');
     else if (n && (fight || h.opens === 'won') && !this.opening) this.run.goal(fight ? 'Clear the room' : 'They sleep', `${n} left`);
@@ -171,7 +172,7 @@ export class Visit {
   /** Pulled back by her line once; the second time the water keeps what it wants. */
   again() { this.line = false; this.p.hero.fight.health = 70; this.lift.clear(); this.arrive(); this.p.hero.fight.health = 70; this.say?.ui.announce('Your line held. Not twice'); }
   leave() {
-    const { hero, follow, puffs, places, sound, street, block } = this.p; this.lift.clear(); this.bout!.tiles.clear(); places.go(false); hero.world = follow.world = street; hero.others = block; hero.wade = 0; puffs.wet = this.streetWet; puffs.floor = this.streetFloor; sound.hall = false; follow.foe = null; hero.fight.armed = false; hero.fight.aim = null; hero.fight.reset(); this.hud.on(false); this.run.on(false); for (const n of U.uNear.value.slice(3)) n.y = -99; SWIRL.value.set(0, 0, 0, 0);
+    const { hero, follow, puffs, places, sound, street, block } = this.p; this.lift.clear(); this.bout!.tiles.clear(); places.go(false); hero.world = follow.world = street; hero.others = block; hero.wade = 0; puffs.wet = this.streetWet; puffs.floor = this.streetFloor; sound.hall = false; follow.foe = null; hero.fight.armed = false; hero.fight.aim = null; hero.fight.reset(); this.hud.on(false); this.run.on(false); this.loot.show(null, false); for (const n of U.uNear.value.slice(3)) n.y = -99; SWIRL.value.set(0, 0, 0, 0);
   }
   /** The end of it: what reached the street, in one line, and put by for the shop. */
   tally(how: 'climbed' | 'washed' | 'hauled'): string {
@@ -189,14 +190,14 @@ export class Visit {
   private fell(f: Foe) {
     const n = this.index.get(f); if (n !== undefined) this.keep.dead.add(n); this.goal(); const r = this.rng, way = f instanceof Tileback ? f.kind.way : '';
     const parts = f instanceof Keeper ? ['crown', 'tusk', 'plate', 'fang'] : way === 'maul' ? (f instanceof Tileback && f.kind.fierce ? ['pearl', 'plate', 'fang'] : ['plate', r.chance(0.5) ? 'fang' : 'urchin']) : way === 'chip' ? [r.chance(0.75) ? 'claw' : 'urchin'] : way === 'sling' ? [r.chance(0.6) ? 'valve' : 'claw'] : ['tongue', 'skin'].slice(0, r.chance(0.5) ? 2 : 1);
-    const at = f instanceof Keeper ? new Vector3(CX, 0, CZ + 0.6) : f.pos.clone(); this.remains.push({ foe: f, name: f.name, at, parts, ready: this.tide + (f instanceof Keeper ? 4.2 : way === 'chip' ? 1.5 : 2.3), reach: f instanceof Keeper ? 3.4 : f.radius + 0.95 });
+    const at = f instanceof Keeper ? new Vector3(CX, 0, CZ + 0.6) : f.pos.clone(); this.remains.push({ foe: f, name: f.name, at, parts, ready: this.tide + (f instanceof Keeper ? 4.2 : way === 'chip' ? 1.5 : 2.3), reach: f instanceof Keeper ? 3.4 : f.radius + 0.95 }); this.hud.kill(at, parts.reduce((a, id) => a + KIND[id]!.marks, 0), f.name.replace(/^The /, ''));
   }
   /** A blow she takes goes through the pack as well. */
   private knock(heavy: boolean) { const frail = this.pack.filter((h) => !h.broken && this.rng.chance(h.kind.frail * (heavy ? 0.5 : 0.24))); const h = frail[0]; if (!h) return; h.broken = true; this.weigh(); const p = this.p.hero.pos; this.p.sound.shot('smash', p.x, 1.1, p.z, 1); setTimeout(() => this.say?.ui.announce(`${h.kind.name} broke`), 350); }
   private weigh() { this.p.hero.cargo = Math.min(1, this.kilos / MOST); this.run.pack(this.pack, this.kilos, MOST); }
   take(f: Find) {
     const { hero, sound } = this.p; if (this.kilos + f.held.kind.kg > MOST) { this.say?.ui.announce(`Too heavy: ${f.held.kind.kg} kg`); sound.shot('effort', f.at.x, 1.2, f.at.z, 0.8); return false; }
-    this.finds.splice(this.finds.indexOf(f), 1); this.p.places.drop(f.mesh, f.casts); f.remove(); this.pack.push(f.held); this.weigh(); sound.shot('take', f.at.x, f.at.y, f.at.z, 1); hero.motion.lookToward(f.at, hero.pos); this.run.got(f.held.kind.name, `${f.held.broken ? 'broken, ' : ''}${f.held.kind.kg} kg`, f.held.broken); this.p.pack(); return true;
+    this.finds.splice(this.finds.indexOf(f), 1); this.p.places.drop(f.mesh, f.casts); f.remove(); this.pack.push(f.held); this.weigh(); sound.shot('take', f.at.x, f.at.y, f.at.z, 1); hero.motion.lookToward(f.at, hero.pos); this.learn(f.held.kind.id); this.run.got(f.held.kind.name, `${f.held.broken ? 'broken, ' : ''}${f.held.kind.kg} kg`, f.held.broken, f.held.kind.id); this.p.pack(); return true;
   }
   /** Out of the pack again, at her feet. */
   put(i: number) { const h = this.pack[i], { hero, sound } = this.p; if (!h || !this.inside || hero.fight.state === 'down') return; this.pack.splice(i, 1); const at = new Vector3(hero.pos.x + Math.sin(hero.yaw) * 0.55, 0, hero.pos.z + Math.cos(hero.yaw) * 0.55); this.room!.collider.resolve(at, 0.22); at.y = hero.world.height(at.x, at.z); this.lay(h, at, hero.yaw); this.weigh(); sound.shot('drop', at.x, at.y, at.z, Math.min(1.2, 0.5 + h.kind.kg / 8)); this.noise(at, 5 + h.kind.kg * 0.4); this.p.pack(); }
@@ -217,7 +218,7 @@ export class Visit {
     hero.wade = smooth(0.10, 0.62, HERE.depth(hero.pos.x, hero.pos.z) - Math.max(0, hero.pos.y - HERE.floor(hero.pos.x, hero.pos.z)));
     for (const [at, id, text] of [[0.55, 1, 'Water is coming in'], [0.72, 2, 'The lamps are going'], [0.9, 3, 'High water soon'], [1, 4, 'High water. Get out']] as const) if (late >= at && this.told < id) { this.told = id; this.say?.ui.announce(text); sound.shot('toll', CX, 2, CZ, 0.8); }
     if (this.tide > LOW_TIDE + SPILL && hero.fight.state !== 'down' && !this.rising) { this.line = false; hero.fight.hurt(999, true, new Vector3(hero.pos.x - Math.sin(hero.yaw), 0, hero.pos.z - Math.cos(hero.yaw)), hero); }
-    this.run.tide(Math.max(0, LOW_TIDE - this.tide), clamp(late), dt);
+    this.run.tide(Math.max(0, LOW_TIDE - this.tide), clamp(late)); this.signs();
   }
   private water(dt: number) {
     const h = this.room!, late = this.tide / LOW_TIDE; this.base += clamp(this.levelTo - this.base, -this.levelSpeed * dt, this.levelSpeed * dt); const to = 0.085 * smooth(0.52, 1, late) + 0.95 * smooth(LOW_TIDE, LOW_TIDE + SPILL, this.tide); this.rise = to;
@@ -227,16 +228,42 @@ export class Visit {
     const h = this.room!, late = this.tide / LOW_TIDE; this.lamps.forEach((l, n) => { const s = h.lamps[l.i]!, off = late >= l.at; if (off && s.power === l.power && dt < 5) this.p.sound.shot('snuff', s.pos.x, s.pos.y, s.pos.z, 1); if (off) { s.power = Math.max(0, s.power - l.power * dt * 1.6); if (s.power < l.power * 0.45 && s.power > 0 && this.rng.chance(dt * 8)) s.power = l.power * 0.6; } if (n < 8) U.uOut.value[n]!.set(s.pos.x, s.pos.y, s.pos.z, 1 - s.power / l.power); });
   }
 
-  /** Takes the next part off a body: the knife goes in, and it is hers or it lies at her feet. */
-  private carve(q: Remains) {
+  /** Takes parts off a body: the knife goes in, and they are hers or they lie at her feet. */
+  private carve(q: Remains, ids: string[], then?: () => void) {
     const { hero, sound } = this.p, room = this.room!; hero.fight.work('carve', () => {
-      if (this.room !== room || !q.parts.length) return; const k = KIND[q.parts.shift()!]!, held: Held = { kind: k, broken: false }; this.p.puffs.burst(q.at, 0.25); if (!q.parts.length) this.remains.splice(this.remains.indexOf(q), 1);
-      if (this.kilos + k.kg > MOST) { const at = new Vector3(hero.pos.x + Math.sin(hero.yaw + 1.4) * 0.5, 0, hero.pos.z + Math.cos(hero.yaw + 1.4) * 0.5); room.collider.resolve(at, 0.25); at.y = room.collider.height(at.x, at.z); this.lay(held, at, hero.yaw); this.run.got(k.name, 'too heavy, left on the ground', true); sound.shot('drop', at.x, at.y, at.z, 0.7); } else { this.pack.push(held); this.weigh(); this.run.got(k.name, `${k.kg} kg`); sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); } this.p.pack();
+      if (this.room !== room) return; let got = false; this.p.puffs.burst(q.at, 0.25);
+      for (const id of ids) {
+        const n = q.parts.indexOf(id); if (n < 0) continue; q.parts.splice(n, 1); const k = KIND[id]!, held: Held = { kind: k, broken: false };
+        if (this.kilos + k.kg > MOST) { const a = hero.yaw + 1.4 + n * 0.5, at = new Vector3(hero.pos.x + Math.sin(a) * 0.5, 0, hero.pos.z + Math.cos(a) * 0.5); room.collider.resolve(at, 0.25); at.y = room.collider.height(at.x, at.z); this.lay(held, at, hero.yaw); this.run.got(k.name, 'too heavy, left on the ground', true, id); sound.shot('drop', at.x, at.y, at.z, 0.7); } else { this.pack.push(held); this.learn(id); this.weigh(); this.run.got(k.name, `${k.kg} kg`, false, id); got = true; }
+      }
+      if (!q.parts.length) this.remains.splice(this.remains.indexOf(q), 1); if (got) sound.shot('take', hero.pos.x, 0.6, hero.pos.z, 1); this.p.pack(); then?.();
     }, q.at);
   }
+  /** Kinds she has brought to her pack before. What is new to her is marked. */
+  private known = new Set<string>((() => { try { const v = JSON.parse(localStorage.getItem('ebbmarket.known') ?? '[]') as unknown; return Array.isArray(v) ? v.map(String) : []; } catch { return []; } })());
+  private learn(id: string) { if (this.known.has(id)) return; this.known.add(id); try { localStorage.setItem('ebbmarket.known', JSON.stringify([...this.known])); } catch { /* private window */ } }
+  /** What lies within reach of her hands, if she has a hand free for it. */
+  private pile(): Haul | null {
+    const b = this.bout!, h = this.room, { hero } = this.p, F = hero.fight, p = hero.pos; if (!h || b.state === 'fight' || b.state === 'lost' || F.state === 'down' || this.lift.way === 'up') return null; const off = (q: Vector3) => Math.hypot(p.x - q.x, p.z - q.z);
+    const body = this.remains.filter((q) => this.tide > q.ready && off(q.at) < q.reach).sort((x, y) => off(x.at) - off(y.at))[0], finds = this.finds.filter((f) => off(f.at) < 1.6).sort((x, y) => off(x.at) - off(y.at)); if (!body && !finds.length) return null;
+    // Standing right at a wheel or a lever, that comes first.
+    if (!body && h.fixtures.some((f) => off(f.at) < f.reach && f.offer() && off(f.at) < off(finds[0]!.at) - 0.5)) return null;
+    const fresh = (id: string) => !this.known.has(id), parts = rowsOf((body?.parts ?? []).map((id) => ({ kind: KIND[id]!, broken: false })), fresh), loose = rowsOf(finds.map((f) => f.held), fresh), all = () => { for (const f of [...this.finds].filter((q) => finds.includes(q))) this.take(f); };
+    return { key: body ? `${body.name}${this.id}${body.ready.toFixed(1)}` : `salvage${this.id}`, title: body ? body.name.replace(/^The /, '') : 'Salvage', emblem: body ? body.name : 'Salvage', rows: [...parts, ...loose], take: (i) => { if (body && i < parts.length) { this.carve(body, [parts[i]!.id]); return; } const r = loose[i - parts.length], f = finds.find((q) => q.held.kind.id === r?.id && q.held.broken === !!r.broken); if (f) this.take(f); }, all: () => (body ? this.carve(body, [...body.parts], all) : all()) };
+  }
+  /** White signs over what is worth going back for; the panel, once she stands there. */
+  private signs() {
+    const b = this.bout!, { hero, follow } = this.p, p = hero.pos, h = this.room!, off = (q: Vector3) => Math.hypot(p.x - q.x, p.z - q.z), pile = this.pile(); if (this.loot.open || !pile || hero.pace < 5) this.loot.show(pile, !!pile);
+    const list: Worth[] = this.loot.open ? [] : [...this.remains.filter((q) => this.tide > q.ready).map((q) => ({ at: q.at, id: 'dot', body: true })), ...(b.state === 'fight' ? [] : this.finds.filter((f) => off(f.at) < 7).map((f) => ({ at: f.at, id: f.held.kind.id, body: false })))].sort((x, y) => off(x.at) - off(y.at));
+    this.hud.worth(list, this.opening && b.state !== 'fight' && !this.loot.open && off(h.exit) > 2.6 ? h.exit : null, p, follow.camera);
+  }
+  /** What the compass knows of this room. */
+  bearings(): Mark[] {
+    const h = this.room; if (!h) return []; const out: Mark[] = this.remains.map((q) => ({ x: q.at.x, z: q.at.z, kind: 'loot' })); if (this.lift.busy) out.push({ x: this.lift.at.x, z: this.lift.at.z, kind: 'lift' }); out.push({ x: h.exit.x, z: h.exit.z, kind: 'way' }, { x: h.door.x, z: h.door.z, kind: 'door' }); if (h.hatch && (this.opening || this.keep.calm)) out.push({ x: h.hatch.at.x, z: h.hatch.at.z, kind: 'way' }); for (const f of h.fires.slice(0, 1)) out.push({ x: f.x, z: f.z, kind: 'fire' }); for (const f of this.bout?.foes ?? []) if (f.alive && f.hunting) out.push({ x: f.pos.x, z: f.pos.z, kind: 'foe' }); return out;
+  }
   /** Whatever is to hand on her belt. */
-  belt() {
-    const { hero, sound } = this.p, F = hero.fight, K = F.kit, id = K.item, tell = (t: string) => { this.say?.ui.announce(t); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.8); }; if (!this.ready || hero.dodging || F.state === 'down') return; if (K.count(id) <= 0) { tell(`No ${ITEMS[id].name.toLowerCase()} left`); return; }
+  belt(id: ItemId = this.p.hero.fight.kit.item) {
+    const { hero, sound } = this.p, F = hero.fight, K = F.kit, tell = (t: string) => { this.say?.ui.announce(t); sound.shot('cloth', hero.pos.x, 1, hero.pos.z, 0.8); }; if (!this.ready || hero.dodging || F.state === 'down') return; if (K.count(id) <= 0) { tell(`No ${ITEMS[id].name.toLowerCase()} left`); return; }
     if (id === 'tonic') { if (F.health >= 99.5) { tell('She is not hurt'); return; } F.work('drink', () => { K.belt.tonic--; K.mend = 50; this.hud.number(new Vector3(hero.pos.x, hero.pos.y + 1.75, hero.pos.z), Math.min(50, 100 - F.health), 'heal'); }); }
     else if (id === 'stone') { if (K.edge[F.weapon] > 0.985) { tell('The edge is keen'); return; } F.work('whet', () => { K.edge[F.weapon] = 1; sound.shot('keen', hero.pos.x, 1.2, hero.pos.z, 1); }); }
     else F.work('throw', () => { K.belt.flash--; const at = new Vector3(hero.pos.x + Math.sin(hero.yaw) * 2, 1.5, hero.pos.z + Math.cos(hero.yaw) * 2); setTimeout(() => { if (this.inside) this.bout!.flash(at); }, 220); }, this.bout!.foe?.pos);
@@ -246,7 +273,7 @@ export class Visit {
   offer(): Offer | null { if (!this.ready) return null;
     const p = this.p.hero.pos, h = this.room, b = this.bout!; if (!h || b.state === 'lost' || this.p.hero.fight.state === 'down') return null; const near = (q: Vector3, r: number) => Math.hypot(p.x - q.x, p.z - q.z) < r;
     let best: Find | null = null, d = 1.35; for (const f of this.finds) { const q = Math.hypot(p.x - f.at.x, p.z - f.at.z); if (q < d) { d = q; best = f; } }
-    if (b.state !== 'fight') for (const q of this.remains) if (this.tide > q.ready && near(q.at, q.reach)) return { text: `Carve the ${q.name.replace(/^The /, '')}`, code: 'carve', body: q };
+    if (this.loot.open) return null; if (b.state !== 'fight') best = null;
     // What lies there goes before what can be turned or read, unless she cannot lift it or is standing right at the other.
     for (const f of h.fixtures) if (near(f.at, f.reach)) { const text = f.offer(); if (text && (!best || this.kilos + best.held.kind.kg > MOST || Math.hypot(p.x - f.at.x, p.z - f.at.z) < d - 0.5)) return { text, code: 'use', fix: f }; }
     if (best) return { text: `Take ${best.held.broken ? 'broken ' : ''}${best.held.kind.name.toLowerCase()}, ${best.held.kind.kg} kg`, code: 'take', find: best };
@@ -255,7 +282,7 @@ export class Visit {
     if (this.opening && near(h.exit, 1.9)) return on ? { text: `On to ${to('gate')}`, code: 'on' } : { text: 'Climb out to the street', code: 'climb' };
     if (!this.opening && h.opens === 'free' && (near(h.exit, 2.1) || hatch)) return { text: hatch ? 'Open the hatch' : 'Raise the gate', code: 'gate' };
     if (b.state === 'fight') return null; if (near(h.door, 1.5) && this.id !== 'jaws' && this.keep.from) return { text: `Back to ${to('door')}`, code: 'back' };
-    if (h.ladder && near(h.ladder, 0.95)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'jaws' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return null;
+    if (h.ladder && near(h.ladder, 0.95)) return { text: 'Climb out to the street', code: 'climb' }; if (h.id === 'jaws' && near(h.door, 1.5)) return { text: 'Back to the street', code: 'leave' }; return this.loot.closed && this.pile() ? { text: 'Look through it', code: 'search' } : null;
   }
   /** She rings for the haul board, and somebody up on the quay lets it down. Quicker when nothing is trying to eat her. */
   ring(): boolean {
@@ -273,5 +300,5 @@ export class Visit {
   /** She is being hauled up and answers to nobody. */
   get rising() { return this.safe && this.lift.way === 'up'; }
   /** Takes it, turns it, raises it. The rest is for whoever moves her between places. */
-  use(o: Offer) { const at = this.room!.exit; if (o.code === 'take') this.take(o.find!); else if (o.code === 'carve') this.carve(o.body!); else if (o.code === 'use') o.fix!.use(); else if (o.code === 'gate') { this.open(); this.noise(at, 15); } }
+  use(o: Offer) { const at = this.room!.exit; if (o.code === 'take') this.take(o.find!); else if (o.code === 'search') this.loot.again(); else if (o.code === 'use') o.fix!.use(); else if (o.code === 'gate') { this.open(); this.noise(at, 15); } }
 }

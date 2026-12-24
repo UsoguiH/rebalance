@@ -1,5 +1,5 @@
 // Renders the street's sound without a loudspeaker and measures it: levels, clipping, balance, silence, space.
-// node tools/sound.mjs [--out=dir] keeps the takes as WAV files. --part=bath measures a fight in the bathhouse instead of the street.
+// node tools/sound.mjs [--out=dir] keeps the takes as WAV files. --part=marrow measures a fight in the dungeon instead of the street.
 import { createRequire } from 'node:module';
 import { mkdirSync, writeFileSync } from 'node:fs';
 const { chromium } = createRequire(import.meta.url)('playwright');
@@ -23,10 +23,10 @@ await page.evaluate(() => {
   };
 });
 const save = (n, r) => { if (!arg.out) return; mkdirSync(arg.out, { recursive: true }); const d = Buffer.from(r.wav, 'base64'), h = Buffer.alloc(44); h.write('RIFF', 0); h.writeUInt32LE(36 + d.length, 4); h.write('WAVEfmt ', 8); h.writeUInt32LE(16, 16); h.writeUInt16LE(1, 20); h.writeUInt16LE(2, 22); h.writeUInt32LE(48000, 24); h.writeUInt32LE(192000, 28); h.writeUInt16LE(4, 32); h.writeUInt16LE(16, 34); h.write('data', 36); h.writeUInt32LE(d.length, 40); writeFileSync(`${arg.out}/${n}.wav`, Buffer.concat([h, d])); };
-if (arg.part === 'bath') await page.evaluate(() => window.ebb.pass(true));
+if (arg.part === 'marrow') await page.evaluate(() => window.ebb.pass(true));
 const f = (x) => x.toFixed(1), clips = await page.evaluate(() => { const b = window.ebb.bank, bad = []; let n = 0, s = 0; for (const [k, v] of [...Object.entries(b.loops), ...Object.entries(b.shots).flatMap(([k, l]) => l.map((x, i) => [k + i, x]))]) { n++; s += v.length / 32000; let m = 0, e = 0, dc = 0; for (const x of v) { m = Math.max(m, Math.abs(x)); e += x * x; dc += x; } if (!(m > 0.3 && m < 0.95) || !(e > 0) || Math.abs(dc / v.length) > 0.03) bad.push(`${k} ${m.toFixed(2)} ${(dc / v.length).toFixed(3)}`); let step = 0; for (let i = 1; i < v.length; i++) step += Math.abs(v[i] - v[i - 1]); const jump = Math.abs(v[0] - v[v.length - 1]) / (step / v.length); if (k in b.loops && jump > 8) bad.push(`${k} seam ${jump.toFixed(2)}`); } return { n, s, bad }; });
 say('noises made', `${clips.n}, ${f(clips.s)} s in all ${clips.bad.join(', ')}`, clips.n > 40 && !clips.bad.length);
-const takes = arg.part === 'bath' ? { fight: [16, [0, 0], 0, false, 'safe'] } : { stand: [12, [0.9, 0.35], 0], jog: [8, [1, 0.2], 3.8], quay: [8, [16.3, -4.9], 0], arch: [8, [17.6, 0.2], 0] };
+const takes = arg.part === 'marrow' ? { fight: [16, [0, 0], 0, false, 'safe'] } : { stand: [12, [0.9, 0.35], 0], jog: [8, [1, 0.2], 3.8], quay: [8, [16.3, -4.9], 0], arch: [8, [17.6, 0.2], 0] };
 for (const [n, a] of Object.entries(takes)) {
   const r = await page.evaluate((a) => window.take(...a), a); save(n, r);
   say(n, `average ${f(r.rms)} dB, quietest ${f(r.quiet)}, loudest ${f(r.loud)}, peak ${f(r.peak)}, sides ${f(r.width)}, ${r.shots} noises, ${r.voices} at once`, r.rms > -36 && r.rms < -16 && r.peak < -0.5 && r.quiet > -48 && r.width > -14 && r.shots > 4);

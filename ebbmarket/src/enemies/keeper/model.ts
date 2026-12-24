@@ -12,7 +12,7 @@ import gloss from './keeper-gloss.jpg';
 import reliefS from './keeper-relief-small.jpg';
 import relief from './keeper-relief.jpg';
 
-const KEEPER: Living = { name: 'keeper', gain: 1.75, thin: '0.', wet: 'smoothstep(.75,-.1,vRest.y+(m2.r-.5)*.5)*.8', hide: '0.', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.55+2.6*uWarm)' };
+const KEEPER: Living = { name: 'keeper', gain: 1.75, thin: '0.', wet: 'smoothstep(.75,-.1,vRest.y+(m2.r-.5)*.5)*.8', hide: '0.', glow: '(vKind>2.5&&vKind<3.5?1.:0.)*(.35+1.3*uWarm)*mix(vec3(.55,.07,.01),vec3(1.5,.62,.16),smoothstep(.45,.98,normal.z))' };
 const v = (x: number, y: number, z: number) => new Vector3(x, y, z), mir = (p: Vector3) => v(-p.x, p.y, p.z);
 /** Drawn this much larger than he was sculpted. */
 export const K = 2.5;

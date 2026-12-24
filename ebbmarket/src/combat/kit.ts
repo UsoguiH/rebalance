@@ -7,7 +7,8 @@ export type ItemId = 'tonic' | 'stone' | 'flash';
 export const ITEMS: Record<ItemId, { name: string; most: number; tell: string }> = {
   tonic: { name: 'Tonic', most: 3, tell: 'Gives back half her health' }, stone: { name: 'Whetstone', most: Infinity, tell: 'Puts the edge back on' }, flash: { name: 'Flash pearl', most: 2, tell: 'Blinds whatever is near' },
 };
-export const ORDER: ItemId[] = ['tonic', 'stone', 'flash'];
+/** What can be to hand. The tonic has a place of its own. */
+export const ORDER: ItemId[] = ['stone', 'flash'];
 
 /** How an edge looks and cuts, best first: it holds this colour down to `from`. */
 export const EDGES = [
@@ -22,6 +23,7 @@ export class Kit {
   get item(): ItemId { return ORDER[this.at]!; }
   count(i: ItemId) { return i === 'stone' ? Infinity : this.belt[i]; }
   step(d: number) { this.at = (this.at + d + ORDER.length) % ORDER.length; return this.item; }
+  choose(i: ItemId) { const k = ORDER.indexOf(i); if (k >= 0) this.at = k; }
   /** All of it, as at the start of a hunt. */
   fill() { this.stamina = STAMINA; this.spent = false; this.edge.pole = this.edge.blade = 1; this.belt.tonic = ITEMS.tonic.most; this.belt.flash = ITEMS.flash.most; this.mend = 0; this.at = 0; }
   spend(n: number) { this.stamina = Math.max(0, this.stamina - n); this.wait = 0.45; if (this.stamina <= 0) this.spent = true; }
